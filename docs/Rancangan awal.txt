@@ -1,0 +1,46 @@
+5. Rancangan Skema Firestore
+Koleksi system_config → Dokumen limits (Opsional untuk kontrol live tanpa redeploy)
+
+Menyimpan parameter batas aktif (maxHousesPerUser, maxLinksPerSlot, allowPublicComments, commentCooldownSec).
+
+Koleksi rumah_templates (Dikelola Admin)
+
+id: string (misal "rumah-minimalis-01")
+
+nama: string
+
+modelUrl: string (URL file .glb atau "procedural-mvp")
+
+slots: array objek definisi rak/meja beserta koordinat (x, y, z).
+
+Koleksi rumah_users (Dikelola User Login)
+
+slug: string (ID unik URL, misal "sanctuary-kuantum")
+
+ownerId: string (UID Firebase Auth)
+
+templateId: string
+
+isPublic: boolean
+
+portalGerbangUrl: string (tautan balik ke MindMapper / Google Maps)
+
+slots: map berisi daftar tautan [{ judul, url, tipe, verified }].
+
+6. Roadmap Eksekusi Bertahap
+Tahap 1 (MVP 3D Lokal): Setup Vite + Three.js, bangun 1 rumah dasar + halaman + gerbang, pasang kontrol Hybrid (PC/HP), dan Raycaster klik rak dengan data dummy.
+
+Tahap 2 (Integrasi Firebase & Login Opsional): Pasang firebaseConfig, implementasi baca data rumah publik tanpa login, login Google untuk edit isi rak, serta terapkan parameter limits.js & Firestore Rules.
+
+Tahap 3 (Keamanan Tautan & Aset .glb): Tambahkan validasi https:// + /api/cek-link.js (Google Safe Browsing), lalu uji muat model 3D .glb low-poly.
+
+Tahap 4 (Deploy & Integrasi): Deploy ke Vercel, daftarkan domain di Firebase Authorized Domains, dan hubungkan ke MindMapper.
+
+7. Aturan Kerja untuk AI Agent (AGY)
+Kerja di Branch Terisolasi: Selalu kerjakan fitur baru di branch feat/..., jangan langsung mengubah main.
+
+Jangan Gabungkan Semua Kode: Pertahankan struktur modular di folder src/. Jangan menulis seluruh logika 3D, UI, dan Firebase dalam satu file.
+
+Hormati Parameter Kuota: Setiap fungsi penulisan ke Firestore (addDoc, setDoc, updateDoc) wajib memeriksa batasan dari src/config/limits.js terlebih dahulu.
+
+Prioritaskan Performa Mobile: Hindari shadow map resolusi tinggi atau tekstur berat; pastikan FPS stabil di browser HP.

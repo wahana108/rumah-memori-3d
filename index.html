@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Rumah Memori 3D — Verifikasi Kerangka Awal</title>
+  </head>
+  <body class="m-0 h-screen w-screen overflow-hidden bg-slate-950 text-slate-100 antialiased">
+    <!-- Kanvas Three.js -->
+    <div id="scene-container" class="fixed inset-0 h-full w-full"></div>
+
+    <!-- Overlay minimal untuk verifikasi Tailwind CSS -->
+    <main class="pointer-events-none fixed inset-x-0 top-6 z-10 flex justify-center px-4">
+      <div class="pointer-events-auto flex flex-col items-center gap-3 rounded-2xl border border-slate-700/70 bg-slate-900/75 px-6 py-4 text-center shadow-2xl backdrop-blur-md">
+        <div class="space-y-1">
+          <h1 class="text-lg font-semibold tracking-tight text-white">
+            Rumah Memori 3D
+          </h1>
+          <p id="status-text" class="text-xs text-slate-300">
+            Vite + Three.js + Tailwind CSS aktif
+          </p>
+        </div>
+
+        <button
+          id="btn-test-tailwind"
+          type="button"
+          class="cursor-pointer rounded-lg bg-emerald-500 px-4 py-2 text-sm font-medium text-slate-950 shadow-md transition hover:bg-emerald-400 active:scale-95 focus:outline-none focus:ring-2 focus:ring-emerald-300"
+        >
+          Tes Tombol Tailwind
+        </button>
+      </div>
+    </main>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
