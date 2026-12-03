@@ -287,9 +287,103 @@ export function validateHttpsUrl(rawUrl, { allowEmpty = false } = {}) {
     if (parsed.protocol !== 'https:' || !parsed.hostname) {
       return { ok: false, error: 'Format URL https:// tidak valid.' };
     }
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host.endsWith('.localhost') ||
+      host === '127.0.0.1' ||
+      host === '0.0.0.0' ||
+      host === '::1' ||
+      host === '[::1]'
+    ) {
+      return {
+        ok: false,
+        error: 'Alamat lokal (localhost / 127.0.0.1) tidak diizinkan untuk tautan publik.',
+      };
+    }
     return { ok: true, value: parsed.toString() };
   } catch {
     return { ok: false, error: 'Format URL tidak valid.' };
+  }
+}
+
+/**
+ * Memverifikasi keamanan tautan melalui Vercel Serverless Function `/api/cek-link`.
+ *
+ * Jika dijalankan di Vite dev lokal (`localhost` / `127.0.0.1` tanpa `vercel dev`)
+ * dan endpoint `/api/cek-link` mengembalikan 404, otomatis melakukan fallback halus
+ * ke validasi `https://` sisi klien agar pengembangan lokal tetap lancar.
+ */
+export async function verifyLinkWithServer(rawUrl) {
+  const clientCheck = validateHttpsUrl(rawUrl, { allowEmpty: false });
+  if (!clientCheck.ok) {
+    return { ok: false, error: clientCheck.error };
+  }
+
+  const isLocalDev =
+    typeof window !== 'undefined' &&
+    ['localhost', '127.0.0.1'].includes(window.location.hostname);
+
+  try {
+    const response = await fetch('/api/cek-link', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: clientCheck.value }),
+    });
+
+    // Fallback halus saat pengembangan lokal dengan `npm run dev` (Vite tidak menjalankan /api)
+    if (response.status === 404 && isLocalDev) {
+      return {
+        ok: true,
+        verified: true,
+        mode: 'local-client-fallback',
+        url: clientCheck.value,
+      };
+    }
+
+    const contentType = response.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      if (isLocalDev) {
+        return {
+          ok: true,
+          verified: true,
+          mode: 'local-client-fallback',
+          url: clientCheck.value,
+        };
+      }
+      return {
+        ok: false,
+        error: 'Layanan validasi tautan (/api/cek-link) mengembalikan respons tidak valid.',
+      };
+    }
+
+    const data = await response.json();
+    if (!response.ok || !data?.ok || !data?.verified) {
+      return {
+        ok: false,
+        error: data?.error || 'Tautan ditolak oleh pemeriksaan keamanan server.',
+      };
+    }
+
+    return {
+      ok: true,
+      verified: true,
+      mode: data.mode || 'basic-validation',
+      url: data.url || clientCheck.value,
+    };
+  } catch (err) {
+    if (isLocalDev) {
+      return {
+        ok: true,
+        verified: true,
+        mode: 'local-client-fallback',
+        url: clientCheck.value,
+      };
+    }
+    return {
+      ok: false,
+      error: err?.message || 'Gagal menghubungi layanan validasi tautan (/api/cek-link).',
+    };
   }
 }
 

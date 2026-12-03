@@ -8,7 +8,7 @@
  */
 
 import { LIMITS } from '../config/limits.js';
-import { validateHttpsUrl } from '../config/rumah-store.js';
+import { validateHttpsUrl, verifyLinkWithServer } from '../config/rumah-store.js';
 
 let dialogEl = null;
 
@@ -280,15 +280,43 @@ export function openModalGerbang({ house, isOwner = false, onSaveGerbang = null 
 
         if (saveBtn) {
           saveBtn.disabled = true;
-          saveBtn.textContent = 'Menyimpan...';
+          saveBtn.textContent = 'Memeriksa keamanan...';
         }
 
         try {
+          let verifiedMindmapper = mmCheck.value;
+          if (verifiedMindmapper) {
+            const serverMm = await verifyLinkWithServer(verifiedMindmapper);
+            if (!serverMm.ok) {
+              feedbackMsg = `URL MindMapper: ${serverMm.error}`;
+              feedbackTone = 'error';
+              render();
+              return;
+            }
+            verifiedMindmapper = serverMm.url || verifiedMindmapper;
+          }
+
+          let verifiedMaps = mapCheck.value;
+          if (verifiedMaps) {
+            const serverMaps = await verifyLinkWithServer(verifiedMaps);
+            if (!serverMaps.ok) {
+              feedbackMsg = `URL Peta: ${serverMaps.error}`;
+              feedbackTone = 'error';
+              render();
+              return;
+            }
+            verifiedMaps = serverMaps.url || verifiedMaps;
+          }
+
+          if (saveBtn) {
+            saveBtn.textContent = 'Menyimpan...';
+          }
+
           activeHouse = await onSaveGerbang({
-            mindmapperUrl: mmCheck.value,
-            mapsUrl: mapCheck.value,
+            mindmapperUrl: verifiedMindmapper,
+            mapsUrl: verifiedMaps,
           });
-          feedbackMsg = 'URL portal gerbang berhasil diperbarui.';
+          feedbackMsg = 'URL portal gerbang lolos validasi & berhasil diperbarui.';
           feedbackTone = 'success';
           render();
         } catch (err) {

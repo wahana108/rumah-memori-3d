@@ -8,7 +8,7 @@
  */
 
 import { LIMITS } from '../config/limits.js';
-import { validateLinkInput } from '../config/rumah-store.js';
+import { validateLinkInput, verifyLinkWithServer } from '../config/rumah-store.js';
 import { getSlotMetaById } from '../config/territories.js';
 
 let dialogEl = null;
@@ -293,12 +293,27 @@ export function openModalRak({
 
         if (submitBtn) {
           submitBtn.disabled = true;
-          submitBtn.textContent = 'Menyimpan...';
+          submitBtn.textContent = 'Memeriksa keamanan...';
         }
 
         try {
-          activeHouse = await onAddLink(slotId, check.value);
-          feedbackMsg = 'Tautan berhasil disimpan ke rak.';
+          const serverCheck = await verifyLinkWithServer(check.value.url);
+          if (!serverCheck.ok) {
+            feedbackMsg = serverCheck.error || 'Tautan ditolak oleh validasi keamanan.';
+            feedbackTone = 'error';
+            render();
+            return;
+          }
+
+          if (submitBtn) {
+            submitBtn.textContent = 'Menyimpan...';
+          }
+
+          activeHouse = await onAddLink(slotId, {
+            title: check.value.title,
+            url: serverCheck.url || check.value.url,
+          });
+          feedbackMsg = 'Tautan lolos validasi & berhasil disimpan ke rak.';
           feedbackTone = 'success';
           render();
         } catch (err) {
