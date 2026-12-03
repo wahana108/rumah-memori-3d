@@ -1,71 +1,321 @@
+/**
+ * Entry point Rumah Memori 3D (Tahap 4: Integrasi Firebase, Login Opsional,
+ * Routing ?rumah=<slug>, & Dynamic Quota Control).
+ */
+
 import './style.css';
 import * as THREE from 'three';
+import { createHouseScene } from './engine/scene.js';
+import { setupControls } from './engine/controls.js';
+import { setupRaycaster } from './engine/raycaster.js';
+import { openModalRak, isModalRakOpen } from './ui/modal-rak.js';
+import { openModalGerbang, isModalGerbangOpen } from './ui/modal-gerbang.js';
+import { initAuthBar, isCreateHouseDialogOpen } from './ui/auth-bar.js';
+import {
+  addLinkToHouseSlot,
+  createDemoHouse,
+  deleteLinkFromHouseSlot,
+  fetchHouseBySlug,
+  sanitizeSlug,
+  updateHouseGerbang,
+} from './config/rumah-store.js';
 
 const container = document.getElementById('scene-container');
-const testButton = document.getElementById('btn-test-tailwind');
-const statusText = document.getElementById('status-text');
+const authBarContainer = document.getElementById('auth-bar-container');
+const houseTitleEl = document.getElementById('house-title');
+const houseSubtitleEl = document.getElementById('house-subtitle');
+const houseStatusDotEl = document.getElementById('house-status-dot');
+const toastBannerEl = document.getElementById('toast-banner');
+const resetButton = document.getElementById('btn-reset-pos');
+const toggleViewButton = document.getElementById('btn-toggle-view');
+const toggleViewIcon = document.getElementById('btn-toggle-view-icon');
+const toggleViewLabel = document.getElementById('btn-toggle-view-label');
+const hoverHint = document.getElementById('hover-hint');
 
-// Setup Scene, Camera, dan Renderer Three.js (verifikasi kerangka awal)
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0f172a);
+// State aplikasi terpusat
+let currentUser = null;
+let currentHouse = createDemoHouse();
+let toastTimer = null;
 
-const camera = new THREE.PerspectiveCamera(
-  60,
-  window.innerWidth / window.innerHeight,
-  0.1,
-  100
-);
-camera.position.z = 3.5;
+const isModalOpen = () =>
+  isModalRakOpen() || isModalGerbangOpen() || isCreateHouseDialogOpen();
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setSize(window.innerWidth, window.innerHeight);
-container.appendChild(renderer.domElement);
+const isCurrentUserOwner = () =>
+  Boolean(
+    currentUser &&
+      currentHouse &&
+      !currentHouse.isDemo &&
+      currentUser.uid === currentHouse.ownerId
+  );
 
-// Pencahayaan dasar
-const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
-scene.add(ambientLight);
+function showToast(message, tone = 'info') {
+  if (!toastBannerEl || !message) return;
 
-const directionalLight = new THREE.DirectionalLight(0xffffff, 1.4);
-directionalLight.position.set(3, 5, 4);
-scene.add(directionalLight);
+  window.clearTimeout(toastTimer);
+  toastBannerEl.textContent = message;
 
-// 1 Kubus berputar untuk verifikasi Three.js
-const palette = [0x10b981, 0x38bdf8, 0xf59e0b, 0xa855f7];
-let colorIndex = 0;
+  toastBannerEl.classList.remove(
+    'hidden',
+    'border-slate-700/80',
+    'border-emerald-400/60',
+    'border-rose-400/60',
+    'text-slate-100',
+    'text-emerald-200',
+    'text-rose-200'
+  );
 
-const geometry = new THREE.BoxGeometry(1.3, 1.3, 1.3);
-const material = new THREE.MeshStandardMaterial({
-  color: palette[colorIndex],
-  roughness: 0.35,
-  metalness: 0.15,
-});
-const cube = new THREE.Mesh(geometry, material);
-scene.add(cube);
-
-// Interaksi 1 tombol tes Tailwind CSS
-let clickCount = 0;
-testButton?.addEventListener('click', () => {
-  clickCount += 1;
-  colorIndex = (colorIndex + 1) % palette.length;
-  material.color.setHex(palette[colorIndex]);
-  if (statusText) {
-    statusText.textContent = `Tailwind & Three.js terverifikasi (klik #${clickCount})`;
+  if (tone === 'success') {
+    toastBannerEl.classList.add('border-emerald-400/60', 'text-emerald-200');
+  } else if (tone === 'error') {
+    toastBannerEl.classList.add('border-rose-400/60', 'text-rose-200');
+  } else {
+    toastBannerEl.classList.add('border-slate-700/80', 'text-slate-100');
   }
+
+  toastTimer = window.setTimeout(() => {
+    toastBannerEl.classList.add('hidden');
+  }, 3600);
+}
+
+function updateHouseHUD(loadingLabel = null) {
+  if (!houseTitleEl || !houseSubtitleEl || !houseStatusDotEl) return;
+
+  if (loadingLabel) {
+    houseTitleEl.textContent = loadingLabel;
+    houseSubtitleEl.textContent = 'Mengambil data dari Firestore...';
+    houseStatusDotEl.className = 'h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-sky-400';
+    return;
+  }
+
+  const ownerMode = isCurrentUserOwner();
+  houseTitleEl.textContent = currentHouse.name;
+
+  if (currentHouse.isDemo) {
+    houseSubtitleEl.textContent = 'Mode Baca • Data Demo Lokal';
+    houseStatusDotEl.className = 'h-2.5 w-2.5 shrink-0 rounded-full bg-amber-400';
+    document.title = 'Rumah Memori 3D — Rumah Demo';
+  } else if (ownerMode) {
+    houseSubtitleEl.textContent = `Mode Edit (Pemilik) • /?rumah=${currentHouse.slug}`;
+    houseStatusDotEl.className = 'h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-400';
+    document.title = `${currentHouse.name} — Rumah Memori 3D`;
+  } else {
+    houseSubtitleEl.textContent = `Mode Baca (Publik) • ${currentHouse.ownerName}`;
+    houseStatusDotEl.className = 'h-2.5 w-2.5 shrink-0 rounded-full bg-sky-400';
+    document.title = `${currentHouse.name} — Rumah Memori 3D`;
+  }
+}
+
+function getSlugFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  return sanitizeSlug(params.get('rumah') || '');
+}
+
+async function loadHouseFromUrl() {
+  const slug = getSlugFromUrl();
+
+  if (!slug) {
+    currentHouse = createDemoHouse();
+    updateHouseHUD();
+    authBar.refreshUI();
+    return;
+  }
+
+  updateHouseHUD(`Memuat "${slug}"...`);
+
+  try {
+    const loaded = await fetchHouseBySlug(slug);
+    if (loaded) {
+      currentHouse = loaded;
+      updateHouseHUD();
+      authBar.refreshUI();
+      return;
+    }
+
+    currentHouse = createDemoHouse();
+    updateHouseHUD();
+    authBar.refreshUI();
+    showToast(`Rumah "${slug}" tidak ditemukan. Menampilkan Rumah Demo.`, 'error');
+  } catch (err) {
+    currentHouse = createDemoHouse();
+    updateHouseHUD();
+    authBar.refreshUI();
+    showToast(
+      err?.message || 'Gagal memuat data rumah dari Firestore. Menampilkan Rumah Demo.',
+      'error'
+    );
+  }
+}
+
+function navigateToHouseSlug(slug) {
+  const cleanSlug = sanitizeSlug(slug);
+  const nextUrl = cleanSlug
+    ? `${window.location.pathname}?rumah=${encodeURIComponent(cleanSlug)}`
+    : window.location.pathname;
+  window.history.pushState({ slug: cleanSlug }, '', nextUrl);
+  loadHouseFromUrl();
+}
+
+// 1. Inisialisasi Dunia 3D Dasar (atap tetap solid utuh di semua mode)
+const {
+  scene,
+  camera,
+  renderer,
+  walkableObjects,
+  obstacleObjects,
+  interactiveObjects,
+  tapMarker,
+  updateVisuals,
+} = createHouseScene(container);
+
+function syncViewModeUI(mode) {
+  const isDrone = mode === 'drone';
+  if (!toggleViewButton) return;
+  toggleViewButton.setAttribute('aria-pressed', String(isDrone));
+
+  if (isDrone) {
+    if (toggleViewIcon) toggleViewIcon.textContent = '🚶';
+    if (toggleViewLabel) toggleViewLabel.textContent = 'Mode Jalan';
+    toggleViewButton.classList.remove(
+      'border-emerald-400/40',
+      'bg-slate-900/85',
+      'text-emerald-200',
+      'hover:bg-slate-800',
+      'hover:text-white'
+    );
+    toggleViewButton.classList.add(
+      'border-emerald-300',
+      'bg-emerald-500',
+      'text-slate-950',
+      'hover:bg-emerald-400',
+      'hover:text-slate-950'
+    );
+  } else {
+    if (toggleViewIcon) toggleViewIcon.textContent = '🛰️';
+    if (toggleViewLabel) toggleViewLabel.textContent = 'Mode Atas';
+    toggleViewButton.classList.remove(
+      'border-emerald-300',
+      'bg-emerald-500',
+      'text-slate-950',
+      'hover:bg-emerald-400',
+      'hover:text-slate-950'
+    );
+    toggleViewButton.classList.add(
+      'border-emerald-400/40',
+      'bg-slate-900/85',
+      'text-emerald-200',
+      'hover:bg-slate-800',
+      'hover:text-white'
+    );
+  }
+}
+
+// 2. Inisialisasi Kontrol Hybrid (Natural Game Look, Tap-to-Go, & Mode Atas/Drone)
+const controls = setupControls({
+  camera,
+  domElement: renderer.domElement,
+  tapMarker,
+  isBlockedByUI: isModalOpen,
+  onModeChange: syncViewModeUI,
 });
 
-// Responsif saat ukuran jendela berubah
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+// 3. Inisialisasi Raycaster Klik Objek (menghormati halangan dinding/atap & akses dalam ruangan)
+setupRaycaster({
+  camera,
+  domElement: renderer.domElement,
+  interactiveObjects,
+  walkableObjects,
+  obstacleObjects,
+  isBlockedByUI: isModalOpen,
+  onSelectSlot(slotId) {
+    openModalRak({
+      slotId,
+      house: currentHouse,
+      isOwner: isCurrentUserOwner(),
+      async onAddLink(targetSlotId, payload) {
+        const updated = await addLinkToHouseSlot(currentHouse, targetSlotId, payload);
+        currentHouse = updated;
+        return updated;
+      },
+      async onDeleteLink(targetSlotId, linkKey) {
+        const updated = await deleteLinkFromHouseSlot(currentHouse, targetSlotId, linkKey);
+        currentHouse = updated;
+        return updated;
+      },
+    });
+  },
+  onSelectGerbang() {
+    openModalGerbang({
+      house: currentHouse,
+      isOwner: isCurrentUserOwner(),
+      async onSaveGerbang(payload) {
+        const updated = await updateHouseGerbang(currentHouse, payload);
+        currentHouse = updated;
+        return updated;
+      },
+    });
+  },
+  onTapFloor(point) {
+    controls.moveTo(point);
+  },
+  onInteriorBlocked(label) {
+    showToast(`Masuk ke dalam rumah terlebih dahulu untuk mengakses ${label}.`, 'info');
+  },
+  onHoverChange(label) {
+    if (!hoverHint) return;
+    if (label) {
+      hoverHint.textContent = `Klik untuk membuka: ${label}`;
+      hoverHint.classList.remove('hidden');
+    } else {
+      hoverHint.classList.add('hidden');
+    }
+  },
 });
 
-// Loop animasi
+// 4. Inisialisasi Bar Autentikasi Opsional & Manajemen Rumah
+const authBar = initAuthBar({
+  container: authBarContainer,
+  getCurrentHouse: () => currentHouse,
+  onAuthStateChange(user) {
+    currentUser = user;
+    updateHouseHUD();
+  },
+  onHouseCreated(createdHouse) {
+    currentHouse = createdHouse;
+    const nextUrl = `${window.location.pathname}?rumah=${encodeURIComponent(createdHouse.slug)}`;
+    window.history.pushState({ slug: createdHouse.slug }, '', nextUrl);
+    updateHouseHUD();
+    authBar.refreshUI();
+  },
+  onNavigateToSlug: navigateToHouseSlug,
+  onToast: showToast,
+});
+
+// 5. Tombol Kontrol Cepat & Routing URL
+toggleViewButton?.addEventListener('click', () => {
+  controls.toggleViewMode();
+});
+
+resetButton?.addEventListener('click', () => {
+  controls.resetPosition();
+});
+
+window.addEventListener('popstate', () => {
+  loadHouseFromUrl();
+});
+
+// Muat rumah berdasarkan ?rumah=<slug> (tanpa mewajibkan login)
+loadHouseFromUrl();
+
+// 6. Render Loop Utama
+const clock = new THREE.Clock();
+
 function animate() {
   requestAnimationFrame(animate);
-  cube.rotation.x += 0.01;
-  cube.rotation.y += 0.015;
+  const delta = clock.getDelta();
+  const elapsed = clock.elapsedTime;
+
+  controls.update(delta);
+  updateVisuals(elapsed);
   renderer.render(scene, camera);
 }
 

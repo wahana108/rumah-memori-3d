@@ -1,8 +1,867 @@
 /**
- * Placeholder: Setup Three.js (kamera, pencahayaan, renderer, halaman & rumah 3D).
- * Implementasi penuh akan dikerjakan pada tahap MVP Rumah 3D.
+ * Setup Dunia 3D Dasar untuk Rumah Memori 3D (MVP v1.0 Low-Poly).
+ *
+ * Komponen spasial:
+ * - Jalan depan & Pintu Gerbang ("Gerbang Portal Eksternal")
+ * - Halaman depan berumput + jalur setapak + dekorasi low-poly ringan
+ * - 1 Bangunan Rumah sederhana dengan bukaan pintu lebar
+ * - 3 Objek Penyimpanan Interaktif:
+ *     1. rak-utama   (Rak Buku di dalam ruangan)
+ *     2. meja-kerja  (Meja Belajar di dalam ruangan)
+ *     3. papan-taman (Papan Informasi di halaman depan)
+ *
+ * Pencahayaan ringan tanpa shadow map berat agar FPS tetap stabil di HP & PC.
  */
 
-export function createHouseScene() {
-  // TODO: Implementasi scene rumah modular 3D
+import * as THREE from 'three';
+
+export const WORLD_CONFIG = Object.freeze({
+  startPosition: new THREE.Vector3(0, 1.65, 12.6),
+  startYaw: 0,
+  startPitch: -0.05,
+  eyeHeight: 1.65,
+  dronePosition: new THREE.Vector3(0, 14.5, 18.5),
+  droneYaw: 0,
+  dronePitch: -0.66,
+  houseInterior: {
+    minX: -6.0,
+    maxX: 6.0,
+    minZ: -9.5,
+    maxZ: 0.0,
+    maxY: 4.0,
+  },
+  bounds: {
+    minX: -10.5,
+    maxX: 10.5,
+    minZ: -8.6,
+    maxZ: 13.6,
+  },
+  droneBounds: {
+    minX: -18,
+    maxX: 18,
+    minZ: -12,
+    maxZ: 24,
+  },
+});
+
+/**
+ * Mengecek apakah posisi kamera saat ini berada di dalam ruangan rumah.
+ * Digunakan untuk memastikan rak di dalam rumah hanya dapat diakses dari dalam.
+ * @param {THREE.Camera} camera
+ * @returns {boolean}
+ */
+export function isCameraInsideHouse(camera) {
+  const { x, y, z } = camera.position;
+  const b = WORLD_CONFIG.houseInterior;
+  return x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ && y < b.maxY;
+}
+
+/**
+ * Membuat sprite label melayang dari Canvas 2D agar objek interaktif
+ * mudah dikenali baik di PC maupun perangkat mobile.
+ */
+function createFloatingLabel(text, accentColor = '#10b981') {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+
+  // Latar belakang pil semi-transparan
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const radius = 32;
+  const x = 16;
+  const y = 20;
+  const w = canvas.width - 32;
+  const h = canvas.height - 40;
+
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + w - radius, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+  ctx.lineTo(x + w, y + h - radius);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+  ctx.lineTo(x + radius, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
+
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.86)';
+  ctx.fill();
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = accentColor;
+  ctx.stroke();
+
+  // Titik penanda interaktif
+  ctx.beginPath();
+  ctx.arc(62, canvas.height / 2, 11, 0, Math.PI * 2);
+  ctx.fillStyle = accentColor;
+  ctx.fill();
+
+  // Teks label
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 34px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, canvas.width / 2 + 18, canvas.height / 2 + 2);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+
+  const material = new THREE.SpriteMaterial({
+    map: texture,
+    transparent: true,
+    depthTest: true,
+    depthWrite: false,
+  });
+
+  const sprite = new THREE.Sprite(material);
+  sprite.scale.set(2.1, 0.52, 1);
+  return sprite;
+}
+
+/**
+ * Membuat tekstur papan penanda 3D untuk Pintu Gerbang.
+ */
+function createSignTexture(title, subtitle, bgColor = '#0f172a', borderColor = '#38bdf8') {
+  const canvas = document.createElement('canvas');
+  canvas.width = 768;
+  canvas.height = 192;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = bgColor;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.strokeStyle = borderColor;
+  ctx.lineWidth = 10;
+  ctx.strokeRect(10, 10, canvas.width - 20, canvas.height - 20);
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 46px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(title, canvas.width / 2, 74);
+
+  ctx.fillStyle = '#7dd3fc';
+  ctx.font = '600 28px system-ui, -apple-system, sans-serif';
+  ctx.fillText(subtitle, canvas.width / 2, 134);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
+
+/**
+ * Mendaftarkan seluruh mesh anak dalam grup sebagai objek yang dapat diklik
+ * sekaligus menyimpan data emissive awal untuk efek highlight saat hover.
+ */
+function registerInteractiveGroup(
+  group,
+  { id, type, label, highlightColor = 0x10b981, isInterior = false }
+) {
+  group.userData = {
+    interactiveId: id,
+    interactiveType: type,
+    label,
+    highlightColor,
+    isInterior,
+    highlightMeshes: [],
+  };
+
+  group.traverse((child) => {
+    if (child.isMesh) {
+      child.userData.interactiveGroup = group;
+      if (child.material && 'emissive' in child.material) {
+        child.userData.baseEmissive = child.material.emissive.clone();
+        child.userData.baseEmissiveIntensity = child.material.emissiveIntensity ?? 0;
+        group.userData.highlightMeshes.push(child);
+      }
+    }
+  });
+
+  return group;
+}
+
+/**
+ * Mengatur efek highlight (emissive halus) pada objek interaktif.
+ */
+export function setInteractiveHighlight(group, active) {
+  if (!group?.userData?.highlightMeshes) return;
+  const color = group.userData.highlightColor ?? 0x10b981;
+
+  for (const mesh of group.userData.highlightMeshes) {
+    if (active) {
+      mesh.material.emissive.setHex(color);
+      mesh.material.emissiveIntensity = 0.35;
+    } else if (mesh.userData.baseEmissive) {
+      mesh.material.emissive.copy(mesh.userData.baseEmissive);
+      mesh.material.emissiveIntensity = mesh.userData.baseEmissiveIntensity ?? 0;
+    }
+  }
+}
+
+/**
+ * Membuat pohon low-poly ringan sebagai dekorasi halaman.
+ */
+function createLowPolyTree(x, z, scale = 1) {
+  const tree = new THREE.Group();
+  tree.position.set(x, 0, z);
+
+  const trunk = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.18 * scale, 0.25 * scale, 1.4 * scale, 6),
+    new THREE.MeshLambertMaterial({ color: 0x7c4a2d })
+  );
+  trunk.position.y = 0.7 * scale;
+  tree.add(trunk);
+
+  const foliage1 = new THREE.Mesh(
+    new THREE.ConeGeometry(1.1 * scale, 1.9 * scale, 7),
+    new THREE.MeshLambertMaterial({ color: 0x2f855a })
+  );
+  foliage1.position.y = 2.0 * scale;
+  tree.add(foliage1);
+
+  const foliage2 = new THREE.Mesh(
+    new THREE.ConeGeometry(0.82 * scale, 1.5 * scale, 7),
+    new THREE.MeshLambertMaterial({ color: 0x38a169 })
+  );
+  foliage2.position.y = 2.95 * scale;
+  tree.add(foliage2);
+
+  return tree;
+}
+
+/**
+ * Membuat semak low-poly di sekitar halaman/pagar.
+ */
+function createBush(x, z, radius = 0.5) {
+  const bush = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(radius, 0),
+    new THREE.MeshLambertMaterial({ color: 0x2f855a })
+  );
+  bush.position.set(x, radius * 0.65, z);
+  bush.scale.set(1.2, 0.85, 1.1);
+  return bush;
+}
+
+/**
+ * Membangun Pintu Gerbang Portal Eksternal di bagian selatan halaman (z = 9.5).
+ */
+function buildPortalGate(floatingSprites) {
+  const gateGroup = new THREE.Group();
+  gateGroup.position.set(0, 0, 9.5);
+
+  const pillarMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.75 });
+  const beamMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65 });
+  const lanternMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x0284c7,
+    emissiveIntensity: 0.85,
+    roughness: 0.2,
+  });
+
+  // Dua pilar gerbang kiri & kanan (bukaan lebar 4.2m agar mudah dilewati)
+  [-2.1, 2.1].forEach((px) => {
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.4, 0.75), pillarMat.clone());
+    base.position.set(px, 0.2, 0);
+    gateGroup.add(base);
+
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.55, 2.8, 0.55), pillarMat.clone());
+    pillar.position.set(px, 1.6, 0);
+    gateGroup.add(pillar);
+
+    const lantern = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), lanternMat.clone());
+    lantern.position.set(px, 3.25, 0);
+    gateGroup.add(lantern);
+  });
+
+  // Palang atas gerbang
+  const archBeam = new THREE.Mesh(new THREE.BoxGeometry(5.1, 0.35, 0.45), beamMat.clone());
+  archBeam.position.set(0, 3.05, 0);
+  gateGroup.add(archBeam);
+
+  // Papan penanda jelas di kedua sisi gerbang
+  const signTex = createSignTexture(
+    'GERBANG PORTAL EKSTERNAL',
+    'Klik untuk keluar ke MindMapper / Peta'
+  );
+  const signMat = new THREE.MeshStandardMaterial({
+    map: signTex,
+    roughness: 0.4,
+    emissive: 0x0ea5e9,
+    emissiveIntensity: 0.12,
+  });
+  const signSideMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7 });
+
+  const signBoard = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.95, 0.16), [
+    signSideMat,
+    signSideMat,
+    signSideMat,
+    signSideMat,
+    signMat,
+    signMat.clone(),
+  ]);
+  signBoard.position.set(0, 3.68, 0);
+  gateGroup.add(signBoard);
+
+  // Label melayang
+  const label = createFloatingLabel('Gerbang Portal', '#38bdf8');
+  label.position.set(0, 4.55, 0);
+  label.userData.baseY = 4.55;
+  label.userData.phase = 0;
+  gateGroup.add(label);
+  floatingSprites.push(label);
+
+  return registerInteractiveGroup(gateGroup, {
+    id: 'gerbang-portal',
+    type: 'gerbang',
+    label: 'Gerbang Portal Eksternal',
+    highlightColor: 0x38bdf8,
+  });
+}
+
+/**
+ * Membangun Objek Interaktif #1: rak-utama (Rak Buku di dalam ruangan).
+ */
+function buildRakUtama(floatingSprites) {
+  const group = new THREE.Group();
+  group.position.set(-2.5, 0.05, -8.35);
+
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.75 });
+  const backMat = new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.8 });
+
+  // Rangka utama rak buku
+  const backPanel = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.5, 0.12), backMat);
+  backPanel.position.set(0, 1.25, -0.26);
+  group.add(backPanel);
+
+  [-1.1, 1.1].forEach((sx) => {
+    const side = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.5, 0.64), woodMat.clone());
+    side.position.set(sx, 1.25, 0);
+    group.add(side);
+  });
+
+  // 5 ambalan rak
+  const shelfHeights = [0.06, 0.66, 1.26, 1.86, 2.46];
+  shelfHeights.forEach((sy) => {
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(2.32, 0.1, 0.64), woodMat.clone());
+    shelf.position.set(0, sy, 0);
+    group.add(shelf);
+  });
+
+  // Deretan buku warna-warni sebagai jangkar memori visual
+  const bookColors = [0xef4444, 0x3b82f6, 0x10b981, 0xf59e0b, 0x8b5cf6, 0xec4899, 0x14b8a6];
+  [0.12, 0.72, 1.32, 1.92].forEach((baseY, rowIdx) => {
+    for (let i = 0; i < 8; i += 1) {
+      const bookHeight = 0.36 + ((i + rowIdx) % 3) * 0.06;
+      const bookMat = new THREE.MeshStandardMaterial({
+        color: bookColors[(i + rowIdx * 2) % bookColors.length],
+        roughness: 0.55,
+      });
+      const book = new THREE.Mesh(new THREE.BoxGeometry(0.18, bookHeight, 0.42), bookMat);
+      book.position.set(-0.84 + i * 0.23, baseY + bookHeight / 2, 0.04);
+      group.add(book);
+    }
+  });
+
+  const label = createFloatingLabel('Rak Buku Utama', '#10b981');
+  label.position.set(0, 3.0, 0.1);
+  label.userData.baseY = 3.0;
+  label.userData.phase = 1.4;
+  group.add(label);
+  floatingSprites.push(label);
+
+  return registerInteractiveGroup(group, {
+    id: 'rak-utama',
+    type: 'slot',
+    label: 'Rak Buku Utama',
+    highlightColor: 0x10b981,
+    isInterior: true,
+  });
+}
+
+/**
+ * Membangun Objek Interaktif #2: meja-kerja (Meja Belajar di dalam ruangan).
+ */
+function buildMejaKerja(floatingSprites) {
+  const group = new THREE.Group();
+  group.position.set(3.2, 0.05, -5.6);
+  group.rotation.y = -Math.PI * 0.38;
+
+  const deskTopMat = new THREE.MeshStandardMaterial({ color: 0xb07d4f, roughness: 0.65 });
+  const legMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 });
+
+  // Daun meja
+  const top = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.12, 1.05), deskTopMat);
+  top.position.set(0, 0.85, 0);
+  group.add(top);
+
+  // 4 Kaki meja
+  [
+    [-0.92, -0.42],
+    [0.92, -0.42],
+    [-0.92, 0.42],
+    [0.92, 0.42],
+  ].forEach(([lx, lz]) => {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.82, 0.1), legMat.clone());
+    leg.position.set(lx, 0.41, lz);
+    group.add(leg);
+  });
+
+  // Laptop / layar belajar
+  const laptopBase = new THREE.Mesh(
+    new THREE.BoxGeometry(0.55, 0.04, 0.38),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4 })
+  );
+  laptopBase.position.set(-0.2, 0.93, 0.05);
+  group.add(laptopBase);
+
+  const laptopScreen = new THREE.Mesh(
+    new THREE.BoxGeometry(0.55, 0.36, 0.04),
+    new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.45,
+      roughness: 0.25,
+    })
+  );
+  laptopScreen.position.set(-0.2, 1.11, -0.13);
+  laptopScreen.rotation.x = -0.18;
+  group.add(laptopScreen);
+
+  // Lampu meja hangat
+  const lampStand = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.04, 0.12, 0.42, 8),
+    new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.5 })
+  );
+  lampStand.position.set(0.68, 1.12, -0.2);
+  group.add(lampStand);
+
+  const lampShade = new THREE.Mesh(
+    new THREE.ConeGeometry(0.2, 0.24, 8),
+    new THREE.MeshStandardMaterial({
+      color: 0xfbbf24,
+      emissive: 0xd97706,
+      emissiveIntensity: 0.55,
+      roughness: 0.3,
+    })
+  );
+  lampShade.position.set(0.68, 1.38, -0.2);
+  group.add(lampShade);
+
+  // Tumpukan catatan/dokumen
+  const stack = new THREE.Mesh(
+    new THREE.BoxGeometry(0.38, 0.12, 0.28),
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.8 })
+  );
+  stack.position.set(0.35, 0.97, 0.2);
+  stack.rotation.y = 0.2;
+  group.add(stack);
+
+  // Kursi sederhana di depan meja
+  const chairSeat = new THREE.Mesh(
+    new THREE.BoxGeometry(0.6, 0.08, 0.58),
+    new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.7 })
+  );
+  chairSeat.position.set(-0.1, 0.48, 0.82);
+  group.add(chairSeat);
+
+  const chairBack = new THREE.Mesh(
+    new THREE.BoxGeometry(0.6, 0.52, 0.08),
+    new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.7 })
+  );
+  chairBack.position.set(-0.1, 0.76, 1.07);
+  group.add(chairBack);
+
+  const label = createFloatingLabel('Meja Belajar', '#f59e0b');
+  label.position.set(0, 2.05, 0);
+  label.userData.baseY = 2.05;
+  label.userData.phase = 2.8;
+  group.add(label);
+  floatingSprites.push(label);
+
+  return registerInteractiveGroup(group, {
+    id: 'meja-kerja',
+    type: 'slot',
+    label: 'Meja Belajar',
+    highlightColor: 0xf59e0b,
+    isInterior: true,
+  });
+}
+
+/**
+ * Membangun Objek Interaktif #3: papan-taman (Papan Informasi di halaman depan).
+ */
+function buildPapanTaman(floatingSprites) {
+  const group = new THREE.Group();
+  group.position.set(-3.3, 0, 5.2);
+  group.rotation.y = 0.42;
+
+  const postMat = new THREE.MeshStandardMaterial({ color: 0x784824, roughness: 0.8 });
+  const boardMat = new THREE.MeshStandardMaterial({ color: 0xd9a066, roughness: 0.75 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.75 });
+
+  // Dua tiang penyangga
+  [-0.78, 0.78].forEach((px) => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.05, 0.14), postMat.clone());
+    post.position.set(px, 1.02, 0);
+    group.add(post);
+  });
+
+  // Bingkai & papan kayu
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(1.75, 1.15, 0.12), postMat.clone());
+  frame.position.set(0, 1.48, 0);
+  group.add(frame);
+
+  const cork = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.94, 0.15), boardMat);
+  cork.position.set(0, 1.48, 0);
+  group.add(cork);
+
+  // Kertas catatan warna-warni di papan
+  const notes = [
+    { x: -0.42, y: 1.62, c: 0xfef08a },
+    { x: 0.08, y: 1.58, c: 0xbae6fd },
+    { x: 0.48, y: 1.44, c: 0xbbf7d0 },
+    { x: -0.22, y: 1.24, c: 0xfecdd3 },
+  ];
+  notes.forEach((n) => {
+    const paper = new THREE.Mesh(
+      new THREE.BoxGeometry(0.32, 0.28, 0.04),
+      new THREE.MeshStandardMaterial({ color: n.c, roughness: 0.6 })
+    );
+    paper.position.set(n.x, n.y, 0.085);
+    group.add(paper);
+  });
+
+  // Atap mini pelindung papan
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.12, 0.62), roofMat);
+  roof.position.set(0, 2.14, 0);
+  roof.rotation.x = 0.15;
+  group.add(roof);
+
+  const label = createFloatingLabel('Papan Taman', '#a855f7');
+  label.position.set(0, 2.75, 0);
+  label.userData.baseY = 2.75;
+  label.userData.phase = 4.1;
+  group.add(label);
+  floatingSprites.push(label);
+
+  return registerInteractiveGroup(group, {
+    id: 'papan-taman',
+    type: 'slot',
+    label: 'Papan Informasi Taman',
+    highlightColor: 0xa855f7,
+  });
+}
+
+/**
+ * Membangun bangunan rumah sederhana dengan bukaan pintu lebar.
+ */
+function buildHouse(walkableObjects, obstacleObjects) {
+  const house = new THREE.Group();
+
+  // Lantai dalam rumah + teras depan (walkable)
+  const floorMat = new THREE.MeshLambertMaterial({ color: 0xd6bfa2 });
+  const houseFloor = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.1, 10.2), floorMat);
+  houseFloor.position.set(0, 0.0, -4.4);
+  houseFloor.userData.walkable = true;
+  house.add(houseFloor);
+  walkableObjects.push(houseFloor);
+
+  // Karpet ruang tamu (walkable dekoratif)
+  const rug = new THREE.Mesh(
+    new THREE.BoxGeometry(4.2, 0.02, 3.0),
+    new THREE.MeshLambertMaterial({ color: 0x3b82f6 })
+  );
+  rug.position.set(0, 0.06, -4.6);
+  rug.userData.walkable = true;
+  house.add(rug);
+  walkableObjects.push(rug);
+
+  // Dinding luar/dalam warna krem hangat
+  const wallMat = new THREE.MeshLambertMaterial({ color: 0xf1e9da });
+  const trimMat = new THREE.MeshLambertMaterial({ color: 0x7c4a2d });
+  const glassMat = new THREE.MeshLambertMaterial({ color: 0x93c5fd });
+
+  const addWall = (w, h, d, x, y, z, mat = wallMat) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(x, y, z);
+    house.add(mesh);
+    obstacleObjects.push(mesh);
+    return mesh;
+  };
+
+  // Dinding depan (z = 0) dengan bukaan pintu lebar (x: -1.8 sampai +1.8, tinggi 3.1m)
+  addWall(4.2, 4.0, 0.35, -3.9, 2.0, 0);
+  addWall(4.2, 4.0, 0.35, 3.9, 2.0, 0);
+  addWall(3.6, 0.9, 0.35, 0, 3.55, 0);
+
+  // Kusen pintu depan
+  addWall(0.18, 3.1, 0.42, -1.8, 1.55, 0, trimMat);
+  addWall(0.18, 3.1, 0.42, 1.8, 1.55, 0, trimMat);
+  addWall(3.8, 0.18, 0.42, 0, 3.1, 0, trimMat);
+
+  // Jendela depan kiri & kanan (juga dimasukkan ke obstacle agar klik tidak menembus kaca)
+  [-3.9, 3.9].forEach((wx) => {
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.25, 0.42), trimMat);
+    frame.position.set(wx, 2.15, 0);
+    house.add(frame);
+    obstacleObjects.push(frame);
+
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(1.48, 1.02, 0.45), glassMat);
+    glass.position.set(wx, 2.15, 0);
+    house.add(glass);
+    obstacleObjects.push(glass);
+  });
+
+  // Dinding kiri, kanan, belakang
+  addWall(0.35, 4.0, 9.5, -6.0, 2.0, -4.75);
+  addWall(0.35, 4.0, 9.5, 6.0, 2.0, -4.75);
+  addWall(12.35, 4.0, 0.35, 0, 2.0, -9.5);
+
+  // Jendela belakang agar ruangan terasa terang
+  const backWinFrame = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.35, 0.42), trimMat);
+  backWinFrame.position.set(2.4, 2.25, -9.5);
+  house.add(backWinFrame);
+  obstacleObjects.push(backWinFrame);
+
+  const backWinGlass = new THREE.Mesh(new THREE.BoxGeometry(2.35, 1.1, 0.45), glassMat);
+  backWinGlass.position.set(2.4, 2.25, -9.5);
+  house.add(backWinGlass);
+  obstacleObjects.push(backWinGlass);
+
+  // Plafon & atap solid utuh (selalu terlihat termasuk di Mode Atas dan menghalangi raycast dari luar)
+  const ceiling = new THREE.Mesh(
+    new THREE.BoxGeometry(12.2, 0.16, 9.7),
+    new THREE.MeshLambertMaterial({ color: 0xe7dcc8 })
+  );
+  ceiling.position.set(0, 4.02, -4.75);
+  house.add(ceiling);
+  obstacleObjects.push(ceiling);
+
+  const roof = new THREE.Mesh(
+    new THREE.ConeGeometry(9.6, 3.2, 4),
+    new THREE.MeshLambertMaterial({ color: 0xb45309 })
+  );
+  roof.position.set(0, 5.65, -4.75);
+  roof.rotation.y = Math.PI / 4;
+  roof.scale.set(1.06, 1, 0.88);
+  house.add(roof);
+  obstacleObjects.push(roof);
+
+  // Lampu gantung ruang tamu (tanpa shadow map agar tetap super ringan)
+  const ceilingLamp = new THREE.Mesh(
+    new THREE.SphereGeometry(0.24, 10, 8),
+    new THREE.MeshStandardMaterial({
+      color: 0xfef3c7,
+      emissive: 0xfde68a,
+      emissiveIntensity: 0.9,
+    })
+  );
+  ceilingLamp.position.set(0, 3.65, -4.6);
+  house.add(ceilingLamp);
+
+  const interiorLight = new THREE.PointLight(0xfff1d6, 1.1, 16);
+  interiorLight.position.set(0, 3.3, -4.6);
+  house.add(interiorLight);
+
+  return house;
+}
+
+/**
+ * Membuat indikator cincin di tanah saat user menggunakan Tap-to-Go.
+ */
+function createTapMarker() {
+  const group = new THREE.Group();
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.22, 0.36, 24),
+    new THREE.MeshBasicMaterial({
+      color: 0x34d399,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.9,
+    })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  group.add(ring);
+
+  const dot = new THREE.Mesh(
+    new THREE.CircleGeometry(0.1, 16),
+    new THREE.MeshBasicMaterial({
+      color: 0xa7f3d0,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.85,
+    })
+  );
+  dot.rotation.x = -Math.PI / 2;
+  group.add(dot);
+
+  group.position.y = 0.08;
+  group.visible = false;
+  return group;
+}
+
+/**
+ * Membuat dan menginisialisasi seluruh scene Rumah Memori 3D.
+ * @param {HTMLElement} container
+ */
+export function createHouseScene(container) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x93c5fd);
+  scene.fog = new THREE.Fog(0xbfdbfe, 30, 78);
+
+  const camera = new THREE.PerspectiveCamera(
+    60,
+    window.innerWidth / window.innerHeight,
+    0.1,
+    120
+  );
+  camera.rotation.order = 'YXZ';
+  camera.position.copy(WORLD_CONFIG.startPosition);
+  camera.rotation.y = WORLD_CONFIG.startYaw;
+  camera.rotation.x = WORLD_CONFIG.startPitch;
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  container.appendChild(renderer.domElement);
+
+  // Pencahayaan ringan & nyaman (tanpa shadow map berat untuk FPS stabil di HP)
+  const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x3f6212, 0.85);
+  scene.add(hemiLight);
+
+  const ambientLight = new THREE.AmbientLight(0xffffff, 0.45);
+  scene.add(ambientLight);
+
+  const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
+  sunLight.position.set(10, 18, 12);
+  scene.add(sunLight);
+
+  const walkableObjects = [];
+  const obstacleObjects = [];
+  const interactiveObjects = [];
+  const floatingSprites = [];
+
+  // 1. Tanah halaman berumput
+  const grass = new THREE.Mesh(
+    new THREE.PlaneGeometry(44, 34),
+    new THREE.MeshLambertMaterial({ color: 0x5ea352 })
+  );
+  grass.rotation.x = -Math.PI / 2;
+  grass.position.set(0, -0.02, -1);
+  grass.userData.walkable = true;
+  scene.add(grass);
+  walkableObjects.push(grass);
+
+  // 2. Jalan aspal depan + marka jalan
+  const road = new THREE.Mesh(
+    new THREE.PlaneGeometry(44, 5.2),
+    new THREE.MeshLambertMaterial({ color: 0x334155 })
+  );
+  road.rotation.x = -Math.PI / 2;
+  road.position.set(0, 0.0, 12.6);
+  road.userData.walkable = true;
+  scene.add(road);
+  walkableObjects.push(road);
+
+  const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+  for (let sx = -14; sx <= 14; sx += 3.5) {
+    const stripe = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.16), stripeMat);
+    stripe.rotation.x = -Math.PI / 2;
+    stripe.position.set(sx, 0.015, 12.6);
+    scene.add(stripe);
+  }
+
+  // Jalur setapak dari gerbang ke pintu rumah (walkable)
+  const pathway = new THREE.Mesh(
+    new THREE.BoxGeometry(2.6, 0.04, 10.6),
+    new THREE.MeshLambertMaterial({ color: 0xcbd5e1 })
+  );
+  pathway.position.set(0, 0.01, 5.2);
+  pathway.userData.walkable = true;
+  scene.add(pathway);
+  walkableObjects.push(pathway);
+
+  // Pagar depan kiri & kanan mengapit gerbang
+  const fenceMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+  [-6.9, 6.9].forEach((fx) => {
+    const fenceRail = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.95, 0.2), fenceMat);
+    fenceRail.position.set(fx, 0.48, 9.5);
+    scene.add(fenceRail);
+    obstacleObjects.push(fenceRail);
+  });
+
+  // Pagar samping kiri & kanan batas halaman
+  [-11.2, 11.2].forEach((fx) => {
+    const sideFence = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.95, 20.5), fenceMat);
+    sideFence.position.set(fx, 0.48, -0.75);
+    scene.add(sideFence);
+    obstacleObjects.push(sideFence);
+  });
+
+  // Dekorasi pohon & semak low-poly ringan
+  scene.add(createLowPolyTree(-8.4, 6.6, 1.15));
+  scene.add(createLowPolyTree(8.2, 6.8, 1.05));
+  scene.add(createLowPolyTree(-8.8, -1.8, 1.25));
+  scene.add(createLowPolyTree(8.6, -2.5, 1.1));
+  scene.add(createBush(-4.8, 8.3, 0.55));
+  scene.add(createBush(4.8, 8.2, 0.52));
+  scene.add(createBush(4.3, 1.4, 0.45));
+  scene.add(createBush(-4.4, 1.3, 0.48));
+
+  // 3. Bangunan Rumah
+  const house = buildHouse(walkableObjects, obstacleObjects);
+  scene.add(house);
+
+  // 4. Pintu Gerbang Portal Eksternal & 3 Objek Penyimpanan Interaktif
+  const gerbang = buildPortalGate(floatingSprites);
+  const rakUtama = buildRakUtama(floatingSprites);
+  const mejaKerja = buildMejaKerja(floatingSprites);
+  const papanTaman = buildPapanTaman(floatingSprites);
+
+  [gerbang, rakUtama, mejaKerja, papanTaman].forEach((obj) => {
+    scene.add(obj);
+    interactiveObjects.push(obj);
+  });
+
+  // 5. Penanda titik tujuan Tap-to-Go
+  const tapMarker = createTapMarker();
+  scene.add(tapMarker);
+
+  // Animasi halus untuk label melayang & penanda Tap-to-Go
+  function updateVisuals(elapsedTime) {
+    for (const sprite of floatingSprites) {
+      sprite.position.y = sprite.userData.baseY + Math.sin(elapsedTime * 2.2 + sprite.userData.phase) * 0.08;
+    }
+    if (tapMarker.visible) {
+      const pulse = 1 + Math.sin(elapsedTime * 6) * 0.14;
+      tapMarker.scale.set(pulse, 1, pulse);
+    }
+  }
+
+  function handleResize() {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  }
+
+  window.addEventListener('resize', handleResize);
+
+  return {
+    scene,
+    camera,
+    renderer,
+    walkableObjects,
+    obstacleObjects,
+    interactiveObjects,
+    tapMarker,
+    updateVisuals,
+    dispose() {
+      window.removeEventListener('resize', handleResize);
+      renderer.dispose();
+    },
+  };
 }

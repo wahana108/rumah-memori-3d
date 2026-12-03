@@ -1,9 +1,8 @@
 /**
- * Konfigurasi & kerangka inisialisasi Firebase (Auth & Cloud Firestore).
+ * Inisialisasi aktif Firebase Auth (Google Login) & Cloud Firestore.
  *
  * Catatan:
  * - Membaca variabel lingkungan dari `.env` dengan prefix `VITE_FIREBASE_...`.
- * - Belum melakukan pemanggilan jaringan aktif pada tahap kerangka awal.
  * - Sesuai kebijakan "Zero-Upload" di docs/CONTEXT.md, Firebase Storage sengaja
  *   tidak diinisialisasi pada fase awal.
  */
@@ -40,20 +39,26 @@ let db = null;
 let googleProvider = null;
 
 /**
- * Menginisialisasi instance Firebase Auth & Firestore secara aman (lazy/idempotent).
- * Akan mengembalikan null jika `.env` belum dikonfigurasi.
+ * Menginisialisasi instance Firebase Auth & Firestore secara aman (idempotent).
+ * Mengembalikan null jika `.env` belum dikonfigurasi.
  */
 export function initFirebase() {
   if (!isFirebaseConfigured()) {
     return { app: null, auth: null, db: null, googleProvider: null };
   }
 
-  app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-  auth = getAuth(app);
-  db = getFirestore(app);
-  googleProvider = new GoogleAuthProvider();
+  if (!app) {
+    app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+    auth = getAuth(app);
+    db = getFirestore(app);
+    googleProvider = new GoogleAuthProvider();
+    googleProvider.setCustomParameters({ prompt: 'select_account' });
+  }
 
   return { app, auth, db, googleProvider };
 }
+
+// Aktifkan otomatis saat modul dimuat bila `.env` sudah diisi
+initFirebase();
 
 export { app, auth, db, googleProvider };
