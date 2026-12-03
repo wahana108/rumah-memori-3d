@@ -1,6 +1,6 @@
 /**
- * Entry point Rumah Memori 3D (Tahap 4: Integrasi Firebase, Login Opsional,
- * Routing ?rumah=<slug>, & Dynamic Quota Control).
+ * Entry point Rumah Memori 3D (Tahap 5: Identitas Visual Otomatis,
+ * Personalisasi Ringan Pemilik, Integrasi Firebase, & Dynamic Quota Control).
  */
 
 import './style.css';
@@ -8,8 +8,10 @@ import * as THREE from 'three';
 import { createHouseScene } from './engine/scene.js';
 import { setupControls } from './engine/controls.js';
 import { setupRaycaster } from './engine/raycaster.js';
+import { resolveHouseIdentity } from './engine/identity.js';
 import { openModalRak, isModalRakOpen } from './ui/modal-rak.js';
 import { openModalGerbang, isModalGerbangOpen } from './ui/modal-gerbang.js';
+import { openModalTema, isModalTemaOpen } from './ui/modal-tema.js';
 import { initAuthBar, isCreateHouseDialogOpen } from './ui/auth-bar.js';
 import {
   addLinkToHouseSlot,
@@ -18,10 +20,12 @@ import {
   fetchHouseBySlug,
   sanitizeSlug,
   updateHouseGerbang,
+  updateHouseTheme,
 } from './config/rumah-store.js';
 
 const container = document.getElementById('scene-container');
 const authBarContainer = document.getElementById('auth-bar-container');
+const houseEmblemEl = document.getElementById('house-emblem');
 const houseTitleEl = document.getElementById('house-title');
 const houseSubtitleEl = document.getElementById('house-subtitle');
 const houseStatusDotEl = document.getElementById('house-status-dot');
@@ -38,7 +42,10 @@ let currentHouse = createDemoHouse();
 let toastTimer = null;
 
 const isModalOpen = () =>
-  isModalRakOpen() || isModalGerbangOpen() || isCreateHouseDialogOpen();
+  isModalRakOpen() ||
+  isModalGerbangOpen() ||
+  isModalTemaOpen() ||
+  isCreateHouseDialogOpen();
 
 const isCurrentUserOwner = () =>
   Boolean(
@@ -77,31 +84,55 @@ function showToast(message, tone = 'info') {
   }, 3600);
 }
 
-function updateHouseHUD(loadingLabel = null) {
+// 1. Inisialisasi Dunia 3D Dasar (atap tetap solid utuh di semua mode)
+const {
+  scene,
+  camera,
+  renderer,
+  walkableObjects,
+  obstacleObjects,
+  interactiveObjects,
+  tapMarker,
+  applyHouseTheme,
+  updateVisuals,
+} = createHouseScene(container);
+
+/**
+ * Menyinkronkan identitas visual 3D (warna tembok, langit/kabut, papan emblem)
+ * dan tampilan HUD atas kiri berdasarkan state `currentHouse` saat ini.
+ */
+function syncHouseVisualsAndHUD(loadingLabel = null) {
   if (!houseTitleEl || !houseSubtitleEl || !houseStatusDotEl) return;
 
   if (loadingLabel) {
     houseTitleEl.textContent = loadingLabel;
     houseSubtitleEl.textContent = 'Mengambil data dari Firestore...';
-    houseStatusDotEl.className = 'h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-sky-400';
+    houseStatusDotEl.className = 'h-2 w-2 shrink-0 animate-pulse rounded-full bg-sky-400';
     return;
   }
 
+  const identity = resolveHouseIdentity(currentHouse);
+  applyHouseTheme(identity);
+
+  if (houseEmblemEl) {
+    houseEmblemEl.textContent = identity.emblemEmoji;
+  }
+
   const ownerMode = isCurrentUserOwner();
-  houseTitleEl.textContent = currentHouse.name;
+  houseTitleEl.textContent = identity.nama;
 
   if (currentHouse.isDemo) {
     houseSubtitleEl.textContent = 'Mode Baca • Data Demo Lokal';
-    houseStatusDotEl.className = 'h-2.5 w-2.5 shrink-0 rounded-full bg-amber-400';
-    document.title = 'Rumah Memori 3D — Rumah Demo';
+    houseStatusDotEl.className = 'h-2 w-2 shrink-0 rounded-full bg-amber-400';
+    document.title = `${identity.emblemEmoji} ${identity.nama} — Rumah Memori 3D`;
   } else if (ownerMode) {
     houseSubtitleEl.textContent = `Mode Edit (Pemilik) • /?rumah=${currentHouse.slug}`;
-    houseStatusDotEl.className = 'h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-400';
-    document.title = `${currentHouse.name} — Rumah Memori 3D`;
+    houseStatusDotEl.className = 'h-2 w-2 shrink-0 rounded-full bg-emerald-400';
+    document.title = `${identity.emblemEmoji} ${identity.nama} — Rumah Memori 3D`;
   } else {
     houseSubtitleEl.textContent = `Mode Baca (Publik) • ${currentHouse.ownerName}`;
-    houseStatusDotEl.className = 'h-2.5 w-2.5 shrink-0 rounded-full bg-sky-400';
-    document.title = `${currentHouse.name} — Rumah Memori 3D`;
+    houseStatusDotEl.className = 'h-2 w-2 shrink-0 rounded-full bg-sky-400';
+    document.title = `${identity.emblemEmoji} ${identity.nama} — Rumah Memori 3D`;
   }
 }
 
@@ -115,29 +146,29 @@ async function loadHouseFromUrl() {
 
   if (!slug) {
     currentHouse = createDemoHouse();
-    updateHouseHUD();
+    syncHouseVisualsAndHUD();
     authBar.refreshUI();
     return;
   }
 
-  updateHouseHUD(`Memuat "${slug}"...`);
+  syncHouseVisualsAndHUD(`Memuat "${slug}"...`);
 
   try {
     const loaded = await fetchHouseBySlug(slug);
     if (loaded) {
       currentHouse = loaded;
-      updateHouseHUD();
+      syncHouseVisualsAndHUD();
       authBar.refreshUI();
       return;
     }
 
     currentHouse = createDemoHouse();
-    updateHouseHUD();
+    syncHouseVisualsAndHUD();
     authBar.refreshUI();
     showToast(`Rumah "${slug}" tidak ditemukan. Menampilkan Rumah Demo.`, 'error');
   } catch (err) {
     currentHouse = createDemoHouse();
-    updateHouseHUD();
+    syncHouseVisualsAndHUD();
     authBar.refreshUI();
     showToast(
       err?.message || 'Gagal memuat data rumah dari Firestore. Menampilkan Rumah Demo.',
@@ -154,18 +185,6 @@ function navigateToHouseSlug(slug) {
   window.history.pushState({ slug: cleanSlug }, '', nextUrl);
   loadHouseFromUrl();
 }
-
-// 1. Inisialisasi Dunia 3D Dasar (atap tetap solid utuh di semua mode)
-const {
-  scene,
-  camera,
-  renderer,
-  walkableObjects,
-  obstacleObjects,
-  interactiveObjects,
-  tapMarker,
-  updateVisuals,
-} = createHouseScene(container);
 
 function syncViewModeUI(mode) {
   const isDrone = mode === 'drone';
@@ -271,22 +290,37 @@ setupRaycaster({
   },
 });
 
-// 4. Inisialisasi Bar Autentikasi Opsional & Manajemen Rumah
+// 4. Inisialisasi Bar Autentikasi Opsional, Manajemen Rumah & Tombol Atur Tampilan
 const authBar = initAuthBar({
   container: authBarContainer,
   getCurrentHouse: () => currentHouse,
+  isCurrentUserOwner,
   onAuthStateChange(user) {
     currentUser = user;
-    updateHouseHUD();
+    syncHouseVisualsAndHUD();
   },
   onHouseCreated(createdHouse) {
     currentHouse = createdHouse;
     const nextUrl = `${window.location.pathname}?rumah=${encodeURIComponent(createdHouse.slug)}`;
     window.history.pushState({ slug: createdHouse.slug }, '', nextUrl);
-    updateHouseHUD();
+    syncHouseVisualsAndHUD();
     authBar.refreshUI();
   },
   onNavigateToSlug: navigateToHouseSlug,
+  onOpenTema() {
+    if (!isCurrentUserOwner()) return;
+    openModalTema({
+      house: currentHouse,
+      async onSaveTema(payload) {
+        const updated = await updateHouseTheme(currentHouse, payload);
+        currentHouse = updated;
+        syncHouseVisualsAndHUD();
+        authBar.refreshUI();
+        showToast('Tampilan rumah berhasil diperbarui!', 'success');
+        return updated;
+      },
+    });
+  },
   onToast: showToast,
 });
 

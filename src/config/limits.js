@@ -15,7 +15,7 @@ export const DEFAULT_LIMITS = Object.freeze({
   maxLinksPerSlot: 10,
 
   // Batas panjang karakter input
-  maxHouseNameLength: 60,
+  maxHouseNameLength: 40,
   maxTitleLength: 80,
   maxDescriptionLength: 200,
   maxUrlLength: 500,

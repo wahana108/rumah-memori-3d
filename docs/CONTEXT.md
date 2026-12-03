@@ -57,13 +57,51 @@ rumah-memori-3d/
     ├── main.js                # Inisialisasi aplikasi & routing parameter URL (?rumah=...)
     ├── config/
     │   ├── firebase.js        # Inisialisasi Firebase Auth & Firestore
-    │   └── limits.js          # Parameter dinamis batas kuota user (max rumah, max link, dll)
+    │   ├── limits.js          # Parameter dinamis batas kuota user (max rumah, max link, dll)
+    │   └── rumah-store.js     # Layanan CRUD koleksi Firestore `rumah_users` & validasi kuota
     ├── engine/
-    │   ├── scene.js           # Setup Three.js (kamera, cahaya, renderer, halaman & rumah)
-    │   ├── controls.js        # Kontrol Hybrid (WASD/Mouse di PC + Tap-to-Go/Touch di HP)
-    │   └── raycaster.js       # Deteksi klik objek 3D (Rak, Meja, Pintu Gerbang)
+    │   ├── scene.js           # Setup Three.js (kamera, cahaya, renderer, halaman, rumah & tema)
+    │   ├── controls.js        # Kontrol Hybrid (WASD/Mouse di PC + Tap-to-Go/Touch di HP + Mode Atas)
+    │   ├── raycaster.js       # Deteksi klik objek 3D (menghormati halangan dinding/atap)
+    │   └── identity.js        # Generator identitas visual otomatis berbasis hash ID (Zero-Upload)
     └── ui/
-        ├── modal-rak.js       # Pop-up daftar tautan saat rak diklik & form tambah link
-        ├── modal-gerbang.js   # Pop-up portal eksternal saat gerbang diklik
-        └── auth-bar.js        # Tombol login opsional & status user
+        ├── modal-rak.js       # Pop-up daftar tautan saat rak diklik & form tambah/hapus link
+        ├── modal-gerbang.js   # Pop-up portal eksternal saat gerbang diklik & edit portal
+        ├── modal-tema.js      # Panel personalisasi ringan (Nama/Topik, Emoji, Warna Tembok/Langit)
+        └── auth-bar.js        # Tombol login opsional, manajemen rumah & tombol Atur Tampilan
 ```
+
+---
+
+## 5. Roadmap Pengembangan Lanjutan & Visi Pulau
+
+Bagian ini menyimpan arah jangka panjang proyek agar visi tetap terjaga saat pengembangan dilanjutkan pada sesi berikutnya.
+
+### 1. Status Terkini (Selesai hingga Tahap 4)
+* Mesin 3D *low-poly* dasar (jalan depan, gerbang portal, halaman, 1 rumah terbuka, `rak-utama`, `meja-kerja`, `papan-taman`).
+* Kontrol navigasi hybrid PC (`WASD`/Panah + *Natural Game Look* mouse drag) & HP (*Tap-to-Go* + *touch drag*), serta **Mode Atas (Bird's-Eye View)** dengan atap rumah tetap solid/utuh dan raycaster yang menghormati halangan dinding/atap.
+* Login Google opsional (`auth-bar.js`), routing `/?rumah=<slug>`, dan baca/tulis koleksi Firestore `rumah_users` dengan proteksi kuota (`src/config/limits.js`).
+
+### 2. Tahap 5 (Sedang Dikerjakan) — Identitas Visual Otomatis & Personalisasi Ringan
+* **Identitas Visual Otomatis (`src/engine/identity.js`):** Hash deterministik dari `slug` atau `ownerId` menghasilkan tema default unik (`warnaTembok`, `warnaLangit`, dan `emblemEmoji` besar via `THREE.CanvasTexture`, tetap mematuhi kebijakan **Zero-Upload**).
+* **Personalisasi Ringan Pemilik (`src/ui/modal-tema.js`):** Pemilik rumah dapat mengubah **Nama/Topik Rumah** (maks. 40 karakter), memilih **Emblem Emoji**, serta preset **Warna Tembok** dan **Warna Langit** dengan pembaruan visual 3D secara *real-time*.
+
+### 3. Tahap 6 (Berikutnya) — Peta Pulau 3D (*Fixed Territory*)
+Mengembangkan ruang 1 rumah menjadi **Peta Pulau 3D** dengan **4 bangunan esensial di koordinat permanen** agar otak memiliki jangkar spasial tetap (*Method of Loci*):
+* **Rumah Tinggal (Selatan / Pusat):** Catatan personal, arsip umum, MindMapper.
+* **Sekolah / Perpustakaan (Timur):** Ilmu pengetahuan, CCL E-Book, CCL Playlist.
+* **Taman / Sanctuary (Barat):** Kesehatan, kontemplasi, CCL Latihan.
+* **Bengkel / Gubuk Ladang (Utara):** Proyek, pekerjaan, finansial.
+* **Aturan Teritori & Jelajah Publik:**
+  * Posisi teritori permanen **tidak boleh saling menggantikan**.
+  * Tambahkan tombol pojok **"Jelajah Publik"** yang melakukan query hemat kuota (`isPublic == true`, `limit(10)`) agar tetap aman dalam batas Spark Plan.
+
+### 4. Tahap 7 — Deploy Produksi v1.0 & Keamanan Tautan
+* Deploy produksi **v1.0** ke **Vercel** (*auto-deploy* dari GitHub).
+* Aktivasi Vercel Serverless Function **`/api/cek-link.js`** untuk validasi keamanan URL eksternal sebelum tautan disimpan.
+* Penerapan **Firestore Security Rules** produksi pada sisi server.
+
+### 5. Tahap 8 (Ekspansi Masa Depan)
+* **Komentar / Buku Tamu Terbatas:** Pemilik rumah dapat menghapus atau menyembunyikan komentar; dibatasi jumlah komentar per hari & jeda waktu (*cooldown*) melalui parameter global (`system_config/limits`) serta validasi ketat di Firestore Rules untuk mencegah *spam* dan kebocoran kuota.
+* **Pintu Kamar / Gerbang Terkunci:** Secara *default* terbuka; tertutup otomatis jika pemilik memasang kata sandi (*password*) sederhana.
+* **Ekspansi Bangunan Gelombang 2:** Penambahan bangunan baru (Rumah Sakit, Taman Bermain, dll.) pada slot lahan kosong di pulau tanpa menggeser 4 teritori esensial.

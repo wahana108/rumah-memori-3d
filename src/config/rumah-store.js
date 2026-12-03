@@ -21,6 +21,7 @@ import {
 } from 'firebase/firestore';
 import { db, isFirebaseConfigured } from './firebase.js';
 import { LIMITS } from './limits.js';
+import { isValidHexColor } from '../engine/identity.js';
 
 export const HOUSES_COLLECTION = 'rumah_users';
 
@@ -49,10 +50,16 @@ export function createDemoHouse() {
   return {
     id: 'demo',
     slug: 'demo',
+    nama: 'Rumah Demo (Contoh)',
     name: 'Rumah Demo (Contoh)',
     ownerId: null,
     ownerName: 'Rumah Memori 3D',
     isDemo: true,
+    tema: {
+      warnaTembok: '#f1e9da',
+      warnaLangit: '#93c5fd',
+      emblemEmoji: '🏡',
+    },
     slots: {
       'rak-utama': [
         {
@@ -234,13 +241,22 @@ export function validateLinkInput({ title, url, currentCount }) {
 
 function normalizeHouseDoc(docId, data) {
   const rawSlots = data?.slots || {};
+  const rawTema = data?.tema || {};
+  const resolvedName = data?.nama || data?.name || `Rumah ${docId}`;
+
   return {
     id: docId,
     slug: data?.slug || docId,
-    name: data?.name || `Rumah ${docId}`,
+    nama: resolvedName,
+    name: resolvedName,
     ownerId: data?.ownerId || null,
     ownerName: data?.ownerName || 'Pemilik Rumah',
     isDemo: false,
+    tema: {
+      warnaTembok: isValidHexColor(rawTema.warnaTembok) ? rawTema.warnaTembok : '',
+      warnaLangit: isValidHexColor(rawTema.warnaLangit) ? rawTema.warnaLangit : '',
+      emblemEmoji: typeof rawTema.emblemEmoji === 'string' ? rawTema.emblemEmoji.trim() : '',
+    },
     slots: {
       'rak-utama': Array.isArray(rawSlots['rak-utama']) ? rawSlots['rak-utama'] : [],
       'meja-kerja': Array.isArray(rawSlots['meja-kerja']) ? rawSlots['meja-kerja'] : [],
@@ -343,9 +359,11 @@ export async function createUserHouse(user, { name, slug }) {
 
   const payload = {
     slug: cleanSlug,
+    nama: cleanName,
     name: cleanName,
     ownerId: user.uid,
     ownerName: user.displayName || 'Pemilik Rumah',
+    tema: {},
     slots: {
       'rak-utama': [],
       'meja-kerja': [],
@@ -467,5 +485,57 @@ export async function updateHouseGerbang(house, { mindmapperUrl, mapsUrl }) {
   return {
     ...house,
     gerbang: nextGerbang,
+  };
+}
+
+/**
+ * Memperbarui nama/topik dan personalisasi tema visual rumah di Firestore (khusus pemilik).
+ */
+export async function updateHouseTheme(house, { nama, tema }) {
+  assertFirestoreReady();
+  if (!house || house.isDemo) {
+    throw new Error('Rumah demo bersifat baca-saja.');
+  }
+
+  const cleanNama = String(nama || '').trim();
+  if (!cleanNama) {
+    throw new Error('Nama / Topik rumah wajib diisi.');
+  }
+  if (cleanNama.length > LIMITS.maxHouseNameLength) {
+    throw new Error(`Nama / Topik rumah maksimal ${LIMITS.maxHouseNameLength} karakter.`);
+  }
+
+  const warnaTembok = String(tema?.warnaTembok || '').trim();
+  const warnaLangit = String(tema?.warnaLangit || '').trim();
+  const emblemEmoji = String(tema?.emblemEmoji || '').trim().slice(0, 8);
+
+  if (warnaTembok && !isValidHexColor(warnaTembok)) {
+    throw new Error('Format warna tembok tidak valid.');
+  }
+  if (warnaLangit && !isValidHexColor(warnaLangit)) {
+    throw new Error('Format warna langit tidak valid.');
+  }
+  if (!emblemEmoji) {
+    throw new Error('Silakan pilih 1 Emblem Emoji.');
+  }
+
+  const nextTema = {
+    warnaTembok,
+    warnaLangit,
+    emblemEmoji,
+  };
+
+  await updateDoc(doc(db, HOUSES_COLLECTION, house.id), {
+    nama: cleanNama,
+    name: cleanNama,
+    tema: nextTema,
+    updatedAt: serverTimestamp(),
+  });
+
+  return {
+    ...house,
+    nama: cleanNama,
+    name: cleanNama,
+    tema: nextTema,
   };
 }

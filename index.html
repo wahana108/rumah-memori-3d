@@ -9,14 +9,23 @@
     <!-- Kanvas Dunia 3D -->
     <div id="scene-container" class="fixed inset-0 h-full w-full touch-none"></div>
 
-    <!-- HUD Atas Kiri: Identitas Rumah Aktif -->
+    <!-- HUD Atas Kiri: Identitas Rumah Aktif (Emblem Emoji + Nama/Topik) -->
     <header class="pointer-events-none fixed top-3 left-3 z-10 max-w-[48vw] sm:top-4 sm:left-4 sm:max-w-xs">
-      <div class="pointer-events-auto inline-flex items-center gap-2.5 rounded-xl border border-slate-700/70 bg-slate-900/80 px-3.5 py-2 shadow-lg backdrop-blur-md">
-        <span id="house-status-dot" class="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-400"></span>
+      <div class="pointer-events-auto inline-flex items-center gap-2.5 rounded-xl border border-slate-700/70 bg-slate-900/80 px-3 py-2 shadow-lg backdrop-blur-md">
+        <span
+          id="house-emblem"
+          class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-400/40 bg-slate-800/90 text-lg leading-none"
+          aria-hidden="true"
+        >
+          🏡
+        </span>
         <div class="min-w-0">
-          <h1 id="house-title" class="truncate text-xs font-bold tracking-tight text-white sm:text-sm">
-            Rumah Demo (Contoh)
-          </h1>
+          <div class="flex items-center gap-1.5">
+            <span id="house-status-dot" class="h-2 w-2 shrink-0 rounded-full bg-emerald-400"></span>
+            <h1 id="house-title" class="truncate text-xs font-bold tracking-tight text-white sm:text-sm">
+              Rumah Demo (Contoh)
+            </h1>
+          </div>
           <p id="house-subtitle" class="truncate text-[10px] text-slate-300 sm:text-[11px]">
             Mode Baca • Data Demo Lokal
           </p>

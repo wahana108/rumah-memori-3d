@@ -153,6 +153,102 @@ function createSignTexture(title, subtitle, bgColor = '#0f172a', borderColor = '
 }
 
 /**
+ * Membuat tekstur CanvasTexture untuk Papan Nama & Emblem Emoji besar di fasad rumah.
+ * Sepenuhnya lokal (Zero-Upload, tanpa file gambar eksternal).
+ */
+function createHouseIdentityTexture(nama = 'Rumah Memori 3D', emblemEmoji = '🏡') {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 320;
+  const ctx = canvas.getContext('2d');
+
+  // Latar belakang papan kayu/slate gelap kontras
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Bingkai ganda hangat
+  ctx.strokeStyle = '#fbbf24';
+  ctx.lineWidth = 12;
+  ctx.strokeRect(12, 12, canvas.width - 24, canvas.height - 24);
+
+  ctx.strokeStyle = 'rgba(251, 191, 36, 0.32)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(28, 28, canvas.width - 56, canvas.height - 56);
+
+  // Lingkaran latar Emblem Emoji di kiri
+  const badgeX = 165;
+  const badgeY = canvas.height / 2;
+  ctx.beginPath();
+  ctx.arc(badgeX, badgeY, 102, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(30, 41, 59, 0.95)';
+  ctx.fill();
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = '#38bdf8';
+  ctx.stroke();
+
+  // Emblem Emoji besar
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '126px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+  ctx.fillText(emblemEmoji || '🏡', badgeX, badgeY + 8);
+
+  // Label kecil di atas judul
+  const textX = 310;
+  const maxTextWidth = canvas.width - textX - 52;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#fbbf24';
+  ctx.font = '700 26px system-ui, -apple-system, sans-serif';
+  ctx.fillText('RUMAH MEMORI 3D', textX, 92);
+
+  // Nama / Topik Rumah (wrap otomatis hingga 2 baris agar selalu rapi & terbaca)
+  const cleanName = String(nama || 'Rumah Memori 3D').trim() || 'Rumah Memori 3D';
+  let fontSize = cleanName.length > 24 ? 46 : 56;
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = `800 ${fontSize}px system-ui, -apple-system, sans-serif`;
+
+  const words = cleanName.split(/\s+/);
+  const lines = [];
+  let currentLine = '';
+
+  for (const word of words) {
+    const candidate = currentLine ? `${currentLine} ${word}` : word;
+    if (ctx.measureText(candidate).width <= maxTextWidth || !currentLine) {
+      currentLine = candidate;
+    } else {
+      lines.push(currentLine);
+      currentLine = word;
+    }
+  }
+  if (currentLine) lines.push(currentLine);
+
+  const visibleLines = lines.slice(0, 2);
+  if (lines.length > 2) {
+    visibleLines[1] = `${visibleLines[1].slice(0, -1)}…`;
+  }
+
+  // Kecilkan sedikit jika satu baris masih melebihi lebar
+  while (
+    fontSize > 34 &&
+    visibleLines.some((line) => ctx.measureText(line).width > maxTextWidth)
+  ) {
+    fontSize -= 2;
+    ctx.font = `800 ${fontSize}px system-ui, -apple-system, sans-serif`;
+  }
+
+  if (visibleLines.length === 1) {
+    ctx.fillText(visibleLines[0], textX, 184);
+  } else {
+    ctx.fillText(visibleLines[0], textX, 158);
+    ctx.fillText(visibleLines[1], textX, 222);
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/**
  * Mendaftarkan seluruh mesh anak dalam grup sebagai objek yang dapat diklik
  * sekaligus menyimpan data emissive awal untuk efek highlight saat hover.
  */
@@ -650,6 +746,27 @@ function buildHouse(walkableObjects, obstacleObjects) {
   house.add(roof);
   obstacleObjects.push(roof);
 
+  // Papan Identitas Rumah (Emblem Emoji besar + Nama/Topik Rumah) di atas pintu depan
+  const initialIdentityTex = createHouseIdentityTexture('Rumah Memori 3D', '🏡');
+  const emblemSignMat = new THREE.MeshStandardMaterial({
+    map: initialIdentityTex,
+    roughness: 0.38,
+    emissive: 0x1e293b,
+    emissiveIntensity: 0.25,
+  });
+  const signEdgeMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7 });
+  const houseSignBoard = new THREE.Mesh(new THREE.BoxGeometry(4.6, 1.44, 0.14), [
+    signEdgeMat,
+    signEdgeMat,
+    signEdgeMat,
+    signEdgeMat,
+    emblemSignMat,
+    signEdgeMat,
+  ]);
+  houseSignBoard.position.set(0, 3.88, 0.26);
+  house.add(houseSignBoard);
+  obstacleObjects.push(houseSignBoard);
+
   // Lampu gantung ruang tamu (tanpa shadow map agar tetap super ringan)
   const ceilingLamp = new THREE.Mesh(
     new THREE.SphereGeometry(0.24, 10, 8),
@@ -666,7 +783,7 @@ function buildHouse(walkableObjects, obstacleObjects) {
   interiorLight.position.set(0, 3.3, -4.6);
   house.add(interiorLight);
 
-  return house;
+  return { house, wallMat, emblemSignMat };
 }
 
 /**
@@ -813,7 +930,7 @@ export function createHouseScene(container) {
   scene.add(createBush(-4.4, 1.3, 0.48));
 
   // 3. Bangunan Rumah
-  const house = buildHouse(walkableObjects, obstacleObjects);
+  const { house, wallMat, emblemSignMat } = buildHouse(walkableObjects, obstacleObjects);
   scene.add(house);
 
   // 4. Pintu Gerbang Portal Eksternal & 3 Objek Penyimpanan Interaktif
@@ -850,6 +967,33 @@ export function createHouseScene(container) {
 
   window.addEventListener('resize', handleResize);
 
+  /**
+   * Menerapkan tema visual (warna tembok, warna langit/kabut, emblem emoji & nama rumah)
+   * secara real-time tanpa perlu reload halaman.
+   */
+  function applyHouseTheme({ nama, warnaTembok, warnaLangit, fogHex, emblemEmoji }) {
+    if (warnaTembok) {
+      wallMat.color.set(warnaTembok);
+    }
+
+    if (warnaLangit) {
+      scene.background.set(warnaLangit);
+      const skyTint = new THREE.Color(warnaLangit).lerp(new THREE.Color(0xffffff), 0.45);
+      hemiLight.color.copy(skyTint);
+    }
+
+    if (fogHex || warnaLangit) {
+      scene.fog.color.set(fogHex || warnaLangit);
+    }
+
+    if (emblemSignMat) {
+      const prevMap = emblemSignMat.map;
+      emblemSignMat.map = createHouseIdentityTexture(nama, emblemEmoji);
+      emblemSignMat.needsUpdate = true;
+      prevMap?.dispose();
+    }
+  }
+
   return {
     scene,
     camera,
@@ -858,9 +1002,11 @@ export function createHouseScene(container) {
     obstacleObjects,
     interactiveObjects,
     tapMarker,
+    applyHouseTheme,
     updateVisuals,
     dispose() {
       window.removeEventListener('resize', handleResize);
+      emblemSignMat.map?.dispose();
       renderer.dispose();
     },
   };

@@ -84,17 +84,21 @@ export function isCreateHouseDialogOpen() {
  * @param {object} options
  * @param {HTMLElement} options.container
  * @param {() => object | null} options.getCurrentHouse
+ * @param {() => boolean} [options.isCurrentUserOwner]
  * @param {(user: import('firebase/auth').User | null, userHouses: object[]) => void} options.onAuthStateChange
  * @param {(house: object) => void} options.onHouseCreated
  * @param {(slug: string) => void} options.onNavigateToSlug
+ * @param {() => void} [options.onOpenTema]
  * @param {(message: string, tone?: 'info' | 'success' | 'error') => void} options.onToast
  */
 export function initAuthBar({
   container,
   getCurrentHouse,
+  isCurrentUserOwner = () => false,
   onAuthStateChange,
   onHouseCreated,
   onNavigateToSlug,
+  onOpenTema = () => {},
   onToast = () => {},
 }) {
   let currentUser = null;
@@ -299,6 +303,7 @@ export function initAuthBar({
     const canCreateMore = userHouses.length < LIMITS.maxHousesPerUser;
     const currentHouse = getCurrentHouse?.();
     const isViewingOwnHouse = Boolean(myHouse && currentHouse?.slug === myHouse.slug);
+    const ownerEditingCurrent = Boolean(isCurrentUserOwner?.());
 
     const avatarHtml = currentUser.photoURL
       ? `<img src="${escapeHtml(currentUser.photoURL)}" alt="" referrerpolicy="no-referrer" class="h-6 w-6 rounded-full border border-slate-600 object-cover" />`
@@ -321,6 +326,19 @@ export function initAuthBar({
                 class="cursor-pointer rounded-lg bg-emerald-500 px-2.5 py-1.5 text-[11px] font-bold text-slate-950 transition hover:bg-emerald-400 active:scale-95"
               >
                 + Buat Rumah Saya
+              </button>`
+            : ''
+        }
+
+        ${
+          ownerEditingCurrent
+            ? `<button
+                id="btn-open-tema"
+                type="button"
+                title="Ubah nama, emblem emoji, warna tembok & langit rumah"
+                class="cursor-pointer rounded-lg border border-amber-400/50 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/25 active:scale-95"
+              >
+                🎨 Atur Tampilan
               </button>`
             : ''
         }
@@ -362,6 +380,10 @@ export function initAuthBar({
 
     container.querySelector('#btn-create-house')?.addEventListener('click', () => {
       openCreateHouseModal();
+    });
+
+    container.querySelector('#btn-open-tema')?.addEventListener('click', () => {
+      onOpenTema();
     });
 
     container.querySelector('#btn-goto-my-house')?.addEventListener('click', () => {
@@ -416,12 +438,12 @@ export function initAuthBar({
         }
       }
 
-      render();
       onAuthStateChange(currentUser, userHouses);
+      render();
     });
   } else {
-    render();
     onAuthStateChange(null, []);
+    render();
   }
 
   return {
