@@ -23,7 +23,7 @@ export const TERRITORIES = Object.freeze({
     gateSubtitle: 'Klik untuk portal eksternal MindMapper / Peta',
     accentHex: '#10b981',
     roofHex: '#b45309',
-    islandPos: { x: 0, z: 8.6 },
+    islandPos: { x: 0, z: 10.5 },
     slots: {
       'rak-utama': {
         id: 'rak-utama',
@@ -61,7 +61,7 @@ export const TERRITORIES = Object.freeze({
     gateSubtitle: 'Wilayah Timur • Ilmu Pengetahuan & CCL',
     accentHex: '#3b82f6',
     roofHex: '#1d4ed8',
-    islandPos: { x: 10.6, z: -0.4 },
+    islandPos: { x: 13.5, z: -0.5 },
     slots: {
       'rak-utama': {
         id: 'sekolah__rak-utama',
@@ -99,7 +99,7 @@ export const TERRITORIES = Object.freeze({
     gateSubtitle: 'Wilayah Barat • Kesehatan & Kontemplasi',
     accentHex: '#14b8a6',
     roofHex: '#15803d',
-    islandPos: { x: -10.6, z: -0.4 },
+    islandPos: { x: -13.5, z: -0.5 },
     slots: {
       'rak-utama': {
         id: 'taman__rak-utama',
@@ -137,7 +137,7 @@ export const TERRITORIES = Object.freeze({
     gateSubtitle: 'Wilayah Utara • Proyek, Kerja & Finansial',
     accentHex: '#f59e0b',
     roofHex: '#78350f',
-    islandPos: { x: 0, z: -9.8 },
+    islandPos: { x: 0, z: -12.0 },
     slots: {
       'rak-utama': {
         id: 'bengkel__rak-utama',

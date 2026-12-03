@@ -118,6 +118,27 @@
       id="island-controls-bar"
       class="fixed right-3 bottom-3 z-10 hidden flex-wrap items-center justify-end gap-2 sm:right-4 sm:bottom-4"
     >
+      <div class="flex items-center overflow-hidden rounded-xl border border-teal-400/40 bg-slate-900/85 shadow-lg backdrop-blur-md">
+        <button
+          id="btn-island-zoom-out"
+          type="button"
+          aria-label="Perkecil Peta Pulau"
+          title="Zoom Out (−)"
+          class="flex min-h-11 min-w-11 cursor-pointer items-center justify-center border-r border-slate-700/80 text-base font-bold text-teal-200 transition hover:bg-slate-800 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-teal-400"
+        >
+          −
+        </button>
+        <button
+          id="btn-island-zoom-in"
+          type="button"
+          aria-label="Perbesar Peta Pulau"
+          title="Zoom In (+)"
+          class="flex min-h-11 min-w-11 cursor-pointer items-center justify-center text-base font-bold text-teal-200 transition hover:bg-slate-800 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-teal-400"
+        >
+          +
+        </button>
+      </div>
+
       <button
         id="btn-reset-island"
         type="button"

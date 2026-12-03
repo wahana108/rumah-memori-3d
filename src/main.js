@@ -46,6 +46,8 @@ const buildingControlsBar = document.getElementById('building-controls-bar');
 const islandControlsBar = document.getElementById('island-controls-bar');
 const resetButton = document.getElementById('btn-reset-pos');
 const resetIslandButton = document.getElementById('btn-reset-island');
+const islandZoomInButton = document.getElementById('btn-island-zoom-in');
+const islandZoomOutButton = document.getElementById('btn-island-zoom-out');
 const toggleViewButton = document.getElementById('btn-toggle-view');
 const toggleViewIcon = document.getElementById('btn-toggle-view-icon');
 const toggleViewLabel = document.getElementById('btn-toggle-view-label');
@@ -191,7 +193,7 @@ function syncStageUI() {
 
   if (controlsHintEl) {
     controlsHintEl.innerHTML = isIsland
-      ? '<p><strong class="text-white">Peta Pulau:</strong> Drag untuk putar • Scroll untuk zoom</p><p><strong class="text-white">4 Teritori Tetap:</strong> Klik salah satu bangunan untuk masuk</p>'
+      ? '<p><strong class="text-white">Peta Pulau:</strong> Drag untuk putar • Scroll / Cubit 2 jari / +/- untuk zoom</p><p><strong class="text-white">4 Teritori Tetap:</strong> Klik salah satu bangunan untuk masuk</p>'
       : '<p><strong class="text-white">PC:</strong> WASD / Panah untuk jalan • Drag untuk menoleh</p><p><strong class="text-white">HP / PC:</strong> Tap lantai untuk meluncur • Masuk rumah untuk klik rak</p>';
   }
 }
@@ -495,6 +497,14 @@ resetIslandButton?.addEventListener('click', () => {
   island.resetOrbit();
 });
 
+islandZoomInButton?.addEventListener('click', () => {
+  island.zoomIn();
+});
+
+islandZoomOutButton?.addEventListener('click', () => {
+  island.zoomOut();
+});
+
 window.addEventListener('popstate', () => {
   loadHouseFromUrl();
 });
@@ -511,7 +521,7 @@ function animate() {
   const elapsed = clock.elapsedTime;
 
   if (activeStage === 'island') {
-    island.update(elapsed);
+    island.update(elapsed, delta);
     renderer.render(island.scene, island.camera);
   } else {
     controls.update(delta);

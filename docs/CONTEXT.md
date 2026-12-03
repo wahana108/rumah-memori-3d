@@ -58,9 +58,11 @@ rumah-memori-3d/
     ├── config/
     │   ├── firebase.js        # Inisialisasi Firebase Auth & Firestore
     │   ├── limits.js          # Parameter dinamis batas kuota user (max rumah, max link, dll)
-    │   └── rumah-store.js     # Layanan CRUD koleksi Firestore `rumah_users` & validasi kuota
+    │   ├── territories.js     # Definisi 4 Teritori Tetap (koordinat, slot & identitas wilayah)
+    │   └── rumah-store.js     # Layanan CRUD koleksi Firestore `rumah_users` & cache Jelajah Publik
     ├── engine/
-    │   ├── scene.js           # Setup Three.js (kamera, cahaya, renderer, halaman, rumah & tema)
+    │   ├── scene.js           # Setup Three.js bangunan (kamera, cahaya, renderer, halaman, rumah & tema)
+    │   ├── island-scene.js    # Scene Peta Pulau 3D organik (4 teritori tetap, orbit, pinch/wheel zoom)
     │   ├── controls.js        # Kontrol Hybrid (WASD/Mouse di PC + Tap-to-Go/Touch di HP + Mode Atas)
     │   ├── raycaster.js       # Deteksi klik objek 3D (menghormati halangan dinding/atap)
     │   └── identity.js        # Generator identitas visual otomatis berbasis hash ID (Zero-Upload)
@@ -68,6 +70,7 @@ rumah-memori-3d/
         ├── modal-rak.js       # Pop-up daftar tautan saat rak diklik & form tambah/hapus link
         ├── modal-gerbang.js   # Pop-up portal eksternal saat gerbang diklik & edit portal
         ├── modal-tema.js      # Panel personalisasi ringan (Nama/Topik, Emoji, Warna Tembok/Langit)
+        ├── modal-jelajah.js   # Menu Jelajah Publik hemat kuota (isPublic == true, limit 10, cache sesi)
         └── auth-bar.js        # Tombol login opsional, manajemen rumah & tombol Atur Tampilan
 ```
 
@@ -82,19 +85,24 @@ Bagian ini menyimpan arah jangka panjang proyek agar visi tetap terjaga saat pen
 * Kontrol navigasi hybrid PC (`WASD`/Panah + *Natural Game Look* mouse drag) & HP (*Tap-to-Go* + *touch drag*), serta **Mode Atas (Bird's-Eye View)** dengan atap rumah tetap solid/utuh dan raycaster yang menghormati halangan dinding/atap.
 * Login Google opsional (`auth-bar.js`), routing `/?rumah=<slug>`, dan baca/tulis koleksi Firestore `rumah_users` dengan proteksi kuota (`src/config/limits.js`).
 
-### 2. Tahap 5 (Sedang Dikerjakan) — Identitas Visual Otomatis & Personalisasi Ringan
+### 2. Tahap 5 (Selesai) — Identitas Visual Otomatis & Personalisasi Ringan
 * **Identitas Visual Otomatis (`src/engine/identity.js`):** Hash deterministik dari `slug` atau `ownerId` menghasilkan tema default unik (`warnaTembok`, `warnaLangit`, dan `emblemEmoji` besar via `THREE.CanvasTexture`, tetap mematuhi kebijakan **Zero-Upload**).
 * **Personalisasi Ringan Pemilik (`src/ui/modal-tema.js`):** Pemilik rumah dapat mengubah **Nama/Topik Rumah** (maks. 40 karakter), memilih **Emblem Emoji**, serta preset **Warna Tembok** dan **Warna Langit** dengan pembaruan visual 3D secara *real-time*.
 
-### 3. Tahap 6 (Berikutnya) — Peta Pulau 3D (*Fixed Territory*)
-Mengembangkan ruang 1 rumah menjadi **Peta Pulau 3D** dengan **4 bangunan esensial di koordinat permanen** agar otak memiliki jangkar spasial tetap (*Method of Loci*):
+### 3. Tahap 6 (Selesai & Dipoles) — Peta Pulau 3D (*Fixed Territory*)
+Mengembangkan ruang 1 rumah menjadi **Peta Pulau 3D organik** yang lega dengan **4 bangunan esensial di koordinat permanen** agar otak memiliki jangkar spasial tetap (*Method of Loci*):
 * **Rumah Tinggal (Selatan / Pusat):** Catatan personal, arsip umum, MindMapper.
 * **Sekolah / Perpustakaan (Timur):** Ilmu pengetahuan, CCL E-Book, CCL Playlist.
 * **Taman / Sanctuary (Barat):** Kesehatan, kontemplasi, CCL Latihan.
 * **Bengkel / Gubuk Ladang (Utara):** Proyek, pekerjaan, finansial.
 * **Aturan Teritori & Jelajah Publik:**
   * Posisi teritori permanen **tidak boleh saling menggantikan**.
-  * Tambahkan tombol pojok **"Jelajah Publik"** yang melakukan query hemat kuota (`isPublic == true`, `limit(10)`) agar tetap aman dalam batas Spark Plan.
+  * Tombol pojok **"Jelajah Publik"** melakukan query hemat kuota (`isPublic == true`, `limit(10)`) dengan *cache* memori sesi agar tetap aman dalam batas Spark Plan.
+  * Mendukung kontrol zoom halus (scroll *wheel* di PC, *pinch-to-zoom* di HP, serta tombol mini `+` / `-`).
+* **Catatan Arsitektur Penskalaan Pulau & Skin (Masa Depan):**
+  * Setiap pulau tetap memakai **Teritori Kategori Tetap** (posisi kategori tidak pernah ditukar agar memori spasial pengguna tetap konsisten).
+  * Ke depannya, pemilik dapat memilih variasi **Bentuk Pulau (`islandTemplate`)** dan **Model/Skin Bangunan (`buildingModels`)** yang **terkunci sesuai kategori masing-masing** (slot Rumah hanya boleh memakai katalog model rumah, Sekolah hanya model sekolah/perpustakaan, Taman hanya model taman/sanctuary, dan Bengkel hanya model bengkel/ladang).
+  * Lahan kosong di kuadran diagonal pulau sengaja disisakan lega untuk bangunan ekspansi gelombang kedua.
 
 ### 4. Tahap 7 — Deploy Produksi v1.0 & Keamanan Tautan
 * Deploy produksi **v1.0** ke **Vercel** (*auto-deploy* dari GitHub).
