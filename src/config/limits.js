@@ -11,8 +11,9 @@
 export const DEFAULT_LIMITS = Object.freeze({
   // Kuota kepemilikan & isi rumah
   maxHousesPerUser: 1,
-  maxSlotsPerHouse: 6,
+  maxSlotsPerHouse: 12,
   maxLinksPerSlot: 10,
+  maxPublicExploreItems: 10,
 
   // Batas panjang karakter input
   maxHouseNameLength: 40,

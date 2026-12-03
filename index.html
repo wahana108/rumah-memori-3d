@@ -6,12 +6,12 @@
     <title>Rumah Memori 3D — Virtual Sanctuary</title>
   </head>
   <body class="h-dvh w-screen overflow-hidden bg-slate-950 text-slate-100 antialiased">
-    <!-- Kanvas Dunia 3D -->
+    <!-- Kanvas Dunia 3D (1 WebGLRenderer bersama untuk Bangunan & Peta Pulau) -->
     <div id="scene-container" class="fixed inset-0 h-full w-full touch-none"></div>
 
-    <!-- HUD Atas Kiri: Identitas Rumah Aktif (Emblem Emoji + Nama/Topik) -->
-    <header class="pointer-events-none fixed top-3 left-3 z-10 max-w-[48vw] sm:top-4 sm:left-4 sm:max-w-xs">
-      <div class="pointer-events-auto inline-flex items-center gap-2.5 rounded-xl border border-slate-700/70 bg-slate-900/80 px-3 py-2 shadow-lg backdrop-blur-md">
+    <!-- HUD Atas Kiri: Identitas Rumah Aktif + Tombol Peta Pulau & Jelajah Publik -->
+    <header class="pointer-events-none fixed top-3 left-3 z-10 flex max-w-[54vw] flex-col items-start gap-2 sm:top-4 sm:left-4 sm:max-w-sm">
+      <div class="pointer-events-auto inline-flex max-w-full items-center gap-2.5 rounded-xl border border-slate-700/70 bg-slate-900/80 px-3 py-2 shadow-lg backdrop-blur-md">
         <span
           id="house-emblem"
           class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-400/40 bg-slate-800/90 text-lg leading-none"
@@ -31,12 +31,36 @@
           </p>
         </div>
       </div>
+
+      <!-- Navigasi Peta Pulau & Jelajah Publik (Tersedia untuk semua pengunjung & pemilik) -->
+      <div class="pointer-events-auto flex flex-wrap items-center gap-1.5">
+        <button
+          id="btn-toggle-island"
+          type="button"
+          aria-pressed="false"
+          title="Beralih antara Peta Pulau (4 Teritori) dan Bangunan"
+          class="flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-teal-400/50 bg-slate-900/85 px-3 py-1.5 text-xs font-semibold text-teal-200 shadow-lg backdrop-blur-md transition hover:border-teal-300 hover:bg-slate-800 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-teal-400"
+        >
+          <span id="btn-toggle-island-icon" aria-hidden="true">🏝️</span>
+          <span id="btn-toggle-island-label">Peta Pulau</span>
+        </button>
+
+        <button
+          id="btn-open-jelajah"
+          type="button"
+          title="Jelajahi daftar pulau & rumah publik"
+          class="flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-sky-400/50 bg-slate-900/85 px-3 py-1.5 text-xs font-semibold text-sky-200 shadow-lg backdrop-blur-md transition hover:border-sky-300 hover:bg-slate-800 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-sky-400"
+        >
+          <span aria-hidden="true">🌐</span>
+          <span>Jelajah Publik</span>
+        </button>
+      </div>
     </header>
 
     <!-- HUD Atas Kanan: Bar Autentikasi Opsional & Manajemen Rumah -->
     <div
       id="auth-bar-container"
-      class="fixed top-3 right-3 z-10 max-w-[50vw] sm:top-4 sm:right-4 sm:max-w-none"
+      class="fixed top-3 right-3 z-10 max-w-[44vw] sm:top-4 sm:right-4 sm:max-w-none"
     ></div>
 
     <!-- Notifikasi Toast Ringkas (Atas Tengah) -->
@@ -44,7 +68,7 @@
       id="toast-banner"
       role="status"
       aria-live="polite"
-      class="pointer-events-none fixed top-16 left-1/2 z-20 hidden max-w-[90vw] -translate-x-1/2 rounded-xl border border-slate-700/80 bg-slate-900/90 px-4 py-2 text-center text-xs font-medium text-slate-100 shadow-xl backdrop-blur-md sm:top-20"
+      class="pointer-events-none fixed top-24 left-1/2 z-20 hidden max-w-[90vw] -translate-x-1/2 rounded-xl border border-slate-700/80 bg-slate-900/90 px-4 py-2 text-center text-xs font-medium text-slate-100 shadow-xl backdrop-blur-md sm:top-20"
     ></div>
 
     <!-- Pill Status Hover Objek Interaktif (PC) -->
@@ -54,13 +78,19 @@
     ></div>
 
     <!-- Petunjuk Navigasi Ringkas (Pojok Kiri Bawah) -->
-    <aside class="pointer-events-none fixed bottom-3 left-3 z-10 hidden max-w-xs rounded-xl border border-slate-700/60 bg-slate-900/70 px-3 py-2 text-[11px] leading-snug text-slate-300 shadow-md backdrop-blur-md sm:block">
+    <aside
+      id="controls-hint"
+      class="pointer-events-none fixed bottom-3 left-3 z-10 hidden max-w-xs rounded-xl border border-slate-700/60 bg-slate-900/70 px-3 py-2 text-[11px] leading-snug text-slate-300 shadow-md backdrop-blur-md sm:block"
+    >
       <p><strong class="text-white">PC:</strong> WASD / Panah untuk jalan • Drag untuk menoleh</p>
       <p><strong class="text-white">HP / PC:</strong> Tap lantai untuk meluncur • Masuk rumah untuk klik rak</p>
     </aside>
 
-    <!-- Tombol Kontrol Cepat: Mode Pandangan Atas/Drone & Reset Posisi (Pojok Kanan Bawah) -->
-    <div class="fixed right-3 bottom-3 z-10 flex flex-wrap items-center justify-end gap-2 sm:right-4 sm:bottom-4">
+    <!-- Tombol Kontrol Cepat Bangunan (Pojok Kanan Bawah) -->
+    <div
+      id="building-controls-bar"
+      class="fixed right-3 bottom-3 z-10 flex flex-wrap items-center justify-end gap-2 sm:right-4 sm:bottom-4"
+    >
       <button
         id="btn-toggle-view"
         type="button"
@@ -80,6 +110,22 @@
       >
         <span aria-hidden="true">↺</span>
         <span>Reset Posisi ke Gerbang</span>
+      </button>
+    </div>
+
+    <!-- Tombol Kontrol Cepat Peta Pulau (Pojok Kanan Bawah, tampil saat mode Pulau aktif) -->
+    <div
+      id="island-controls-bar"
+      class="fixed right-3 bottom-3 z-10 hidden flex-wrap items-center justify-end gap-2 sm:right-4 sm:bottom-4"
+    >
+      <button
+        id="btn-reset-island"
+        type="button"
+        title="Kembalikan sudut kamera Peta Pulau ke posisi awal"
+        class="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-teal-400/40 bg-slate-900/85 px-3.5 py-2 text-xs font-semibold text-teal-200 shadow-lg backdrop-blur-md transition hover:border-teal-300 hover:bg-slate-800 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-teal-400"
+      >
+        <span aria-hidden="true">🧭</span>
+        <span>Reset Sudut Pulau</span>
       </button>
     </div>
 

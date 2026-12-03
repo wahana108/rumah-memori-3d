@@ -14,6 +14,7 @@
  */
 
 import * as THREE from 'three';
+import { getTerritoryConfig } from '../config/territories.js';
 
 export const WORLD_CONFIG = Object.freeze({
   startPosition: new THREE.Vector3(0, 1.65, 12.6),
@@ -60,7 +61,7 @@ export function isCameraInsideHouse(camera) {
  * Membuat sprite label melayang dari Canvas 2D agar objek interaktif
  * mudah dikenali baik di PC maupun perangkat mobile.
  */
-function createFloatingLabel(text, accentColor = '#10b981') {
+function createFloatingLabelTexture(text, accentColor = '#10b981') {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 128;
@@ -108,7 +109,11 @@ function createFloatingLabel(text, accentColor = '#10b981') {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.needsUpdate = true;
+  return texture;
+}
 
+function createFloatingLabel(text, accentColor = '#10b981') {
+  const texture = createFloatingLabelTexture(text, accentColor);
   const material = new THREE.SpriteMaterial({
     map: texture,
     transparent: true,
@@ -156,7 +161,11 @@ function createSignTexture(title, subtitle, bgColor = '#0f172a', borderColor = '
  * Membuat tekstur CanvasTexture untuk Papan Nama & Emblem Emoji besar di fasad rumah.
  * Sepenuhnya lokal (Zero-Upload, tanpa file gambar eksternal).
  */
-function createHouseIdentityTexture(nama = 'Rumah Memori 3D', emblemEmoji = '🏡') {
+function createHouseIdentityTexture(
+  nama = 'Rumah Memori 3D',
+  emblemEmoji = '🏡',
+  caption = 'RUMAH MEMORI 3D'
+) {
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
   canvas.height = 320;
@@ -198,7 +207,7 @@ function createHouseIdentityTexture(nama = 'Rumah Memori 3D', emblemEmoji = '�
   ctx.textAlign = 'left';
   ctx.fillStyle = '#fbbf24';
   ctx.font = '700 26px system-ui, -apple-system, sans-serif';
-  ctx.fillText('RUMAH MEMORI 3D', textX, 92);
+  ctx.fillText(String(caption || 'RUMAH MEMORI 3D').toUpperCase().slice(0, 34), textX, 92);
 
   // Nama / Topik Rumah (wrap otomatis hingga 2 baris agar selalu rapi & terbaca)
   const cleanName = String(nama || 'Rumah Memori 3D').trim() || 'Rumah Memori 3D';
@@ -382,12 +391,13 @@ function buildPortalGate(floatingSprites) {
     'GERBANG PORTAL EKSTERNAL',
     'Klik untuk keluar ke MindMapper / Peta'
   );
-  const signMat = new THREE.MeshStandardMaterial({
+  const signMatFront = new THREE.MeshStandardMaterial({
     map: signTex,
     roughness: 0.4,
     emissive: 0x0ea5e9,
     emissiveIntensity: 0.12,
   });
+  const signMatBack = signMatFront.clone();
   const signSideMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7 });
 
   const signBoard = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.95, 0.16), [
@@ -395,8 +405,8 @@ function buildPortalGate(floatingSprites) {
     signSideMat,
     signSideMat,
     signSideMat,
-    signMat,
-    signMat.clone(),
+    signMatFront,
+    signMatBack,
   ]);
   signBoard.position.set(0, 3.68, 0);
   gateGroup.add(signBoard);
@@ -409,12 +419,14 @@ function buildPortalGate(floatingSprites) {
   gateGroup.add(label);
   floatingSprites.push(label);
 
-  return registerInteractiveGroup(gateGroup, {
+  const registered = registerInteractiveGroup(gateGroup, {
     id: 'gerbang-portal',
     type: 'gerbang',
     label: 'Gerbang Portal Eksternal',
     highlightColor: 0x38bdf8,
   });
+  registered.userData.signMaterials = [signMatFront, signMatBack];
+  return registered;
 }
 
 /**
@@ -468,13 +480,17 @@ function buildRakUtama(floatingSprites) {
   group.add(label);
   floatingSprites.push(label);
 
-  return registerInteractiveGroup(group, {
+  const registered = registerInteractiveGroup(group, {
     id: 'rak-utama',
     type: 'slot',
     label: 'Rak Buku Utama',
     highlightColor: 0x10b981,
     isInterior: true,
   });
+  registered.userData.baseSlotKey = 'rak-utama';
+  registered.userData.labelSprite = label;
+  registered.userData.labelAccent = '#10b981';
+  return registered;
 }
 
 /**
@@ -577,13 +593,17 @@ function buildMejaKerja(floatingSprites) {
   group.add(label);
   floatingSprites.push(label);
 
-  return registerInteractiveGroup(group, {
+  const registered = registerInteractiveGroup(group, {
     id: 'meja-kerja',
     type: 'slot',
     label: 'Meja Belajar',
     highlightColor: 0xf59e0b,
     isInterior: true,
   });
+  registered.userData.baseSlotKey = 'meja-kerja';
+  registered.userData.labelSprite = label;
+  registered.userData.labelAccent = '#f59e0b';
+  return registered;
 }
 
 /**
@@ -643,12 +663,16 @@ function buildPapanTaman(floatingSprites) {
   group.add(label);
   floatingSprites.push(label);
 
-  return registerInteractiveGroup(group, {
+  const registered = registerInteractiveGroup(group, {
     id: 'papan-taman',
     type: 'slot',
     label: 'Papan Informasi Taman',
     highlightColor: 0xa855f7,
   });
+  registered.userData.baseSlotKey = 'papan-taman';
+  registered.userData.labelSprite = label;
+  registered.userData.labelAccent = '#a855f7';
+  return registered;
 }
 
 /**
@@ -736,10 +760,8 @@ function buildHouse(walkableObjects, obstacleObjects) {
   house.add(ceiling);
   obstacleObjects.push(ceiling);
 
-  const roof = new THREE.Mesh(
-    new THREE.ConeGeometry(9.6, 3.2, 4),
-    new THREE.MeshLambertMaterial({ color: 0xb45309 })
-  );
+  const roofMat = new THREE.MeshLambertMaterial({ color: 0xb45309 });
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(9.6, 3.2, 4), roofMat);
   roof.position.set(0, 5.65, -4.75);
   roof.rotation.y = Math.PI / 4;
   roof.scale.set(1.06, 1, 0.88);
@@ -783,7 +805,7 @@ function buildHouse(walkableObjects, obstacleObjects) {
   interiorLight.position.set(0, 3.3, -4.6);
   house.add(interiorLight);
 
-  return { house, wallMat, emblemSignMat };
+  return { house, wallMat, roofMat, emblemSignMat };
 }
 
 /**
@@ -930,7 +952,7 @@ export function createHouseScene(container) {
   scene.add(createBush(-4.4, 1.3, 0.48));
 
   // 3. Bangunan Rumah
-  const { house, wallMat, emblemSignMat } = buildHouse(walkableObjects, obstacleObjects);
+  const { house, wallMat, roofMat, emblemSignMat } = buildHouse(walkableObjects, obstacleObjects);
   scene.add(house);
 
   // 4. Pintu Gerbang Portal Eksternal & 3 Objek Penyimpanan Interaktif
@@ -967,13 +989,29 @@ export function createHouseScene(container) {
 
   window.addEventListener('resize', handleResize);
 
+  const slotGroupsByBaseKey = {
+    'rak-utama': rakUtama,
+    'meja-kerja': mejaKerja,
+    'papan-taman': papanTaman,
+  };
+
   /**
-   * Menerapkan tema visual (warna tembok, warna langit/kabut, emblem emoji & nama rumah)
-   * secara real-time tanpa perlu reload halaman.
+   * Menerapkan tema visual & identitas teritori aktif (warna tembok, warna atap,
+   * langit/kabut, papan gerbang, papan emblem fasad, dan label 3 slot rak)
+   * secara real-time tanpa reload halaman.
    */
-  function applyHouseTheme({ nama, warnaTembok, warnaLangit, fogHex, emblemEmoji }) {
+  function applyHouseTheme(
+    { nama, warnaTembok, warnaLangit, fogHex, emblemEmoji },
+    territoryId = 'rumah'
+  ) {
+    const territory = getTerritoryConfig(territoryId);
+
     if (warnaTembok) {
       wallMat.color.set(warnaTembok);
+    }
+
+    if (roofMat && territory.roofHex) {
+      roofMat.color.set(territory.roofHex);
     }
 
     if (warnaLangit) {
@@ -986,11 +1024,54 @@ export function createHouseScene(container) {
       scene.fog.color.set(fogHex || warnaLangit);
     }
 
+    // Perbarui papan fasad depan sesuai teritori (Rumah memakai emblem+nama pemilik;
+    // Sekolah/Taman/Bengkel memakai emoji+nama wilayah + nama pulau sebagai caption)
     if (emblemSignMat) {
       const prevMap = emblemSignMat.map;
-      emblemSignMat.map = createHouseIdentityTexture(nama, emblemEmoji);
+      const isHome = territory.id === 'rumah';
+      const signTitle = isHome ? nama : territory.name;
+      const signEmoji = isHome ? emblemEmoji : territory.emoji;
+      const signCaption = isHome ? 'RUMAH MEMORI 3D' : `${emblemEmoji || '🏡'} ${nama}`;
+      emblemSignMat.map = createHouseIdentityTexture(signTitle, signEmoji, signCaption);
       emblemSignMat.needsUpdate = true;
       prevMap?.dispose();
+    }
+
+    // Perbarui papan gerbang sesuai teritori aktif
+    if (gerbang.userData.signMaterials) {
+      const newGateTex = createSignTexture(
+        territory.gateTitle,
+        territory.gateSubtitle,
+        '#0f172a',
+        territory.accentHex
+      );
+      const oldMaps = new Set();
+      for (const mat of gerbang.userData.signMaterials) {
+        if (mat.map) oldMaps.add(mat.map);
+        mat.map = newGateTex;
+        mat.needsUpdate = true;
+      }
+      oldMaps.forEach((tex) => tex.dispose());
+    }
+
+    // Perbarui ID slot & label melayang 3 objek penyimpanan sesuai teritori aktif
+    for (const [baseKey, group] of Object.entries(slotGroupsByBaseKey)) {
+      const slotCfg = territory.slots[baseKey];
+      if (!slotCfg) continue;
+
+      group.userData.interactiveId = slotCfg.id;
+      group.userData.label = slotCfg.label;
+
+      const sprite = group.userData.labelSprite;
+      if (sprite?.material) {
+        const prevSpriteMap = sprite.material.map;
+        sprite.material.map = createFloatingLabelTexture(
+          slotCfg.shortLabel || slotCfg.label,
+          territory.accentHex || group.userData.labelAccent
+        );
+        sprite.material.needsUpdate = true;
+        prevSpriteMap?.dispose();
+      }
     }
   }
 

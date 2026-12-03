@@ -55,6 +55,8 @@ export function createDemoHouse() {
     ownerId: null,
     ownerName: 'Rumah Memori 3D',
     isDemo: true,
+    isPublic: true,
+    hasIsPublicField: true,
     tema: {
       warnaTembok: '#f1e9da',
       warnaLangit: '#93c5fd',
@@ -135,6 +137,94 @@ export function createDemoHouse() {
           category: 'Dokumen PDF',
           description: 'Ringkasan konsep Rumah Memori 3D berbasis Method of Loci.',
           url: 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf',
+        },
+      ],
+      'sekolah__rak-utama': [
+        {
+          id: 'demo-sekolah-rak-1',
+          title: 'CCL E-Book — Katalog Ilmu Pengetahuan',
+          category: 'CCL E-Book',
+          description: 'Rak khusus buku digital dan bahan bacaan mendalam.',
+          url: 'https://example.com/ccl-ebook-sains',
+        },
+        {
+          id: 'demo-sekolah-rak-2',
+          title: 'Ensiklopedia Terbuka Referensi Belajar',
+          category: 'Referensi',
+          description: 'Tautan cepat menuju sumber belajar terbuka.',
+          url: 'https://id.wikipedia.org/',
+        },
+      ],
+      'sekolah__meja-kerja': [
+        {
+          id: 'demo-sekolah-meja-1',
+          title: 'Ringkasan Riset & Metodologi (PDF)',
+          category: 'Dokumen PDF',
+          description: 'Contoh catatan riset tersimpan di Meja Riset Sekolah.',
+          url: 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf',
+        },
+      ],
+      'sekolah__papan-taman': [
+        {
+          id: 'demo-sekolah-papan-1',
+          title: 'CCL Playlist — Seri Kuliah & Audio Belajar',
+          category: 'CCL Playlist',
+          description: 'Kumpulan daftar putar materi pembelajaran terkurasi.',
+          url: 'https://example.com/ccl-playlist-belajar',
+        },
+      ],
+      'taman__rak-utama': [
+        {
+          id: 'demo-taman-rak-1',
+          title: 'CCL Latihan — Panduan Peregangan & Fokus',
+          category: 'CCL Latihan',
+          description: 'Rutinitas latihan singkat untuk kebugaran tubuh dan pikiran.',
+          url: 'https://example.com/ccl-latihan',
+        },
+      ],
+      'taman__meja-kerja': [
+        {
+          id: 'demo-taman-meja-1',
+          title: 'Jurnal Kontemplasi & Pernapasan Tenang',
+          category: 'Kontemplasi',
+          description: 'Catatan refleksi harian di Bangku Refleksi Sanctuary.',
+          url: 'https://example.com/kontemplasi',
+        },
+      ],
+      'taman__papan-taman': [
+        {
+          id: 'demo-taman-papan-1',
+          title: 'Suara Alam & Relaksasi Harian',
+          category: 'Kesehatan',
+          description: 'Tautan audio suasana alam untuk jeda istirahat.',
+          url: 'https://example.com/suara-alam',
+        },
+      ],
+      'bengkel__rak-utama': [
+        {
+          id: 'demo-bengkel-rak-1',
+          title: 'Kumpulan Alat Produktivitas & Template',
+          category: 'Alat Kerja',
+          description: 'Daftar utilitas web untuk mempercepat eksekusi proyek.',
+          url: 'https://example.com/alat-kerja',
+        },
+      ],
+      'bengkel__meja-kerja': [
+        {
+          id: 'demo-bengkel-meja-1',
+          title: 'Papan Proyek Aktif & Repositori Kerja',
+          category: 'Proyek',
+          description: 'Tautan cepat ke dokumentasi proyek yang sedang dikerjakan.',
+          url: 'https://github.com/',
+        },
+      ],
+      'bengkel__papan-taman': [
+        {
+          id: 'demo-bengkel-papan-1',
+          title: 'Rencana Target & Catatan Finansial',
+          category: 'Finansial',
+          description: 'Tautan lembar perencanaan target kerja dan keuangan.',
+          url: 'https://example.com/target-finansial',
         },
       ],
     },
@@ -240,9 +330,22 @@ export function validateLinkInput({ title, url, currentCount }) {
 }
 
 function normalizeHouseDoc(docId, data) {
-  const rawSlots = data?.slots || {};
+  const rawSlots = data?.slots && typeof data.slots === 'object' ? data.slots : {};
   const rawTema = data?.tema || {};
   const resolvedName = data?.nama || data?.name || `Rumah ${docId}`;
+  const hasIsPublicField = typeof data?.isPublic === 'boolean';
+
+  // Pertahankan semua kunci slot teritori (`rak-utama`, `sekolah__rak-utama`, dll.) dalam 1 dokumen
+  const normalizedSlots = {
+    'rak-utama': [],
+    'meja-kerja': [],
+    'papan-taman': [],
+  };
+  for (const [key, list] of Object.entries(rawSlots)) {
+    if (Array.isArray(list)) {
+      normalizedSlots[key] = list;
+    }
+  }
 
   return {
     id: docId,
@@ -252,16 +355,14 @@ function normalizeHouseDoc(docId, data) {
     ownerId: data?.ownerId || null,
     ownerName: data?.ownerName || 'Pemilik Rumah',
     isDemo: false,
+    isPublic: hasIsPublicField ? data.isPublic : false,
+    hasIsPublicField,
     tema: {
       warnaTembok: isValidHexColor(rawTema.warnaTembok) ? rawTema.warnaTembok : '',
       warnaLangit: isValidHexColor(rawTema.warnaLangit) ? rawTema.warnaLangit : '',
       emblemEmoji: typeof rawTema.emblemEmoji === 'string' ? rawTema.emblemEmoji.trim() : '',
     },
-    slots: {
-      'rak-utama': Array.isArray(rawSlots['rak-utama']) ? rawSlots['rak-utama'] : [],
-      'meja-kerja': Array.isArray(rawSlots['meja-kerja']) ? rawSlots['meja-kerja'] : [],
-      'papan-taman': Array.isArray(rawSlots['papan-taman']) ? rawSlots['papan-taman'] : [],
-    },
+    slots: normalizedSlots,
     gerbang: {
       mindmapperUrl: data?.gerbang?.mindmapperUrl || '',
       mapsUrl: data?.gerbang?.mapsUrl || '',
@@ -277,6 +378,11 @@ function assertFirestoreReady() {
 
 /**
  * Memuat data rumah publik berdasarkan slug dari koleksi `rumah_users` (tanpa wajib login).
+ *
+ * Strategi hemat kuota & ramah Security Rules:
+ * 1. Baca langsung via Document ID (`getDoc` pada `rumah_users/{slug}`).
+ * 2. Fallback query `where('slug', '==', slug)` WAJIB menyertakan
+ *    `where('isPublic', '==', true)` agar Firestore mengizinkan pengunjung anonim.
  * @param {string} slug
  */
 export async function fetchHouseBySlug(slug) {
@@ -285,22 +391,39 @@ export async function fetchHouseBySlug(slug) {
   if (!cleanSlug) return null;
 
   // 1. Coba baca langsung via Document ID (1 read, paling hemat kuota)
-  const directSnap = await getDoc(doc(db, HOUSES_COLLECTION, cleanSlug));
-  if (directSnap.exists()) {
-    return normalizeHouseDoc(directSnap.id, directSnap.data());
+  let directPermissionError = null;
+  try {
+    const directSnap = await getDoc(doc(db, HOUSES_COLLECTION, cleanSlug));
+    if (directSnap.exists()) {
+      return normalizeHouseDoc(directSnap.id, directSnap.data());
+    }
+  } catch (err) {
+    // Jika doc tidak ada & rule mengecek `resource.data.isPublic`, getDoc bisa melempar permission-denied;
+    // lanjutkan ke fallback query publik di bawah sebelum menyimpulkan gagal.
+    if (err?.code === 'permission-denied') {
+      directPermissionError = err;
+    } else {
+      throw err;
+    }
   }
 
-  // 2. Fallback query berdasarkan field `slug`
+  // 2. Fallback query publik berdasarkan field `slug` + `isPublic == true`
   const q = query(
     collection(db, HOUSES_COLLECTION),
     where('slug', '==', cleanSlug),
+    where('isPublic', '==', true),
     limit(1)
   );
   const querySnap = await getDocs(q);
-  if (querySnap.empty) return null;
+  if (!querySnap.empty) {
+    const found = querySnap.docs[0];
+    return normalizeHouseDoc(found.id, found.data());
+  }
 
-  const found = querySnap.docs[0];
-  return normalizeHouseDoc(found.id, found.data());
+  if (directPermissionError) {
+    throw directPermissionError;
+  }
+  return null;
 }
 
 /**
@@ -318,6 +441,40 @@ export async function fetchUserHouses(uid) {
   );
   const snap = await getDocs(q);
   return snap.docs.map((d) => normalizeHouseDoc(d.id, d.data()));
+}
+
+// Cache memori singkat untuk daftar Jelajah Publik (hemat kuota baca Firestore per sesi)
+let publicHousesCache = null;
+
+export function clearPublicHousesCache() {
+  publicHousesCache = null;
+}
+
+/**
+ * Mengambil daftar rumah publik untuk menu "Jelajah Publik" secara hemat kuota:
+ * - Hanya mengambil dokumen dengan `isPublic == true`
+ * - Dibatasi `LIMITS.maxPublicExploreItems` (default 10)
+ * - Disimpan dalam cache memori sesi agar buka-tutup modal tidak mengulang query Firestore.
+ * @param {{ forceRefresh?: boolean }} [options]
+ * @returns {Promise<{ houses: object[], fromCache: boolean }>}
+ */
+export async function fetchPublicHouses({ forceRefresh = false } = {}) {
+  if (!forceRefresh && Array.isArray(publicHousesCache)) {
+    return { houses: publicHousesCache, fromCache: true };
+  }
+
+  assertFirestoreReady();
+
+  const q = query(
+    collection(db, HOUSES_COLLECTION),
+    where('isPublic', '==', true),
+    limit(LIMITS.maxPublicExploreItems)
+  );
+  const snap = await getDocs(q);
+  const houses = snap.docs.map((d) => normalizeHouseDoc(d.id, d.data()));
+  publicHousesCache = houses;
+
+  return { houses, fromCache: false };
 }
 
 /**
@@ -363,6 +520,7 @@ export async function createUserHouse(user, { name, slug }) {
     name: cleanName,
     ownerId: user.uid,
     ownerName: user.displayName || 'Pemilik Rumah',
+    isPublic: true,
     tema: {},
     slots: {
       'rak-utama': [],
@@ -378,7 +536,28 @@ export async function createUserHouse(user, { name, slug }) {
   };
 
   await setDoc(ref, payload);
+  clearPublicHousesCache();
   return normalizeHouseDoc(cleanSlug, payload);
+}
+
+/**
+ * Melengkapi field `isPublic: true` satu kali untuk rumah lama (yang dibuat
+ * sebelum field `isPublic` ditambahkan) saat dibuka oleh pemiliknya sendiri.
+ */
+export async function ensureLegacyHousePublic(house) {
+  if (!house || house.isDemo || house.hasIsPublicField) return house;
+  assertFirestoreReady();
+
+  await updateDoc(doc(db, HOUSES_COLLECTION, house.id), {
+    isPublic: true,
+    updatedAt: serverTimestamp(),
+  });
+
+  return {
+    ...house,
+    isPublic: true,
+    hasIsPublicField: true,
+  };
 }
 
 /**
@@ -531,6 +710,7 @@ export async function updateHouseTheme(house, { nama, tema }) {
     tema: nextTema,
     updatedAt: serverTimestamp(),
   });
+  clearPublicHousesCache();
 
   return {
     ...house,

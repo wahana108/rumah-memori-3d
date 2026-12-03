@@ -8,7 +8,8 @@
  */
 
 import { LIMITS } from '../config/limits.js';
-import { SLOT_META, validateLinkInput } from '../config/rumah-store.js';
+import { validateLinkInput } from '../config/rumah-store.js';
+import { getSlotMetaById } from '../config/territories.js';
 
 let dialogEl = null;
 
@@ -72,12 +73,7 @@ export function openModalRak({
   let feedbackTone = 'info';
 
   function render() {
-    const meta = SLOT_META[slotId] || {
-      name: `Slot: ${slotId}`,
-      location: 'Rumah Memori 3D',
-      accentClass: 'bg-slate-700/50 text-slate-200 border-slate-600',
-      description: 'Slot penyimpanan tautan di dalam rumah.',
-    };
+    const meta = getSlotMetaById(slotId);
 
     const rawLinks = Array.isArray(activeHouse?.slots?.[slotId])
       ? activeHouse.slots[slotId]
