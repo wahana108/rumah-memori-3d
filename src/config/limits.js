@@ -20,6 +20,7 @@ export const DEFAULT_LIMITS = Object.freeze({
   maxTitleLength: 80,
   maxDescriptionLength: 200,
   maxUrlLength: 500,
+  maxImageUrlLength: 500,
 
   // Kebijakan aset & media (Zero-Upload)
   allowDirectFileUpload: false,

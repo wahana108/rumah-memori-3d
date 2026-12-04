@@ -32,6 +32,19 @@ function getSafeHref(url) {
   return '#';
 }
 
+function getSafeImageUrl(url) {
+  if (!url) return '';
+  try {
+    const parsed = new URL(String(url).trim());
+    if (parsed.protocol === 'https:' && parsed.hostname) {
+      return parsed.toString();
+    }
+  } catch {
+    // Abaikan URL gambar tidak valid
+  }
+  return '';
+}
+
 function ensureDialog() {
   if (dialogEl) return dialogEl;
 
@@ -84,12 +97,25 @@ export function openModalRak({
     const linksMarkup = visibleLinks
       .map((item, idx) => {
         const safeHref = getSafeHref(item.url);
+        const safeThumb = getSafeImageUrl(item.imageUrl);
         const categoryBadge = item.category
           ? `<span class="inline-block rounded-md border border-slate-600/80 bg-slate-900/80 px-2 py-0.5 text-[11px] font-medium text-emerald-300">${escapeHtml(item.category)}</span>`
           : '';
         const descMarkup = item.description
           ? `<p class="text-xs leading-relaxed text-slate-300">${escapeHtml(item.description)}</p>`
           : `<p class="truncate font-mono text-[11px] text-slate-400">${escapeHtml(item.url)}</p>`;
+        const thumbMarkup = safeThumb
+          ? `<div class="h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-slate-700/80 bg-slate-900/90" data-thumb-wrap>
+              <img
+                src="${escapeHtml(safeThumb)}"
+                alt=""
+                loading="lazy"
+                referrerpolicy="no-referrer"
+                data-thumb-img
+                class="h-full w-full object-cover"
+              />
+            </div>`
+          : '';
 
         return `
         <li class="flex items-stretch gap-2">
@@ -97,8 +123,9 @@ export function openModalRak({
             href="${escapeHtml(safeHref)}"
             target="_blank"
             rel="noopener noreferrer"
-            class="group flex min-w-0 flex-1 items-start justify-between gap-3 rounded-xl border border-slate-700/70 bg-slate-800/70 p-3 transition hover:border-emerald-400/60 hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+            class="group flex min-w-0 flex-1 items-center justify-between gap-3 rounded-xl border border-slate-700/70 bg-slate-800/70 p-3 transition hover:border-emerald-400/60 hover:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-400"
           >
+            ${thumbMarkup}
             <div class="min-w-0 flex-1 space-y-1">
               <div class="flex flex-wrap items-center gap-2">
                 ${categoryBadge}
@@ -110,7 +137,7 @@ export function openModalRak({
             </div>
             <span
               aria-hidden="true"
-              class="mt-0.5 shrink-0 rounded-lg bg-slate-900/70 px-2 py-1 text-xs font-semibold text-slate-300 transition group-hover:bg-emerald-500 group-hover:text-slate-950"
+              class="shrink-0 rounded-lg bg-slate-900/70 px-2 py-1 text-xs font-semibold text-slate-300 transition group-hover:bg-emerald-500 group-hover:text-slate-950"
             >
               Buka ↗
             </span>
@@ -175,6 +202,16 @@ export function openModalRak({
                     maxlength="${LIMITS.maxUrlLength}"
                     placeholder="https://contoh.com/materi"
                     class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/30"
+                  />
+                </div>
+                <div>
+                  <input
+                    id="input-link-image-url"
+                    name="imageUrl"
+                    type="url"
+                    maxlength="${LIMITS.maxImageUrlLength}"
+                    placeholder="Link Gambar / Thumbnail (Opsional — https://..., Zero-Upload)"
+                    class="w-full rounded-xl border border-slate-700/80 bg-slate-900 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/30"
                   />
                 </div>
                 <div class="flex items-center justify-end">
@@ -268,6 +305,20 @@ export function openModalRak({
       btn.addEventListener('click', () => dialog.close());
     });
 
+    // Fallback rapi bila URL gambar eksternal gagal dimuat (404 / non-gambar / hotlink ditolak)
+    dialog.querySelectorAll('img[data-thumb-img]').forEach((img) => {
+      img.addEventListener(
+        'error',
+        () => {
+          const wrap = img.closest('[data-thumb-wrap]');
+          if (!wrap) return;
+          wrap.innerHTML =
+            '<div class="flex h-full w-full items-center justify-center bg-slate-800/90 text-lg text-slate-400" title="Gambar gagal dimuat" aria-hidden="true">🖼️</div>';
+        },
+        { once: true }
+      );
+    });
+
     if (isOwner && onAddLink) {
       const form = dialog.querySelector('#form-add-link');
       const submitBtn = dialog.querySelector('#btn-submit-link');
@@ -277,10 +328,12 @@ export function openModalRak({
         const formData = new FormData(form);
         const title = String(formData.get('title') || '');
         const url = String(formData.get('url') || '');
+        const imageUrl = String(formData.get('imageUrl') || '');
 
         const check = validateLinkInput({
           title,
           url,
+          imageUrl,
           currentCount: visibleLinks.length,
         });
 
@@ -305,6 +358,18 @@ export function openModalRak({
             return;
           }
 
+          let verifiedImageUrl = check.value.imageUrl;
+          if (verifiedImageUrl) {
+            const imgServerCheck = await verifyLinkWithServer(verifiedImageUrl);
+            if (!imgServerCheck.ok) {
+              feedbackMsg = `Link Gambar / Thumbnail: ${imgServerCheck.error || 'Ditolak oleh validasi keamanan.'}`;
+              feedbackTone = 'error';
+              render();
+              return;
+            }
+            verifiedImageUrl = imgServerCheck.url || verifiedImageUrl;
+          }
+
           if (submitBtn) {
             submitBtn.textContent = 'Menyimpan...';
           }
@@ -312,6 +377,7 @@ export function openModalRak({
           activeHouse = await onAddLink(slotId, {
             title: check.value.title,
             url: serverCheck.url || check.value.url,
+            imageUrl: verifiedImageUrl,
           });
           feedbackMsg = 'Tautan lolos validasi & berhasil disimpan ke rak.';
           feedbackTone = 'success';

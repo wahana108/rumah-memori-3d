@@ -260,7 +260,10 @@ export function generateSuggestedSlug(displayName = 'rumah') {
 /**
  * Validasi ketat URL HTTPS sesuai kebijakan keamanan & `limits.js`.
  */
-export function validateHttpsUrl(rawUrl, { allowEmpty = false } = {}) {
+export function validateHttpsUrl(
+  rawUrl,
+  { allowEmpty = false, maxLength = LIMITS.maxUrlLength } = {}
+) {
   const value = String(rawUrl || '').trim();
 
   if (!value) {
@@ -268,10 +271,10 @@ export function validateHttpsUrl(rawUrl, { allowEmpty = false } = {}) {
     return { ok: false, error: 'URL wajib diisi.' };
   }
 
-  if (value.length > LIMITS.maxUrlLength) {
+  if (value.length > maxLength) {
     return {
       ok: false,
-      error: `Panjang URL maksimal ${LIMITS.maxUrlLength} karakter.`,
+      error: `Panjang URL maksimal ${maxLength} karakter.`,
     };
   }
 
@@ -388,9 +391,9 @@ export async function verifyLinkWithServer(rawUrl) {
 }
 
 /**
- * Validasi input tautan rak terhadap batas kuota & panjang karakter `limits.js`.
+ * Validasi input tautan rak (termasuk `imageUrl` opsional) terhadap batas kuota & panjang karakter `limits.js`.
  */
-export function validateLinkInput({ title, url, currentCount }) {
+export function validateLinkInput({ title, url, imageUrl = '', currentCount }) {
   if (currentCount >= LIMITS.maxLinksPerSlot) {
     return {
       ok: false,
@@ -414,11 +417,23 @@ export function validateLinkInput({ title, url, currentCount }) {
     return urlCheck;
   }
 
+  const imageCheck = validateHttpsUrl(imageUrl, {
+    allowEmpty: true,
+    maxLength: LIMITS.maxImageUrlLength,
+  });
+  if (!imageCheck.ok) {
+    return {
+      ok: false,
+      error: `Link Gambar / Thumbnail: ${imageCheck.error}`,
+    };
+  }
+
   return {
     ok: true,
     value: {
       title: cleanTitle,
       url: urlCheck.value,
+      imageUrl: imageCheck.value,
     },
   };
 }
@@ -657,7 +672,7 @@ export async function ensureLegacyHousePublic(house) {
 /**
  * Menambahkan 1 tautan ke slot rak rumah di Firestore (khusus pemilik).
  */
-export async function addLinkToHouseSlot(house, slotId, { title, url }) {
+export async function addLinkToHouseSlot(house, slotId, { title, url, imageUrl = '' }) {
   assertFirestoreReady();
   if (!house || house.isDemo) {
     throw new Error('Rumah demo bersifat baca-saja.');
@@ -667,6 +682,7 @@ export async function addLinkToHouseSlot(house, slotId, { title, url }) {
   const check = validateLinkInput({
     title,
     url,
+    imageUrl,
     currentCount: currentLinks.length,
   });
 
@@ -680,6 +696,7 @@ export async function addLinkToHouseSlot(house, slotId, { title, url }) {
     url: check.value.url,
     category: 'Tautan',
     createdAt: Date.now(),
+    ...(check.value.imageUrl ? { imageUrl: check.value.imageUrl } : {}),
   };
 
   const updatedLinks = [...currentLinks, newItem];

@@ -809,6 +809,275 @@ function buildHouse(walkableObjects, obstacleObjects) {
 }
 
 /**
+ * Mengecek apakah warna langit bernuansa gelap/malam berdasarkan luminansi linear.
+ */
+function isNightSkyColor(hex) {
+  const c = new THREE.Color(hex || '#93c5fd');
+  const luminance = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+  return luminance < 0.18;
+}
+
+/**
+ * Membuat tekstur gradasi prosedural untuk Sky Dome (Zero-Upload).
+ * Bagian atas kanvas (y=0) adalah zenit, tengah (y=50%) adalah garis horizon.
+ */
+function createSkyDomeTexture(skyHex = '#93c5fd', fogHex = '#bfdbfe', isNight = false) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+
+  const skyColor = new THREE.Color(skyHex);
+  const horizonColor = new THREE.Color(fogHex || skyHex);
+
+  const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+
+  if (isNight) {
+    const zenith = skyColor.clone().multiplyScalar(0.32);
+    const midSky = skyColor.clone().multiplyScalar(0.75);
+    const mistHorizon = horizonColor.clone().lerp(new THREE.Color('#334155'), 0.25);
+
+    grad.addColorStop(0.0, `#${zenith.getHexString()}`);
+    grad.addColorStop(0.32, `#${midSky.getHexString()}`);
+    grad.addColorStop(0.49, `#${mistHorizon.getHexString()}`);
+    grad.addColorStop(0.56, `#${horizonColor.getHexString()}`);
+    grad.addColorStop(1.0, `#${horizonColor.getHexString()}`);
+  } else {
+    const zenith = skyColor.clone().lerp(new THREE.Color('#1d4ed8'), 0.18);
+    const warmHorizon = horizonColor.clone().lerp(new THREE.Color('#fef3c7'), 0.38);
+
+    grad.addColorStop(0.0, `#${zenith.getHexString()}`);
+    grad.addColorStop(0.34, `#${skyColor.getHexString()}`);
+    grad.addColorStop(0.485, `#${warmHorizon.getHexString()}`);
+    grad.addColorStop(0.54, `#${horizonColor.getHexString()}`);
+    grad.addColorStop(1.0, `#${horizonColor.getHexString()}`);
+  }
+
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/**
+ * Membuat 360 bintang ringan (THREE.Points) di belahan atas kubah langit untuk tema malam.
+ */
+function createStarField(count = 360, radius = 132) {
+  const positions = new Float32Array(count * 3);
+  const colors = new Float32Array(count * 3);
+  const tintPalette = [
+    new THREE.Color(0xffffff),
+    new THREE.Color(0xe0f2fe),
+    new THREE.Color(0xfef3c7),
+    new THREE.Color(0xc7d2fe),
+  ];
+
+  // PRNG deterministik ringan agar rasi bintang stabil & rapi
+  let seed = 1337;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  for (let i = 0; i < count; i += 1) {
+    const theta = rand() * Math.PI * 2;
+    // Sebar merata di atas horizon (elevasi ~7° sampai 90°)
+    const u = 0.12 + rand() * 0.88;
+    const phi = Math.acos(u);
+    const sinPhi = Math.sin(phi);
+
+    positions[i * 3] = radius * sinPhi * Math.cos(theta);
+    positions[i * 3 + 1] = radius * Math.cos(phi);
+    positions[i * 3 + 2] = radius * sinPhi * Math.sin(theta);
+
+    const tint = tintPalette[i % tintPalette.length];
+    const brightness = 0.65 + rand() * 0.35;
+    colors[i * 3] = tint.r * brightness;
+    colors[i * 3 + 1] = tint.g * brightness;
+    colors[i * 3 + 2] = tint.b * brightness;
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+  const material = new THREE.PointsMaterial({
+    size: 1.55,
+    sizeAttenuation: true,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.92,
+    fog: false,
+    depthWrite: false,
+  });
+
+  const stars = new THREE.Points(geometry, material);
+  stars.visible = false;
+  return stars;
+}
+
+/**
+ * Membuat pendaran cahaya hangat lembut di garis horizon untuk tema siang / senja.
+ */
+function createHorizonGlowSprite() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+
+  const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+  grad.addColorStop(0.0, 'rgba(255, 251, 235, 0.92)');
+  grad.addColorStop(0.32, 'rgba(253, 230, 138, 0.45)');
+  grad.addColorStop(0.68, 'rgba(253, 186, 116, 0.14)');
+  grad.addColorStop(1.0, 'rgba(253, 186, 116, 0.0)');
+
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 128, 128);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+
+  const material = new THREE.SpriteMaterial({
+    map: texture,
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+    blending: THREE.AdditiveBlending,
+  });
+
+  const sprite = new THREE.Sprite(material);
+  sprite.position.set(-34, 15, -108);
+  sprite.scale.set(58, 30, 1);
+  return sprite;
+}
+
+/**
+ * Object pool jejak langkah / panah arah bercahaya memudar (Tap-to-Go)
+ * agar tidak membuat geometri baru tiap klik dan tetap hemat memori HP.
+ */
+function createStepTrailPool(scene, poolSize = 12) {
+  // Bentuk panah chevron ramping mengarah ke +Z lokal
+  const chevron = new THREE.Shape();
+  chevron.moveTo(0, 0.22);
+  chevron.lineTo(0.2, -0.1);
+  chevron.lineTo(0.11, -0.16);
+  chevron.lineTo(0, 0.04);
+  chevron.lineTo(-0.11, -0.16);
+  chevron.lineTo(-0.2, -0.1);
+  chevron.closePath();
+
+  const sharedGeometry = new THREE.ShapeGeometry(chevron);
+  sharedGeometry.rotateX(Math.PI / 2); // Letakkan datar di permukaan lantai (ujung ke +Z)
+
+  const items = [];
+  for (let i = 0; i < poolSize; i += 1) {
+    const material = new THREE.MeshBasicMaterial({
+      color: 0x34d399,
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(sharedGeometry, material);
+    mesh.visible = false;
+    mesh.position.y = 0.085;
+    scene.add(mesh);
+    items.push({
+      mesh,
+      material,
+      active: false,
+      delay: 0,
+      age: 0,
+      duration: 1.25,
+    });
+  }
+
+  function clear() {
+    for (const item of items) {
+      item.active = false;
+      item.mesh.visible = false;
+      item.material.opacity = 0;
+    }
+  }
+
+  function spawn(fromPos, toPos) {
+    clear();
+    const dx = toPos.x - fromPos.x;
+    const dz = toPos.z - fromPos.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.9) return;
+
+    const startOffset = Math.min(0.85, dist * 0.25);
+    const endOffset = Math.min(0.65, dist * 0.2);
+    const usableDist = Math.max(0.4, dist - startOffset - endOffset);
+    const count = Math.min(poolSize, Math.max(2, Math.floor(usableDist / 1.05) + 1));
+    const headingYaw = Math.atan2(dx, dz);
+
+    for (let i = 0; i < count; i += 1) {
+      const t = count === 1 ? 0.5 : i / (count - 1);
+      const stepDist = startOffset + t * usableDist;
+      const px = fromPos.x + (dx / dist) * stepDist;
+      const pz = fromPos.z + (dz / dist) * stepDist;
+
+      const item = items[i];
+      item.mesh.position.set(px, 0.085, pz);
+      item.mesh.rotation.y = headingYaw;
+      item.mesh.scale.setScalar(0.95);
+      item.mesh.visible = false;
+      item.material.opacity = 0;
+      item.active = true;
+      item.delay = i * 0.055;
+      item.age = 0;
+      item.duration = 1.3;
+    }
+  }
+
+  function update(delta) {
+    const dt = Math.min(delta, 0.1);
+    for (const item of items) {
+      if (!item.active) continue;
+
+      if (item.delay > 0) {
+        item.delay -= dt;
+        continue;
+      }
+
+      item.age += dt;
+      if (item.age >= item.duration) {
+        item.active = false;
+        item.mesh.visible = false;
+        item.material.opacity = 0;
+        continue;
+      }
+
+      item.mesh.visible = true;
+      const progress = item.age / item.duration;
+      // Muncul cepat (fade-in 0..16%), lalu memudar perlahan (fade-out 16%..100%)
+      const opacity =
+        progress < 0.16
+          ? (progress / 0.16) * 0.85
+          : (1 - (progress - 0.16) / 0.84) * 0.85;
+      item.material.opacity = Math.max(0, opacity);
+      const scale = 0.88 + progress * 0.24;
+      item.mesh.scale.set(scale, 1, scale);
+    }
+  }
+
+  function dispose() {
+    sharedGeometry.dispose();
+    for (const item of items) {
+      item.material.dispose();
+    }
+  }
+
+  return { spawn, update, clear, dispose };
+}
+
+/**
  * Membuat indikator cincin di tanah saat user menggunakan Tap-to-Go.
  */
 function createTapMarker() {
@@ -848,14 +1117,14 @@ function createTapMarker() {
  */
 export function createHouseScene(container) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x93c5fd);
-  scene.fog = new THREE.Fog(0xbfdbfe, 30, 78);
+  scene.background = new THREE.Color(0xbfdbfe);
+  scene.fog = new THREE.FogExp2(0xbfdbfe, 0.015);
 
   const camera = new THREE.PerspectiveCamera(
     60,
     window.innerWidth / window.innerHeight,
     0.1,
-    120
+    260
   );
   camera.rotation.order = 'YXZ';
   camera.position.copy(WORLD_CONFIG.startPosition);
@@ -867,6 +1136,24 @@ export function createHouseScene(container) {
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   container.appendChild(renderer.domElement);
+
+  // Sky Dome prosedural (sisi dalam sphere + gradasi halus CanvasTexture)
+  const skyDomeMat = new THREE.MeshBasicMaterial({
+    map: createSkyDomeTexture('#93c5fd', '#bfdbfe', false),
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+  });
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(148, 24, 16), skyDomeMat);
+  scene.add(skyDome);
+
+  // Bintang malam (360 titik THREE.Points, tampil otomatis saat tema malam)
+  const starField = createStarField(360, 132);
+  scene.add(starField);
+
+  // Pendaran cahaya hangat lembut di horizon (tampil saat tema siang / senja)
+  const horizonGlow = createHorizonGlowSprite();
+  scene.add(horizonGlow);
 
   // Pencahayaan ringan & nyaman (tanpa shadow map berat untuk FPS stabil di HP)
   const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x3f6212, 0.85);
@@ -884,6 +1171,13 @@ export function createHouseScene(container) {
   const interactiveObjects = [];
   const floatingSprites = [];
 
+  // 0. Hamparan luas di luar pagar halaman yang melebur halus dengan kabut horizon (FogExp2)
+  const outerGroundMat = new THREE.MeshLambertMaterial({ color: 0x528f48 });
+  const outerGround = new THREE.Mesh(new THREE.CircleGeometry(155, 32), outerGroundMat);
+  outerGround.rotation.x = -Math.PI / 2;
+  outerGround.position.y = -0.05;
+  scene.add(outerGround);
+
   // 1. Tanah halaman berumput
   const grass = new THREE.Mesh(
     new THREE.PlaneGeometry(44, 34),
@@ -895,9 +1189,9 @@ export function createHouseScene(container) {
   scene.add(grass);
   walkableObjects.push(grass);
 
-  // 2. Jalan aspal depan + marka jalan
+  // 2. Jalan aspal depan memanjang ke horizon + marka jalan
   const road = new THREE.Mesh(
-    new THREE.PlaneGeometry(44, 5.2),
+    new THREE.PlaneGeometry(180, 5.2),
     new THREE.MeshLambertMaterial({ color: 0x334155 })
   );
   road.rotation.x = -Math.PI / 2;
@@ -907,7 +1201,7 @@ export function createHouseScene(container) {
   walkableObjects.push(road);
 
   const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
-  for (let sx = -14; sx <= 14; sx += 3.5) {
+  for (let sx = -42; sx <= 42; sx += 3.5) {
     const stripe = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.16), stripeMat);
     stripe.rotation.x = -Math.PI / 2;
     stripe.position.set(sx, 0.015, 12.6);
@@ -966,19 +1260,25 @@ export function createHouseScene(container) {
     interactiveObjects.push(obj);
   });
 
-  // 5. Penanda titik tujuan Tap-to-Go
+  // 5. Penanda titik tujuan Tap-to-Go & Object Pool jejak panah arah memudar
   const tapMarker = createTapMarker();
   scene.add(tapMarker);
+  const stepTrail = createStepTrailPool(scene, 12);
 
-  // Animasi halus untuk label melayang & penanda Tap-to-Go
-  function updateVisuals(elapsedTime) {
+  // Animasi halus untuk label melayang, penanda Tap-to-Go, jejak langkah & bintang malam
+  function updateVisuals(elapsedTime, delta = 0.016) {
     for (const sprite of floatingSprites) {
-      sprite.position.y = sprite.userData.baseY + Math.sin(elapsedTime * 2.2 + sprite.userData.phase) * 0.08;
+      sprite.position.y =
+        sprite.userData.baseY + Math.sin(elapsedTime * 2.2 + sprite.userData.phase) * 0.08;
     }
     if (tapMarker.visible) {
       const pulse = 1 + Math.sin(elapsedTime * 6) * 0.14;
       tapMarker.scale.set(pulse, 1, pulse);
     }
+    if (starField.visible) {
+      starField.rotation.y = elapsedTime * 0.004;
+    }
+    stepTrail.update(delta);
   }
 
   function handleResize() {
@@ -1014,14 +1314,40 @@ export function createHouseScene(container) {
       roofMat.color.set(territory.roofHex);
     }
 
-    if (warnaLangit) {
-      scene.background.set(warnaLangit);
-      const skyTint = new THREE.Color(warnaLangit).lerp(new THREE.Color(0xffffff), 0.45);
-      hemiLight.color.copy(skyTint);
-    }
+    const effectiveSkyHex = warnaLangit || '#93c5fd';
+    const effectiveFogHex = fogHex || effectiveSkyHex;
+    const isNight = isNightSkyColor(effectiveSkyHex);
 
-    if (fogHex || warnaLangit) {
-      scene.fog.color.set(fogHex || warnaLangit);
+    // Perbarui Sky Dome prosedural, kabut eksponensial, bintang malam & pendaran horizon secara real-time
+    const prevSkyMap = skyDomeMat.map;
+    skyDomeMat.map = createSkyDomeTexture(effectiveSkyHex, effectiveFogHex, isNight);
+    skyDomeMat.needsUpdate = true;
+    prevSkyMap?.dispose();
+
+    scene.background.set(effectiveFogHex);
+    scene.fog.color.set(effectiveFogHex);
+    scene.fog.density = isNight ? 0.0165 : 0.014;
+
+    starField.visible = isNight;
+    horizonGlow.visible = !isNight;
+
+    if (isNight) {
+      hemiLight.color.set(0x64748b);
+      hemiLight.groundColor.set(0x1e293b);
+      hemiLight.intensity = 0.65;
+      ambientLight.intensity = 0.38;
+      sunLight.color.set(0x93c5fd);
+      sunLight.intensity = 0.55;
+      outerGroundMat.color.set(0x22382c);
+    } else {
+      const skyTint = new THREE.Color(effectiveSkyHex).lerp(new THREE.Color(0xffffff), 0.45);
+      hemiLight.color.copy(skyTint);
+      hemiLight.groundColor.set(0x3f6212);
+      hemiLight.intensity = 0.85;
+      ambientLight.intensity = 0.45;
+      sunLight.color.set(0xfffbeb);
+      sunLight.intensity = 1.15;
+      outerGroundMat.color.set(0x528f48);
     }
 
     // Perbarui papan fasad depan sesuai teritori (Rumah memakai emblem+nama pemilik;
@@ -1083,11 +1409,21 @@ export function createHouseScene(container) {
     obstacleObjects,
     interactiveObjects,
     tapMarker,
+    spawnStepTrail: stepTrail.spawn,
+    clearStepTrail: stepTrail.clear,
     applyHouseTheme,
     updateVisuals,
     dispose() {
       window.removeEventListener('resize', handleResize);
       emblemSignMat.map?.dispose();
+      skyDomeMat.map?.dispose();
+      skyDome.geometry.dispose();
+      skyDomeMat.dispose();
+      starField.geometry.dispose();
+      starField.material.dispose();
+      horizonGlow.material.map?.dispose();
+      horizonGlow.material.dispose();
+      stepTrail.dispose();
       renderer.dispose();
     },
   };

@@ -104,12 +104,24 @@ Mengembangkan ruang 1 rumah menjadi **Peta Pulau 3D organik** yang lega dengan *
   * Ke depannya, pemilik dapat memilih variasi **Bentuk Pulau (`islandTemplate`)** dan **Model/Skin Bangunan (`buildingModels`)** yang **terkunci sesuai kategori masing-masing** (slot Rumah hanya boleh memakai katalog model rumah, Sekolah hanya model sekolah/perpustakaan, Taman hanya model taman/sanctuary, dan Bengkel hanya model bengkel/ladang).
   * Lahan kosong di kuadran diagonal pulau sengaja disisakan lega untuk bangunan ekspansi gelombang kedua.
 
-### 4. Tahap 7 — Deploy Produksi v1.0 & Keamanan Tautan
-* Deploy produksi **v1.0** ke **Vercel** (*auto-deploy* dari GitHub).
-* Aktivasi Vercel Serverless Function **`/api/cek-link.js`** untuk validasi keamanan URL eksternal sebelum tautan disimpan.
+### 4. Tahap 7 (Selesai — Rilis `v1.0-rumah-memori`) — Deploy Produksi v1.0 & Keamanan Tautan
+* Deploy produksi **v1.0** ke **Vercel** (*auto-deploy* dari GitHub branch `main`).
+* Aktivasi Vercel Serverless Function **`/api/cek-link.js`** untuk validasi keamanan URL eksternal (`https://`, tolak skrip & IP privat, + dukungan opsional Google Safe Browsing API v4).
 * Penerapan **Firestore Security Rules** produksi pada sisi server.
 
-### 5. Tahap 8 (Ekspansi Masa Depan)
+### 5. Rencana Pengembangan v1.1 (`feat/v1.1-ux-pulau`)
+Peningkatan kenyamanan eksplorasi visual, pengalaman mobile, dan konektivitas antar-pulau dengan tetap menjaga performa ringan serta kebijakan *Zero-Upload* & hemat kuota Firestore:
+* **v1.1 Gelombang 1 (Sedang Dikerjakan):**
+  * **Atmosfer Horizon & Langit Hidup:** Sky Dome prosedural bergradasi halus (`CanvasTexture`), hamparan luas di luar pagar menyatu dengan kabut eksponensial (`THREE.FogExp2`), serta dinamika siang/malam otomatis (300–400 bintang `THREE.Points` saat tema gelap/malam; pendaran hangat horizon saat siang/senja).
+  * **Zoom FOV di Eksplorasi Rumah:** Zoom kamera halus (`FOV 45°–85°`) melalui *scroll* mouse (PC), *pinch-to-zoom* 2 jari (HP), dan tombol mini `+` / `−` di pojok layar.
+  * **Jejak Langkah / Panah Arah Memudar:** Jejak panah bercahaya ringan (*object pool*) yang muncul berurutan menuju titik *Tap-to-Go* lalu memudar (*fade out*).
+  * **Thumbnail Gambar Opsional di Rak & Papan Informasi:** Input opsional `imageUrl` (`https://`, *Zero-Upload*) dengan pratinjau `loading="lazy"` dan *fallback* aman saat gambar gagal dimuat.
+* **v1.1 Gelombang 2 (Berikutnya):**
+  * **2 Portal Benda Langit (*"Next House"*):** Objek langit interaktif untuk berpindah/melompat cepat ke rumah publik berikutnya.
+  * **2 Pulau Tetangga Terpotong di Peta Pulau:** Siluet 2 pulau tetangga di kejauhan untuk memperkaya nuansa kepulauan hidup tanpa membebani performa.
+  * **Pencarian Hemat Kuota di Jelajah Publik:** Filter/pencarian cepat di sisi klien/query terbatas pada menu Jelajah Publik agar tetap aman dalam kuota baca Spark Plan.
+
+### 6. Tahap 8 (Ekspansi Masa Depan)
 * **Komentar / Buku Tamu Terbatas:** Pemilik rumah dapat menghapus atau menyembunyikan komentar; dibatasi jumlah komentar per hari & jeda waktu (*cooldown*) melalui parameter global (`system_config/limits`) serta validasi ketat di Firestore Rules untuk mencegah *spam* dan kebocoran kuota.
 * **Pintu Kamar / Gerbang Terkunci:** Secara *default* terbuka; tertutup otomatis jika pemilik memasang kata sandi (*password*) sederhana.
 * **Ekspansi Bangunan Gelombang 2:** Penambahan bangunan baru (Rumah Sakit, Taman Bermain, dll.) pada slot lahan kosong di pulau tanpa menggeser 4 teritori esensial.

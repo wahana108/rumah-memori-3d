@@ -46,6 +46,8 @@ const buildingControlsBar = document.getElementById('building-controls-bar');
 const islandControlsBar = document.getElementById('island-controls-bar');
 const resetButton = document.getElementById('btn-reset-pos');
 const resetIslandButton = document.getElementById('btn-reset-island');
+const buildingZoomInButton = document.getElementById('btn-building-zoom-in');
+const buildingZoomOutButton = document.getElementById('btn-building-zoom-out');
 const islandZoomInButton = document.getElementById('btn-island-zoom-in');
 const islandZoomOutButton = document.getElementById('btn-island-zoom-out');
 const toggleViewButton = document.getElementById('btn-toggle-view');
@@ -125,6 +127,8 @@ const {
   obstacleObjects,
   interactiveObjects,
   tapMarker,
+  spawnStepTrail,
+  clearStepTrail,
   applyHouseTheme,
   updateVisuals: updateBuildingVisuals,
 } = createHouseScene(container);
@@ -194,7 +198,7 @@ function syncStageUI() {
   if (controlsHintEl) {
     controlsHintEl.innerHTML = isIsland
       ? '<p><strong class="text-white">Peta Pulau:</strong> Drag untuk putar • Scroll / Cubit 2 jari / +/- untuk zoom</p><p><strong class="text-white">4 Teritori Tetap:</strong> Klik salah satu bangunan untuk masuk</p>'
-      : '<p><strong class="text-white">PC:</strong> WASD / Panah untuk jalan • Drag untuk menoleh</p><p><strong class="text-white">HP / PC:</strong> Tap lantai untuk meluncur • Masuk rumah untuk klik rak</p>';
+      : '<p><strong class="text-white">PC:</strong> WASD / Panah • Drag menoleh • Scroll / +/- untuk zoom</p><p><strong class="text-white">HP / PC:</strong> Tap lantai (jejak panah) • Cubit 2 jari zoom • Masuk rumah klik rak</p>';
   }
 }
 
@@ -374,13 +378,15 @@ function syncViewModeUI(mode) {
   }
 }
 
-// 3. Inisialisasi Kontrol Hybrid Bangunan
+// 3. Inisialisasi Kontrol Hybrid Bangunan (termasuk Zoom FOV & Jejak Langkah Tap-to-Go)
 const controls = setupControls({
   camera: buildingCamera,
   domElement: renderer.domElement,
   tapMarker,
   isBlockedByUI: isBuildingInputBlocked,
   onModeChange: syncViewModeUI,
+  onSpawnStepTrail: spawnStepTrail,
+  onClearStepTrail: clearStepTrail,
 });
 
 // 4. Inisialisasi Raycaster Bangunan (menghormati halangan dinding/atap & akses dalam ruangan)
@@ -489,6 +495,14 @@ toggleViewButton?.addEventListener('click', () => {
   controls.toggleViewMode();
 });
 
+buildingZoomInButton?.addEventListener('click', () => {
+  controls.zoomIn();
+});
+
+buildingZoomOutButton?.addEventListener('click', () => {
+  controls.zoomOut();
+});
+
 resetButton?.addEventListener('click', () => {
   controls.resetPosition();
 });
@@ -525,7 +539,7 @@ function animate() {
     renderer.render(island.scene, island.camera);
   } else {
     controls.update(delta);
-    updateBuildingVisuals(elapsed);
+    updateBuildingVisuals(elapsed, delta);
     renderer.render(buildingScene, buildingCamera);
   }
 }

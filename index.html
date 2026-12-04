@@ -91,6 +91,27 @@
       id="building-controls-bar"
       class="fixed right-3 bottom-3 z-10 flex flex-wrap items-center justify-end gap-2 sm:right-4 sm:bottom-4"
     >
+      <div class="flex items-center overflow-hidden rounded-xl border border-emerald-400/40 bg-slate-900/85 shadow-lg backdrop-blur-md">
+        <button
+          id="btn-building-zoom-out"
+          type="button"
+          aria-label="Perlebar sudut pandang (Zoom Out)"
+          title="Zoom Out / Pandangan Lebih Lega (−)"
+          class="flex min-h-11 min-w-11 cursor-pointer items-center justify-center border-r border-slate-700/80 text-base font-bold text-emerald-200 transition hover:bg-slate-800 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-400"
+        >
+          −
+        </button>
+        <button
+          id="btn-building-zoom-in"
+          type="button"
+          aria-label="Perdekat sudut pandang (Zoom In)"
+          title="Zoom In / Dekatkan (+)"
+          class="flex min-h-11 min-w-11 cursor-pointer items-center justify-center text-base font-bold text-emerald-200 transition hover:bg-slate-800 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-400"
+        >
+          +
+        </button>
+      </div>
+
       <button
         id="btn-toggle-view"
         type="button"

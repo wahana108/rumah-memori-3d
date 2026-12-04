@@ -2,14 +2,21 @@
  * Kontrol Navigasi Hybrid untuk PC & Mobile:
  * - Natural Game Look: drag ke atas -> lihat atas, drag ke kiri -> toleh kiri.
  * - Mode Jalan (Eye-Level): WASD/Panah + mouse/touch drag + Tap-to-Go (smooth lerp)
- *   dengan pembatasan area halaman/jalan & kolisi dinding.
+ *   + jejak panah arah memudar + pembatasan area halaman/jalan & kolisi dinding.
  * - Mode Atas / Drone (Bird's-Eye View): sudut pandang tinggi melihat keseluruhan
  *   rumah, halaman, dan gerbang; tetap bisa digeser/diputar dan meluncur halus
  *   saat beralih kembali ke Mode Jalan.
+ * - Zoom FOV Halus (45° - 85°): scroll mouse (PC), pinch-to-zoom 2 jari (HP),
+ *   dan tombol mini + / − agar ruangan terasa lega di layar HP.
  */
 
 import * as THREE from 'three';
 import { WORLD_CONFIG } from './scene.js';
+
+const MIN_FOV = 45;
+const MAX_FOV = 85;
+const DEFAULT_FOV = 60;
+const FOV_STEP = 7;
 
 const WALL_COLLIDERS = [
   // Pagar depan kiri & kanan (bukaan gerbang di tengah x: -1.75..1.75)
@@ -55,6 +62,8 @@ function normalizeAngleDiff(target, current) {
  * @param {THREE.Object3D} [options.tapMarker]
  * @param {() => boolean} [options.isBlockedByUI]
  * @param {(mode: 'walk' | 'drone') => void} [options.onModeChange]
+ * @param {(fromPos: THREE.Vector3, toPos: THREE.Vector3) => void} [options.onSpawnStepTrail]
+ * @param {() => void} [options.onClearStepTrail]
  */
 export function setupControls({
   camera,
@@ -62,11 +71,14 @@ export function setupControls({
   tapMarker = null,
   isBlockedByUI = () => false,
   onModeChange = () => {},
+  onSpawnStepTrail = () => {},
+  onClearStepTrail = () => {},
 }) {
   const keys = new Set();
   let viewMode = 'walk'; // 'walk' | 'drone'
   let yaw = WORLD_CONFIG.startYaw;
   let pitch = WORLD_CONFIG.startPitch;
+  let targetFov = DEFAULT_FOV;
 
   // Simpan posisi terakhir Mode Jalan agar transisi kembali dari Mode Atas terasa mulus
   const savedWalkPose = {
@@ -78,10 +90,12 @@ export function setupControls({
   // State transisi halus antar Mode Jalan <-> Mode Atas (Drone)
   let transitionTarget = null;
 
-  // State drag pointer (mendukung mouse & sentuhan tunggal)
-  let activePointerId = null;
+  // Pelacakan multi-pointer untuk 1-jari drag & 2-jari pinch-to-zoom di HP
+  const activePointers = new Map();
+  let primaryPointerId = null;
   let lastPointerX = 0;
   let lastPointerY = 0;
+  let prevPinchDist = null;
 
   // State Tap-to-Go (smooth lerp)
   let moveTarget = null;
@@ -90,6 +104,7 @@ export function setupControls({
   const droneSpeed = 9.5;
   const lerpStrength = 4.6;
   const transitionStrength = 6.2;
+  const fovLerpStrength = 10;
   const lookSensitivityMouse = 0.0032;
   const lookSensitivityTouch = 0.0045;
 
@@ -101,6 +116,12 @@ export function setupControls({
       return { min: -Math.PI / 2.15, max: 0.15 };
     }
     return { min: -Math.PI / 3, max: Math.PI / 3 };
+  }
+
+  function getPinchDistance() {
+    const pts = Array.from(activePointers.values());
+    if (pts.length < 2) return null;
+    return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
   }
 
   function applyCameraRotation() {
@@ -168,25 +189,52 @@ export function setupControls({
 
   function onWindowBlur() {
     keys.clear();
-    activePointerId = null;
+    activePointers.clear();
+    primaryPointerId = null;
+    prevPinchDist = null;
   }
 
   function onPointerDown(e) {
     if (isBlockedByUI()) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    if (activePointerId !== null) return;
 
-    activePointerId = e.pointerId;
-    lastPointerX = e.clientX;
-    lastPointerY = e.clientY;
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (activePointers.size === 1) {
+      primaryPointerId = e.pointerId;
+      lastPointerX = e.clientX;
+      lastPointerY = e.clientY;
+      prevPinchDist = null;
+    } else if (activePointers.size === 2) {
+      prevPinchDist = getPinchDistance();
+    }
   }
 
   function onPointerMove(e) {
-    if (activePointerId !== e.pointerId) return;
+    if (!activePointers.has(e.pointerId)) return;
+
     if (isBlockedByUI()) {
-      activePointerId = null;
+      activePointers.clear();
+      primaryPointerId = null;
+      prevPinchDist = null;
       return;
     }
+
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    // Mode 2 jari: Pinch-to-Zoom FOV halus di HP/Tablet
+    if (activePointers.size === 2) {
+      const dist = getPinchDistance();
+      if (dist !== null && prevPinchDist !== null) {
+        const deltaDist = dist - prevPinchDist;
+        targetFov = THREE.MathUtils.clamp(targetFov - deltaDist * 0.14, MIN_FOV, MAX_FOV);
+      }
+      prevPinchDist = dist;
+      return;
+    }
+
+    // Mode 1 jari / mouse drag: Natural Game Look
+    if (primaryPointerId !== e.pointerId) return;
 
     const dx = e.clientX - lastPointerX;
     const dy = e.clientY - lastPointerY;
@@ -197,9 +245,6 @@ export function setupControls({
       transitionTarget = null;
     }
 
-    // Natural Game Look:
-    // - Geser kiri (dx < 0) -> yaw bertambah -> menoleh ke kiri
-    // - Geser atas (dy < 0) -> pitch bertambah -> melihat ke atas
     const sensitivity = e.pointerType === 'touch' ? lookSensitivityTouch : lookSensitivityMouse;
     const { min, max } = getPitchLimits();
 
@@ -209,30 +254,57 @@ export function setupControls({
   }
 
   function onPointerEnd(e) {
-    if (activePointerId === e.pointerId) {
-      activePointerId = null;
+    activePointers.delete(e.pointerId);
+
+    if (activePointers.size === 1) {
+      const [remainingId, pos] = activePointers.entries().next().value;
+      primaryPointerId = remainingId;
+      lastPointerX = pos.x;
+      lastPointerY = pos.y;
+      prevPinchDist = null;
+      return;
     }
+
+    if (activePointers.size === 0) {
+      primaryPointerId = null;
+      prevPinchDist = null;
+    }
+  }
+
+  function onWheel(e) {
+    if (isBlockedByUI()) return;
+    e.preventDefault();
+    targetFov = THREE.MathUtils.clamp(targetFov + e.deltaY * 0.03, MIN_FOV, MAX_FOV);
   }
 
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', onWindowBlur);
   domElement.addEventListener('pointerdown', onPointerDown);
+  domElement.addEventListener('wheel', onWheel, { passive: false });
   window.addEventListener('pointermove', onPointerMove);
   window.addEventListener('pointerup', onPointerEnd);
   window.addEventListener('pointercancel', onPointerEnd);
 
   applyCameraRotation();
 
+  function zoomIn() {
+    targetFov = THREE.MathUtils.clamp(targetFov - FOV_STEP, MIN_FOV, MAX_FOV);
+  }
+
+  function zoomOut() {
+    targetFov = THREE.MathUtils.clamp(targetFov + FOV_STEP, MIN_FOV, MAX_FOV);
+  }
+
   /**
-   * Menggerakkan kamera secara halus menuju titik lantai yang diklik/tap.
+   * Menggerakkan kamera secara halus menuju titik lantai yang diklik/tap
+   * sambil memunculkan jejak langkah panah bercahaya memudar.
    * @param {THREE.Vector3} point
    */
   function moveTo(point) {
     transitionTarget = null;
 
     if (viewMode === 'drone') {
-      // Di Mode Atas, tap lantai menggeser posisi drone agar titik tersebut nyaman terlihat
       const clamped = clampToBounds(point.x, point.z + 8, WORLD_CONFIG.droneBounds);
       moveTarget = new THREE.Vector3(clamped.x, WORLD_CONFIG.dronePosition.y, clamped.z);
       if (tapMarker) {
@@ -250,6 +322,7 @@ export function setupControls({
       tapMarker.position.set(clamped.x, 0.08, clamped.z);
       tapMarker.visible = true;
     }
+    onSpawnStepTrail(camera.position, moveTarget);
   }
 
   /**
@@ -260,10 +333,10 @@ export function setupControls({
     if (nextMode === viewMode) return;
 
     clearMoveTarget();
+    onClearStepTrail();
     keys.clear();
 
     if (nextMode === 'drone') {
-      // Simpan posisi berjalan terakhir sebelum naik ke Mode Atas
       savedWalkPose.position.set(camera.position.x, WORLD_CONFIG.eyeHeight, camera.position.z);
       savedWalkPose.yaw = yaw;
       savedWalkPose.pitch = THREE.MathUtils.clamp(pitch, -Math.PI / 3, Math.PI / 3);
@@ -296,12 +369,14 @@ export function setupControls({
   }
 
   /**
-   * Mengembalikan kamera ke posisi awal di depan gerbang menghadap rumah (Mode Jalan).
+   * Mengembalikan kamera & FOV ke posisi awal di depan gerbang menghadap rumah (Mode Jalan).
    */
   function resetPosition() {
     clearMoveTarget();
+    onClearStepTrail();
     transitionTarget = null;
     keys.clear();
+    targetFov = DEFAULT_FOV;
 
     savedWalkPose.position.copy(WORLD_CONFIG.startPosition);
     savedWalkPose.yaw = WORLD_CONFIG.startYaw;
@@ -319,7 +394,7 @@ export function setupControls({
   }
 
   /**
-   * Memperbarui posisi & transisi kamera setiap frame.
+   * Memperbarui posisi, FOV zoom, & transisi kamera setiap frame.
    * @param {number} delta Detik sejak frame terakhir
    */
   function update(delta) {
@@ -329,6 +404,16 @@ export function setupControls({
     }
 
     const dt = Math.min(delta, 0.1);
+
+    // 0. Interpolasi Zoom FOV halus (45° - 85°)
+    if (Math.abs(targetFov - camera.fov) > 0.04) {
+      const fovAlpha = 1 - Math.exp(-fovLerpStrength * dt);
+      camera.fov += (targetFov - camera.fov) * fovAlpha;
+      camera.updateProjectionMatrix();
+    } else if (camera.fov !== targetFov) {
+      camera.fov = targetFov;
+      camera.updateProjectionMatrix();
+    }
 
     // 1. Transisi halus Mode Jalan <-> Mode Atas (Drone)
     if (transitionTarget) {
@@ -416,6 +501,7 @@ export function setupControls({
     window.removeEventListener('keyup', onKeyUp);
     window.removeEventListener('blur', onWindowBlur);
     domElement.removeEventListener('pointerdown', onPointerDown);
+    domElement.removeEventListener('wheel', onWheel);
     window.removeEventListener('pointermove', onPointerMove);
     window.removeEventListener('pointerup', onPointerEnd);
     window.removeEventListener('pointercancel', onPointerEnd);
@@ -423,6 +509,8 @@ export function setupControls({
 
   return {
     moveTo,
+    zoomIn,
+    zoomOut,
     setViewMode,
     toggleViewMode,
     getViewMode,
