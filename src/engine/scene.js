@@ -1030,9 +1030,9 @@ function createStepTrailPool(scene, poolSize = 12) {
       item.mesh.visible = false;
       item.material.opacity = 0;
       item.active = true;
-      item.delay = i * 0.055;
+      item.delay = i * 0.065;
       item.age = 0;
-      item.duration = 1.3;
+      item.duration = 3.8;
     }
   }
 
@@ -1056,13 +1056,17 @@ function createStepTrailPool(scene, poolSize = 12) {
 
       item.mesh.visible = true;
       const progress = item.age / item.duration;
-      // Muncul cepat (fade-in 0..16%), lalu memudar perlahan (fade-out 16%..100%)
-      const opacity =
-        progress < 0.16
-          ? (progress / 0.16) * 0.85
-          : (1 - (progress - 0.16) / 0.84) * 0.85;
+      // Muncul halus (0..8%), bertahan terang (8..32%), lalu memudar perlahan hingga 3.8 detik
+      let opacity;
+      if (progress < 0.08) {
+        opacity = (progress / 0.08) * 0.88;
+      } else if (progress < 0.32) {
+        opacity = 0.88;
+      } else {
+        opacity = (1 - (progress - 0.32) / 0.68) * 0.88;
+      }
       item.material.opacity = Math.max(0, opacity);
-      const scale = 0.88 + progress * 0.24;
+      const scale = 0.9 + progress * 0.2;
       item.mesh.scale.set(scale, 1, scale);
     }
   }
@@ -1075,6 +1079,234 @@ function createStepTrailPool(scene, poolSize = 12) {
   }
 
   return { spawn, update, clear, dispose };
+}
+
+/**
+ * Membuat Pion 3D low-poly semi-transparan yang selalu menandai titik berdiri
+ * pengguna (sangat jelas saat Zoom Out maupun di Mode Atas / Bird's-Eye View).
+ */
+function createPlayerPion() {
+  const group = new THREE.Group();
+
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8,
+    side: THREE.DoubleSide,
+    transparent: true,
+    opacity: 0.75,
+    depthWrite: false,
+  });
+  const baseRing = new THREE.Mesh(new THREE.RingGeometry(0.26, 0.4, 24), ringMat);
+  baseRing.rotation.x = -Math.PI / 2;
+  baseRing.position.y = 0.09;
+  group.add(baseRing);
+
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x0284c7,
+    emissiveIntensity: 0.45,
+    transparent: true,
+    opacity: 0.55,
+    roughness: 0.25,
+    depthWrite: false,
+  });
+  const pedestal = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.62, 6), bodyMat);
+  pedestal.position.y = 0.44;
+  group.add(pedestal);
+
+  const crystalMat = new THREE.MeshStandardMaterial({
+    color: 0x6ee7b7,
+    emissive: 0x10b981,
+    emissiveIntensity: 0.65,
+    transparent: true,
+    opacity: 0.68,
+    roughness: 0.2,
+    depthWrite: false,
+  });
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), crystalMat);
+  crystal.position.y = 0.98;
+  group.add(crystal);
+
+  group.position.set(WORLD_CONFIG.startPosition.x, 0, WORLD_CONFIG.startPosition.z);
+  group.userData = {
+    baseRing,
+    pedestal,
+    crystal,
+    ringMat,
+    bodyMat,
+    crystalMat,
+    isDroneHighlight: false,
+  };
+
+  return group;
+}
+
+/**
+ * Membuat label tipis khusus benda langit (CanvasTexture, fog: false).
+ */
+function createSkyLabelTexture(text, accentColor = '#fde68a') {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 112;
+  const ctx = canvas.getContext('2d');
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const x = 16;
+  const y = 16;
+  const w = canvas.width - 32;
+  const h = canvas.height - 32;
+  const r = 30;
+
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = accentColor;
+  ctx.stroke();
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 30px "Segoe UI Emoji", "Apple Color Emoji", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(text || '').slice(0, 26), canvas.width / 2, canvas.height / 2 + 2);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+function createSkyLabelSprite(text, accentColor) {
+  const mat = new THREE.SpriteMaterial({
+    map: createSkyLabelTexture(text, accentColor),
+    transparent: true,
+    depthWrite: false,
+    fog: false,
+  });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(10.5, 2.3, 1);
+  return sprite;
+}
+
+/**
+ * Membangun 2 Portal Benda Langit "Next House":
+ * 1. `bulan-portal`  (Bulan bercahaya lembut di sisi kiri atas langit)
+ * 2. `planet-portal` (Planet kerdil bercincin di sisi kanan atas langit)
+ */
+function buildCelestialPortals() {
+  // 1. Bulan Portal (Kiri Atas)
+  const bulanGroup = new THREE.Group();
+  bulanGroup.position.set(-25, 24, -36);
+
+  const moonSphere = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(3.1, 2),
+    new THREE.MeshStandardMaterial({
+      color: 0xfef9c3,
+      emissive: 0xfde68a,
+      emissiveIntensity: 0.65,
+      roughness: 0.5,
+      fog: false,
+    })
+  );
+  bulanGroup.add(moonSphere);
+
+  // Kawah halus dekoratif pada bulan
+  const craterMat = new THREE.MeshStandardMaterial({
+    color: 0xe2d8a8,
+    emissive: 0xd97706,
+    emissiveIntensity: 0.15,
+    roughness: 0.8,
+    fog: false,
+  });
+  [
+    [1.1, 0.9, 2.55, 0.65],
+    [-1.2, -0.6, 2.5, 0.5],
+    [0.2, -1.5, 2.45, 0.42],
+  ].forEach(([cx, cy, cz, cr]) => {
+    const crater = new THREE.Mesh(new THREE.SphereGeometry(cr, 8, 6), craterMat.clone());
+    crater.position.set(cx, cy, cz);
+    crater.scale.set(1, 1, 0.35);
+    moonSphere.add(crater);
+  });
+
+  const bulanLabel = createSkyLabelSprite('🌙 Portal Bulan', '#fde68a');
+  bulanLabel.position.set(0, -4.9, 0);
+  bulanGroup.add(bulanLabel);
+
+  const bulanPortal = registerInteractiveGroup(bulanGroup, {
+    id: 'bulan-portal',
+    type: 'langit',
+    label: '🌙 Portal Bulan',
+    highlightColor: 0xfbbf24,
+    isInterior: false,
+  });
+  bulanPortal.userData.spinTarget = moonSphere;
+  bulanPortal.userData.labelSprite = bulanLabel;
+  bulanPortal.userData.labelAccent = '#fde68a';
+  bulanPortal.userData.defaultLabel = '🌙 Portal Bulan';
+
+  // 2. Planet Kerdil Bercincin (Kanan Atas)
+  const planetGroup = new THREE.Group();
+  planetGroup.position.set(27, 25, -38);
+
+  const planetPivot = new THREE.Group();
+  const planetBody = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(2.45, 2),
+    new THREE.MeshStandardMaterial({
+      color: 0xa78bfa,
+      emissive: 0x7c3aed,
+      emissiveIntensity: 0.5,
+      roughness: 0.4,
+      fog: false,
+    })
+  );
+  planetPivot.add(planetBody);
+
+  const planetRing = new THREE.Mesh(
+    new THREE.RingGeometry(3.35, 5.05, 30),
+    new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0ea5e9,
+      emissiveIntensity: 0.4,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.82,
+      roughness: 0.35,
+      fog: false,
+    })
+  );
+  planetRing.rotation.x = 1.24;
+  planetRing.rotation.y = -0.25;
+  planetPivot.add(planetRing);
+  planetGroup.add(planetPivot);
+
+  const planetLabel = createSkyLabelSprite('🪐 Portal Planet', '#c4b5fd');
+  planetLabel.position.set(0, -4.9, 0);
+  planetGroup.add(planetLabel);
+
+  const planetPortal = registerInteractiveGroup(planetGroup, {
+    id: 'planet-portal',
+    type: 'langit',
+    label: '🪐 Portal Planet',
+    highlightColor: 0xa855f7,
+    isInterior: false,
+  });
+  planetPortal.userData.spinTarget = planetPivot;
+  planetPortal.userData.labelSprite = planetLabel;
+  planetPortal.userData.labelAccent = '#c4b5fd';
+  planetPortal.userData.defaultLabel = '🪐 Portal Planet';
+
+  return { bulanPortal, planetPortal };
 }
 
 /**
@@ -1249,23 +1481,45 @@ export function createHouseScene(container) {
   const { house, wallMat, roofMat, emblemSignMat } = buildHouse(walkableObjects, obstacleObjects);
   scene.add(house);
 
-  // 4. Pintu Gerbang Portal Eksternal & 3 Objek Penyimpanan Interaktif
+  // 4. Pintu Gerbang Portal Eksternal, 3 Objek Penyimpanan, & 2 Portal Benda Langit
   const gerbang = buildPortalGate(floatingSprites);
   const rakUtama = buildRakUtama(floatingSprites);
   const mejaKerja = buildMejaKerja(floatingSprites);
   const papanTaman = buildPapanTaman(floatingSprites);
+  const { bulanPortal, planetPortal } = buildCelestialPortals();
 
-  [gerbang, rakUtama, mejaKerja, papanTaman].forEach((obj) => {
+  [gerbang, rakUtama, mejaKerja, papanTaman, bulanPortal, planetPortal].forEach((obj) => {
     scene.add(obj);
     interactiveObjects.push(obj);
   });
 
-  // 5. Penanda titik tujuan Tap-to-Go & Object Pool jejak panah arah memudar
+  // 5. Penanda titik tujuan Tap-to-Go, Pion 3D posisi berdiri, & Object Pool jejak panah
   const tapMarker = createTapMarker();
   scene.add(tapMarker);
+  const playerPion = createPlayerPion();
+  scene.add(playerPion);
   const stepTrail = createStepTrailPool(scene, 12);
 
-  // Animasi halus untuk label melayang, penanda Tap-to-Go, jejak langkah & bintang malam
+  function setPlayerPionPosition(x, z, isDroneView = false) {
+    playerPion.position.set(x, 0, z);
+    const ud = playerPion.userData;
+    ud.isDroneHighlight = Boolean(isDroneView);
+    if (isDroneView) {
+      // Lebih menonjol saat dilihat dari Mode Atas (Bird's-Eye View)
+      ud.ringMat.opacity = 0.92;
+      ud.bodyMat.opacity = 0.78;
+      ud.crystalMat.opacity = 0.92;
+      playerPion.scale.setScalar(1.22);
+    } else {
+      // Halus semi-transparan di Mode Jalan agar tidak mengganggu sudut pandang
+      ud.ringMat.opacity = 0.65;
+      ud.bodyMat.opacity = 0.4;
+      ud.crystalMat.opacity = 0.52;
+      playerPion.scale.setScalar(0.92);
+    }
+  }
+
+  // Animasi halus untuk label melayang, penanda Tap-to-Go, Pion 3D, jejak langkah & benda langit
   function updateVisuals(elapsedTime, delta = 0.016) {
     for (const sprite of floatingSprites) {
       sprite.position.y =
@@ -1278,6 +1532,18 @@ export function createHouseScene(container) {
     if (starField.visible) {
       starField.rotation.y = elapsedTime * 0.004;
     }
+
+    // Rotasi lambat 2 portal benda langit
+    bulanPortal.userData.spinTarget.rotation.y = elapsedTime * 0.14;
+    planetPortal.userData.spinTarget.rotation.y = elapsedTime * 0.22;
+
+    // Animasi Pion 3D melayang lembut di titik berdiri pengguna
+    const pud = playerPion.userData;
+    pud.crystal.position.y = 0.98 + Math.sin(elapsedTime * 2.8) * 0.08;
+    pud.crystal.rotation.y = elapsedTime * 1.4;
+    const ringScale = 1 + Math.sin(elapsedTime * 3.0) * 0.08;
+    pud.baseRing.scale.set(ringScale, ringScale, 1);
+
     stepTrail.update(delta);
   }
 
@@ -1295,14 +1561,42 @@ export function createHouseScene(container) {
     'papan-taman': papanTaman,
   };
 
+  const celestialPortalsById = {
+    'bulan-portal': bulanPortal,
+    'planet-portal': planetPortal,
+  };
+
+  /**
+   * Memperbarui label melayang pada 2 portal benda langit sesuai konfigurasi `portalLangit` rumah.
+   */
+  function updateCelestialLabels(portalLangit = {}) {
+    for (const [portalId, group] of Object.entries(celestialPortalsById)) {
+      const cfg = portalLangit?.[portalId];
+      const prefix = portalId === 'bulan-portal' ? '🌙 ' : '🪐 ';
+      const displayLabel = cfg?.label?.trim()
+        ? `${prefix}${cfg.label.trim()}`
+        : group.userData.defaultLabel;
+
+      group.userData.label = displayLabel;
+      const sprite = group.userData.labelSprite;
+      if (sprite?.material) {
+        const prevMap = sprite.material.map;
+        sprite.material.map = createSkyLabelTexture(displayLabel, group.userData.labelAccent);
+        sprite.material.needsUpdate = true;
+        prevMap?.dispose();
+      }
+    }
+  }
+
   /**
    * Menerapkan tema visual & identitas teritori aktif (warna tembok, warna atap,
-   * langit/kabut, papan gerbang, papan emblem fasad, dan label 3 slot rak)
+   * langit/kabut, papan gerbang, papan emblem fasad, label 3 slot rak, & portal langit)
    * secara real-time tanpa reload halaman.
    */
   function applyHouseTheme(
     { nama, warnaTembok, warnaLangit, fogHex, emblemEmoji },
-    territoryId = 'rumah'
+    territoryId = 'rumah',
+    portalLangit = null
   ) {
     const territory = getTerritoryConfig(territoryId);
 
@@ -1399,6 +1693,10 @@ export function createHouseScene(container) {
         prevSpriteMap?.dispose();
       }
     }
+
+    if (portalLangit) {
+      updateCelestialLabels(portalLangit);
+    }
   }
 
   return {
@@ -1409,8 +1707,11 @@ export function createHouseScene(container) {
     obstacleObjects,
     interactiveObjects,
     tapMarker,
+    playerPion,
+    setPlayerPionPosition,
     spawnStepTrail: stepTrail.spawn,
     clearStepTrail: stepTrail.clear,
+    updateCelestialLabels,
     applyHouseTheme,
     updateVisuals,
     dispose() {
@@ -1423,6 +1724,8 @@ export function createHouseScene(container) {
       starField.material.dispose();
       horizonGlow.material.map?.dispose();
       horizonGlow.material.dispose();
+      bulanPortal.userData.labelSprite?.material?.map?.dispose();
+      planetPortal.userData.labelSprite?.material?.map?.dispose();
       stepTrail.dispose();
       renderer.dispose();
     },

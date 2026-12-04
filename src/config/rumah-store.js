@@ -232,6 +232,10 @@ export function createDemoHouse() {
       mindmapperUrl: '',
       mapsUrl: '',
     },
+    portalLangit: {
+      'bulan-portal': { label: '', target: '' },
+      'planet-portal': { label: '', target: '' },
+    },
   };
 }
 
@@ -391,6 +395,75 @@ export async function verifyLinkWithServer(rawUrl) {
 }
 
 /**
+ * Memvalidasi target portal benda langit (`https://...` atau `/?rumah=<slug>` / slug rumah lain).
+ */
+export function validatePortalTarget(rawTarget) {
+  const value = String(rawTarget || '').trim();
+  if (!value) {
+    return { ok: true, value: '', kind: 'empty' };
+  }
+
+  if (value.length > LIMITS.maxUrlLength) {
+    return {
+      ok: false,
+      error: `Panjang tujuan maksimal ${LIMITS.maxUrlLength} karakter.`,
+    };
+  }
+
+  // Format relatif `/?rumah=<slug>` atau `?rumah=<slug>`
+  const relMatch = value.match(/^\/?\?rumah=([a-zA-Z0-9-]+)$/);
+  if (relMatch) {
+    const cleanSlug = sanitizeSlug(relMatch[1]);
+    if (cleanSlug.length < 3) {
+      return { ok: false, error: 'Slug rumah tujuan minimal 3 karakter.' };
+    }
+    return { ok: true, value: `/?rumah=${cleanSlug}`, slug: cleanSlug, kind: 'slug' };
+  }
+
+  // Format slug langsung (misal `rumah-budi`, tanpa spasi/titik/skema)
+  if (/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/i.test(value)) {
+    const cleanSlug = sanitizeSlug(value);
+    return { ok: true, value: `/?rumah=${cleanSlug}`, slug: cleanSlug, kind: 'slug' };
+  }
+
+  // Format URL penuh wajib `https://`
+  const httpsCheck = validateHttpsUrl(value, { allowEmpty: false });
+  if (!httpsCheck.ok) {
+    return {
+      ok: false,
+      error: 'Tujuan wajib berupa URL https://... atau format /?rumah=<slug>.',
+    };
+  }
+
+  return { ok: true, value: httpsCheck.value, kind: 'https' };
+}
+
+/**
+ * Mengekstrak slug rumah lokal jika target portal mengarah ke `/?rumah=<slug>`
+ * (baik relatif maupun URL pada origin yang sama).
+ */
+export function extractLocalRumahSlug(target) {
+  const raw = String(target || '').trim();
+  if (!raw) return '';
+
+  const relMatch = raw.match(/^\/?\?rumah=([a-zA-Z0-9-]+)$/);
+  if (relMatch) return sanitizeSlug(relMatch[1]);
+
+  if (typeof window !== 'undefined') {
+    try {
+      const parsed = new URL(raw);
+      if (parsed.origin === window.location.origin) {
+        const s = sanitizeSlug(parsed.searchParams.get('rumah') || '');
+        if (s) return s;
+      }
+    } catch {
+      // Bukan URL penuh
+    }
+  }
+  return '';
+}
+
+/**
  * Validasi input tautan rak (termasuk `imageUrl` opsional) terhadap batas kuota & panjang karakter `limits.js`.
  */
 export function validateLinkInput({ title, url, imageUrl = '', currentCount }) {
@@ -441,8 +514,10 @@ export function validateLinkInput({ title, url, imageUrl = '', currentCount }) {
 function normalizeHouseDoc(docId, data) {
   const rawSlots = data?.slots && typeof data.slots === 'object' ? data.slots : {};
   const rawTema = data?.tema || {};
+  const rawPortalLangit = data?.portalLangit || {};
   const resolvedName = data?.nama || data?.name || `Rumah ${docId}`;
   const hasIsPublicField = typeof data?.isPublic === 'boolean';
+  const hasNamaLowerField = typeof data?.namaLower === 'string' && data.namaLower.length > 0;
 
   // Pertahankan semua kunci slot teritori (`rak-utama`, `sekolah__rak-utama`, dll.) dalam 1 dokumen
   const normalizedSlots = {
@@ -456,16 +531,23 @@ function normalizeHouseDoc(docId, data) {
     }
   }
 
+  const normalizePortalItem = (entry) => ({
+    label: typeof entry?.label === 'string' ? entry.label.trim() : '',
+    target: typeof entry?.target === 'string' ? entry.target.trim() : '',
+  });
+
   return {
     id: docId,
     slug: data?.slug || docId,
     nama: resolvedName,
     name: resolvedName,
+    namaLower: hasNamaLowerField ? data.namaLower : resolvedName.toLowerCase(),
     ownerId: data?.ownerId || null,
     ownerName: data?.ownerName || 'Pemilik Rumah',
     isDemo: false,
     isPublic: hasIsPublicField ? data.isPublic : false,
     hasIsPublicField,
+    hasNamaLowerField,
     tema: {
       warnaTembok: isValidHexColor(rawTema.warnaTembok) ? rawTema.warnaTembok : '',
       warnaLangit: isValidHexColor(rawTema.warnaLangit) ? rawTema.warnaLangit : '',
@@ -475,6 +557,10 @@ function normalizeHouseDoc(docId, data) {
     gerbang: {
       mindmapperUrl: data?.gerbang?.mindmapperUrl || '',
       mapsUrl: data?.gerbang?.mapsUrl || '',
+    },
+    portalLangit: {
+      'bulan-portal': normalizePortalItem(rawPortalLangit['bulan-portal']),
+      'planet-portal': normalizePortalItem(rawPortalLangit['planet-portal']),
     },
   };
 }
@@ -552,11 +638,13 @@ export async function fetchUserHouses(uid) {
   return snap.docs.map((d) => normalizeHouseDoc(d.id, d.data()));
 }
 
-// Cache memori singkat untuk daftar Jelajah Publik (hemat kuota baca Firestore per sesi)
+// Cache memori singkat untuk daftar & hasil pencarian Jelajah Publik (hemat kuota baca per sesi)
 let publicHousesCache = null;
+const publicSearchCache = new Map();
 
 export function clearPublicHousesCache() {
   publicHousesCache = null;
+  publicSearchCache.clear();
 }
 
 /**
@@ -584,6 +672,80 @@ export async function fetchPublicHouses({ forceRefresh = false } = {}) {
   publicHousesCache = houses;
 
   return { houses, fromCache: false };
+}
+
+/**
+ * Pencarian rumah publik hemat kuota (hanya dijalankan saat tombol Cari / Enter):
+ * 1. Menggunakan prefix query Firestore pada `namaLower` (`>= q`, `<= q + '\uf8ff'`, `limit(10)`).
+ * 2. Menyertakan filter lokal pada `publicHousesCache` sebagai cadangan agar rumah lama
+ *    yang belum memiliki field `namaLower` (atau jika composite index belum dibuat) tetap ditemukan.
+ * 3. Menyimpan hasil per kata kunci di cache memori sesi.
+ * @param {string} keyword
+ */
+export async function searchPublicHouses(keyword) {
+  const cleanQ = String(keyword || '').trim().toLowerCase();
+  if (!cleanQ) {
+    const base = await fetchPublicHouses({ forceRefresh: false });
+    return { ...base, mode: base.fromCache ? 'cache' : 'list' };
+  }
+
+  if (publicSearchCache.has(cleanQ)) {
+    return { houses: publicSearchCache.get(cleanQ), fromCache: true, mode: 'search-cache' };
+  }
+
+  // Pastikan daftar cache awal tersedia sebagai cadangan filter lokal untuk rumah lama
+  if (!Array.isArray(publicHousesCache)) {
+    try {
+      await fetchPublicHouses({ forceRefresh: false });
+    } catch {
+      // Tetap lanjut mencoba prefix query
+    }
+  }
+
+  const matchesById = new Map();
+  let usedPrefixQuery = false;
+
+  if (isFirebaseConfigured() && db) {
+    try {
+      const prefixQ = query(
+        collection(db, HOUSES_COLLECTION),
+        where('isPublic', '==', true),
+        where('namaLower', '>=', cleanQ),
+        where('namaLower', '<=', `${cleanQ}\uf8ff`),
+        limit(LIMITS.maxPublicExploreItems)
+      );
+      const snap = await getDocs(prefixQ);
+      usedPrefixQuery = true;
+      snap.docs.forEach((d) => {
+        const normalized = normalizeHouseDoc(d.id, d.data());
+        matchesById.set(normalized.id, normalized);
+      });
+    } catch {
+      // Fallback mulus ke filter lokal cache bila composite index `(isPublic, namaLower)` belum dibuat
+      usedPrefixQuery = false;
+    }
+  }
+
+  // Filter lokal cadangan pada daftar yang sudah di-cache (mendukung rumah lama tanpa `namaLower`)
+  if (Array.isArray(publicHousesCache)) {
+    for (const h of publicHousesCache) {
+      if (matchesById.size >= LIMITS.maxPublicExploreItems) break;
+      if (matchesById.has(h.id)) continue;
+      const haystack = `${h.nama || ''} ${h.slug || ''} ${h.ownerName || ''}`.toLowerCase();
+      if (haystack.includes(cleanQ)) {
+        matchesById.set(h.id, h);
+      }
+    }
+  }
+
+  const merged = Array.from(matchesById.values()).slice(0, LIMITS.maxPublicExploreItems);
+  publicSearchCache.set(cleanQ, merged);
+
+  return {
+    houses: merged,
+    fromCache: false,
+    mode: usedPrefixQuery ? 'prefix-firestore' : 'cache-fallback',
+  };
 }
 
 /**
@@ -627,6 +789,7 @@ export async function createUserHouse(user, { name, slug }) {
     slug: cleanSlug,
     nama: cleanName,
     name: cleanName,
+    namaLower: cleanName.toLowerCase(),
     ownerId: user.uid,
     ownerName: user.displayName || 'Pemilik Rumah',
     isPublic: true,
@@ -640,6 +803,10 @@ export async function createUserHouse(user, { name, slug }) {
       mindmapperUrl: '',
       mapsUrl: '',
     },
+    portalLangit: {
+      'bulan-portal': { label: '', target: '' },
+      'planet-portal': { label: '', target: '' },
+    },
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
@@ -650,22 +817,26 @@ export async function createUserHouse(user, { name, slug }) {
 }
 
 /**
- * Melengkapi field `isPublic: true` satu kali untuk rumah lama (yang dibuat
- * sebelum field `isPublic` ditambahkan) saat dibuka oleh pemiliknya sendiri.
+ * Melengkapi field `isPublic: true` dan `namaLower` satu kali untuk rumah lama
+ * saat dibuka oleh pemiliknya sendiri.
  */
 export async function ensureLegacyHousePublic(house) {
-  if (!house || house.isDemo || house.hasIsPublicField) return house;
+  if (!house || house.isDemo) return house;
+  if (house.hasIsPublicField && house.hasNamaLowerField) return house;
   assertFirestoreReady();
 
-  await updateDoc(doc(db, HOUSES_COLLECTION, house.id), {
-    isPublic: true,
-    updatedAt: serverTimestamp(),
-  });
+  const patch = { updatedAt: serverTimestamp() };
+  if (!house.hasIsPublicField) patch.isPublic = true;
+  if (!house.hasNamaLowerField) patch.namaLower = String(house.nama || house.name || '').toLowerCase();
+
+  await updateDoc(doc(db, HOUSES_COLLECTION, house.id), patch);
 
   return {
     ...house,
-    isPublic: true,
+    isPublic: house.hasIsPublicField ? house.isPublic : true,
     hasIsPublicField: true,
+    namaLower: patch.namaLower || house.namaLower,
+    hasNamaLowerField: true,
   };
 }
 
@@ -818,6 +989,7 @@ export async function updateHouseTheme(house, { nama, tema }) {
   await updateDoc(doc(db, HOUSES_COLLECTION, house.id), {
     nama: cleanNama,
     name: cleanNama,
+    namaLower: cleanNama.toLowerCase(),
     tema: nextTema,
     updatedAt: serverTimestamp(),
   });
@@ -827,6 +999,51 @@ export async function updateHouseTheme(house, { nama, tema }) {
     ...house,
     nama: cleanNama,
     name: cleanNama,
+    namaLower: cleanNama.toLowerCase(),
+    hasNamaLowerField: true,
     tema: nextTema,
+  };
+}
+
+/**
+ * Memperbarui konfigurasi salah satu portal benda langit (`bulan-portal` / `planet-portal`)
+ * di field opsional `portalLangit` pada dokumen Firestore `rumah_users`.
+ */
+export async function updateHousePortalLangit(house, portalId, { label, target }) {
+  assertFirestoreReady();
+  if (!house || house.isDemo) {
+    throw new Error('Rumah demo bersifat baca-saja.');
+  }
+
+  if (portalId !== 'bulan-portal' && portalId !== 'planet-portal') {
+    throw new Error('ID portal langit tidak dikenal.');
+  }
+
+  const cleanLabel = String(label || '').trim();
+  if (cleanLabel.length > LIMITS.maxHouseNameLength) {
+    throw new Error(`Label portal maksimal ${LIMITS.maxHouseNameLength} karakter.`);
+  }
+
+  const targetCheck = validatePortalTarget(target);
+  if (!targetCheck.ok) {
+    throw new Error(targetCheck.error);
+  }
+
+  const nextPortalEntry = {
+    label: cleanLabel,
+    target: targetCheck.value,
+  };
+
+  await updateDoc(doc(db, HOUSES_COLLECTION, house.id), {
+    [`portalLangit.${portalId}`]: nextPortalEntry,
+    updatedAt: serverTimestamp(),
+  });
+
+  return {
+    ...house,
+    portalLangit: {
+      ...(house.portalLangit || {}),
+      [portalId]: nextPortalEntry,
+    },
   };
 }

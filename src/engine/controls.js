@@ -64,6 +64,7 @@ function normalizeAngleDiff(target, current) {
  * @param {(mode: 'walk' | 'drone') => void} [options.onModeChange]
  * @param {(fromPos: THREE.Vector3, toPos: THREE.Vector3) => void} [options.onSpawnStepTrail]
  * @param {() => void} [options.onClearStepTrail]
+ * @param {(x: number, z: number, isDroneView: boolean) => void} [options.onUpdatePlayerPosition]
  */
 export function setupControls({
   camera,
@@ -73,6 +74,7 @@ export function setupControls({
   onModeChange = () => {},
   onSpawnStepTrail = () => {},
   onClearStepTrail = () => {},
+  onUpdatePlayerPosition = () => {},
 }) {
   const keys = new Set();
   let viewMode = 'walk'; // 'walk' | 'drone'
@@ -150,6 +152,7 @@ export function setupControls({
       camera.position.z = clamped.z;
     }
     camera.position.y = WORLD_CONFIG.eyeHeight;
+    onUpdatePlayerPosition(camera.position.x, camera.position.z, false);
 
     return Math.hypot(camera.position.x - prevX, camera.position.z - prevZ);
   }
@@ -287,6 +290,7 @@ export function setupControls({
   window.addEventListener('pointercancel', onPointerEnd);
 
   applyCameraRotation();
+  onUpdatePlayerPosition(camera.position.x, camera.position.z, false);
 
   function zoomIn() {
     targetFov = THREE.MathUtils.clamp(targetFov - FOV_STEP, MIN_FOV, MAX_FOV);
@@ -342,6 +346,7 @@ export function setupControls({
       savedWalkPose.pitch = THREE.MathUtils.clamp(pitch, -Math.PI / 3, Math.PI / 3);
 
       viewMode = 'drone';
+      onUpdatePlayerPosition(savedWalkPose.position.x, savedWalkPose.position.z, true);
       transitionTarget = {
         position: WORLD_CONFIG.dronePosition.clone(),
         yaw: WORLD_CONFIG.droneYaw,
@@ -349,6 +354,7 @@ export function setupControls({
       };
     } else {
       viewMode = 'walk';
+      onUpdatePlayerPosition(savedWalkPose.position.x, savedWalkPose.position.z, false);
       transitionTarget = {
         position: savedWalkPose.position.clone(),
         yaw: savedWalkPose.yaw,
@@ -391,6 +397,7 @@ export function setupControls({
     yaw = WORLD_CONFIG.startYaw;
     pitch = WORLD_CONFIG.startPitch;
     applyCameraRotation();
+  onUpdatePlayerPosition(camera.position.x, camera.position.z, false);
   }
 
   /**

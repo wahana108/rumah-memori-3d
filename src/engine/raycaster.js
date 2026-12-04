@@ -44,6 +44,7 @@ function findInteractiveGroup(object) {
  * @param {THREE.Object3D[]} [options.obstacleObjects]
  * @param {(slotId: string) => void} options.onSelectSlot
  * @param {() => void} options.onSelectGerbang
+ * @param {(portalId: string) => void} [options.onSelectLangit]
  * @param {(point: THREE.Vector3) => void} options.onTapFloor
  * @param {(label: string | null) => void} [options.onHoverChange]
  * @param {(label: string) => void} [options.onInteriorBlocked]
@@ -57,6 +58,7 @@ export function setupRaycaster({
   obstacleObjects = [],
   onSelectSlot,
   onSelectGerbang,
+  onSelectLangit = () => {},
   onTapFloor,
   onHoverChange = () => {},
   onInteriorBlocked = () => {},
@@ -206,6 +208,8 @@ export function setupRaycaster({
       const { interactiveId, interactiveType } = interactiveGroup.userData;
       if (interactiveType === 'gerbang') {
         onSelectGerbang();
+      } else if (interactiveType === 'langit') {
+        onSelectLangit(interactiveId);
       } else if (interactiveType === 'slot') {
         onSelectSlot(interactiveId);
       }

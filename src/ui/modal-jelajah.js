@@ -1,18 +1,19 @@
 /**
- * Modal "Jelajah Publik" hemat kuota untuk Rumah Memori 3D.
+ * Modal "Jelajah Publik" hemat kuota + Pencarian (Submit/Enter) &
+ * Modal Navigasi Kepulauan untuk 2 Pulau Tetangga di Peta Pulau.
  *
- * - Dapat dibuka oleh pengunjung tanpa login maupun user yang sudah login.
- * - Mengambil daftar rumah publik dari Firestore (`isPublic == true`,
- *   `limit(LIMITS.maxPublicExploreItems)` = 10).
- * - Memanfaatkan cache memori sesi di `fetchPublicHouses()` agar menutup lalu
- *   membuka ulang modal tidak mengulang query Firestore.
+ * - Pencarian hanya dijalankan saat tombol "Cari" diklik atau tekan Enter
+ *   (tidak auto-query tiap ketikan demi menghemat kuota baca Firestore).
+ * - Memakai prefix query Firestore (`namaLower`) + cadangan filter lokal cache
+ *   agar rumah lama tanpa `namaLower` tetap bisa ditemukan.
  */
 
 import { LIMITS } from '../config/limits.js';
-import { fetchPublicHouses } from '../config/rumah-store.js';
+import { fetchPublicHouses, searchPublicHouses } from '../config/rumah-store.js';
 import { resolveHouseIdentity } from '../engine/identity.js';
 
 let dialogEl = null;
+let neighborDialogEl = null;
 
 function escapeHtml(text) {
   return String(text || '')
@@ -42,8 +43,27 @@ function ensureDialog() {
   return dialogEl;
 }
 
+function ensureNeighborDialog() {
+  if (neighborDialogEl) return neighborDialogEl;
+
+  neighborDialogEl = document.createElement('dialog');
+  neighborDialogEl.id = 'modal-pulau-tetangga';
+  neighborDialogEl.setAttribute('aria-labelledby', 'modal-neighbor-title');
+  neighborDialogEl.className =
+    'm-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-teal-400/40 bg-slate-900/95 p-0 text-slate-100 shadow-2xl backdrop:bg-slate-950/70 backdrop:backdrop-blur-xs';
+
+  neighborDialogEl.addEventListener('click', (e) => {
+    if (e.target === neighborDialogEl) {
+      neighborDialogEl.close();
+    }
+  });
+
+  document.body.appendChild(neighborDialogEl);
+  return neighborDialogEl;
+}
+
 /**
- * Membuka modal Jelajah Publik.
+ * Membuka modal Jelajah Publik dengan kotak pencarian hemat kuota.
  * @param {object} options
  * @param {string} [options.currentSlug]
  * @param {(slug: string) => void} options.onVisitHouse
@@ -53,6 +73,9 @@ export function openModalJelajah({ currentSlug = '', onVisitHouse }) {
 
   let isLoading = true;
   let fromCache = false;
+  let searchMode = 'list';
+  let activeQuery = '';
+  let inputQuery = '';
   let errorMsg = '';
   let houses = [];
 
@@ -110,7 +133,7 @@ export function openModalJelajah({ currentSlug = '', onVisitHouse }) {
       bodyContent = `
         <div class="flex flex-col items-center justify-center gap-2 py-10 text-center text-xs text-slate-300">
           <span class="h-6 w-6 animate-spin rounded-full border-2 border-sky-400 border-t-transparent"></span>
-          <span>Memuat daftar pulau & rumah publik...</span>
+          <span>${activeQuery ? `Mencari "${escapeHtml(activeQuery)}"...` : 'Memuat daftar pulau & rumah publik...'}</span>
         </div>`;
     } else if (errorMsg) {
       bodyContent = `
@@ -121,27 +144,42 @@ export function openModalJelajah({ currentSlug = '', onVisitHouse }) {
     } else if (houses.length === 0) {
       bodyContent = `
         <div class="rounded-xl border border-dashed border-slate-700 p-6 text-center text-xs text-slate-400">
-          Belum ada rumah publik yang tersedia di Firestore saat ini. Login dengan Google dan buat rumah pertama Anda!
+          ${
+            activeQuery
+              ? `Tidak ditemukan rumah publik yang cocok dengan "${escapeHtml(activeQuery)}".`
+              : 'Belum ada rumah publik yang tersedia di Firestore saat ini. Login dengan Google dan buat rumah pertama Anda!'
+          }
         </div>`;
     } else {
       bodyContent = `<ul class="space-y-2.5">${cardsMarkup}</ul>`;
     }
 
-    const cacheBadge = isLoading
-      ? ''
-      : fromCache
-        ? '<span class="rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-300">Cache Sesi (0 Read)</span>'
-        : '<span class="rounded-full border border-sky-400/30 bg-sky-500/15 px-2 py-0.5 text-[10px] font-medium text-sky-300">Data Terbaru</span>';
+    let statusBadge = '';
+    if (!isLoading) {
+      if (fromCache) {
+        statusBadge =
+          '<span class="rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-medium text-emerald-300">Cache Sesi (0 Read)</span>';
+      } else if (searchMode === 'prefix-firestore') {
+        statusBadge =
+          '<span class="rounded-full border border-sky-400/30 bg-sky-500/15 px-2 py-0.5 text-[10px] font-medium text-sky-300">Prefix Firestore</span>';
+      } else if (searchMode === 'cache-fallback') {
+        statusBadge =
+          '<span class="rounded-full border border-amber-400/30 bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-200">Filter Cache Lokal</span>';
+      } else {
+        statusBadge =
+          '<span class="rounded-full border border-sky-400/30 bg-sky-500/15 px-2 py-0.5 text-[10px] font-medium text-sky-300">Data Terbaru</span>';
+      }
+    }
 
     dialog.innerHTML = `
-      <div class="flex max-h-[85dvh] flex-col">
+      <div class="flex max-h-[86dvh] flex-col">
         <header class="flex items-start justify-between gap-4 border-b border-slate-800 px-5 py-4">
           <div class="space-y-1">
             <div class="flex flex-wrap items-center gap-1.5">
               <span class="rounded-full border border-sky-400/30 bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-medium text-sky-300">
                 Maks. ${LIMITS.maxPublicExploreItems} Rumah Publik
               </span>
-              ${cacheBadge}
+              ${statusBadge}
             </div>
             <h2 id="modal-jelajah-title" class="text-lg font-bold tracking-tight text-white">
               🌐 Jelajah Publik
@@ -159,6 +197,37 @@ export function openModalJelajah({ currentSlug = '', onVisitHouse }) {
             ✕
           </button>
         </header>
+
+        <!-- Kotak Pencarian Hemat Kuota (hanya berjalan saat klik Cari atau tekan Enter) -->
+        <form id="form-search-jelajah" class="flex items-center gap-2 border-b border-slate-800/80 bg-slate-950/45 px-5 py-3" novalidate>
+          <input
+            id="input-search-jelajah"
+            name="q"
+            type="search"
+            maxlength="${LIMITS.maxHouseNameLength}"
+            value="${escapeHtml(inputQuery)}"
+            placeholder="Cari nama rumah publik... (tekan Enter / Cari)"
+            class="min-w-0 flex-1 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/30"
+          />
+          <button
+            type="submit"
+            ${isLoading ? 'disabled' : ''}
+            class="shrink-0 cursor-pointer rounded-xl bg-sky-500 px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-sky-400 active:scale-95 disabled:opacity-60"
+          >
+            Cari
+          </button>
+          ${
+            activeQuery
+              ? `<button
+                  id="btn-clear-search"
+                  type="button"
+                  class="shrink-0 cursor-pointer rounded-xl border border-slate-700 bg-slate-800 px-2.5 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-700 hover:text-white"
+                >
+                  Reset
+                </button>`
+              : ''
+          }
+        </form>
 
         <div class="overflow-y-auto px-5 py-4">
           ${bodyContent}
@@ -202,6 +271,23 @@ export function openModalJelajah({ currentSlug = '', onVisitHouse }) {
       btn.addEventListener('click', () => dialog.close());
     });
 
+    const searchInput = dialog.querySelector('#input-search-jelajah');
+    searchInput?.addEventListener('input', () => {
+      // Hanya simpan nilai input di state lokal — JANGAN auto-query Firestore!
+      inputQuery = searchInput.value;
+    });
+
+    dialog.querySelector('#form-search-jelajah')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      runSearch(inputQuery);
+    });
+
+    dialog.querySelector('#btn-clear-search')?.addEventListener('click', () => {
+      inputQuery = '';
+      activeQuery = '';
+      loadData(false);
+    });
+
     dialog.querySelectorAll('[data-visit-slug]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const slug = btn.getAttribute('data-visit-slug');
@@ -218,6 +304,8 @@ export function openModalJelajah({ currentSlug = '', onVisitHouse }) {
     });
 
     dialog.querySelector('#btn-refresh-jelajah')?.addEventListener('click', () => {
+      inputQuery = '';
+      activeQuery = '';
       loadData(true);
     });
   }
@@ -225,6 +313,7 @@ export function openModalJelajah({ currentSlug = '', onVisitHouse }) {
   async function loadData(forceRefresh = false) {
     isLoading = true;
     errorMsg = '';
+    searchMode = 'list';
     render();
 
     try {
@@ -240,18 +329,119 @@ export function openModalJelajah({ currentSlug = '', onVisitHouse }) {
     }
   }
 
+  async function runSearch(rawKeyword) {
+    const trimmed = String(rawKeyword || '').trim();
+    activeQuery = trimmed;
+    inputQuery = trimmed;
+
+    if (!trimmed) {
+      loadData(false);
+      return;
+    }
+
+    isLoading = true;
+    errorMsg = '';
+    render();
+
+    try {
+      const result = await searchPublicHouses(trimmed);
+      houses = result.houses;
+      fromCache = result.fromCache;
+      searchMode = result.mode || 'prefix-firestore';
+    } catch (err) {
+      errorMsg = err?.message || 'Gagal menjalankan pencarian rumah publik.';
+      houses = [];
+    } finally {
+      isLoading = false;
+      render();
+    }
+  }
+
   if (!dialog.open) {
     dialog.showModal();
   }
   loadData(false);
 }
 
-export function closeModalJelajah() {
-  if (dialogEl?.open) {
-    dialogEl.close();
+/**
+ * Modal navigasi saat salah satu dari 2 Pulau Tetangga di Peta Pulau diklik.
+ * Siap diarahkan ke URL peta kepulauan baru di masa depan atau langsung ke Jelajah Publik.
+ */
+export function openNeighborIslandModal({ neighbor, onOpenJelajah }) {
+  const dialog = ensureNeighborDialog();
+  const title = `${neighbor?.name || 'Pulau Tetangga'} (${neighbor?.direction || 'Cakrawala'})`;
+
+  dialog.innerHTML = `
+    <div class="flex flex-col">
+      <header class="flex items-start justify-between gap-4 border-b border-slate-800 px-5 py-4">
+        <div class="space-y-1">
+          <span class="inline-block rounded-full border border-teal-400/30 bg-teal-500/15 px-2.5 py-0.5 text-[11px] font-medium text-teal-200">
+            ${escapeHtml(neighbor?.emoji || '🏝️')} Kepulauan Tetangga
+          </span>
+          <h2 id="modal-neighbor-title" class="text-lg font-bold tracking-tight text-white">
+            ${escapeHtml(title)}
+          </h2>
+        </div>
+        <button
+          type="button"
+          data-close-neighbor
+          aria-label="Tutup navigasi pulau tetangga"
+          class="cursor-pointer rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-sm font-semibold text-slate-300 hover:bg-slate-700 hover:text-white"
+        >
+          ✕
+        </button>
+      </header>
+
+      <div class="space-y-3.5 px-5 py-4">
+        <p class="text-xs leading-relaxed text-slate-300">
+          ${escapeHtml(neighbor?.description || 'Gugusan pulau memori tetangga di cakrawala perairan ini.')}
+        </p>
+
+        <div class="rounded-xl border border-slate-700/70 bg-slate-800/60 px-3.5 py-2.5 text-[11px] text-slate-400">
+          Rute layar langsung menuju peta pulau eksternal siap disambungkan pada ekspansi kepulauan berikutnya. Sementara itu, Anda dapat menjelajahi seluruh rumah publik melalui direktori bersama.
+        </div>
+
+        <button
+          id="btn-neighbor-open-jelajah"
+          type="button"
+          class="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-teal-400 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-md transition hover:bg-teal-300 active:scale-[0.99]"
+        >
+          <span>🌐</span>
+          <span>Buka Daftar Jelajah Publik</span>
+        </button>
+      </div>
+
+      <footer class="flex justify-end border-t border-slate-800 bg-slate-900/70 px-5 py-3">
+        <button
+          type="button"
+          data-close-neighbor
+          class="cursor-pointer rounded-lg bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-900 hover:bg-white"
+        >
+          Tutup
+        </button>
+      </footer>
+    </div>
+  `;
+
+  dialog.querySelectorAll('[data-close-neighbor]').forEach((btn) => {
+    btn.addEventListener('click', () => dialog.close());
+  });
+
+  dialog.querySelector('#btn-neighbor-open-jelajah')?.addEventListener('click', () => {
+    dialog.close();
+    onOpenJelajah?.();
+  });
+
+  if (!dialog.open) {
+    dialog.showModal();
   }
 }
 
+export function closeModalJelajah() {
+  if (dialogEl?.open) dialogEl.close();
+  if (neighborDialogEl?.open) neighborDialogEl.close();
+}
+
 export function isModalJelajahOpen() {
-  return Boolean(dialogEl?.open);
+  return Boolean(dialogEl?.open || neighborDialogEl?.open);
 }

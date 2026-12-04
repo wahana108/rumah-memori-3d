@@ -21,7 +21,7 @@ import { TERRITORIES, TERRITORY_LIST } from '../config/territories.js';
 
 const CLICK_DRAG_THRESHOLD_PX = 8;
 const MIN_ZOOM_RADIUS = 13;
-const MAX_ZOOM_RADIUS = 52;
+const MAX_ZOOM_RADIUS = 58;
 const ZOOM_STEP = 5.5;
 const GROUND_Y = 0.5;
 
@@ -653,10 +653,144 @@ function buildMiniBengkel(floatingSprites) {
 }
 
 /**
+ * Membangun potongan tepi pulau tetangga di kejauhan (Timur / Barat) yang sedikit
+ * memudar ke kabut horizon untuk memberi nuansa kepulauan luas + bisa diklik.
+ */
+function buildNeighborIsland(
+  { id, name, direction, emoji, description, x, z, accentHex, landmarkKind },
+  floatingSprites
+) {
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+
+  // Kontur tanjung/potongan pantai kecil (sisi yang menghadap pulau utama)
+  const headlandContour =
+    x > 0
+      ? [
+          [-6.5, -2.2],
+          [-2.0, -7.8],
+          [6.8, -8.5],
+          [8.6, 0.4],
+          [6.4, 8.2],
+          [-2.4, 7.2],
+          [-6.2, 2.4],
+        ]
+      : [
+          [6.5, -2.4],
+          [2.4, -7.4],
+          [-6.6, -8.2],
+          [-8.6, 0.2],
+          [-6.4, 8.4],
+          [2.0, 7.6],
+          [6.2, 2.2],
+        ];
+
+  const beach = createExtrudedTerrain(headlandContour, {
+    depth: 0.44,
+    scaleX: 1.0,
+    scaleZ: 1.0,
+    color: 0xe2c799,
+    y: -0.34,
+    curveSegments: 5,
+  });
+  group.add(beach);
+
+  const meadow = createExtrudedTerrain(headlandContour, {
+    depth: 0.34,
+    scaleX: 0.84,
+    scaleZ: 0.84,
+    color: 0x52944b,
+    y: 0.02,
+    curveSegments: 5,
+  });
+  group.add(meadow);
+
+  // Siluet pohon & landmark ringan di tepi pulau tetangga
+  if (landmarkKind === 'lighthouse') {
+    const tower = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.45, 0.72, 3.2, 8),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 })
+    );
+    tower.position.set(-1.5, GROUND_Y + 1.6, -0.5);
+    group.add(tower);
+
+    const beacon = new THREE.Mesh(
+      new THREE.SphereGeometry(0.48, 8, 6),
+      new THREE.MeshStandardMaterial({
+        color: 0xfef08a,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 0.75,
+      })
+    );
+    beacon.position.set(-1.5, GROUND_Y + 3.4, -0.5);
+    group.add(beacon);
+
+    group.add(createPineTree(1.2, 2.6, 0.95));
+    group.add(createRoundTree(1.8, -2.8, 0.9, 0x38a169));
+  } else {
+    // Dermaga/gerbang arsip di pulau barat
+    const archBody = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 1.5, 2.0),
+      new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.75 })
+    );
+    archBody.position.set(1.2, GROUND_Y + 0.75, 0.2);
+    group.add(archBody);
+
+    const archRoof = new THREE.Mesh(
+      new THREE.ConeGeometry(2.2, 1.2, 4),
+      new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.7 })
+    );
+    archRoof.position.set(1.2, GROUND_Y + 2.05, 0.2);
+    archRoof.rotation.y = Math.PI / 4;
+    group.add(archRoof);
+
+    group.add(createRoundTree(-1.5, -2.5, 1.0, 0x2f855a));
+    group.add(createPineTree(-1.8, 2.8, 0.92));
+  }
+
+  // Papan nama pulau tetangga (CanvasTexture)
+  const labelSprite = createLabelSprite({
+    emoji,
+    title: name,
+    subtitle: `${direction} • Klik untuk Jelajah Kepulauan`,
+    accentHex,
+  });
+  labelSprite.position.set(x > 0 ? -1.2 : 1.2, 5.2, 0);
+  labelSprite.scale.set(5.1, 1.4, 1);
+  labelSprite.userData.baseY = 5.2;
+  labelSprite.userData.phase = x > 0 ? 2.2 : 3.9;
+  group.add(labelSprite);
+  floatingSprites.push(labelSprite);
+
+  group.userData = {
+    neighborIsland: { id, name, direction, emoji, description, accentHex },
+    label: `${emoji} ${name} (${direction})`,
+    highlightColor: new THREE.Color(accentHex).getHex(),
+    highlightMeshes: [],
+  };
+
+  group.traverse((child) => {
+    if (child.isMesh) {
+      child.userData.buildingGroup = group;
+      if (child.material && 'emissive' in child.material) {
+        child.userData.baseEmissive = child.material.emissive.clone();
+        child.userData.baseEmissiveIntensity = child.material.emissiveIntensity ?? 0;
+        group.userData.highlightMeshes.push(child);
+      }
+    } else if (child.isSprite) {
+      child.userData.buildingGroup = group;
+    }
+  });
+
+  return group;
+}
+
+/**
  * Menginisialisasi Scene Peta Pulau 3D organik (berbagi 1 WebGLRenderer dengan scene bangunan).
  * @param {object} options
  * @param {HTMLElement} options.domElement - Kanvas WebGLRenderer
  * @param {(territoryId: string) => void} options.onSelectTerritory
+ * @param {(neighborInfo: object) => void} [options.onSelectNeighborIsland]
  * @param {(label: string | null) => void} [options.onHoverChange]
  * @param {() => boolean} options.isActive
  * @param {() => boolean} [options.isBlockedByUI]
@@ -664,13 +798,14 @@ function buildMiniBengkel(floatingSprites) {
 export function createIslandScene({
   domElement,
   onSelectTerritory,
+  onSelectNeighborIsland = () => {},
   onHoverChange = () => {},
   isActive,
   isBlockedByUI = () => false,
 }) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x93c5fd);
-  scene.fog = new THREE.Fog(0xbfdbfe, 52, 150);
+  scene.fog = new THREE.Fog(0xbfdbfe, 46, 118);
 
   const camera = new THREE.PerspectiveCamera(
     48,
@@ -884,6 +1019,43 @@ export function createIslandScene({
   const buildingGroups = [rumahGroup, sekolahGroup, tamanGroup, bengkelGroup];
   buildingGroups.forEach((g) => scene.add(g));
 
+  // 4b. 2 Pulau Tetangga Terpotong di sisi Timur & Barat (memudar lembut ke kabut horizon)
+  const pulauTimur = buildNeighborIsland(
+    {
+      id: 'pulau-timur',
+      name: 'Pulau Nusantara II',
+      direction: 'Timur',
+      emoji: '🏝️',
+      description:
+        'Gerbang pelayaran menuju gugusan pulau memori sisi timur dan daftar rumah publik komunitas.',
+      x: 35.5,
+      z: -3.5,
+      accentHex: '#38bdf8',
+      landmarkKind: 'lighthouse',
+    },
+    floatingSprites
+  );
+  const pulauBarat = buildNeighborIsland(
+    {
+      id: 'pulau-barat',
+      name: 'Pulau Arsip Komunitas',
+      direction: 'Barat',
+      emoji: '🗺️',
+      description:
+        'Pelabuhan arsip bersama di cakrawala barat — siap terhubung ke peta pulau komunitas masa depan.',
+      x: -35.5,
+      z: 2.5,
+      accentHex: '#a78bfa',
+      landmarkKind: 'archive',
+    },
+    floatingSprites
+  );
+
+  const neighborGroups = [pulauTimur, pulauBarat];
+  neighborGroups.forEach((g) => scene.add(g));
+
+  const clickableTargets = [...buildingGroups, ...neighborGroups];
+
   // 5. Kontrol Orbit Kamera Pulau + Zoom Halus (Mouse Wheel, Pinch-to-Zoom HP, & Tombol +/-)
   const orbitTarget = new THREE.Vector3(0, 0.6, 0);
   const getDefaultRadius = () => (window.innerWidth < 640 ? 42 : 34);
@@ -946,7 +1118,7 @@ export function createIslandScene({
   function findBuildingGroup(obj) {
     let cur = obj;
     while (cur) {
-      if (cur.userData?.territoryId) return cur;
+      if (cur.userData?.territoryId || cur.userData?.neighborIsland) return cur;
       if (cur.userData?.buildingGroup) return cur.userData.buildingGroup;
       cur = cur.parent;
     }
@@ -1040,7 +1212,7 @@ export function createIslandScene({
 
     setPointerFromEvent(e);
     raycaster.setFromCamera(pointerNDC, camera);
-    const hits = raycaster.intersectObjects(buildingGroups, true);
+    const hits = raycaster.intersectObjects(clickableTargets, true);
     const hitGroup = hits[0] ? findBuildingGroup(hits[0].object) : null;
 
     if (hitGroup !== hoveredBuilding) {
@@ -1051,7 +1223,9 @@ export function createIslandScene({
       hoveredBuilding = hitGroup;
       if (hoveredBuilding) {
         setBuildingHighlight(hoveredBuilding, true);
-        hoveredBuilding.scale.set(1.08, 1.08, 1.08);
+        if (hoveredBuilding.userData?.territoryId) {
+          hoveredBuilding.scale.set(1.08, 1.08, 1.08);
+        }
         domElement.style.cursor = 'pointer';
         onHoverChange(hoveredBuilding.userData.label || null);
       } else {
@@ -1093,12 +1267,15 @@ export function createIslandScene({
 
     setPointerFromEvent(e);
     raycaster.setFromCamera(pointerNDC, camera);
-    const hits = raycaster.intersectObjects(buildingGroups, true);
+    const hits = raycaster.intersectObjects(clickableTargets, true);
     const hitGroup = hits[0] ? findBuildingGroup(hits[0].object) : null;
 
     if (hitGroup?.userData?.territoryId) {
       clearHover();
       onSelectTerritory(hitGroup.userData.territoryId);
+    } else if (hitGroup?.userData?.neighborIsland) {
+      clearHover();
+      onSelectNeighborIsland(hitGroup.userData.neighborIsland);
     }
   }
 

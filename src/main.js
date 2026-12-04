@@ -14,7 +14,12 @@ import { getTerritoryConfig } from './config/territories.js';
 import { openModalRak, isModalRakOpen } from './ui/modal-rak.js';
 import { openModalGerbang, isModalGerbangOpen } from './ui/modal-gerbang.js';
 import { openModalTema, isModalTemaOpen } from './ui/modal-tema.js';
-import { openModalJelajah, isModalJelajahOpen } from './ui/modal-jelajah.js';
+import { openModalLangit, isModalLangitOpen } from './ui/modal-langit.js';
+import {
+  openModalJelajah,
+  openNeighborIslandModal,
+  isModalJelajahOpen,
+} from './ui/modal-jelajah.js';
 import { initAuthBar, isCreateHouseDialogOpen } from './ui/auth-bar.js';
 import {
   addLinkToHouseSlot,
@@ -24,6 +29,7 @@ import {
   fetchHouseBySlug,
   sanitizeSlug,
   updateHouseGerbang,
+  updateHousePortalLangit,
   updateHouseTheme,
 } from './config/rumah-store.js';
 
@@ -65,6 +71,7 @@ const isModalOpen = () =>
   isModalRakOpen() ||
   isModalGerbangOpen() ||
   isModalTemaOpen() ||
+  isModalLangitOpen() ||
   isModalJelajahOpen() ||
   isCreateHouseDialogOpen();
 
@@ -127,13 +134,24 @@ const {
   obstacleObjects,
   interactiveObjects,
   tapMarker,
+  setPlayerPionPosition,
   spawnStepTrail,
   clearStepTrail,
+  updateCelestialLabels,
   applyHouseTheme,
   updateVisuals: updateBuildingVisuals,
 } = createHouseScene(container);
 
-// 2. Inisialisasi Scene Peta Pulau 3D (4 Teritori Tetap, berbagi renderer yang sama)
+function openJelajahModal() {
+  openModalJelajah({
+    currentSlug: currentHouse.isDemo ? '' : currentHouse.slug,
+    onVisitHouse(slug) {
+      navigateToHouseSlug(slug);
+    },
+  });
+}
+
+// 2. Inisialisasi Scene Peta Pulau 3D (4 Teritori Tetap + 2 Pulau Tetangga, berbagi renderer)
 const island = createIslandScene({
   domElement: renderer.domElement,
   isActive: isIslandStageActive,
@@ -141,8 +159,14 @@ const island = createIslandScene({
   onSelectTerritory(territoryId) {
     enterTerritory(territoryId);
   },
+  onSelectNeighborIsland(neighbor) {
+    openNeighborIslandModal({
+      neighbor,
+      onOpenJelajah: openJelajahModal,
+    });
+  },
   onHoverChange(label) {
-    setHoverHintText(label ? `Klik untuk masuk ke: ${label}` : null);
+    setHoverHintText(label ? `Klik untuk jelajah: ${label}` : null);
   },
 });
 
@@ -219,7 +243,7 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
   const identity = resolveHouseIdentity(currentHouse);
   const territory = getTerritoryConfig(activeTerritoryId);
 
-  applyHouseTheme(identity, activeTerritoryId);
+  applyHouseTheme(identity, activeTerritoryId, currentHouse.portalLangit);
   island.applyIslandTheme(identity);
 
   if (houseEmblemEl) {
@@ -278,7 +302,8 @@ function getSlugFromUrl() {
 }
 
 async function maybeUpgradeLegacyPublicFlag() {
-  if (!isCurrentUserOwner() || currentHouse.hasIsPublicField) return;
+  if (!isCurrentUserOwner()) return;
+  if (currentHouse.hasIsPublicField && currentHouse.hasNamaLowerField) return;
   try {
     currentHouse = await ensureLegacyHousePublic(currentHouse);
   } catch {
@@ -378,7 +403,7 @@ function syncViewModeUI(mode) {
   }
 }
 
-// 3. Inisialisasi Kontrol Hybrid Bangunan (termasuk Zoom FOV & Jejak Langkah Tap-to-Go)
+// 3. Inisialisasi Kontrol Hybrid Bangunan (Zoom FOV, Pion 3D, & Jejak Langkah Tap-to-Go)
 const controls = setupControls({
   camera: buildingCamera,
   domElement: renderer.domElement,
@@ -387,9 +412,10 @@ const controls = setupControls({
   onModeChange: syncViewModeUI,
   onSpawnStepTrail: spawnStepTrail,
   onClearStepTrail: clearStepTrail,
+  onUpdatePlayerPosition: setPlayerPionPosition,
 });
 
-// 4. Inisialisasi Raycaster Bangunan (menghormati halangan dinding/atap & akses dalam ruangan)
+// 4. Inisialisasi Raycaster Bangunan (rak, gerbang, & 2 portal benda langit)
 const buildingRaycaster = setupRaycaster({
   camera: buildingCamera,
   domElement: renderer.domElement,
@@ -423,6 +449,22 @@ const buildingRaycaster = setupRaycaster({
         currentHouse = updated;
         return updated;
       },
+    });
+  },
+  onSelectLangit(portalId) {
+    openModalLangit({
+      portalId,
+      house: currentHouse,
+      isOwner: isCurrentUserOwner(),
+      async onSavePortal(targetPortalId, payload) {
+        const updated = await updateHousePortalLangit(currentHouse, targetPortalId, payload);
+        currentHouse = updated;
+        updateCelestialLabels(updated.portalLangit);
+        showToast('Portal benda langit berhasil diperbarui!', 'success');
+        return updated;
+      },
+      onVisitSlug: navigateToHouseSlug,
+      onOpenJelajah: openJelajahModal,
     });
   },
   onTapFloor(point) {
@@ -483,12 +525,7 @@ toggleIslandButton?.addEventListener('click', () => {
 });
 
 openJelajahButton?.addEventListener('click', () => {
-  openModalJelajah({
-    currentSlug: currentHouse.isDemo ? '' : currentHouse.slug,
-    onVisitHouse(slug) {
-      navigateToHouseSlug(slug);
-    },
-  });
+  openJelajahModal();
 });
 
 toggleViewButton?.addEventListener('click', () => {
