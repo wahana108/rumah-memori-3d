@@ -10,11 +10,14 @@
     <div id="scene-container" class="fixed inset-0 h-full w-full touch-none"></div>
 
     <!-- HUD Atas Kiri: Identitas Rumah Aktif + Tombol Peta Pulau & Jelajah Publik -->
-    <header class="pointer-events-none fixed top-3 left-3 z-10 flex max-w-[54vw] flex-col items-start gap-2 sm:top-4 sm:left-4 sm:max-w-sm">
-      <div class="pointer-events-auto inline-flex max-w-full items-center gap-2.5 rounded-xl border border-slate-700/70 bg-slate-900/80 px-3 py-2 shadow-lg backdrop-blur-md">
+    <header
+      data-hud-panel
+      class="pointer-events-none fixed top-3 left-3 z-10 flex max-w-[56vw] flex-col items-start gap-1.5 sm:top-4 sm:left-4 sm:max-w-sm sm:gap-2"
+    >
+      <div class="hud-glass pointer-events-auto inline-flex max-w-full items-center gap-2 rounded-xl border border-white/15 px-2.5 py-1.5 shadow-md shadow-slate-950/20 sm:gap-2.5 sm:px-3 sm:py-2">
         <span
           id="house-emblem"
-          class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-400/40 bg-slate-800/90 text-lg leading-none"
+          class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-amber-300/35 bg-slate-900/45 text-base leading-none sm:h-8 sm:w-8 sm:text-lg"
           aria-hidden="true"
         >
           🏡
@@ -26,7 +29,7 @@
               Rumah Demo (Contoh)
             </h1>
           </div>
-          <p id="house-subtitle" class="truncate text-[10px] text-slate-300 sm:text-[11px]">
+          <p id="house-subtitle" class="truncate text-[10px] text-slate-200/90 sm:text-[11px]">
             Mode Baca • Data Demo Lokal
           </p>
         </div>
@@ -39,7 +42,7 @@
           type="button"
           aria-pressed="false"
           title="Beralih antara Peta Pulau (4 Teritori) dan Bangunan"
-          class="flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-teal-400/50 bg-slate-900/85 px-3 py-1.5 text-xs font-semibold text-teal-200 shadow-lg backdrop-blur-md transition hover:border-teal-300 hover:bg-slate-800 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-teal-400"
+          class="hud-glass flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-teal-300/40 px-2.5 py-1.5 text-xs font-semibold text-teal-100 shadow-md shadow-slate-950/20 transition hover:border-teal-300/70 hover:bg-slate-900/65 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-teal-400 sm:px-3"
         >
           <span id="btn-toggle-island-icon" aria-hidden="true">🏝️</span>
           <span id="btn-toggle-island-label">Peta Pulau</span>
@@ -49,7 +52,7 @@
           id="btn-open-jelajah"
           type="button"
           title="Jelajahi daftar pulau & rumah publik"
-          class="flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-sky-400/50 bg-slate-900/85 px-3 py-1.5 text-xs font-semibold text-sky-200 shadow-lg backdrop-blur-md transition hover:border-sky-300 hover:bg-slate-800 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-sky-400"
+          class="hud-glass flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-sky-300/40 px-2.5 py-1.5 text-xs font-semibold text-sky-100 shadow-md shadow-slate-950/20 transition hover:border-sky-300/70 hover:bg-slate-900/65 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-sky-400 sm:px-3"
         >
           <span aria-hidden="true">🌐</span>
           <span>Jelajah Publik</span>
@@ -60,7 +63,8 @@
     <!-- HUD Atas Kanan: Bar Autentikasi Opsional & Manajemen Rumah -->
     <div
       id="auth-bar-container"
-      class="fixed top-3 right-3 z-10 max-w-[44vw] sm:top-4 sm:right-4 sm:max-w-none"
+      data-hud-panel
+      class="fixed top-3 right-3 z-10 max-w-[42vw] sm:top-4 sm:right-4 sm:max-w-none"
     ></div>
 
     <!-- Notifikasi Toast Ringkas (Atas Tengah) -->
@@ -68,36 +72,82 @@
       id="toast-banner"
       role="status"
       aria-live="polite"
-      class="pointer-events-none fixed top-24 left-1/2 z-20 hidden max-w-[90vw] -translate-x-1/2 rounded-xl border border-slate-700/80 bg-slate-900/90 px-4 py-2 text-center text-xs font-medium text-slate-100 shadow-xl backdrop-blur-md sm:top-20"
+      class="hud-glass pointer-events-none fixed top-24 left-1/2 z-30 hidden max-w-[90vw] -translate-x-1/2 rounded-xl border border-white/20 px-4 py-2 text-center text-xs font-medium text-slate-100 shadow-lg sm:top-20"
     ></div>
 
     <!-- Pill Status Hover Objek Interaktif (PC) -->
     <div
       id="hover-hint"
-      class="pointer-events-none fixed bottom-16 left-1/2 z-10 hidden -translate-x-1/2 rounded-full border border-emerald-400/50 bg-slate-900/85 px-4 py-1.5 text-xs font-medium text-emerald-200 shadow-lg backdrop-blur-md"
+      data-hud-panel
+      class="hud-glass pointer-events-none fixed bottom-16 left-1/2 z-10 hidden -translate-x-1/2 rounded-full border border-emerald-300/45 px-4 py-1.5 text-xs font-medium text-emerald-100 shadow-md"
     ></div>
 
-    <!-- Petunjuk Navigasi Ringkas (Pojok Kiri Bawah) -->
+    <!-- Petunjuk Navigasi Ringkas (Pojok Kiri Bawah, di atas utilitas pada PC) -->
     <aside
       id="controls-hint"
-      class="pointer-events-none fixed bottom-3 left-3 z-10 hidden max-w-xs rounded-xl border border-slate-700/60 bg-slate-900/70 px-3 py-2 text-[11px] leading-snug text-slate-300 shadow-md backdrop-blur-md sm:block"
+      data-hud-panel
+      class="hud-glass pointer-events-none fixed bottom-16 left-3 z-10 hidden max-w-xs rounded-xl border border-white/15 px-3 py-2 text-[11px] leading-snug text-slate-200/95 shadow-md shadow-slate-950/15 sm:bottom-[4.25rem] sm:left-4 sm:block"
     >
       <p><strong class="text-white">PC:</strong> WASD / Panah untuk jalan • Drag untuk menoleh</p>
       <p><strong class="text-white">HP / PC:</strong> Tap lantai untuk meluncur • Masuk rumah untuk klik rak</p>
     </aside>
 
+    <!-- Utilitas Pojok Kiri Bawah: Tombol Fokus (Hide/Show HUD, selalu dapat dijangkau) & Fullscreen -->
+    <div
+      id="hud-utility-bar"
+      class="fixed bottom-3 left-3 z-20 flex flex-col-reverse items-start gap-1.5 sm:bottom-4 sm:left-4 sm:flex-row sm:items-center sm:gap-2"
+    >
+      <button
+        id="btn-toggle-hud"
+        type="button"
+        aria-pressed="false"
+        aria-label="Sembunyikan HUD (Mode Fokus)"
+        title="Mode Fokus — Sembunyikan / tampilkan seluruh panel HUD"
+        class="hud-glass flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/20 px-2.5 py-2 text-xs font-semibold text-slate-100 shadow-md shadow-slate-950/20 transition hover:border-white/40 hover:bg-slate-900/65 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-sky-400 sm:min-h-11 sm:px-3"
+      >
+        <span id="btn-toggle-hud-icon" class="inline-flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
+            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+        </span>
+        <span id="btn-toggle-hud-label">Fokus</span>
+      </button>
+
+      <button
+        id="btn-toggle-fullscreen"
+        data-hud-panel
+        type="button"
+        aria-pressed="false"
+        aria-label="Aktifkan Layar Penuh"
+        title="Layar Penuh (Fullscreen)"
+        class="hud-glass flex min-h-10 min-w-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/20 px-2.5 py-2 text-xs font-semibold text-slate-100 shadow-md shadow-slate-950/20 transition hover:border-white/40 hover:bg-slate-900/65 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-sky-400 sm:min-h-11 sm:px-3"
+      >
+        <span id="btn-fullscreen-icon" class="inline-flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
+            <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+            <path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+            <path d="M3 16v3a2 2 0 0 0 2 2h3" />
+            <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+          </svg>
+        </span>
+        <span id="btn-fullscreen-label" class="hidden sm:inline">Layar Penuh</span>
+      </button>
+    </div>
+
     <!-- Tombol Kontrol Cepat Bangunan (Pojok Kanan Bawah) -->
     <div
       id="building-controls-bar"
-      class="fixed right-3 bottom-3 z-10 flex flex-wrap items-center justify-end gap-2 sm:right-4 sm:bottom-4"
+      data-hud-panel
+      class="fixed right-3 bottom-3 z-10 flex flex-wrap items-center justify-end gap-1.5 sm:right-4 sm:bottom-4 sm:gap-2"
     >
-      <div class="flex items-center overflow-hidden rounded-xl border border-emerald-400/40 bg-slate-900/85 shadow-lg backdrop-blur-md">
+      <div class="hud-glass flex items-center overflow-hidden rounded-xl border border-emerald-300/35 shadow-md shadow-slate-950/20">
         <button
           id="btn-building-zoom-out"
           type="button"
           aria-label="Perlebar sudut pandang (Zoom Out)"
           title="Zoom Out / Pandangan Lebih Lega (−)"
-          class="flex min-h-11 min-w-11 cursor-pointer items-center justify-center border-r border-slate-700/80 text-base font-bold text-emerald-200 transition hover:bg-slate-800 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-400"
+          class="flex min-h-10 min-w-10 cursor-pointer items-center justify-center border-r border-white/15 text-base font-bold text-emerald-100 transition hover:bg-slate-900/60 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-400 sm:min-h-11 sm:min-w-11"
         >
           −
         </button>
@@ -106,7 +156,7 @@
           type="button"
           aria-label="Perdekat sudut pandang (Zoom In)"
           title="Zoom In / Dekatkan (+)"
-          class="flex min-h-11 min-w-11 cursor-pointer items-center justify-center text-base font-bold text-emerald-200 transition hover:bg-slate-800 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-400"
+          class="flex min-h-10 min-w-10 cursor-pointer items-center justify-center text-base font-bold text-emerald-100 transition hover:bg-slate-900/60 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-emerald-400 sm:min-h-11 sm:min-w-11"
         >
           +
         </button>
@@ -117,7 +167,7 @@
         type="button"
         aria-pressed="false"
         title="Beralih antara Mode Jalan (Eye-Level) dan Mode Atas (Bird's-Eye View)"
-        class="flex min-h-11 cursor-pointer items-center gap-1.5 rounded-xl border border-emerald-400/40 bg-slate-900/85 px-3.5 py-2 text-xs font-semibold text-emerald-200 shadow-lg backdrop-blur-md transition hover:border-emerald-400 hover:bg-slate-800 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+        class="hud-glass flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-emerald-300/35 px-2.5 py-2 text-xs font-semibold text-emerald-100 shadow-md shadow-slate-950/20 transition hover:border-emerald-300/70 hover:bg-slate-900/65 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-emerald-400 sm:min-h-11 sm:px-3.5"
       >
         <span id="btn-toggle-view-icon" aria-hidden="true">🛰️</span>
         <span id="btn-toggle-view-label">Mode Atas</span>
@@ -127,25 +177,27 @@
         id="btn-reset-pos"
         type="button"
         title="Kembalikan kamera ke depan gerbang"
-        class="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-sky-400/40 bg-slate-900/85 px-3.5 py-2 text-xs font-semibold text-sky-200 shadow-lg backdrop-blur-md transition hover:border-sky-400 hover:bg-slate-800 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-sky-400"
+        class="hud-glass flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-sky-300/35 px-2.5 py-2 text-xs font-semibold text-sky-100 shadow-md shadow-slate-950/20 transition hover:border-sky-300/70 hover:bg-slate-900/65 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-sky-400 sm:min-h-11 sm:gap-2 sm:px-3.5"
       >
         <span aria-hidden="true">↺</span>
-        <span>Reset Posisi ke Gerbang</span>
+        <span class="sm:hidden">Reset</span>
+        <span class="hidden sm:inline">Reset Posisi ke Gerbang</span>
       </button>
     </div>
 
     <!-- Tombol Kontrol Cepat Peta Pulau (Pojok Kanan Bawah, tampil saat mode Pulau aktif) -->
     <div
       id="island-controls-bar"
-      class="fixed right-3 bottom-3 z-10 hidden flex-wrap items-center justify-end gap-2 sm:right-4 sm:bottom-4"
+      data-hud-panel
+      class="fixed right-3 bottom-3 z-10 hidden flex-wrap items-center justify-end gap-1.5 sm:right-4 sm:bottom-4 sm:gap-2"
     >
-      <div class="flex items-center overflow-hidden rounded-xl border border-teal-400/40 bg-slate-900/85 shadow-lg backdrop-blur-md">
+      <div class="hud-glass flex items-center overflow-hidden rounded-xl border border-teal-300/35 shadow-md shadow-slate-950/20">
         <button
           id="btn-island-zoom-out"
           type="button"
           aria-label="Perkecil Peta Pulau"
           title="Zoom Out (−)"
-          class="flex min-h-11 min-w-11 cursor-pointer items-center justify-center border-r border-slate-700/80 text-base font-bold text-teal-200 transition hover:bg-slate-800 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-teal-400"
+          class="flex min-h-10 min-w-10 cursor-pointer items-center justify-center border-r border-white/15 text-base font-bold text-teal-100 transition hover:bg-slate-900/60 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-teal-400 sm:min-h-11 sm:min-w-11"
         >
           −
         </button>
@@ -154,7 +206,7 @@
           type="button"
           aria-label="Perbesar Peta Pulau"
           title="Zoom In (+)"
-          class="flex min-h-11 min-w-11 cursor-pointer items-center justify-center text-base font-bold text-teal-200 transition hover:bg-slate-800 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-teal-400"
+          class="flex min-h-10 min-w-10 cursor-pointer items-center justify-center text-base font-bold text-teal-100 transition hover:bg-slate-900/60 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-teal-400 sm:min-h-11 sm:min-w-11"
         >
           +
         </button>
@@ -164,10 +216,11 @@
         id="btn-reset-island"
         type="button"
         title="Kembalikan sudut kamera Peta Pulau ke posisi awal"
-        class="flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-teal-400/40 bg-slate-900/85 px-3.5 py-2 text-xs font-semibold text-teal-200 shadow-lg backdrop-blur-md transition hover:border-teal-300 hover:bg-slate-800 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-teal-400"
+        class="hud-glass flex min-h-10 cursor-pointer items-center gap-1.5 rounded-xl border border-teal-300/35 px-2.5 py-2 text-xs font-semibold text-teal-100 shadow-md shadow-slate-950/20 transition hover:border-teal-300/70 hover:bg-slate-900/65 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-teal-400 sm:min-h-11 sm:gap-2 sm:px-3.5"
       >
         <span aria-hidden="true">🧭</span>
-        <span>Reset Sudut Pulau</span>
+        <span class="sm:hidden">Reset</span>
+        <span class="hidden sm:inline">Reset Sudut Pulau</span>
       </button>
     </div>
 

@@ -254,7 +254,7 @@ export function initAuthBar({
 
     if (!isFirebaseConfigured()) {
       container.innerHTML = `
-        <div class="rounded-xl border border-amber-500/40 bg-slate-900/85 px-3 py-2 text-[11px] font-medium text-amber-200 shadow-lg backdrop-blur-md">
+        <div class="hud-glass rounded-xl border border-amber-300/35 px-2.5 py-1.5 text-[11px] font-medium text-amber-100 shadow-md shadow-slate-950/20 sm:px-3 sm:py-2">
           Firebase (.env) belum diisi • Mode Demo
         </div>
       `;
@@ -267,9 +267,9 @@ export function initAuthBar({
           id="btn-login-google"
           type="button"
           ${isBusy ? 'disabled' : ''}
-          class="flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-slate-600/80 bg-slate-900/85 px-3.5 py-2 text-xs font-semibold text-white shadow-lg backdrop-blur-md transition hover:border-emerald-400/70 hover:bg-slate-800 active:scale-95 disabled:opacity-60"
+          class="hud-glass flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-white/20 px-2.5 py-1.5 text-xs font-semibold text-white shadow-md shadow-slate-950/20 transition hover:border-emerald-300/60 hover:bg-slate-900/65 active:scale-95 disabled:opacity-60 sm:min-h-10 sm:gap-2 sm:px-3.5 sm:py-2"
         >
-          <span class="inline-flex h-5 w-5 items-center justify-center rounded-full bg-white text-[11px] font-bold text-slate-900">G</span>
+          <span class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white text-[11px] font-bold text-slate-900">G</span>
           <span>${isBusy ? 'Memproses...' : 'Login Google'}</span>
         </button>
       `;
@@ -310,10 +310,10 @@ export function initAuthBar({
       : `<span class="inline-flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500/20 text-[11px] font-bold text-emerald-300">${escapeHtml(getInitials(currentUser.displayName))}</span>`;
 
     container.innerHTML = `
-      <div class="flex flex-wrap items-center justify-end gap-1.5 rounded-2xl border border-slate-700/80 bg-slate-900/85 p-1.5 shadow-xl backdrop-blur-md">
-        <div class="flex items-center gap-2 px-2 py-1">
+      <div class="hud-glass flex flex-wrap items-center justify-end gap-1.5 rounded-2xl border border-white/15 p-1.5 shadow-lg shadow-slate-950/20">
+        <div class="flex items-center gap-1.5 px-1.5 py-1 sm:gap-2 sm:px-2">
           ${avatarHtml}
-          <span class="max-w-24 truncate text-xs font-semibold text-white sm:max-w-32">
+          <span class="max-w-20 truncate text-xs font-semibold text-white sm:max-w-32">
             ${escapeHtml(getShortName(currentUser.displayName))}
           </span>
         </div>
@@ -323,7 +323,7 @@ export function initAuthBar({
             ? `<button
                 id="btn-create-house"
                 type="button"
-                class="cursor-pointer rounded-lg bg-emerald-500 px-2.5 py-1.5 text-[11px] font-bold text-slate-950 transition hover:bg-emerald-400 active:scale-95"
+                class="cursor-pointer rounded-lg bg-emerald-500/90 px-2.5 py-1.5 text-[11px] font-bold text-slate-950 transition hover:bg-emerald-400 active:scale-95"
               >
                 + Buat Rumah Saya
               </button>`
@@ -336,7 +336,7 @@ export function initAuthBar({
                 id="btn-open-tema"
                 type="button"
                 title="Ubah nama, emblem emoji, warna tembok & langit rumah"
-                class="cursor-pointer rounded-lg border border-amber-400/50 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/25 active:scale-95"
+                class="cursor-pointer rounded-lg border border-amber-300/45 bg-amber-500/20 px-2.5 py-1.5 text-[11px] font-semibold text-amber-100 transition hover:bg-amber-500/30 active:scale-95"
               >
                 🎨 Atur Tampilan
               </button>`
@@ -348,7 +348,7 @@ export function initAuthBar({
             ? `<button
                 id="btn-goto-my-house"
                 type="button"
-                class="cursor-pointer rounded-lg border border-emerald-400/50 bg-emerald-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-500/25 active:scale-95"
+                class="cursor-pointer rounded-lg border border-emerald-300/45 bg-emerald-500/20 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-100 transition hover:bg-emerald-500/30 active:scale-95"
               >
                 Rumah Saya
               </button>`
@@ -361,7 +361,7 @@ export function initAuthBar({
                 id="btn-copy-house-link"
                 type="button"
                 title="Salin URL rumah: /?rumah=${escapeHtml(myHouse.slug)}"
-                class="cursor-pointer rounded-lg border border-sky-400/50 bg-sky-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-sky-200 transition hover:bg-sky-500/25 active:scale-95"
+                class="cursor-pointer rounded-lg border border-sky-300/45 bg-sky-500/20 px-2.5 py-1.5 text-[11px] font-semibold text-sky-100 transition hover:bg-sky-500/30 active:scale-95"
               >
                 Salin Link Rumah
               </button>`
@@ -371,7 +371,7 @@ export function initAuthBar({
         <button
           id="btn-logout"
           type="button"
-          class="cursor-pointer rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-[11px] font-semibold text-slate-300 transition hover:bg-slate-700 hover:text-white active:scale-95"
+          class="cursor-pointer rounded-lg border border-white/15 bg-slate-900/45 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:bg-slate-800/75 hover:text-white active:scale-95"
         >
           Logout
         </button>

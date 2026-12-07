@@ -15,6 +15,8 @@ import { setInteractiveHighlight, isCameraInsideHouse } from './scene.js';
 
 const CLICK_DRAG_THRESHOLD_PX = 8;
 const MAX_TAP_WALK_DISTANCE = 48;
+const GHOST_CLICK_GUARD_MS = 400;
+const GHOST_CLICK_RADIUS_PX = 44;
 
 /**
  * Menelusuri hirarki parent untuk menemukan grup objek interaktif.
@@ -78,7 +80,57 @@ export function setupRaycaster({
   let isDragging = false;
   let hadMultiTouch = false;
 
+  // Proteksi ghost click pasca-tap sentuh pada objek 3D interaktif (mencegah click-through di HP)
+  let ghostClickGuard = null;
+  let suppressNextTouchEnd = false;
+  let touchEndResetTimer = null;
+
   let hoveredGroup = null;
+
+  function armGhostClickGuard(clientX, clientY) {
+    ghostClickGuard = {
+      until: performance.now() + GHOST_CLICK_GUARD_MS,
+      x: clientX,
+      y: clientY,
+    };
+    suppressNextTouchEnd = true;
+    window.clearTimeout(touchEndResetTimer);
+    touchEndResetTimer = window.setTimeout(() => {
+      suppressNextTouchEnd = false;
+    }, 120);
+  }
+
+  function onTouchEnd(e) {
+    if (!suppressNextTouchEnd) return;
+    suppressNextTouchEnd = false;
+    window.clearTimeout(touchEndResetTimer);
+    if (e.cancelable) {
+      e.preventDefault();
+    }
+  }
+
+  function onCaptureGhostClick(e) {
+    if (!ghostClickGuard) return;
+
+    const now = performance.now();
+    if (now > ghostClickGuard.until) {
+      ghostClickGuard = null;
+      return;
+    }
+
+    // Abaikan aktivasi keyboard (detail === 0 & koordinat 0,0)
+    if (e.detail === 0 && e.clientX === 0 && e.clientY === 0) {
+      return;
+    }
+
+    const dist = Math.hypot(e.clientX - ghostClickGuard.x, e.clientY - ghostClickGuard.y);
+    if (dist <= GHOST_CLICK_RADIUS_PX) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      ghostClickGuard = null;
+    }
+  }
 
   function setPointerFromEvent(e) {
     const rect = domElement.getBoundingClientRect();
@@ -197,6 +249,14 @@ export function setupRaycaster({
         return;
       }
 
+      // Cegah ghost click sentuh agar modal yang baru terbuka tidak langsung terklik tembus di HP
+      if (e.pointerType !== 'mouse') {
+        armGhostClickGuard(e.clientX, e.clientY);
+        if (e.cancelable) {
+          e.preventDefault();
+        }
+      }
+
       // Flash highlight singkat sebagai umpan balik tap (berguna di HP)
       setInteractiveHighlight(interactiveGroup, true);
       window.setTimeout(() => {
@@ -234,16 +294,23 @@ export function setupRaycaster({
   domElement.addEventListener('pointerdown', onPointerDown);
   domElement.addEventListener('pointermove', onPointerMove);
   domElement.addEventListener('pointerleave', clearHover);
+  domElement.addEventListener('touchend', onTouchEnd, { passive: false });
   window.addEventListener('pointerup', onPointerUp);
   window.addEventListener('pointercancel', onPointerCancel);
+  window.addEventListener('click', onCaptureGhostClick, true);
 
   function dispose() {
     clearHover();
+    ghostClickGuard = null;
+    suppressNextTouchEnd = false;
+    window.clearTimeout(touchEndResetTimer);
     domElement.removeEventListener('pointerdown', onPointerDown);
     domElement.removeEventListener('pointermove', onPointerMove);
     domElement.removeEventListener('pointerleave', clearHover);
+    domElement.removeEventListener('touchend', onTouchEnd);
     window.removeEventListener('pointerup', onPointerUp);
     window.removeEventListener('pointercancel', onPointerCancel);
+    window.removeEventListener('click', onCaptureGhostClick, true);
   }
 
   return {

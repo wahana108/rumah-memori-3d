@@ -60,11 +60,29 @@ const toggleViewButton = document.getElementById('btn-toggle-view');
 const toggleViewIcon = document.getElementById('btn-toggle-view-icon');
 const toggleViewLabel = document.getElementById('btn-toggle-view-label');
 
+const toggleHudButton = document.getElementById('btn-toggle-hud');
+const toggleHudIcon = document.getElementById('btn-toggle-hud-icon');
+const toggleHudLabel = document.getElementById('btn-toggle-hud-label');
+const toggleFullscreenButton = document.getElementById('btn-toggle-fullscreen');
+const fullscreenIcon = document.getElementById('btn-fullscreen-icon');
+const fullscreenLabel = document.getElementById('btn-fullscreen-label');
+const hudPanels = Array.from(document.querySelectorAll('[data-hud-panel]'));
+
+const ICON_EYE_OPEN =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" /><circle cx="12" cy="12" r="3" /></svg>';
+const ICON_EYE_OFF =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" /><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68" /><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61" /><line x1="2" x2="22" y1="2" y2="22" /></svg>';
+const ICON_FULLSCREEN_ENTER =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4"><path d="M8 3H5a2 2 0 0 0-2 2v3" /><path d="M21 8V5a2 2 0 0 0-2-2h-3" /><path d="M3 16v3a2 2 0 0 0 2 2h3" /><path d="M16 21h3a2 2 0 0 0 2-2v-3" /></svg>';
+const ICON_FULLSCREEN_EXIT =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4"><path d="M8 3v3a2 2 0 0 1-2 2H3" /><path d="M21 8h-3a2 2 0 0 1-2-2V3" /><path d="M3 16h3a2 2 0 0 1 2 2v3" /><path d="M16 21v-3a2 2 0 0 1 2-2h3" /></svg>';
+
 // State aplikasi terpusat
 let currentUser = null;
 let currentHouse = createDemoHouse();
 let activeStage = 'building'; // 'building' | 'island'
 let activeTerritoryId = 'rumah'; // 'rumah' | 'sekolah' | 'taman' | 'bengkel'
+let isHudHidden = false;
 let toastTimer = null;
 
 const isModalOpen = () =>
@@ -94,7 +112,7 @@ function showToast(message, tone = 'info') {
 
   toastBannerEl.classList.remove(
     'hidden',
-    'border-slate-700/80',
+    'border-white/20',
     'border-emerald-400/60',
     'border-rose-400/60',
     'text-slate-100',
@@ -107,7 +125,7 @@ function showToast(message, tone = 'info') {
   } else if (tone === 'error') {
     toastBannerEl.classList.add('border-rose-400/60', 'text-rose-200');
   } else {
-    toastBannerEl.classList.add('border-slate-700/80', 'text-slate-100');
+    toastBannerEl.classList.add('border-white/20', 'text-slate-100');
   }
 
   toastTimer = window.setTimeout(() => {
@@ -180,15 +198,16 @@ function syncStageUI() {
       if (toggleIslandIcon) toggleIslandIcon.textContent = territory.emoji;
       if (toggleIslandLabel) toggleIslandLabel.textContent = `Masuk ${territory.name.split(' ')[0]}`;
       toggleIslandButton.classList.remove(
-        'border-teal-400/50',
-        'bg-slate-900/85',
-        'text-teal-200',
-        'hover:bg-slate-800',
+        'hud-glass',
+        'border-teal-300/40',
+        'text-teal-100',
+        'hover:border-teal-300/70',
+        'hover:bg-slate-900/65',
         'hover:text-white'
       );
       toggleIslandButton.classList.add(
         'border-teal-300',
-        'bg-teal-400',
+        'bg-teal-400/95',
         'text-slate-950',
         'hover:bg-teal-300',
         'hover:text-slate-950'
@@ -198,16 +217,17 @@ function syncStageUI() {
       if (toggleIslandLabel) toggleIslandLabel.textContent = 'Peta Pulau';
       toggleIslandButton.classList.remove(
         'border-teal-300',
-        'bg-teal-400',
+        'bg-teal-400/95',
         'text-slate-950',
         'hover:bg-teal-300',
         'hover:text-slate-950'
       );
       toggleIslandButton.classList.add(
-        'border-teal-400/50',
-        'bg-slate-900/85',
-        'text-teal-200',
-        'hover:bg-slate-800',
+        'hud-glass',
+        'border-teal-300/40',
+        'text-teal-100',
+        'hover:border-teal-300/70',
+        'hover:bg-slate-900/65',
         'hover:text-white'
       );
     }
@@ -370,15 +390,16 @@ function syncViewModeUI(mode) {
     if (toggleViewIcon) toggleViewIcon.textContent = '🚶';
     if (toggleViewLabel) toggleViewLabel.textContent = 'Mode Jalan';
     toggleViewButton.classList.remove(
-      'border-emerald-400/40',
-      'bg-slate-900/85',
-      'text-emerald-200',
-      'hover:bg-slate-800',
+      'hud-glass',
+      'border-emerald-300/35',
+      'text-emerald-100',
+      'hover:border-emerald-300/70',
+      'hover:bg-slate-900/65',
       'hover:text-white'
     );
     toggleViewButton.classList.add(
       'border-emerald-300',
-      'bg-emerald-500',
+      'bg-emerald-500/95',
       'text-slate-950',
       'hover:bg-emerald-400',
       'hover:text-slate-950'
@@ -388,16 +409,17 @@ function syncViewModeUI(mode) {
     if (toggleViewLabel) toggleViewLabel.textContent = 'Mode Atas';
     toggleViewButton.classList.remove(
       'border-emerald-300',
-      'bg-emerald-500',
+      'bg-emerald-500/95',
       'text-slate-950',
       'hover:bg-emerald-400',
       'hover:text-slate-950'
     );
     toggleViewButton.classList.add(
-      'border-emerald-400/40',
-      'bg-slate-900/85',
-      'text-emerald-200',
-      'hover:bg-slate-800',
+      'hud-glass',
+      'border-emerald-300/35',
+      'text-emerald-100',
+      'hover:border-emerald-300/70',
+      'hover:bg-slate-900/65',
       'hover:text-white'
     );
   }
@@ -519,7 +541,152 @@ const authBar = initAuthBar({
   onToast: showToast,
 });
 
-// 6. Event Tombol HUD (Peta Pulau, Jelajah Publik, Mode Atas, Reset)
+// 6. Event Tombol HUD (Peta Pulau, Jelajah Publik, Mode Atas, Reset, Fokus, Fullscreen)
+function setHudHidden(hidden) {
+  isHudHidden = Boolean(hidden);
+  document.body.classList.toggle('hud-hidden', isHudHidden);
+
+  hudPanels.forEach((panel) => {
+    panel.inert = isHudHidden;
+    panel.setAttribute('aria-hidden', String(isHudHidden));
+  });
+
+  if (toggleHudButton) {
+    toggleHudButton.setAttribute('aria-pressed', String(isHudHidden));
+    toggleHudButton.setAttribute(
+      'aria-label',
+      isHudHidden ? 'Tampilkan kembali HUD' : 'Sembunyikan HUD (Mode Fokus)'
+    );
+    toggleHudButton.title = isHudHidden
+      ? 'Tampilkan kembali seluruh panel HUD'
+      : 'Mode Fokus — Sembunyikan seluruh panel HUD';
+    toggleHudButton.classList.toggle('opacity-70', isHudHidden);
+    toggleHudButton.classList.toggle('hover:opacity-100', isHudHidden);
+    toggleHudButton.classList.toggle('min-w-10', isHudHidden);
+  }
+
+  if (toggleHudIcon) {
+    toggleHudIcon.innerHTML = isHudHidden ? ICON_EYE_OFF : ICON_EYE_OPEN;
+  }
+
+  if (toggleHudLabel) {
+    toggleHudLabel.classList.toggle('hidden', isHudHidden);
+  }
+}
+
+function getFullscreenElement() {
+  return (
+    document.fullscreenElement ||
+    document.webkitFullscreenElement ||
+    document.mozFullScreenElement ||
+    document.msFullscreenElement ||
+    null
+  );
+}
+
+function isFullscreenSupported() {
+  const el = document.documentElement;
+  const enabled =
+    document.fullscreenEnabled ??
+    document.webkitFullscreenEnabled ??
+    document.mozFullScreenEnabled ??
+    document.msFullscreenEnabled;
+  if (enabled === false) return false;
+  return Boolean(
+    el.requestFullscreen ||
+      el.webkitRequestFullscreen ||
+      el.mozRequestFullScreen ||
+      el.msRequestFullscreen
+  );
+}
+
+function syncFullscreenUI() {
+  if (!toggleFullscreenButton) return;
+  const supported = isFullscreenSupported();
+  const isFullscreen = Boolean(getFullscreenElement());
+
+  toggleFullscreenButton.setAttribute('aria-pressed', String(isFullscreen));
+  toggleFullscreenButton.setAttribute(
+    'aria-label',
+    isFullscreen ? 'Keluar dari Layar Penuh' : 'Aktifkan Layar Penuh'
+  );
+  toggleFullscreenButton.title = !supported
+    ? 'Fullscreen tidak didukung browser ini (gunakan Mode Fokus)'
+    : isFullscreen
+      ? 'Keluar dari Layar Penuh'
+      : 'Layar Penuh (Fullscreen)';
+  toggleFullscreenButton.classList.toggle('opacity-65', !supported);
+
+  if (fullscreenIcon) {
+    fullscreenIcon.innerHTML = isFullscreen ? ICON_FULLSCREEN_EXIT : ICON_FULLSCREEN_ENTER;
+  }
+
+  if (fullscreenLabel) {
+    fullscreenLabel.textContent = isFullscreen ? 'Keluar' : 'Layar Penuh';
+  }
+}
+
+async function toggleFullscreen() {
+  if (!isFullscreenSupported()) {
+    showToast(
+      'Browser HP ini belum mendukung Fullscreen otomatis. Gunakan tombol Fokus (ikon mata) atau "Tambahkan ke Layar Utama".',
+      'info'
+    );
+    return;
+  }
+
+  try {
+    if (getFullscreenElement()) {
+      const exitFn =
+        document.exitFullscreen ||
+        document.webkitExitFullscreen ||
+        document.mozCancelFullScreen ||
+        document.msExitFullscreen;
+      if (exitFn) {
+        await exitFn.call(document);
+      }
+    } else {
+      const el = document.documentElement;
+      const reqFn =
+        el.requestFullscreen ||
+        el.webkitRequestFullscreen ||
+        el.mozRequestFullScreen ||
+        el.msRequestFullscreen;
+      if (reqFn) {
+        await reqFn.call(el);
+      }
+    }
+  } catch {
+    showToast(
+      'Mode Fullscreen dibatasi oleh browser perangkat ini. Gunakan Mode Fokus untuk layar bersih.',
+      'info'
+    );
+  } finally {
+    syncFullscreenUI();
+  }
+}
+
+toggleHudButton?.addEventListener('click', () => {
+  const nextHidden = !isHudHidden;
+  setHudHidden(nextHidden);
+  if (nextHidden) {
+    showToast('Mode Fokus aktif — ketuk ikon mata di pojok kiri bawah untuk menampilkan HUD.', 'info');
+  }
+});
+
+toggleFullscreenButton?.addEventListener('click', () => {
+  toggleFullscreen();
+});
+
+const handleFullscreenChange = () => {
+  syncFullscreenUI();
+  window.dispatchEvent(new Event('resize'));
+};
+
+document.addEventListener('fullscreenchange', handleFullscreenChange);
+document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+syncFullscreenUI();
+
 toggleIslandButton?.addEventListener('click', () => {
   setActiveStage(activeStage === 'island' ? 'building' : 'island');
 });

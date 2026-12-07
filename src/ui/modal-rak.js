@@ -11,7 +11,11 @@ import { LIMITS } from '../config/limits.js';
 import { validateLinkInput, verifyLinkWithServer } from '../config/rumah-store.js';
 import { getSlotMetaById } from '../config/territories.js';
 
+const OPEN_CLICK_GUARD_MS = 350;
+
 let dialogEl = null;
+let guardUntil = 0;
+let guardTimer = null;
 
 function escapeHtml(text) {
   return String(text || '')
@@ -45,6 +49,32 @@ function getSafeImageUrl(url) {
   return '';
 }
 
+function clearInteractionGuard() {
+  window.clearTimeout(guardTimer);
+  guardTimer = null;
+  guardUntil = 0;
+  const linksWrap = dialogEl?.querySelector('[data-rak-links-wrap]');
+  if (linksWrap) {
+    linksWrap.classList.remove('pointer-events-none');
+    linksWrap.removeAttribute('data-guard-active');
+  }
+}
+
+function armInteractionGuard(dialog) {
+  window.clearTimeout(guardTimer);
+  guardUntil = performance.now() + OPEN_CLICK_GUARD_MS;
+
+  const linksWrap = dialog?.querySelector('[data-rak-links-wrap]');
+  if (linksWrap) {
+    linksWrap.classList.add('pointer-events-none');
+    linksWrap.setAttribute('data-guard-active', 'true');
+  }
+
+  guardTimer = window.setTimeout(() => {
+    clearInteractionGuard();
+  }, OPEN_CLICK_GUARD_MS);
+}
+
 function ensureDialog() {
   if (dialogEl) return dialogEl;
 
@@ -54,10 +84,24 @@ function ensureDialog() {
   dialogEl.className =
     'm-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-700/80 bg-slate-900/95 p-0 text-slate-100 shadow-2xl backdrop:bg-slate-950/70 backdrop:backdrop-blur-xs';
 
-  dialogEl.addEventListener('click', (e) => {
-    if (e.target === dialogEl) {
-      dialogEl.close();
-    }
+  // Cegah ghost click / click-through pada seluruh isi modal & backdrop selama jeda buka awal
+  dialogEl.addEventListener(
+    'click',
+    (e) => {
+      if (performance.now() < guardUntil) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      if (e.target === dialogEl) {
+        dialogEl.close();
+      }
+    },
+    true
+  );
+
+  dialogEl.addEventListener('close', () => {
+    clearInteractionGuard();
   });
 
   document.body.appendChild(dialogEl);
@@ -266,7 +310,10 @@ export function openModalRak({
           </button>
         </header>
 
-        <div class="overflow-y-auto px-5 py-4">
+        <div
+          data-rak-links-wrap
+          class="overflow-y-auto px-5 py-4${performance.now() < guardUntil ? ' pointer-events-none' : ''}"
+        >
           ${
             feedbackMsg
               ? `<p class="mb-3 rounded-xl border px-3 py-2 text-xs ${feedbackClass}" role="status">${escapeHtml(feedbackMsg)}</p>`
@@ -414,11 +461,14 @@ export function openModalRak({
     }
   }
 
+  // Aktifkan jeda proteksi sentuh sebelum modal ditampilkan agar daftar tautan tidak langsung terklik tembus
+  guardUntil = performance.now() + OPEN_CLICK_GUARD_MS;
   render();
 
   if (!dialog.open) {
     dialog.showModal();
   }
+  armInteractionGuard(dialog);
 }
 
 export function closeModalRak() {
