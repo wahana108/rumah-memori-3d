@@ -17,6 +17,7 @@ import {
   normalizeThemeId,
 } from './engine/themes.js';
 import { getTerritoryConfig } from './config/territories.js';
+import { getEffectiveRoomPrivacy } from './config/rooms.js';
 import { openModalRak, isModalRakOpen } from './ui/modal-rak.js';
 import { openModalGerbang, isModalGerbangOpen } from './ui/modal-gerbang.js';
 import { openModalTema, isModalTemaOpen } from './ui/modal-tema.js';
@@ -30,14 +31,19 @@ import {
 import { initAuthBar, isCreateHouseDialogOpen } from './ui/auth-bar.js';
 import {
   addLinkToHouseSlot,
+  addLinkToPrivateRoom,
+  clearPrivateRoomsCache,
   createDemoHouse,
   deleteLinkFromHouseSlot,
+  deleteLinkFromPrivateRoom,
   ensureLegacyHousePublic,
   fetchHouseBySlug,
+  fetchPrivateRoomLinks,
   sanitizeSlug,
   updateHouseGerbang,
   updateHousePortalHorizon,
   updateHousePortalLangit,
+  updateHouseRoomPrivacy,
   updateHouseTheme,
 } from './config/rumah-store.js';
 
@@ -69,6 +75,7 @@ const islandZoomOutButton = document.getElementById('btn-island-zoom-out');
 const toggleViewButton = document.getElementById('btn-toggle-view');
 const toggleViewIcon = document.getElementById('btn-toggle-view-icon');
 const toggleViewLabel = document.getElementById('btn-toggle-view-label');
+const floorDownButton = document.getElementById('btn-floor-down');
 
 const toggleHudButton = document.getElementById('btn-toggle-hud');
 const toggleHudIcon = document.getElementById('btn-toggle-hud-icon');
@@ -92,6 +99,7 @@ let currentUser = null;
 let currentHouse = createDemoHouse();
 let activeStage = 'building'; // 'building' | 'island'
 let activeTerritoryId = 'rumah'; // 'rumah' | 'sekolah' | 'taman' | 'bengkel'
+let currentFloorLevel = 1; // 1 | 2
 let demoThemeOverride = ''; // Terisi bila URL memakai ?demoTema=<themeId>
 let returnRouteStack = [];
 let isHudHidden = false;
@@ -175,6 +183,7 @@ const {
   clearStepTrail,
   updateCelestialLabels,
   updateHorizonLabels,
+  updateRoomDoors,
   applyHouseTheme,
   resetThemeForIsland,
   updateVisuals: updateBuildingVisuals,
@@ -284,6 +293,9 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
   const territory = getTerritoryConfig(activeTerritoryId);
   const activeThemeId = getActiveThemeId();
   const envTheme = getThemeConfig(activeThemeId);
+  const ownerMode = isCurrentUserOwner();
+
+  controls?.setNavigationMode(activeThemeId === 'gua-basement' ? 'basement' : 'house');
 
   if (activeStage === 'island') {
     // Isolasi penuh mode Peta Pulau: sembunyikan grup tema khusus & reset atmosfer daratan standar
@@ -291,13 +303,15 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
     island.resetIslandAtmosphere();
     island.applyIslandTheme(identity);
   } else {
-    // Kembalikan / terapkan suasana tema rumah aktif secara penuh saat di mode Bangunan
+    // Kembalikan / terapkan suasana tema rumah aktif & status pintu Publik/Privat secara penuh
     applyHouseTheme(
       identity,
       activeTerritoryId,
       currentHouse.portalLangit,
       activeThemeId,
-      currentHouse.portalHorizon
+      currentHouse.portalHorizon,
+      currentHouse.roomPrivacy,
+      ownerMode
     );
     island.applyIslandTheme(identity);
   }
@@ -313,12 +327,15 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
           : territory.emoji;
   }
 
-  const ownerMode = isCurrentUserOwner();
   houseTitleEl.textContent = identity.nama;
 
   const themeTag = activeThemeId !== DEFAULT_THEME_ID ? ` • ${envTheme.emoji} ${envTheme.shortLabel}` : '';
+  const floorTag =
+    activeStage === 'building' && activeThemeId !== 'gua-basement' && currentFloorLevel === 2
+      ? ' • Lantai 2'
+      : '';
   const locLabel =
-    activeStage === 'island' ? 'Peta Pulau (4 Teritori)' : `${territory.name}${themeTag}`;
+    activeStage === 'island' ? 'Peta Pulau (4 Teritori)' : `${territory.name}${themeTag}${floorTag}`;
 
   if (currentHouse.isDemo) {
     houseSubtitleEl.textContent = `${locLabel} • Demo (Baca)`;
@@ -539,13 +556,26 @@ function syncViewModeUI(mode) {
   }
 }
 
-// 3. Inisialisasi Kontrol Hybrid Bangunan (Zoom FOV, Pion 3D, & Jejak Langkah Tap-to-Go)
+function syncFloorUI(floor) {
+  currentFloorLevel = floor === 2 ? 2 : 1;
+  if (floorDownButton) {
+    const showDown = currentFloorLevel === 2;
+    floorDownButton.classList.toggle('hidden', !showDown);
+    floorDownButton.classList.toggle('flex', showDown);
+  }
+}
+
+// 3. Inisialisasi Kontrol Hybrid Bangunan (Zoom FOV, Pion 3D, Lantai 1/2, & Jejak Langkah Tap-to-Go)
 const controls = setupControls({
   camera: buildingCamera,
   domElement: renderer.domElement,
   tapMarker,
   isBlockedByUI: isBuildingInputBlocked,
   onModeChange: syncViewModeUI,
+  onFloorChange(floor) {
+    syncFloorUI(floor);
+    syncHouseVisualsAndHUD();
+  },
   onSpawnStepTrail: spawnStepTrail,
   onClearStepTrail: clearStepTrail,
   onUpdatePlayerPosition: setPlayerPionPosition,
@@ -627,6 +657,72 @@ const buildingRaycaster = setupRaycaster({
   onSelectReturn() {
     navigateReturnFromTheme();
   },
+  onSelectVertical(actionId) {
+    if (actionId === 'naik-lantai2') {
+      controls.goToFloor(2);
+      showToast('⬆️ Meluncur naik ke Lantai 2 (Loteng)...', 'info');
+    } else if (actionId === 'turun-lantai1') {
+      controls.goToFloor(1);
+      showToast('⬇️ Turun kembali ke Lantai 1.', 'info');
+    }
+  },
+  onSelectRoom(roomId) {
+    const ownerMode = isCurrentUserOwner();
+    const privacy = getEffectiveRoomPrivacy(currentHouse, roomId);
+
+    // Pengunjung non-pemilik tidak boleh membuka kamar privat & 0 baca ke sub-koleksi privat
+    if (privacy === 'private' && !ownerMode) {
+      showToast(
+        '🔒 Kamar ini bersifat privat dan terkunci. Hanya pemilik rumah yang dapat membukanya.',
+        'info'
+      );
+      return;
+    }
+
+    openModalRak({
+      slotId: roomId,
+      house: currentHouse,
+      isOwner: ownerMode,
+      isRoom: true,
+      roomPrivacy: privacy,
+      async loadPrivateLinks(targetRoomId) {
+        return fetchPrivateRoomLinks(currentHouse, targetRoomId, currentUser);
+      },
+      async onAddLink(targetSlotId, payload, { isPrivate } = {}) {
+        if (isPrivate) {
+          return addLinkToPrivateRoom(currentHouse, targetSlotId, payload, currentUser);
+        }
+        const updated = await addLinkToHouseSlot(currentHouse, targetSlotId, payload);
+        currentHouse = updated;
+        return updated;
+      },
+      async onDeleteLink(targetSlotId, linkKey, { isPrivate } = {}) {
+        if (isPrivate) {
+          return deleteLinkFromPrivateRoom(currentHouse, targetSlotId, linkKey, currentUser);
+        }
+        const updated = await deleteLinkFromHouseSlot(currentHouse, targetSlotId, linkKey);
+        currentHouse = updated;
+        return updated;
+      },
+      async onTogglePrivacy(targetRoomId, nextPrivacy) {
+        const result = await updateHouseRoomPrivacy(
+          currentHouse,
+          targetRoomId,
+          nextPrivacy,
+          currentUser
+        );
+        currentHouse = result.house;
+        updateRoomDoors(currentHouse.roomPrivacy, isCurrentUserOwner());
+        showToast(
+          nextPrivacy === 'private'
+            ? '🔒 Pintu kamar dikunci (Privat) & tautan dipindahkan ke brankas private_rooms.'
+            : '🔓 Pintu kamar dibuka untuk umum (Publik).',
+          'success'
+        );
+        return result;
+      },
+    });
+  },
   onTapFloor(point) {
     controls.moveTo(point);
   },
@@ -644,6 +740,9 @@ const authBar = initAuthBar({
   getCurrentHouse: () => currentHouse,
   isCurrentUserOwner,
   onAuthStateChange(user) {
+    if (!user || user.uid !== currentUser?.uid) {
+      clearPrivateRoomsCache();
+    }
     currentUser = user;
     const urlSlug = getSlugFromUrl();
     if (user && urlSlug && currentHouse.isDemo) {
@@ -840,6 +939,11 @@ returnThemeButton?.addEventListener('click', () => {
 
 toggleViewButton?.addEventListener('click', () => {
   controls.toggleViewMode();
+});
+
+floorDownButton?.addEventListener('click', () => {
+  controls.goToFloor(1);
+  showToast('⬇️ Turun kembali ke Lantai 1.', 'info');
 });
 
 buildingZoomInButton?.addEventListener('click', () => {

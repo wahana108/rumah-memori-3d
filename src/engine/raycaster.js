@@ -71,6 +71,8 @@ function getClosestVisibleHit(hits) {
  * @param {(portalId: string) => void} [options.onSelectLangit]
  * @param {(portalId: string) => void} [options.onSelectHorizon]
  * @param {() => void} [options.onSelectReturn]
+ * @param {(roomId: string) => void} [options.onSelectRoom]
+ * @param {(actionId: string) => void} [options.onSelectVertical]
  * @param {(point: THREE.Vector3) => void} options.onTapFloor
  * @param {(label: string | null) => void} [options.onHoverChange]
  * @param {(label: string) => void} [options.onInteriorBlocked]
@@ -87,6 +89,8 @@ export function setupRaycaster({
   onSelectLangit = () => {},
   onSelectHorizon = () => {},
   onSelectReturn = () => {},
+  onSelectRoom = () => {},
+  onSelectVertical = () => {},
   onTapFloor,
   onHoverChange = () => {},
   onInteriorBlocked = () => {},
@@ -301,6 +305,10 @@ export function setupRaycaster({
         onSelectHorizon(interactiveId);
       } else if (interactiveType === 'return') {
         onSelectReturn();
+      } else if (interactiveType === 'room') {
+        onSelectRoom(interactiveId);
+      } else if (interactiveType === 'vertical') {
+        onSelectVertical(interactiveId);
       } else if (interactiveType === 'slot') {
         onSelectSlot(interactiveId);
       }

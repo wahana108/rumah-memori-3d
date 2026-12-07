@@ -62,9 +62,10 @@ function normalizeAngleDiff(target, current) {
  * @param {THREE.Object3D} [options.tapMarker]
  * @param {() => boolean} [options.isBlockedByUI]
  * @param {(mode: 'walk' | 'drone') => void} [options.onModeChange]
- * @param {(fromPos: THREE.Vector3, toPos: THREE.Vector3) => void} [options.onSpawnStepTrail]
+ * @param {(floor: 1 | 2) => void} [options.onFloorChange]
+ * @param {(fromPos: THREE.Vector3, toPos: THREE.Vector3, floorY?: number) => void} [options.onSpawnStepTrail]
  * @param {() => void} [options.onClearStepTrail]
- * @param {(x: number, z: number, isDroneView: boolean) => void} [options.onUpdatePlayerPosition]
+ * @param {(x: number, z: number, isDroneView: boolean, floorY?: number) => void} [options.onUpdatePlayerPosition]
  */
 export function setupControls({
   camera,
@@ -72,12 +73,15 @@ export function setupControls({
   tapMarker = null,
   isBlockedByUI = () => false,
   onModeChange = () => {},
+  onFloorChange = () => {},
   onSpawnStepTrail = () => {},
   onClearStepTrail = () => {},
   onUpdatePlayerPosition = () => {},
 }) {
   const keys = new Set();
   let viewMode = 'walk'; // 'walk' | 'drone'
+  let navigationMode = 'house'; // 'house' | 'basement'
+  let floorLevel = 1; // 1 | 2 (Lantai 1 atau Lantai 2 / Loteng)
   let yaw = WORLD_CONFIG.startYaw;
   let pitch = WORLD_CONFIG.startPitch;
   let targetFov = DEFAULT_FOV;
@@ -139,20 +143,41 @@ export function setupControls({
     }
   }
 
+  function getCurrentFloorBaseY() {
+    return navigationMode === 'house' && floorLevel === 2 ? WORLD_CONFIG.floor2SurfaceY : 0;
+  }
+
+  function getCurrentEyeHeight() {
+    return navigationMode === 'house' && floorLevel === 2
+      ? WORLD_CONFIG.floor2EyeHeight
+      : WORLD_CONFIG.eyeHeight;
+  }
+
+  function getActiveWalkBounds() {
+    if (navigationMode === 'basement') return WORLD_CONFIG.basementBounds;
+    if (floorLevel === 2) return WORLD_CONFIG.floor2Bounds;
+    return WORLD_CONFIG.bounds;
+  }
+
+  function isWalkPointBlocked(x, z) {
+    if (navigationMode === 'basement' || floorLevel === 2) return false;
+    return isBlocked(x, z);
+  }
+
   function trySetWalkPosition(nextX, nextZ) {
-    const clamped = clampToBounds(nextX, nextZ, WORLD_CONFIG.bounds);
+    const clamped = clampToBounds(nextX, nextZ, getActiveWalkBounds());
     const prevX = camera.position.x;
     const prevZ = camera.position.z;
 
     // Resolusi kolisi per sumbu agar kamera bisa meluncur mulus di tepi dinding
-    if (!isBlocked(clamped.x, prevZ)) {
+    if (!isWalkPointBlocked(clamped.x, prevZ)) {
       camera.position.x = clamped.x;
     }
-    if (!isBlocked(camera.position.x, clamped.z)) {
+    if (!isWalkPointBlocked(camera.position.x, clamped.z)) {
       camera.position.z = clamped.z;
     }
-    camera.position.y = WORLD_CONFIG.eyeHeight;
-    onUpdatePlayerPosition(camera.position.x, camera.position.z, false);
+    camera.position.y = getCurrentEyeHeight();
+    onUpdatePlayerPosition(camera.position.x, camera.position.z, false, getCurrentFloorBaseY());
 
     return Math.hypot(camera.position.x - prevX, camera.position.z - prevZ);
   }
@@ -318,15 +343,65 @@ export function setupControls({
       return;
     }
 
-    const clamped = clampToBounds(point.x, point.z, WORLD_CONFIG.bounds);
-    if (isBlocked(clamped.x, clamped.z)) return;
+    const clamped = clampToBounds(point.x, point.z, getActiveWalkBounds());
+    if (isWalkPointBlocked(clamped.x, clamped.z)) return;
 
-    moveTarget = new THREE.Vector3(clamped.x, WORLD_CONFIG.eyeHeight, clamped.z);
+    const floorY = getCurrentFloorBaseY();
+    moveTarget = new THREE.Vector3(clamped.x, getCurrentEyeHeight(), clamped.z);
     if (tapMarker) {
-      tapMarker.position.set(clamped.x, 0.08, clamped.z);
+      tapMarker.position.set(clamped.x, floorY + 0.08, clamped.z);
       tapMarker.visible = true;
     }
-    onSpawnStepTrail(camera.position, moveTarget);
+    onSpawnStepTrail(camera.position, moveTarget, floorY);
+  }
+
+  /**
+   * Meluncur halus (smooth lerp) naik ke Lantai 2 (Loteng) atau turun kembali ke Lantai 1.
+   * @param {1 | 2} nextFloor
+   */
+  function goToFloor(nextFloor) {
+    const targetFloor = nextFloor === 2 && navigationMode === 'house' ? 2 : 1;
+    clearMoveTarget();
+    onClearStepTrail();
+    keys.clear();
+
+    if (viewMode !== 'walk') {
+      viewMode = 'walk';
+      onModeChange('walk');
+    }
+
+    floorLevel = targetFloor;
+    const targetPos =
+      targetFloor === 2
+        ? WORLD_CONFIG.floor2Position.clone()
+        : WORLD_CONFIG.floor1ReturnPosition.clone();
+
+    savedWalkPose.position.copy(targetPos);
+    savedWalkPose.yaw = 0;
+    savedWalkPose.pitch = -0.05;
+
+    transitionTarget = {
+      position: targetPos,
+      yaw: 0,
+      pitch: -0.05,
+    };
+
+    onUpdatePlayerPosition(targetPos.x, targetPos.z, false, getCurrentFloorBaseY());
+    onFloorChange(floorLevel);
+  }
+
+  function setNavigationMode(nextNavMode) {
+    const normalized = nextNavMode === 'basement' ? 'basement' : 'house';
+    if (normalized === navigationMode) return;
+    navigationMode = normalized;
+    if (navigationMode === 'basement' && floorLevel !== 1) {
+      floorLevel = 1;
+      onFloorChange(1);
+    }
+  }
+
+  function getFloorLevel() {
+    return floorLevel;
   }
 
   /**
@@ -341,12 +416,17 @@ export function setupControls({
     keys.clear();
 
     if (nextMode === 'drone') {
-      savedWalkPose.position.set(camera.position.x, WORLD_CONFIG.eyeHeight, camera.position.z);
+      savedWalkPose.position.set(camera.position.x, getCurrentEyeHeight(), camera.position.z);
       savedWalkPose.yaw = yaw;
       savedWalkPose.pitch = THREE.MathUtils.clamp(pitch, -Math.PI / 3, Math.PI / 3);
 
       viewMode = 'drone';
-      onUpdatePlayerPosition(savedWalkPose.position.x, savedWalkPose.position.z, true);
+      onUpdatePlayerPosition(
+        savedWalkPose.position.x,
+        savedWalkPose.position.z,
+        true,
+        getCurrentFloorBaseY()
+      );
       transitionTarget = {
         position: WORLD_CONFIG.dronePosition.clone(),
         yaw: WORLD_CONFIG.droneYaw,
@@ -354,7 +434,12 @@ export function setupControls({
       };
     } else {
       viewMode = 'walk';
-      onUpdatePlayerPosition(savedWalkPose.position.x, savedWalkPose.position.z, false);
+      onUpdatePlayerPosition(
+        savedWalkPose.position.x,
+        savedWalkPose.position.z,
+        false,
+        getCurrentFloorBaseY()
+      );
       transitionTarget = {
         position: savedWalkPose.position.clone(),
         yaw: savedWalkPose.yaw,
@@ -388,6 +473,11 @@ export function setupControls({
     savedWalkPose.yaw = WORLD_CONFIG.startYaw;
     savedWalkPose.pitch = WORLD_CONFIG.startPitch;
 
+    if (floorLevel !== 1) {
+      floorLevel = 1;
+      onFloorChange(1);
+    }
+
     if (viewMode !== 'walk') {
       viewMode = 'walk';
       onModeChange('walk');
@@ -397,7 +487,7 @@ export function setupControls({
     yaw = WORLD_CONFIG.startYaw;
     pitch = WORLD_CONFIG.startPitch;
     applyCameraRotation();
-  onUpdatePlayerPosition(camera.position.x, camera.position.z, false);
+    onUpdatePlayerPosition(camera.position.x, camera.position.z, false, 0);
   }
 
   /**
@@ -516,6 +606,9 @@ export function setupControls({
 
   return {
     moveTo,
+    goToFloor,
+    getFloorLevel,
+    setNavigationMode,
     zoomIn,
     zoomOut,
     setViewMode,

@@ -8,48 +8,37 @@ Dokumen ini mencatat tahapan pengembangan **Rumah Memori 3D** secara kronologis 
 
 - **v1.0 (`v1.0-rumah-memori` — Selesai):** Mesin 3D *low-poly* dasar, navigasi hybrid PC/HP, Mode Atas (*Bird's-Eye View*), login Google opsional, CRUD koleksi Firestore `rumah_users`, personalisasi tema dasar, Peta Pulau 3D (4 Teritori Tetap + Jelajah Publik hemat kuota), serta serverless `/api/cek-link.js` & Firestore Security Rules produksi.
 - **v1.1 (`feat/v1.1-ux-pulau` — Selesai):** Sky Dome prosedural & bintang malam, Zoom FOV halus (`45°–85°`), pion 3D & jejak panah *Tap-to-Go* (object pool), thumbnail gambar opsional (*Zero-Upload*), 2 Portal Benda Langit (*Next House*), 2 Pulau Tetangga di kejauhan, serta pencarian hemat kuota di Jelajah Publik.
+- **v1.2 (`feat/v1.2-mobile-ux-roadmap` — Selesai):** Perbaikan bug *click-through* modal di HP (*ghost-click guard* + jeda 350ms), *glassmorphism* tipis HUD, tombol Fokus (Hide/Show HUD), serta tombol Fullscreen dengan *graceful fallback*.
+- **v1.3 (`feat/v1.3-horizon-themes` — Selesai):** 5 tema lingkungan modular ringan (`standar`, `balon-angkasa`, `perahu-laut`, `gua-basement`, `bawah-air`), horizon minim-void dengan 3 portal interaktif (`balon-portal`, `perahu-portal`, `ujung-jalan-portal`), validasi *Strict Theme Matching* (1x baca Firestore), tombol/portal Kembali, serta isolasi penuh atmosfer Peta Pulau.
 
 ---
 
-## Fase v1.2 (Sekarang — Mobile UX & Fokus Layar)
-**Branch:** `feat/v1.2-mobile-ux-roadmap`  
-**Fokus:** Memperbaiki pengalaman layar sentuh di HP dan membersihkan kepadatan antarmuka (HUD) tanpa mengubah skema atau logika Firebase.
+## Fase v1.4 (Sekarang — Navigasi Vertikal, Lorong Basement, & Privasi Kamar)
+**Branch:** `feat/v1.4-vertical-privacy`  
+**Fokus:** Memperluas ruang eksplorasi secara vertikal, mengubah tema `gua-basement` menjadi lorong berpintu yang imersif, menambah konektivitas dua arah antar-tema (`perahu-laut` ↔ `bawah-air`), serta memisahkan konten kamar publik vs privat secara aman di Firestore.
 
-1. **Perbaikan Bug *Click-Through* Modal di HP (`src/engine/raycaster.js`, `src/ui/modal-rak.js`):**
-   - Mencegah *ghost click* dari event sentuh kanvas Three.js menembus masuk dan langsung mengklik tautan di tengah modal daftar rak saat modal baru muncul.
-   - Proteksi jeda `pointer-events` (~320–350ms) pada isi daftar tautan ketika modal baru dibuka, ditambah pencegahan *synthetic click* pasca-tap di layar sentuh.
-2. **Optimasi Transparansi & Tombol Hide/Show HUD (Mode Bersih):**
-   - Mengurangi ketebalan opacity latar gelap pada panel HUD (identitas rumah, auth bar, petunjuk, dan tombol kontrol) menjadi gaya *glassmorphism* tipis agar dunia 3D tetap terlihat lega di layar HP.
-   - Menambahkan **1 tombol kecil (ikon Mata / "Fokus")** yang selalu mudah dijangkau di pojok layar untuk menyembunyikan dan menampilkan kembali seluruh panel HUD (mode eksplorasi bersih).
-3. **Tombol Fullscreen:**
-   - Menambahkan tombol **Fullscreen** berbasis Fullscreen API (`requestFullscreen()` / `exitFullscreen()`) dengan *graceful fallback* yang aman untuk browser mobile yang tidak mendukung API tersebut (misalnya iOS Safari).
-
----
-
-## Fase v1.3 (Dunia Minim Void & Variasi Tema)
-**Fokus:** Menghilangkan kesan ruang kosong (*void*) di tepi dunia 3D serta menghadirkan tema lingkungan modular yang tetap ringan.
-
-1. **Objek Horizon Ringan & Konektivitas Ujung Jalan:**
-   - Menambahkan elemen visual ringan di cakrawala: perahu di laut, rumah balon di kejauhan, dan siluet lanskap agar batas dunia terasa hidup.
-   - Menjadikan **ujung jalan** interaktif (bisa diklik) sebagai portal menuju rumah tetangga atau rumah publik acak (memanfaatkan cache hemat kuota).
-2. **Opsi Tema Lingkungan Modular:**
-   - Menambahkan pilihan tema lingkungan ringan yang dapat dipilih pemilik rumah (tanpa aset berat / tetap *Zero-Upload*):
-     - **Gua / Pegunungan**
-     - **Tabung Bawah Air**
-     - **Rumah Balon Angkasa**
-     - **Perahu Lautan**
+1. **Revisi Tema `gua-basement` Menjadi Lorong Berpintu:**
+   - Mengganti tampilan rumah utuh di dalam gua menjadi **lorong bawah tanah/gua** dengan 4 pintu kamar di sisi kiri & kanan, tangga naik kembali ke permukaan/rumah standar, serta portal ujung lorong menuju basement lain/acak (minimal 2 akses keluar).
+2. **Navigasi Vertikal & Konektivitas Dua Arah:**
+   - **Panah Atas (Lantai 2 / Loteng):** Kamera meluncur halus (*smooth lerp*) naik ke ruang Lantai 2 yang dilengkapi pintu kamar tambahan & panah turun kembali ke Lantai 1.
+   - **Panah Bawah (Akses Basement):** Portal terikat tema menuju `gua-basement` (bisa ditautkan ke slug basement pemilik dengan validasi tema, atau masuk ke demo/acak basement).
+   - **Akses Dua Arah `perahu-laut` ↔ `bawah-air`:** Titik menyelam di dek perahu menuju `bawah-air`, dan siluet lunas kapal di permukaan atas kubah kaca `bawah-air` menuju `perahu-laut`.
+3. **Sistem Kamar Publik vs Kamar Privat (Aman di Firestore):**
+   - **Kamar Publik:** Pintu terbuka; seluruh pengunjung dapat membaca tautan (*Read-Only*).
+   - **Kamar Privat:** Pintu tertutup/terkunci bagi pengunjung non-pemilik; tautan privat dipisahkan ke sub-koleksi khusus `rumah_users/{slug}/private_rooms/{roomId}` (tidak pernah disimpan di dokumen rumah publik) dan dilindungi **Firestore Security Rules** agar hanya dapat dibaca dan ditulis oleh `ownerId`.
 
 ---
 
-## Fase v1.4 (Navigasi Vertikal & Privasi Ruangan)
-**Fokus:** Memperluas ruang eksplorasi secara vertikal dan memperkenalkan pemisahan akses konten publik vs privat.
+## Fase v1.4.5 (Berikutnya — Spot Persinggahan / Hub Pemandangan 0 Biaya DB)
+**Fokus:** Menghadirkan ruang persinggahan publik statis (*client-side*, **0 biaya baca/tulis Firestore**) sebagai jembatan visual antar-tema sekaligus panggung interaksi sosial & eksplorasi ringan.
 
-1. **Navigasi Vertikal Interaktif:**
-   - **Panah Bawah:** Portal turun menuju ruang **Basement / Gua** dengan transisi kamera & atmosfer terpisah.
-   - **Panah Atas:** Meluncur halus menuju **Lantai 2** sebagai ruang jangkar memori tambahan.
-2. **Sistem Kamar Publik vs Kamar Privat:**
-   - **Kamar Publik:** Pintu terbuka; seluruh pengunjung dapat masuk dan membaca tautan (*Read-Only*).
-   - **Kamar Privat:** Pintu tertutup bagi pengunjung non-pemilik; tautan privat disimpan di sub-koleksi khusus Firestore yang dilindungi **Firestore Security Rules** sehingga hanya dapat dibaca dan ditulis oleh `ownerId` yang terautentikasi.
+1. **Konsep Spot Persinggahan Statis (0 Biaya DB):**
+   - Lingkungan 3D ringan yang dirender murni di sisi klien tanpa dokumen Firestore khusus, berfungsi sebagai *hub* pemandangan sekaligus titik transit antar-tema:
+     - **Dermaga Persinggahan:** Hub tepi laut yang menghubungkan halaman daratan standar dengan pelayaran menuju tema `perahu-laut` & kapal selam.
+     - **Kapal Selam / Stasiun Selam:** Titik transit pemandangan laut dalam menuju berbagai rumah bertema `bawah-air` maupun kembali ke permukaan.
+     - **Airship / Stasiun Langit (ISS):** Hub angkasa tinggi yang menghubungkan peluncuran ke rumah-rumah bertema `balon-angkasa` dan panorama horison kepulauan.
+2. **Integrasi Masa Depan dengan Gamifikasi v1.5:**
+   - Spot Persinggahan juga dirancang sebagai calon lokasi kemunculan **benda misterius / harta karun deterministik harian** pada Fase v1.5 agar pengunjung memiliki alasan rutin untuk singgah dan menjelajah antar-hub tanpa menambah beban database.
 
 ---
 

@@ -74,6 +74,7 @@ export function openModalTema({ house, onSaveTema }) {
   let portalBalonSlug = house?.portalHorizon?.['balon-portal']?.slug || '';
   let portalPerahuSlug = house?.portalHorizon?.['perahu-portal']?.slug || '';
   let portalJalanSlug = house?.portalHorizon?.['ujung-jalan-portal']?.slug || '';
+  let portalBasementSlug = house?.portalHorizon?.['basement-portal']?.slug || '';
   let errorMsg = '';
   let isSaving = false;
 
@@ -315,6 +316,20 @@ export function openModalTema({ house, onSaveTema }) {
                   class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-xs text-emerald-200 placeholder-slate-500 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/30"
                 />
               </div>
+              <div class="space-y-1">
+                <label for="input-portal-basement-slug" class="block text-[11px] font-medium text-amber-200">
+                  ⬇️ Portal Basement <span class="text-slate-400">(Wajib rumah tema Lorong Basement)</span>
+                </label>
+                <input
+                  id="input-portal-basement-slug"
+                  name="portalBasementSlug"
+                  type="text"
+                  maxlength="80"
+                  value="${escapeHtml(portalBasementSlug)}"
+                  placeholder="slug lorong gua-basement (kosong = Demo / Acak)"
+                  class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-xs text-amber-200 placeholder-slate-500 focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/30"
+                />
+              </div>
             </div>
           </div>
 
@@ -370,6 +385,9 @@ export function openModalTema({ house, onSaveTema }) {
     });
     dialog.querySelector('#input-portal-jalan-slug')?.addEventListener('input', (e) => {
       portalJalanSlug = e.target.value;
+    });
+    dialog.querySelector('#input-portal-basement-slug')?.addEventListener('input', (e) => {
+      portalBasementSlug = e.target.value;
     });
 
     const namaInput = dialog.querySelector('#input-tema-nama');
@@ -454,6 +472,7 @@ export function openModalTema({ house, onSaveTema }) {
             'balon-portal': { slug: portalBalonSlug },
             'perahu-portal': { slug: portalPerahuSlug },
             'ujung-jalan-portal': { slug: portalJalanSlug },
+            'basement-portal': { slug: portalBasementSlug },
           },
         });
         dialog.close();

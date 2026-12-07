@@ -15,6 +15,7 @@ import {
   HORIZON_PORTAL_META,
   parseHorizonSlugInput,
   pickRandomPublicHouse,
+  pickRandomPublicHouseByTheme,
 } from '../config/rumah-store.js';
 import { getThemeConfig } from '../engine/themes.js';
 
@@ -113,7 +114,13 @@ export function openModalHorizon({
   const requiredTheme = meta.requiredThemeId ? getThemeConfig(meta.requiredThemeId) : null;
   const dialog = ensureDialog();
 
-  dialog.classList.remove('border-sky-400/40', 'border-cyan-400/40', 'border-emerald-400/40');
+  dialog.classList.remove(
+    'border-sky-400/40',
+    'border-cyan-400/40',
+    'border-emerald-400/40',
+    'border-amber-400/40',
+    'border-teal-400/40'
+  );
   dialog.classList.add(meta.borderClass);
 
   let activeHouse = house;
@@ -192,6 +199,23 @@ export function openModalHorizon({
             <span>${meta.emoji}</span>
             <span>${escapeHtml(meta.demoButtonLabel)}</span>
           </button>
+          ${
+            meta.allowRandomByTheme
+              ? `<button
+                  id="btn-horizon-random-theme"
+                  type="button"
+                  ${isPickingRandom ? 'disabled' : ''}
+                  class="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-amber-400/45 bg-amber-500/15 px-4 py-2 text-xs font-semibold text-amber-100 transition hover:bg-amber-500/25 active:scale-95 disabled:opacity-60"
+                >
+                  <span>🎲</span>
+                  <span>${
+                    isPickingRandom
+                      ? 'Mencari tujuan acak...'
+                      : `Cari ${escapeHtml(requiredTheme?.shortLabel || 'Rumah')} Publik Acak`
+                  }</span>
+                </button>`
+              : ''
+          }
         </div>`;
     } else {
       primarySection = `
@@ -403,6 +427,33 @@ export function openModalHorizon({
         dialog.close();
         onVisitDemoTheme(themeId);
       });
+    });
+
+    dialog.querySelector('#btn-horizon-random-theme')?.addEventListener('click', async () => {
+      if (!meta.requiredThemeId) return;
+      isPickingRandom = true;
+      feedbackMsg = '';
+      render();
+
+      try {
+        const randomHouse = await pickRandomPublicHouseByTheme(
+          meta.requiredThemeId,
+          activeHouse?.isDemo ? '' : activeHouse?.slug
+        );
+        if (randomHouse?.slug) {
+          dialog.close();
+          onVisitSlug(randomHouse.slug);
+          return;
+        }
+        // Fallback ramah ke demo tema terkait bila belum ada rumah publik lain bertema sama
+        dialog.close();
+        onVisitDemoTheme(meta.demoThemeId || meta.requiredThemeId);
+      } catch {
+        dialog.close();
+        onVisitDemoTheme(meta.demoThemeId || meta.requiredThemeId);
+      } finally {
+        isPickingRandom = false;
+      }
     });
 
     dialog.querySelector('#btn-horizon-random-house')?.addEventListener('click', async () => {

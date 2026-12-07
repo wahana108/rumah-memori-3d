@@ -15,10 +15,13 @@
 
 import * as THREE from 'three';
 import { getTerritoryConfig } from '../config/territories.js';
+import { ROOM_DEFINITIONS, normalizeRoomPrivacy } from '../config/rooms.js';
 import {
   DEFAULT_THEME_ID,
   buildThemeEnvironments,
+  createInteractiveRoomDoor,
   getThemeConfig,
+  updateRoomDoorVisual,
 } from './themes.js';
 
 export const WORLD_CONFIG = Object.freeze({
@@ -26,7 +29,11 @@ export const WORLD_CONFIG = Object.freeze({
   startYaw: 0,
   startPitch: -0.05,
   eyeHeight: 1.65,
-  dronePosition: new THREE.Vector3(0, 14.5, 18.5),
+  floor2SurfaceY: 4.18,
+  floor2EyeHeight: 5.83,
+  floor2Position: new THREE.Vector3(0, 5.83, -2.2),
+  floor1ReturnPosition: new THREE.Vector3(0, 1.65, -2.2),
+  dronePosition: new THREE.Vector3(0, 15.8, 19.5),
   droneYaw: 0,
   dronePitch: -0.66,
   houseInterior: {
@@ -34,13 +41,25 @@ export const WORLD_CONFIG = Object.freeze({
     maxX: 6.0,
     minZ: -9.5,
     maxZ: 0.0,
-    maxY: 4.0,
+    maxY: 7.8,
   },
   bounds: {
     minX: -10.5,
     maxX: 10.5,
     minZ: -8.6,
     maxZ: 13.6,
+  },
+  floor2Bounds: {
+    minX: -5.2,
+    maxX: 5.2,
+    minZ: -8.7,
+    maxZ: -0.7,
+  },
+  basementBounds: {
+    minX: -3.9,
+    maxX: 3.9,
+    minZ: -9.8,
+    maxZ: 13.4,
   },
   droneBounds: {
     minX: -18,
@@ -681,9 +700,10 @@ function buildPapanTaman(floatingSprites) {
 }
 
 /**
- * Membangun bangunan rumah sederhana dengan bukaan pintu lebar.
+ * Membangun bangunan rumah 2 lantai sederhana (Lantai 1 + Lantai 2 / Loteng)
+ * lengkap dengan Panah Atas/Turun vertikal dan 2 pintu kamar Lantai 2 (Publik vs Privat).
  */
-function buildHouse(walkableObjects, obstacleObjects) {
+function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floatingSprites) {
   const house = new THREE.Group();
 
   // Lantai dalam rumah + teras depan (walkable)
@@ -756,22 +776,239 @@ function buildHouse(walkableObjects, obstacleObjects) {
   house.add(backWinGlass);
   obstacleObjects.push(backWinGlass);
 
-  // Plafon & atap solid utuh (selalu terlihat termasuk di Mode Atas dan menghalangi raycast dari luar)
+  // Plafon Lantai 1 sekaligus lantai dasar Lantai 2 / Loteng (walkable dari atas!)
   const ceiling = new THREE.Mesh(
-    new THREE.BoxGeometry(12.2, 0.16, 9.7),
+    new THREE.BoxGeometry(12.2, 0.2, 9.7),
     new THREE.MeshLambertMaterial({ color: 0xe7dcc8 })
   );
-  ceiling.position.set(0, 4.02, -4.75);
+  ceiling.position.set(0, 4.04, -4.75);
   house.add(ceiling);
   obstacleObjects.push(ceiling);
 
+  // Lantai kayu Lantai 2 / Loteng (walkable)
+  const floor2Deck = new THREE.Mesh(
+    new THREE.BoxGeometry(11.7, 0.08, 9.2),
+    new THREE.MeshLambertMaterial({ color: 0xc9a982 })
+  );
+  floor2Deck.position.set(0, 4.15, -4.75);
+  floor2Deck.userData.walkable = true;
+  house.add(floor2Deck);
+  walkableObjects.push(floor2Deck);
+
+  // Karpet hangat Lantai 2 (walkable)
+  const floor2Rug = new THREE.Mesh(
+    new THREE.BoxGeometry(4.4, 0.02, 3.6),
+    new THREE.MeshLambertMaterial({ color: 0x0f766e })
+  );
+  floor2Rug.position.set(0, 4.2, -4.8);
+  floor2Rug.userData.walkable = true;
+  house.add(floor2Rug);
+  walkableObjects.push(floor2Rug);
+
+  // Dinding Lantai 2 / Loteng (tinggi 3.25m dari y=4.15..7.40)
+  addWall(12.35, 3.25, 0.35, 0, 5.77, 0);
+  addWall(0.35, 3.25, 9.5, -6.0, 5.77, -4.75);
+  addWall(0.35, 3.25, 9.5, 6.0, 5.77, -4.75);
+  addWall(12.35, 3.25, 0.35, 0, 5.77, -9.5);
+
+  // Jendela panorama Lantai 2 (depan & belakang)
+  [0, -9.5].forEach((wz) => {
+    const loftWinFrame = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.25, 0.42), trimMat);
+    loftWinFrame.position.set(0, 5.85, wz);
+    house.add(loftWinFrame);
+    obstacleObjects.push(loftWinFrame);
+
+    const loftWinGlass = new THREE.Mesh(new THREE.BoxGeometry(2.55, 1.0, 0.45), glassMat);
+    loftWinGlass.position.set(0, 5.85, wz);
+    house.add(loftWinGlass);
+    obstacleObjects.push(loftWinGlass);
+  });
+
+  // Plafon Lantai 2 & Atap solid utuh di atas Lantai 2 (y = 7.42 & 9.0)
+  const loftCeiling = new THREE.Mesh(
+    new THREE.BoxGeometry(12.2, 0.16, 9.7),
+    new THREE.MeshLambertMaterial({ color: 0xdfd3be })
+  );
+  loftCeiling.position.set(0, 7.42, -4.75);
+  house.add(loftCeiling);
+  obstacleObjects.push(loftCeiling);
+
   const roofMat = new THREE.MeshLambertMaterial({ color: 0xb45309 });
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(9.6, 3.2, 4), roofMat);
-  roof.position.set(0, 5.65, -4.75);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(9.8, 3.2, 4), roofMat);
+  roof.position.set(0, 9.04, -4.75);
   roof.rotation.y = Math.PI / 4;
   roof.scale.set(1.06, 1, 0.88);
   house.add(roof);
   obstacleObjects.push(roof);
+
+  // Lampu gantung Lantai 2 / Loteng
+  const loftLamp = new THREE.Mesh(
+    new THREE.SphereGeometry(0.22, 10, 8),
+    new THREE.MeshStandardMaterial({
+      color: 0xfef3c7,
+      emissive: 0xfde68a,
+      emissiveIntensity: 0.9,
+    })
+  );
+  loftLamp.position.set(0, 7.08, -4.8);
+  house.add(loftLamp);
+
+  const loftLight = new THREE.PointLight(0xfff1d6, 1.05, 15);
+  loftLight.position.set(0, 6.72, -4.8);
+  house.add(loftLight);
+
+  // 2 Pintu Kamar Lantai 2 (Kiri = Publik, Kanan = Privat)
+  const lantai2PublikDoor = createInteractiveRoomDoor({
+    roomId: 'lantai2-publik',
+    baseLabel: ROOM_DEFINITIONS['lantai2-publik'].shortLabel,
+    x: -5.68,
+    y: 4.18,
+    z: -4.8,
+    rotationY: Math.PI / 2,
+    frameColor: 0x7c4a2d,
+    doorColor: 0x0f766e,
+    isInterior: true,
+    registerInteractive: registerInteractiveGroup,
+  });
+  house.add(lantai2PublikDoor);
+  interactiveObjects.push(lantai2PublikDoor);
+
+  const lantai2PrivatDoor = createInteractiveRoomDoor({
+    roomId: 'lantai2-privat',
+    baseLabel: ROOM_DEFINITIONS['lantai2-privat'].shortLabel,
+    x: 5.68,
+    y: 4.18,
+    z: -4.8,
+    rotationY: -Math.PI / 2,
+    frameColor: 0x7c4a2d,
+    doorColor: 0x7c2d12,
+    isInterior: true,
+    registerInteractive: registerInteractiveGroup,
+  });
+  house.add(lantai2PrivatDoor);
+  interactiveObjects.push(lantai2PrivatDoor);
+
+  // Penanda Panah Atas (Lantai 1 -> Lantai 2) di dalam ruangan sisi kiri depan
+  const upArrowGroup = new THREE.Group();
+  upArrowGroup.position.set(-4.2, 0.05, -2.2);
+
+  const upBase = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.62, 0.78, 0.24, 8),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65 })
+  );
+  upBase.position.y = 0.12;
+  upArrowGroup.add(upBase);
+
+  const upRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.55, 0.07, 8, 20),
+    new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0ea5e9,
+      emissiveIntensity: 0.85,
+      roughness: 0.2,
+    })
+  );
+  upRing.rotation.x = Math.PI / 2;
+  upRing.position.y = 0.26;
+  upArrowGroup.add(upRing);
+
+  const upCone = new THREE.Mesh(
+    new THREE.ConeGeometry(0.36, 0.72, 6),
+    new THREE.MeshStandardMaterial({
+      color: 0x34d399,
+      emissive: 0x10b981,
+      emissiveIntensity: 0.95,
+      roughness: 0.2,
+    })
+  );
+  upCone.position.y = 1.28;
+  upArrowGroup.add(upCone);
+
+  const upStem = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.14, 0.14, 0.52, 6),
+    new THREE.MeshStandardMaterial({
+      color: 0x6ee7b7,
+      emissive: 0x10b981,
+      emissiveIntensity: 0.75,
+      roughness: 0.25,
+    })
+  );
+  upStem.position.y = 0.74;
+  upArrowGroup.add(upStem);
+
+  const upLabel = createFloatingLabel('⬆️ Naik ke Lantai 2', '#34d399');
+  upLabel.position.set(0, 2.25, 0);
+  upLabel.userData.baseY = 2.25;
+  upLabel.userData.phase = 0.9;
+  upArrowGroup.add(upLabel);
+  floatingSprites.push(upLabel);
+
+  const naikLantai2Portal = registerInteractiveGroup(upArrowGroup, {
+    id: 'naik-lantai2',
+    type: 'vertical',
+    label: '⬆️ Naik ke Lantai 2 (Loteng)',
+    highlightColor: 0x10b981,
+    isInterior: true,
+  });
+  naikLantai2Portal.userData.arrowHead = upCone;
+  naikLantai2Portal.userData.labelSprite = upLabel;
+  house.add(naikLantai2Portal);
+  interactiveObjects.push(naikLantai2Portal);
+
+  // Penanda Panah Turun (Lantai 2 -> Lantai 1) di ruang loteng depan tengah
+  const downArrowGroup = new THREE.Group();
+  downArrowGroup.position.set(0, 4.18, -1.4);
+
+  const downBase = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.58, 0.74, 0.2, 8),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65 })
+  );
+  downBase.position.y = 0.1;
+  downArrowGroup.add(downBase);
+
+  const downCone = new THREE.Mesh(
+    new THREE.ConeGeometry(0.34, 0.68, 6),
+    new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.95,
+      roughness: 0.2,
+    })
+  );
+  downCone.rotation.x = Math.PI;
+  downCone.position.y = 0.82;
+  downArrowGroup.add(downCone);
+
+  const downStem = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.13, 0.13, 0.46, 6),
+    new THREE.MeshStandardMaterial({
+      color: 0x7dd3fc,
+      emissive: 0x0ea5e9,
+      emissiveIntensity: 0.75,
+      roughness: 0.25,
+    })
+  );
+  downStem.position.y = 1.32;
+  downArrowGroup.add(downStem);
+
+  const downLabel = createFloatingLabel('⬇️ Turun ke Lantai 1', '#38bdf8');
+  downLabel.position.set(0, 2.2, 0);
+  downLabel.userData.baseY = 2.2;
+  downLabel.userData.phase = 2.4;
+  downArrowGroup.add(downLabel);
+  floatingSprites.push(downLabel);
+
+  const turunLantai1Portal = registerInteractiveGroup(downArrowGroup, {
+    id: 'turun-lantai1',
+    type: 'vertical',
+    label: '⬇️ Turun ke Lantai 1',
+    highlightColor: 0x38bdf8,
+    isInterior: true,
+  });
+  turunLantai1Portal.userData.arrowHead = downCone;
+  turunLantai1Portal.userData.labelSprite = downLabel;
+  house.add(turunLantai1Portal);
+  interactiveObjects.push(turunLantai1Portal);
 
   // Papan Identitas Rumah (Emblem Emoji besar + Nama/Topik Rumah) di atas pintu depan
   const initialIdentityTex = createHouseIdentityTexture('Rumah Memori 3D', '🏡');
@@ -810,7 +1047,18 @@ function buildHouse(walkableObjects, obstacleObjects) {
   interiorLight.position.set(0, 3.3, -4.6);
   house.add(interiorLight);
 
-  return { house, wallMat, roofMat, emblemSignMat };
+  return {
+    house,
+    wallMat,
+    roofMat,
+    emblemSignMat,
+    floor2RoomDoors: {
+      'lantai2-publik': lantai2PublikDoor,
+      'lantai2-privat': lantai2PrivatDoor,
+    },
+    naikLantai2Portal,
+    turunLantai1Portal,
+  };
 }
 
 /**
@@ -1009,7 +1257,7 @@ function createStepTrailPool(scene, poolSize = 12) {
     }
   }
 
-  function spawn(fromPos, toPos) {
+  function spawn(fromPos, toPos, floorY = 0) {
     clear();
     const dx = toPos.x - fromPos.x;
     const dz = toPos.z - fromPos.z;
@@ -1029,7 +1277,7 @@ function createStepTrailPool(scene, poolSize = 12) {
       const pz = fromPos.z + (dz / dist) * stepDist;
 
       const item = items[i];
-      item.mesh.position.set(px, 0.085, pz);
+      item.mesh.position.set(px, floorY + 0.085, pz);
       item.mesh.rotation.y = headingYaw;
       item.mesh.scale.setScalar(0.95);
       item.mesh.visible = false;
@@ -1625,11 +1873,90 @@ function buildHorizonPortals() {
   ujungJalanPortal.userData.labelPrefix = '🛣️ ';
   container.add(ujungJalanPortal);
 
+  // 4. Panah Bawah: Palka / Akses Turun ke Basement (`basement-portal`, terikat tema `gua-basement`)
+  const basementHatchGroup = new THREE.Group();
+  basementHatchGroup.position.set(4.5, 0.02, 2.8);
+  basementHatchGroup.rotation.y = -0.35;
+
+  const hatchStoneMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.8 });
+  const hatchFrame = new THREE.Mesh(new THREE.BoxGeometry(2.05, 0.26, 2.05), hatchStoneMat);
+  hatchFrame.position.y = 0.13;
+  basementHatchGroup.add(hatchFrame);
+
+  const hatchOpening = new THREE.Mesh(
+    new THREE.BoxGeometry(1.5, 0.28, 1.5),
+    new THREE.MeshStandardMaterial({
+      color: 0x1c1917,
+      emissive: 0xb45309,
+      emissiveIntensity: 0.45,
+      roughness: 0.9,
+    })
+  );
+  hatchOpening.position.y = 0.14;
+  basementHatchGroup.add(hatchOpening);
+
+  // Daun pintu palka miring terbuka
+  const hatchLid = new THREE.Mesh(
+    new THREE.BoxGeometry(1.65, 0.1, 1.55),
+    new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.75 })
+  );
+  hatchLid.position.set(0, 0.78, -0.92);
+  hatchLid.rotation.x = 1.15;
+  basementHatchGroup.add(hatchLid);
+
+  // Panah ke bawah bercahaya amber di atas palka
+  const downBeaconGroup = new THREE.Group();
+  downBeaconGroup.position.set(0, 1.28, 0);
+  const bCone = new THREE.Mesh(
+    new THREE.ConeGeometry(0.32, 0.62, 6),
+    new THREE.MeshStandardMaterial({
+      color: 0xfbbf24,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.95,
+      roughness: 0.2,
+    })
+  );
+  bCone.rotation.x = Math.PI;
+  bCone.position.y = -0.15;
+  downBeaconGroup.add(bCone);
+  const bStem = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.12, 0.12, 0.44, 6),
+    new THREE.MeshStandardMaterial({
+      color: 0xfde68a,
+      emissive: 0xd97706,
+      emissiveIntensity: 0.75,
+      roughness: 0.25,
+    })
+  );
+  bStem.position.y = 0.34;
+  downBeaconGroup.add(bStem);
+  basementHatchGroup.add(downBeaconGroup);
+
+  const basementLabel = createSkyLabelSprite('⬇️ Turun ke Basement', '#fbbf24');
+  basementLabel.position.set(0, 2.55, 0);
+  basementLabel.scale.set(3.2, 0.7, 1);
+  basementHatchGroup.add(basementLabel);
+
+  const basementPortal = registerInteractiveGroup(basementHatchGroup, {
+    id: 'basement-portal',
+    type: 'horizon',
+    label: '⬇️ Turun ke Basement',
+    highlightColor: 0xf59e0b,
+    isInterior: false,
+  });
+  basementPortal.userData.animTarget = downBeaconGroup;
+  basementPortal.userData.labelSprite = basementLabel;
+  basementPortal.userData.labelAccent = '#fbbf24';
+  basementPortal.userData.defaultLabel = '⬇️ Turun ke Basement';
+  basementPortal.userData.labelPrefix = '⬇️ ';
+  container.add(basementPortal);
+
   return {
     container,
     balonPortal,
     perahuPortal,
     ujungJalanPortal,
+    basementPortal,
   };
 }
 
@@ -1869,13 +2196,26 @@ export function createHouseScene(container) {
   standardEnvGroup.add(standardHorizon.group);
 
   // Lingkungan 4 tema khusus modular (`balon-angkasa`, `perahu-laut`, `gua-basement`, `bawah-air`)
-  const themeEnvironments = buildThemeEnvironments(scene, walkableObjects);
+  const themeEnvironments = buildThemeEnvironments(
+    scene,
+    walkableObjects,
+    interactiveObjects,
+    registerInteractiveGroup
+  );
 
-  // 3. Bangunan Rumah
-  const { house, wallMat, roofMat, emblemSignMat } = buildHouse(walkableObjects, obstacleObjects);
+  // 3. Bangunan Rumah 2 Lantai (Lantai 1 + Lantai 2 / Loteng + 2 Pintu Kamar + Panah Atas/Turun)
+  const {
+    house,
+    wallMat,
+    roofMat,
+    emblemSignMat,
+    floor2RoomDoors,
+    naikLantai2Portal,
+    turunLantai1Portal,
+  } = buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floatingSprites);
   scene.add(house);
 
-  // 4. Pintu Gerbang, 3 Objek Penyimpanan, 2 Portal Benda Langit, 3 Portal Horizon, & Portal Kembali
+  // 4. Pintu Gerbang, 3 Objek Penyimpanan, 2 Portal Benda Langit, 4 Portal Horizon/Basement, & Portal Kembali
   const gerbang = buildPortalGate(floatingSprites);
   const rakUtama = buildRakUtama(floatingSprites);
   const mejaKerja = buildMejaKerja(floatingSprites);
@@ -1903,6 +2243,7 @@ export function createHouseScene(container) {
     horizonPortals.balonPortal,
     horizonPortals.perahuPortal,
     horizonPortals.ujungJalanPortal,
+    horizonPortals.basementPortal,
   ].forEach((obj) => {
     interactiveObjects.push(obj);
   });
@@ -1914,8 +2255,8 @@ export function createHouseScene(container) {
   scene.add(playerPion);
   const stepTrail = createStepTrailPool(scene, 12);
 
-  function setPlayerPionPosition(x, z, isDroneView = false) {
-    playerPion.position.set(x, 0, z);
+  function setPlayerPionPosition(x, z, isDroneView = false, floorY = 0) {
+    playerPion.position.set(x, floorY, z);
     const ud = playerPion.userData;
     ud.isDroneHighlight = Boolean(isDroneView);
     if (isDroneView) {
@@ -1965,6 +2306,22 @@ export function createHouseScene(container) {
       horizonPortals.ujungJalanPortal.userData.animTarget.rotation.y = elapsedTime * 1.6;
       horizonPortals.ujungJalanPortal.userData.animTarget.position.y =
         3.85 + Math.sin(elapsedTime * 2.6) * 0.12;
+
+      horizonPortals.basementPortal.userData.animTarget.position.y =
+        1.28 + Math.sin(elapsedTime * 2.8) * 0.1;
+      horizonPortals.basementPortal.userData.animTarget.rotation.y = elapsedTime * 1.4;
+    }
+
+    // Animasi Panah Vertikal Lantai 1 <-> Lantai 2
+    if (house.visible) {
+      if (naikLantai2Portal.userData.arrowHead) {
+        naikLantai2Portal.userData.arrowHead.position.y = 1.28 + Math.sin(elapsedTime * 3.0) * 0.08;
+        naikLantai2Portal.userData.arrowHead.rotation.y = elapsedTime * 1.5;
+      }
+      if (turunLantai1Portal.userData.arrowHead) {
+        turunLantai1Portal.userData.arrowHead.position.y = 0.82 - Math.sin(elapsedTime * 3.0) * 0.08;
+        turunLantai1Portal.userData.arrowHead.rotation.y = -elapsedTime * 1.5;
+      }
     }
 
     // Animasi Portal Kembali pada rumah bertema khusus
@@ -2009,7 +2366,33 @@ export function createHouseScene(container) {
     'balon-portal': horizonPortals.balonPortal,
     'perahu-portal': horizonPortals.perahuPortal,
     'ujung-jalan-portal': horizonPortals.ujungJalanPortal,
+    'basement-portal': horizonPortals.basementPortal,
+    ...(themeEnvironments.themePortals || {}),
   };
+
+  const allRoomDoors = {
+    ...floor2RoomDoors,
+    ...(themeEnvironments.roomDoors || {}),
+  };
+
+  /**
+   * Menyinkronkan visual 3D seluruh pintu kamar (Lantai 2 + Lorong Basement):
+   * - Kamar Publik -> terbuka untuk semua pengunjung & pemilik
+   * - Kamar Privat -> tertutup/terkunci bagi pengunjung, terbuka bagi pemilik login
+   */
+  function updateRoomDoors(roomPrivacy = null, isOwner = false) {
+    const normalized = normalizeRoomPrivacy(roomPrivacy);
+    for (const [roomId, doorGroup] of Object.entries(allRoomDoors)) {
+      const def = ROOM_DEFINITIONS[roomId];
+      const isPrivate = normalized[roomId] === 'private';
+      const canOpen = !isPrivate || Boolean(isOwner);
+      updateRoomDoorVisual(doorGroup, {
+        isPrivate,
+        canOpen,
+        baseLabel: def?.shortLabel || doorGroup.userData.baseLabel,
+      });
+    }
+  }
 
   /**
    * Memperbarui label melayang pada 2 portal benda langit sesuai konfigurasi `portalLangit` rumah.
@@ -2064,16 +2447,25 @@ export function createHouseScene(container) {
     territoryId = 'rumah',
     portalLangit = null,
     themeId = DEFAULT_THEME_ID,
-    portalHorizon = null
+    portalHorizon = null,
+    roomPrivacy = null,
+    isOwner = false
   ) {
     const territory = getTerritoryConfig(territoryId);
     const envTheme = getThemeConfig(themeId);
 
     // Aktifkan lingkungan sesuai tema modular (`standar` vs 4 tema khusus)
     const isSpecialEnv = Boolean(envTheme.hideStandardYard);
+    const hideHouse = Boolean(envTheme.hideMainHouse);
+
     standardEnvGroup.visible = !isSpecialEnv;
     horizonPortals.container.visible = !isSpecialEnv;
-    returnPortal.visible = isSpecialEnv;
+    house.visible = !hideHouse;
+    gerbang.visible = !hideHouse;
+    rakUtama.visible = !hideHouse;
+    mejaKerja.visible = !hideHouse;
+    papanTaman.visible = !hideHouse;
+    returnPortal.visible = isSpecialEnv && !hideHouse;
     themeEnvironments.setActiveTheme(envTheme.id);
 
     // Portal benda langit disembunyikan di dalam gua tertutup / tabung bawah air agar atmosfer utuh
@@ -2204,6 +2596,8 @@ export function createHouseScene(container) {
     if (portalHorizon) {
       updateHorizonLabels(portalHorizon);
     }
+
+    updateRoomDoors(roomPrivacy, isOwner);
   }
 
   /**
@@ -2214,6 +2608,11 @@ export function createHouseScene(container) {
     themeEnvironments.hideAll();
     standardEnvGroup.visible = true;
     horizonPortals.container.visible = false;
+    house.visible = true;
+    gerbang.visible = true;
+    rakUtama.visible = true;
+    mejaKerja.visible = true;
+    papanTaman.visible = true;
     returnPortal.visible = false;
     starField.visible = false;
     horizonGlow.visible = true;
@@ -2245,6 +2644,7 @@ export function createHouseScene(container) {
     clearStepTrail: stepTrail.clear,
     updateCelestialLabels,
     updateHorizonLabels,
+    updateRoomDoors,
     applyHouseTheme,
     resetThemeForIsland,
     updateVisuals,
@@ -2263,6 +2663,8 @@ export function createHouseScene(container) {
       horizonPortals.balonPortal.userData.labelSprite?.material?.map?.dispose();
       horizonPortals.perahuPortal.userData.labelSprite?.material?.map?.dispose();
       horizonPortals.ujungJalanPortal.userData.labelSprite?.material?.map?.dispose();
+      horizonPortals.basementPortal.userData.labelSprite?.material?.map?.dispose();
+      Object.values(floor2RoomDoors).forEach((d) => d.userData.labelSprite?.material?.map?.dispose());
       returnPortal.userData.labelSprite?.material?.map?.dispose();
       themeEnvironments.dispose();
       stepTrail.dispose();

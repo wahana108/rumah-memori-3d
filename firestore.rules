@@ -1,0 +1,111 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Koleksi Utama Rumah
+    match /rumah_users/{houseId} {
+      // Boleh baca jika dokumen belum ada (cek slug), bersifat publik, atau milik sendiri
+      allow read: if resource == null
+                  || resource.data.isPublic == true
+                  || (request.auth != null && request.auth.uid == resource.data.ownerId);
+
+      // Hanya user login yang boleh membuat rumah atas namanya sendiri
+      allow create: if request.auth != null
+                    && request.resource.data.ownerId == request.auth.uid;
+
+      // Hanya pemilik asli yang boleh mengubah atau menghapus
+      allow update, delete: if request.auth != null
+                            && resource.data.ownerId == request.auth.uid;
+
+      // Sub-koleksi Kamar Privat (Terkunci HANYA untuk pemilik rumah)
+      match /private_rooms/{roomId} {
+        function isSignedIn() {
+          return request.auth != null;
+        }
+
+        function isParentHouseOwner() {
+          return isSignedIn()
+            && exists(/databases/$(database)/documents/rumah_users/$(houseId))
+            && get(/databases/$(database)/documents/rumah_users/$(houseId)).data.ownerId == request.auth.uid;
+        }
+
+        function isValidRoomId(id) {
+          return id in [
+            'lantai2-publik',
+            'lantai2-privat',
+            'basement-kiri-1',
+            'basement-kanan-1',
+            'basement-kiri-2',
+            'basement-kanan-2'
+          ];
+        }
+
+        function isValidHttpsUrl(val, maxLen) {
+          return val is string
+            && val.size() <= maxLen
+            && val.matches('^https://.*');
+        }
+
+        function isValidPrivateLink(item) {
+          return item is map
+            && item.keys().hasAll(['id', 'title', 'url'])
+            && item.keys().hasOnly(['id', 'title', 'url', 'category', 'description', 'createdAt', 'imageUrl'])
+            && item.id is string && item.id.size() > 0 && item.id.size() <= 64
+            && item.title is string && item.title.size() > 0 && item.title.size() <= 80
+            && isValidHttpsUrl(item.url, 500)
+            && (!('category' in item) || (item.category is string && item.category.size() <= 40))
+            && (!('description' in item) || (item.description is string && item.description.size() <= 200))
+            && (!('createdAt' in item) || item.createdAt is int || item.createdAt is float || item.createdAt is timestamp)
+            && (!('imageUrl' in item) || (item.imageUrl is string && (item.imageUrl == '' || isValidHttpsUrl(item.imageUrl, 500))));
+        }
+
+        function isValidPrivateLinks(links) {
+          return links is list
+            && links.size() <= 10
+            && (links.size() < 1 || isValidPrivateLink(links[0]))
+            && (links.size() < 2 || isValidPrivateLink(links[1]))
+            && (links.size() < 3 || isValidPrivateLink(links[2]))
+            && (links.size() < 4 || isValidPrivateLink(links[3]))
+            && (links.size() < 5 || isValidPrivateLink(links[4]))
+            && (links.size() < 6 || isValidPrivateLink(links[5]))
+            && (links.size() < 7 || isValidPrivateLink(links[6]))
+            && (links.size() < 8 || isValidPrivateLink(links[7]))
+            && (links.size() < 9 || isValidPrivateLink(links[8]))
+            && (links.size() < 10 || isValidPrivateLink(links[9]));
+        }
+
+        function isValidPrivateRoom(data, id) {
+          return data.keys().hasAll(['ownerId', 'roomId', 'links', 'updatedAt'])
+            && data.keys().hasOnly(['ownerId', 'roomId', 'links', 'updatedAt'])
+            && isValidRoomId(id)
+            && data.ownerId is string
+            && data.ownerId == request.auth.uid
+            && data.roomId is string
+            && data.roomId == id
+            && isValidPrivateLinks(data.links)
+            && data.updatedAt is timestamp
+            && data.updatedAt == request.time;
+        }
+
+        allow read: if isParentHouseOwner();
+
+        allow create: if isParentHouseOwner()
+          && isValidPrivateRoom(request.resource.data, roomId);
+
+        allow update: if isParentHouseOwner()
+          && resource.data.ownerId == request.auth.uid
+          && request.resource.data.ownerId == resource.data.ownerId
+          && request.resource.data.roomId == resource.data.roomId
+          && isValidPrivateRoom(request.resource.data, roomId);
+
+        allow delete: if isParentHouseOwner()
+          && resource.data.ownerId == request.auth.uid;
+      }
+    }
+
+    // Tolak semua akses ke koleksi lain secara default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

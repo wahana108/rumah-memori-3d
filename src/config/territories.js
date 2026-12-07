@@ -10,6 +10,8 @@
  * - Wilayah lain memakai prefix `<territoryId>__<baseSlotKey>`.
  */
 
+import { getRoomDefinition } from './rooms.js';
+
 export const BASE_SLOT_KEYS = Object.freeze(['rak-utama', 'meja-kerja', 'papan-taman']);
 
 export const TERRITORIES = Object.freeze({
@@ -197,6 +199,10 @@ export const ALL_SLOT_META = Object.freeze(
 );
 
 export function getSlotMetaById(slotId) {
+  const roomDef = getRoomDefinition(slotId);
+  if (roomDef) {
+    return roomDef;
+  }
   return (
     ALL_SLOT_META[slotId] || {
       id: slotId,

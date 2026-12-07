@@ -21,6 +21,11 @@ import {
 } from 'firebase/firestore';
 import { db, isFirebaseConfigured } from './firebase.js';
 import { LIMITS } from './limits.js';
+import {
+  createDefaultRoomPrivacy,
+  isRoomSlotId,
+  normalizeRoomPrivacy,
+} from './rooms.js';
 import { isValidHexColor } from '../engine/identity.js';
 import {
   DEFAULT_THEME_ID,
@@ -29,6 +34,7 @@ import {
 } from '../engine/themes.js';
 
 export const HOUSES_COLLECTION = 'rumah_users';
+export const PRIVATE_ROOMS_SUBCOLLECTION = 'private_rooms';
 
 export const HORIZON_PORTAL_META = Object.freeze({
   'balon-portal': {
@@ -70,6 +76,62 @@ export const HORIZON_PORTAL_META = Object.freeze({
     description:
       'Penanda ujung jalan mengantarkan pengunjung menuju rumah tetangga pilihan pemilik atau rumah publik acak.',
   },
+  'basement-portal': {
+    id: 'basement-portal',
+    title: 'Akses Turun ke Basement',
+    emoji: '⬇️',
+    requiredThemeId: 'gua-basement',
+    demoThemeId: 'gua-basement',
+    allowRandomByTheme: true,
+    actionVerb: 'Turun ke Basement Ini',
+    demoButtonLabel: 'Masuk Lorong Demo Basement',
+    badgeClass: 'border-amber-400/40 bg-amber-500/15 text-amber-200',
+    borderClass: 'border-amber-400/40',
+    description:
+      'Palka bawah tanah menuju Lorong Gua / Basement berpintu (Kamar Publik & Brankas Privat).',
+  },
+  'basement-next-portal': {
+    id: 'basement-next-portal',
+    title: 'Portal Lorong Basement Lain',
+    emoji: '🕳️',
+    requiredThemeId: 'gua-basement',
+    demoThemeId: 'gua-basement',
+    allowRandomByTheme: true,
+    actionVerb: 'Masuk ke Basement Ini',
+    demoButtonLabel: 'Masuk Lorong Demo Basement',
+    badgeClass: 'border-amber-400/40 bg-amber-500/15 text-amber-200',
+    borderClass: 'border-amber-400/40',
+    description:
+      'Terowongan lanjutan yang menghubungkan lorong ini dengan basement lain (atau basement publik acak).',
+  },
+  'menyelam-portal': {
+    id: 'menyelam-portal',
+    title: 'Titik Menyelam Bawah Air',
+    emoji: '🤿',
+    requiredThemeId: 'bawah-air',
+    demoThemeId: 'bawah-air',
+    allowRandomByTheme: true,
+    actionVerb: 'Menyelam ke Rumah Ini',
+    demoButtonLabel: 'Masuk Rumah Demo Bawah Air',
+    badgeClass: 'border-teal-400/40 bg-teal-500/15 text-teal-200',
+    borderClass: 'border-teal-400/40',
+    description:
+      'Akses selam dari sisi dek perahu menuju ruang kubah kaca bertema Tabung Bawah Air.',
+  },
+  'lunas-kapal-portal': {
+    id: 'lunas-kapal-portal',
+    title: 'Naik ke Perahu Laut',
+    emoji: '⛵',
+    requiredThemeId: 'perahu-laut',
+    demoThemeId: 'perahu-laut',
+    allowRandomByTheme: true,
+    actionVerb: 'Naik ke Perahu Ini',
+    demoButtonLabel: 'Masuk Rumah Demo Perahu Laut',
+    badgeClass: 'border-sky-400/40 bg-sky-500/15 text-sky-200',
+    borderClass: 'border-sky-400/40',
+    description:
+      'Siluet bagian bawah / lunas kapal di permukaan air menuju rumah kabin bertema Perahu Laut.',
+  },
 });
 
 function createDefaultPortalHorizon() {
@@ -77,6 +139,10 @@ function createDefaultPortalHorizon() {
     'balon-portal': { label: '', slug: '' },
     'perahu-portal': { label: '', slug: '' },
     'ujung-jalan-portal': { label: '', slug: '' },
+    'basement-portal': { label: '', slug: '' },
+    'basement-next-portal': { label: '', slug: '' },
+    'menyelam-portal': { label: '', slug: '' },
+    'lunas-kapal-portal': { label: '', slug: '' },
   };
 }
 
@@ -284,7 +350,35 @@ export function createDemoHouse(themeId = DEFAULT_THEME_ID) {
           url: 'https://example.com/target-finansial',
         },
       ],
+      'lantai2-publik': [
+        {
+          id: 'demo-lt2-1',
+          title: 'Catatan Loteng — Galeri Inspirasi Publik',
+          category: 'Lantai 2',
+          description: 'Contoh ruang arsip terbuka di Lantai 2 yang dapat dibaca semua pengunjung.',
+          url: 'https://example.com/inspirasi-loteng',
+        },
+      ],
+      'basement-kiri-1': [
+        {
+          id: 'demo-bsm-1',
+          title: 'Arsip Bawah Tanah — Koleksi Referensi Lama',
+          category: 'Basement',
+          description: 'Contoh tautan publik yang tersimpan di pintu kiri lorong basement.',
+          url: 'https://example.com/arsip-basement',
+        },
+      ],
+      'basement-kiri-2': [
+        {
+          id: 'demo-bsm-2',
+          title: 'Peta Sejarah & Dokumentasi Ekosistem',
+          category: 'Basement',
+          description: 'Tautan dokumentasi publik di kamar lorong dalam basement.',
+          url: 'https://example.com/dokumentasi-ekosistem',
+        },
+      ],
     },
+    roomPrivacy: createDefaultRoomPrivacy(),
     gerbang: {
       mindmapperUrl: '',
       mapsUrl: '',
@@ -620,6 +714,7 @@ function normalizeHouseDoc(docId, data) {
       emblemEmoji: typeof rawTema.emblemEmoji === 'string' ? rawTema.emblemEmoji.trim() : '',
     },
     slots: normalizedSlots,
+    roomPrivacy: normalizeRoomPrivacy(data?.roomPrivacy),
     gerbang: {
       mindmapperUrl: data?.gerbang?.mindmapperUrl || '',
       mapsUrl: data?.gerbang?.mapsUrl || '',
@@ -632,6 +727,10 @@ function normalizeHouseDoc(docId, data) {
       'balon-portal': normalizeHorizonItem(rawPortalHorizon['balon-portal']),
       'perahu-portal': normalizeHorizonItem(rawPortalHorizon['perahu-portal']),
       'ujung-jalan-portal': normalizeHorizonItem(rawPortalHorizon['ujung-jalan-portal']),
+      'basement-portal': normalizeHorizonItem(rawPortalHorizon['basement-portal']),
+      'basement-next-portal': normalizeHorizonItem(rawPortalHorizon['basement-next-portal']),
+      'menyelam-portal': normalizeHorizonItem(rawPortalHorizon['menyelam-portal']),
+      'lunas-kapal-portal': normalizeHorizonItem(rawPortalHorizon['lunas-kapal-portal']),
     },
   };
 }
@@ -871,6 +970,7 @@ export async function createUserHouse(user, { name, slug }) {
       'meja-kerja': [],
       'papan-taman': [],
     },
+    roomPrivacy: createDefaultRoomPrivacy(),
     gerbang: {
       mindmapperUrl: '',
       mapsUrl: '',
@@ -1171,6 +1271,240 @@ export async function pickRandomPublicHouse(excludeSlug = '') {
   if (candidates.length === 0) return null;
   const idx = Math.floor(Math.random() * candidates.length);
   return candidates[idx];
+}
+
+/**
+ * Memilih 1 rumah publik acak dengan `themeId` tertentu dari cache sesi
+ * (mis. untuk Portal Basement, Menyelam, atau Lunas Kapal saat belum ditautkan pemilik).
+ */
+export async function pickRandomPublicHouseByTheme(themeId, excludeSlug = '') {
+  const targetTheme = normalizeThemeId(themeId);
+  const cleanExclude = sanitizeSlug(excludeSlug);
+  const { houses } = await fetchPublicHouses({ forceRefresh: false });
+  const candidates = houses.filter(
+    (h) => h.slug && h.slug !== cleanExclude && normalizeThemeId(h.themeId) === targetTheme
+  );
+  if (candidates.length === 0) return null;
+  const idx = Math.floor(Math.random() * candidates.length);
+  return candidates[idx];
+}
+
+// Cache memori sesi khusus tautan Kamar Privat (hanya terisi untuk pemilik terautentikasi)
+const privateRoomLinksCache = new Map();
+
+export function clearPrivateRoomsCache() {
+  privateRoomLinksCache.clear();
+}
+
+function assertPrivateRoomOwner(house, roomId, currentUser) {
+  assertFirestoreReady();
+  if (!house || house.isDemo) {
+    throw new Error('Kamar privat hanya tersedia pada rumah milik akun yang login.');
+  }
+  if (!isRoomSlotId(roomId)) {
+    throw new Error('ID kamar tidak valid.');
+  }
+  if (!currentUser?.uid || currentUser.uid !== house.ownerId) {
+    throw new Error('Akses ditolak: kamar privat hanya dapat diakses oleh pemilik rumah.');
+  }
+}
+
+/**
+ * Memuat tautan dari sub-koleksi khusus `rumah_users/{slug}/private_rooms/{roomId}`.
+ * WAJIB hanya dipanggil jika user login adalah pemilik rumah (`auth.uid === ownerId`).
+ * Pengunjung tidak pernah memicu pembacaan ke sub-koleksi ini.
+ */
+export async function fetchPrivateRoomLinks(house, roomId, currentUser, { forceRefresh = false } = {}) {
+  assertPrivateRoomOwner(house, roomId, currentUser);
+
+  const cacheKey = `${house.id}::${roomId}`;
+  if (!forceRefresh && privateRoomLinksCache.has(cacheKey)) {
+    return privateRoomLinksCache.get(cacheKey);
+  }
+
+  const ref = doc(db, HOUSES_COLLECTION, house.id, PRIVATE_ROOMS_SUBCOLLECTION, roomId);
+  const snap = await getDoc(ref);
+  const rawLinks = snap.exists() && Array.isArray(snap.data()?.links) ? snap.data().links : [];
+  const links = rawLinks.slice(0, LIMITS.maxLinksPerSlot);
+  privateRoomLinksCache.set(cacheKey, links);
+  return links;
+}
+
+/**
+ * Menambahkan 1 tautan ke sub-koleksi privat `rumah_users/{slug}/private_rooms/{roomId}`
+ * dengan penegakan kuota penuh dari `src/config/limits.js` (tidak pernah menyentuh dokumen publik).
+ */
+export async function addLinkToPrivateRoom(house, roomId, { title, url, imageUrl = '' }, currentUser) {
+  assertPrivateRoomOwner(house, roomId, currentUser);
+
+  const currentLinks = await fetchPrivateRoomLinks(house, roomId, currentUser);
+  const check = validateLinkInput({
+    title,
+    url,
+    imageUrl,
+    currentCount: currentLinks.length,
+  });
+
+  if (!check.ok) {
+    throw new Error(check.error);
+  }
+
+  const newItem = {
+    id: `prv-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    title: check.value.title,
+    url: check.value.url,
+    category: 'Privat',
+    createdAt: Date.now(),
+    ...(check.value.imageUrl ? { imageUrl: check.value.imageUrl } : {}),
+  };
+
+  const updatedLinks = [...currentLinks, newItem].slice(0, LIMITS.maxLinksPerSlot);
+  const ref = doc(db, HOUSES_COLLECTION, house.id, PRIVATE_ROOMS_SUBCOLLECTION, roomId);
+  await setDoc(
+    ref,
+    {
+      ownerId: currentUser.uid,
+      roomId,
+      links: updatedLinks,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
+
+  privateRoomLinksCache.set(`${house.id}::${roomId}`, updatedLinks);
+  return updatedLinks;
+}
+
+/**
+ * Menghapus 1 tautan dari sub-koleksi privat `rumah_users/{slug}/private_rooms/{roomId}`.
+ */
+export async function deleteLinkFromPrivateRoom(house, roomId, linkIndexOrId, currentUser) {
+  assertPrivateRoomOwner(house, roomId, currentUser);
+
+  const currentLinks = await fetchPrivateRoomLinks(house, roomId, currentUser);
+  const updatedLinks = currentLinks.filter((item, idx) => {
+    if (typeof linkIndexOrId === 'number') return idx !== linkIndexOrId;
+    return item.id !== linkIndexOrId;
+  });
+
+  const ref = doc(db, HOUSES_COLLECTION, house.id, PRIVATE_ROOMS_SUBCOLLECTION, roomId);
+  await setDoc(
+    ref,
+    {
+      ownerId: currentUser.uid,
+      roomId,
+      links: updatedLinks,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
+
+  privateRoomLinksCache.set(`${house.id}::${roomId}`, updatedLinks);
+  return updatedLinks;
+}
+
+/**
+ * Mengubah status privasi kamar (`public` <-> `private`) sekaligus memindahkan tautannya
+ * secara aman antara dokumen publik `rumah_users/{slug}` dan sub-koleksi `private_rooms/{roomId}`
+ * sehingga tautan privat tidak pernah tertinggal di dokumen publik.
+ */
+export async function updateHouseRoomPrivacy(house, roomId, nextPrivacy, currentUser) {
+  assertPrivateRoomOwner(house, roomId, currentUser);
+  if (nextPrivacy !== 'public' && nextPrivacy !== 'private') {
+    throw new Error('Status privasi kamar harus "public" atau "private".');
+  }
+
+  const houseRef = doc(db, HOUSES_COLLECTION, house.id);
+  const privateRef = doc(db, HOUSES_COLLECTION, house.id, PRIVATE_ROOMS_SUBCOLLECTION, roomId);
+  const prevPrivacy = normalizeRoomPrivacy(house.roomPrivacy)[roomId];
+
+  if (prevPrivacy === nextPrivacy) {
+    const existingLinks =
+      nextPrivacy === 'private'
+        ? await fetchPrivateRoomLinks(house, roomId, currentUser)
+        : Array.isArray(house.slots?.[roomId])
+          ? house.slots[roomId]
+          : [];
+    return { house, links: existingLinks };
+  }
+
+  if (nextPrivacy === 'private') {
+    // Pindahkan tautan dari dokumen publik ke sub-koleksi privat, lalu bersihkan slot publik
+    const publicLinks = Array.isArray(house.slots?.[roomId])
+      ? house.slots[roomId].slice(0, LIMITS.maxLinksPerSlot)
+      : [];
+    const existingPrivate = await fetchPrivateRoomLinks(house, roomId, currentUser).catch(() => []);
+    const mergedLinks = [...existingPrivate, ...publicLinks].slice(0, LIMITS.maxLinksPerSlot);
+
+    await setDoc(
+      privateRef,
+      {
+        ownerId: currentUser.uid,
+        roomId,
+        links: mergedLinks,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+
+    await updateDoc(houseRef, {
+      [`roomPrivacy.${roomId}`]: 'private',
+      [`slots.${roomId}`]: [],
+      updatedAt: serverTimestamp(),
+    });
+
+    privateRoomLinksCache.set(`${house.id}::${roomId}`, mergedLinks);
+
+    const updatedHouse = {
+      ...house,
+      roomPrivacy: {
+        ...normalizeRoomPrivacy(house.roomPrivacy),
+        [roomId]: 'private',
+      },
+      slots: {
+        ...house.slots,
+        [roomId]: [],
+      },
+    };
+    return { house: updatedHouse, links: mergedLinks };
+  }
+
+  // Ubah dari privat -> publik: pindahkan ke dokumen publik & kosongkan dokumen privat
+  const privateLinks = await fetchPrivateRoomLinks(house, roomId, currentUser);
+  const existingPublic = Array.isArray(house.slots?.[roomId]) ? house.slots[roomId] : [];
+  const mergedPublicLinks = [...existingPublic, ...privateLinks].slice(0, LIMITS.maxLinksPerSlot);
+
+  await updateDoc(houseRef, {
+    [`roomPrivacy.${roomId}`]: 'public',
+    [`slots.${roomId}`]: mergedPublicLinks,
+    updatedAt: serverTimestamp(),
+  });
+
+  await setDoc(
+    privateRef,
+    {
+      ownerId: currentUser.uid,
+      roomId,
+      links: [],
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
+
+  privateRoomLinksCache.set(`${house.id}::${roomId}`, []);
+
+  const updatedHouse = {
+    ...house,
+    roomPrivacy: {
+      ...normalizeRoomPrivacy(house.roomPrivacy),
+      [roomId]: 'public',
+    },
+    slots: {
+      ...house.slots,
+      [roomId]: mergedPublicLinks,
+    },
+  };
+  return { house: updatedHouse, links: mergedPublicLinks };
 }
 
 /**
