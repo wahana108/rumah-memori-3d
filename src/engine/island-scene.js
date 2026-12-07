@@ -1313,20 +1313,52 @@ export function createIslandScene({
   window.addEventListener('pointercancel', onPointerCancel);
   window.addEventListener('resize', handleResize);
 
+  // Suasana daratan standar Peta Pulau (selalu terisolasi dari tema khusus rumah)
+  const STANDARD_ATMOSPHERE = Object.freeze({
+    backgroundHex: 0x93c5fd,
+    fogHex: 0xbfdbfe,
+    fogNear: 46,
+    fogFar: 118,
+    hemiSkyHex: 0xe0f2fe,
+    hemiGroundHex: 0x166534,
+    hemiIntensity: 0.92,
+    ambientHex: 0xffffff,
+    ambientIntensity: 0.45,
+    sunHex: 0xfffbeb,
+    sunIntensity: 1.15,
+  });
+
   /**
-   * Menyinkronkan tema pulau (langit, warna tembok & emblem Rumah Tinggal) dengan rumah aktif.
+   * Mereset atmosfer visual Peta Pulau (langit, kabut/fog, & pencahayaan)
+   * ke suasana daratan standar agar tidak pernah terpengaruh tema khusus rumah
+   * seperti `bawah-air`, `gua-basement`, `perahu-laut`, atau `balon-angkasa`.
    */
-  function applyIslandTheme({ nama, warnaTembok, warnaLangit, fogHex, emblemEmoji }) {
+  function resetIslandAtmosphere() {
+    scene.background.setHex(STANDARD_ATMOSPHERE.backgroundHex);
+    scene.fog.color.setHex(STANDARD_ATMOSPHERE.fogHex);
+    scene.fog.near = STANDARD_ATMOSPHERE.fogNear;
+    scene.fog.far = STANDARD_ATMOSPHERE.fogFar;
+
+    hemiLight.color.setHex(STANDARD_ATMOSPHERE.hemiSkyHex);
+    hemiLight.groundColor.setHex(STANDARD_ATMOSPHERE.hemiGroundHex);
+    hemiLight.intensity = STANDARD_ATMOSPHERE.hemiIntensity;
+
+    ambientLight.color.setHex(STANDARD_ATMOSPHERE.ambientHex);
+    ambientLight.intensity = STANDARD_ATMOSPHERE.ambientIntensity;
+
+    sunLight.color.setHex(STANDARD_ATMOSPHERE.sunHex);
+    sunLight.intensity = STANDARD_ATMOSPHERE.sunIntensity;
+  }
+
+  /**
+   * Menyinkronkan identitas miniatur Rumah Tinggal pada Peta Pulau dengan rumah aktif,
+   * sambil selalu mempertahankan suasana daratan standar Peta Pulau.
+   */
+  function applyIslandTheme({ nama, warnaTembok, emblemEmoji }) {
+    resetIslandAtmosphere();
+
     if (warnaTembok) {
       rumahWallMat.color.set(warnaTembok);
-    }
-    if (warnaLangit) {
-      scene.background.set(warnaLangit);
-      const skyTint = new THREE.Color(warnaLangit).lerp(new THREE.Color(0xffffff), 0.45);
-      hemiLight.color.copy(skyTint);
-    }
-    if (fogHex || warnaLangit) {
-      scene.fog.color.set(fogHex || warnaLangit);
     }
     if (rumahLabelSprite?.material) {
       const cfg = TERRITORIES.rumah;
@@ -1382,6 +1414,7 @@ export function createIslandScene({
     camera,
     territories: TERRITORY_LIST,
     applyIslandTheme,
+    resetIslandAtmosphere,
     resetOrbit,
     zoomIn,
     zoomOut,

@@ -15,6 +15,11 @@
 
 import * as THREE from 'three';
 import { getTerritoryConfig } from '../config/territories.js';
+import {
+  DEFAULT_THEME_ID,
+  buildThemeEnvironments,
+  getThemeConfig,
+} from './themes.js';
 
 export const WORLD_CONFIG = Object.freeze({
   startPosition: new THREE.Vector3(0, 1.65, 12.6),
@@ -1310,6 +1315,383 @@ function buildCelestialPortals() {
 }
 
 /**
+ * Dekorasi horizon ringan untuk tema `standar` agar tepi dunia tidak terlihat kosong/void:
+ * - Teluk laut tenang & garis pantai pasir di sisi timur (tempat Perahu Laut berlabuh)
+ * - Gugusan bukit low-poly lembut di kejauhan utara & barat
+ * - Beberapa gumpalan awan tinggi di langit
+ */
+function buildStandardHorizonScenery() {
+  const group = new THREE.Group();
+
+  // Garis pantai pasir tipis di sisi timur (x = 18..23)
+  const shore = new THREE.Mesh(
+    new THREE.PlaneGeometry(7, 175),
+    new THREE.MeshLambertMaterial({ color: 0xe6d29c })
+  );
+  shore.rotation.x = -Math.PI / 2;
+  shore.position.set(20.5, -0.035, -4);
+  group.add(shore);
+
+  // Perairan laut tenang di sisi timur (x > 22)
+  const seaMat = new THREE.MeshStandardMaterial({
+    color: 0x0ea5e9,
+    roughness: 0.35,
+    metalness: 0.08,
+  });
+  const eastSea = new THREE.Mesh(new THREE.PlaneGeometry(130, 210), seaMat);
+  eastSea.rotation.x = -Math.PI / 2;
+  eastSea.position.set(86, -0.03, -4);
+  group.add(eastSea);
+
+  // Siluet perbukitan low-poly lembut di horizon utara & barat
+  const hillMatA = new THREE.MeshLambertMaterial({ color: 0x3f7d4c });
+  const hillMatB = new THREE.MeshLambertMaterial({ color: 0x4b8a57 });
+  const hillConfigs = [
+    [-46, -54, 17, 11, hillMatA],
+    [-16, -62, 22, 13, hillMatB],
+    [14, -64, 19, 10.5, hillMatA],
+    [-58, -22, 18, 10, hillMatB],
+    [-60, 18, 16, 8.5, hillMatA],
+    [-44, 52, 20, 9.5, hillMatB],
+  ];
+  hillConfigs.forEach(([hx, hz, rad, height, mat]) => {
+    const hill = new THREE.Mesh(new THREE.ConeGeometry(rad, height, 7), mat);
+    hill.position.set(hx, height * 0.45 - 0.1, hz);
+    hill.scale.set(1.35, 1, 1.0);
+    group.add(hill);
+  });
+
+  // 4 awan low-poly ringan di langit atas
+  const cloudMat = new THREE.MeshLambertMaterial({
+    color: 0xf8fafc,
+    transparent: true,
+    opacity: 0.88,
+  });
+  [
+    [-34, 24, -22, 1.9],
+    [16, 26, -42, 2.2],
+    [38, 22, -8, 1.7],
+    [-28, 23, 28, 1.8],
+  ].forEach(([cx, cy, cz, sc]) => {
+    const cloud = new THREE.Group();
+    cloud.position.set(cx, cy, cz);
+    [
+      [0, 0, 0, 2.1],
+      [-1.7, -0.3, 0.2, 1.5],
+      [1.8, -0.25, -0.2, 1.6],
+    ].forEach(([px, py, pz, r]) => {
+      const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), cloudMat);
+      puff.position.set(px, py, pz);
+      puff.scale.set(1.25, 0.65, 1.0);
+      cloud.add(puff);
+    });
+    cloud.scale.setScalar(sc);
+    group.add(cloud);
+  });
+
+  return { group, seaMat };
+}
+
+/**
+ * Membangun 3 Objek Horizon Interaktif pada tema `standar` (Fase v1.3):
+ * 1. `balon-portal`       — Balon Udara di langit kejauhan (portal terikat tema `balon-angkasa`)
+ * 2. `perahu-portal`      — Perahu Layar di sisi lautan (portal terikat tema `perahu-laut`)
+ * 3. `ujung-jalan-portal` — Penanda di ujung jalan (portal fleksibel rumah publik / acak)
+ */
+function buildHorizonPortals() {
+  const container = new THREE.Group();
+
+  // 1. Balon Udara di Langit Kejauhan (Kiri atas, di bawah bulan agar jelas terpisah)
+  const balonGroup = new THREE.Group();
+  balonGroup.position.set(-22, 11.4, -10);
+
+  const balonVisual = new THREE.Group();
+  const balonBody = new THREE.Mesh(
+    new THREE.SphereGeometry(2.55, 16, 12),
+    new THREE.MeshStandardMaterial({
+      color: 0xf43f5e,
+      emissive: 0xe11d48,
+      emissiveIntensity: 0.22,
+      roughness: 0.45,
+      fog: false,
+    })
+  );
+  balonBody.scale.set(1, 1.18, 1);
+  balonVisual.add(balonBody);
+
+  const balonBand = new THREE.Mesh(
+    new THREE.TorusGeometry(2.45, 0.26, 8, 20),
+    new THREE.MeshStandardMaterial({
+      color: 0xfbbf24,
+      emissive: 0xd97706,
+      emissiveIntensity: 0.35,
+      roughness: 0.4,
+      fog: false,
+    })
+  );
+  balonBand.rotation.x = Math.PI / 2;
+  balonVisual.add(balonBand);
+
+  const balonNeck = new THREE.Mesh(
+    new THREE.ConeGeometry(1.55, 1.8, 12),
+    new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.6, fog: false })
+  );
+  balonNeck.rotation.x = Math.PI;
+  balonNeck.position.y = -2.45;
+  balonVisual.add(balonNeck);
+
+  const balonBasket = new THREE.Mesh(
+    new THREE.BoxGeometry(1.15, 0.85, 1.15),
+    new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.8, fog: false })
+  );
+  balonBasket.position.y = -4.25;
+  balonVisual.add(balonBasket);
+
+  const ropeMat = new THREE.MeshBasicMaterial({ color: 0xfef3c7, fog: false });
+  [
+    [-0.45, -0.45],
+    [0.45, -0.45],
+    [-0.45, 0.45],
+    [0.45, 0.45],
+  ].forEach(([rx, rz]) => {
+    const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.25, 4), ropeMat);
+    rope.position.set(rx, -3.35, rz);
+    balonVisual.add(rope);
+  });
+  balonGroup.add(balonVisual);
+
+  const balonLabel = createSkyLabelSprite('🎈 Balon Angkasa', '#38bdf8');
+  balonLabel.position.set(0, 4.35, 0);
+  balonLabel.scale.set(8.4, 1.85, 1);
+  balonGroup.add(balonLabel);
+
+  const balonPortal = registerInteractiveGroup(balonGroup, {
+    id: 'balon-portal',
+    type: 'horizon',
+    label: '🎈 Balon Angkasa',
+    highlightColor: 0x38bdf8,
+    isInterior: false,
+  });
+  balonPortal.userData.animTarget = balonVisual;
+  balonPortal.userData.labelSprite = balonLabel;
+  balonPortal.userData.labelAccent = '#38bdf8';
+  balonPortal.userData.defaultLabel = '🎈 Balon Angkasa';
+  balonPortal.userData.labelPrefix = '🎈 ';
+  container.add(balonPortal);
+
+  // 2. Perahu Layar di Sisi Lautan Timur
+  const perahuGroup = new THREE.Group();
+  perahuGroup.position.set(27.5, 0.05, 3.2);
+  perahuGroup.rotation.y = -0.35;
+
+  const perahuVisual = new THREE.Group();
+  const hull = new THREE.Mesh(
+    new THREE.BoxGeometry(2.6, 0.9, 6.2),
+    new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.72, fog: false })
+  );
+  hull.position.y = 0.42;
+  perahuVisual.add(hull);
+
+  const bow = new THREE.Mesh(
+    new THREE.ConeGeometry(1.5, 2.2, 4),
+    new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.75, fog: false })
+  );
+  bow.rotation.x = Math.PI / 2;
+  bow.rotation.y = Math.PI / 4;
+  bow.scale.set(1.22, 1, 0.42);
+  bow.position.set(0, 0.42, 4.1);
+  perahuVisual.add(bow);
+
+  const cabin = new THREE.Mesh(
+    new THREE.BoxGeometry(1.85, 1.35, 2.5),
+    new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.6, fog: false })
+  );
+  cabin.position.set(0, 1.45, -0.7);
+  perahuVisual.add(cabin);
+
+  const mast = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.09, 0.12, 6.2, 6),
+    new THREE.MeshStandardMaterial({ color: 0x5c3a21, roughness: 0.8, fog: false })
+  );
+  mast.position.set(0, 3.55, 1.35);
+  perahuVisual.add(mast);
+
+  const sailShape = new THREE.Shape();
+  sailShape.moveTo(0, 0);
+  sailShape.lineTo(0, 4.6);
+  sailShape.lineTo(3.2, 0.25);
+  sailShape.closePath();
+  const sail = new THREE.Mesh(
+    new THREE.ShapeGeometry(sailShape),
+    new THREE.MeshStandardMaterial({
+      color: 0xf0f9ff,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.18,
+      side: THREE.DoubleSide,
+      roughness: 0.45,
+      fog: false,
+    })
+  );
+  sail.position.set(0, 1.75, 1.4);
+  sail.rotation.y = Math.PI / 2;
+  perahuVisual.add(sail);
+
+  const boatLantern = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.3, 0),
+    new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.9,
+      fog: false,
+    })
+  );
+  boatLantern.position.set(0, 2.45, -0.7);
+  perahuVisual.add(boatLantern);
+  perahuGroup.add(perahuVisual);
+
+  const perahuLabel = createSkyLabelSprite('⛵ Perahu Laut', '#06b6d4');
+  perahuLabel.position.set(0, 7.6, 0.4);
+  perahuLabel.scale.set(8.2, 1.8, 1);
+  perahuGroup.add(perahuLabel);
+
+  const perahuPortal = registerInteractiveGroup(perahuGroup, {
+    id: 'perahu-portal',
+    type: 'horizon',
+    label: '⛵ Perahu Laut',
+    highlightColor: 0x06b6d4,
+    isInterior: false,
+  });
+  perahuPortal.userData.animTarget = perahuVisual;
+  perahuPortal.userData.labelSprite = perahuLabel;
+  perahuPortal.userData.labelAccent = '#06b6d4';
+  perahuPortal.userData.defaultLabel = '⛵ Perahu Laut';
+  perahuPortal.userData.labelPrefix = '⛵ ';
+  container.add(perahuPortal);
+
+  // 3. Penanda / Portal di Ujung Jalan (Sisi kiri jalan depan x = -18.5, z = 12.6)
+  const jalanGroup = new THREE.Group();
+  jalanGroup.position.set(-18.5, 0, 12.6);
+
+  const postMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65 });
+  const portalGlowMat = new THREE.MeshStandardMaterial({
+    color: 0x34d399,
+    emissive: 0x10b981,
+    emissiveIntensity: 0.7,
+    roughness: 0.25,
+  });
+
+  [-1.95, 1.95].forEach((pz) => {
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.45, 3.1, 0.45), postMat.clone());
+    pillar.position.set(0, 1.55, pz);
+    jalanGroup.add(pillar);
+  });
+
+  const topBeam = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.4, 4.4), postMat.clone());
+  topBeam.position.set(0, 3.2, 0);
+  jalanGroup.add(topBeam);
+
+  const portalBeacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), portalGlowMat);
+  portalBeacon.position.set(0, 3.85, 0);
+  jalanGroup.add(portalBeacon);
+
+  const signBoard = new THREE.Mesh(
+    new THREE.BoxGeometry(0.18, 0.85, 3.2),
+    new THREE.MeshStandardMaterial({
+      color: 0x0f172a,
+      emissive: 0x10b981,
+      emissiveIntensity: 0.28,
+      roughness: 0.4,
+    })
+  );
+  signBoard.position.set(0, 2.45, 0);
+  jalanGroup.add(signBoard);
+
+  const jalanLabel = createSkyLabelSprite('🛣️ Ujung Jalan', '#34d399');
+  jalanLabel.position.set(0, 4.95, 0);
+  jalanLabel.scale.set(7.4, 1.65, 1);
+  jalanGroup.add(jalanLabel);
+
+  const ujungJalanPortal = registerInteractiveGroup(jalanGroup, {
+    id: 'ujung-jalan-portal',
+    type: 'horizon',
+    label: '🛣️ Ujung Jalan',
+    highlightColor: 0x34d399,
+    isInterior: false,
+  });
+  ujungJalanPortal.userData.animTarget = portalBeacon;
+  ujungJalanPortal.userData.labelSprite = jalanLabel;
+  ujungJalanPortal.userData.labelAccent = '#34d399';
+  ujungJalanPortal.userData.defaultLabel = '🛣️ Ujung Jalan';
+  ujungJalanPortal.userData.labelPrefix = '🛣️ ';
+  container.add(ujungJalanPortal);
+
+  return {
+    container,
+    balonPortal,
+    perahuPortal,
+    ujungJalanPortal,
+  };
+}
+
+/**
+ * Portal 3D "Kembali" yang tampil di dalam rumah bertema khusus
+ * (`balon-angkasa`, `perahu-laut`, `gua-basement`, `bawah-air`) agar pengunjung
+ * selalu mudah pulang selain lewat tombol HUD "Kembali".
+ */
+function buildReturnPortal(floatingSprites) {
+  const group = new THREE.Group();
+  group.position.set(4.1, 0, 5.6);
+  group.rotation.y = -0.42;
+  group.visible = false;
+
+  const baseMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65 });
+  const ringMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x0ea5e9,
+    emissiveIntensity: 0.75,
+    roughness: 0.2,
+  });
+
+  const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.85, 0.35, 8), baseMat);
+  pedestal.position.y = 0.18;
+  group.add(pedestal);
+
+  const archRing = new THREE.Mesh(new THREE.TorusGeometry(0.75, 0.11, 8, 20), ringMat);
+  archRing.position.y = 1.45;
+  group.add(archRing);
+
+  const core = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.28, 0),
+    new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.85,
+      roughness: 0.2,
+    })
+  );
+  core.position.y = 1.45;
+  group.add(core);
+
+  const label = createFloatingLabel('↩️ Kembali', '#38bdf8');
+  label.position.set(0, 2.75, 0);
+  label.userData.baseY = 2.75;
+  label.userData.phase = 2.1;
+  group.add(label);
+  floatingSprites.push(label);
+
+  const registered = registerInteractiveGroup(group, {
+    id: 'kembali-portal',
+    type: 'return',
+    label: '↩️ Kembali ke Rumah Sebelumnya',
+    highlightColor: 0x38bdf8,
+    isInterior: false,
+  });
+  registered.userData.coreMesh = core;
+  registered.userData.labelSprite = label;
+  return registered;
+}
+
+/**
  * Membuat indikator cincin di tanah saat user menggunakan Tap-to-Go.
  */
 function createTapMarker() {
@@ -1403,12 +1785,17 @@ export function createHouseScene(container) {
   const interactiveObjects = [];
   const floatingSprites = [];
 
+  // Grup Lingkungan Tema `standar` (disembunyikan otomatis saat tema khusus aktif)
+  const standardEnvGroup = new THREE.Group();
+  standardEnvGroup.name = 'theme-env-standar';
+  scene.add(standardEnvGroup);
+
   // 0. Hamparan luas di luar pagar halaman yang melebur halus dengan kabut horizon (FogExp2)
   const outerGroundMat = new THREE.MeshLambertMaterial({ color: 0x528f48 });
   const outerGround = new THREE.Mesh(new THREE.CircleGeometry(155, 32), outerGroundMat);
   outerGround.rotation.x = -Math.PI / 2;
   outerGround.position.y = -0.05;
-  scene.add(outerGround);
+  standardEnvGroup.add(outerGround);
 
   // 1. Tanah halaman berumput
   const grass = new THREE.Mesh(
@@ -1418,7 +1805,7 @@ export function createHouseScene(container) {
   grass.rotation.x = -Math.PI / 2;
   grass.position.set(0, -0.02, -1);
   grass.userData.walkable = true;
-  scene.add(grass);
+  standardEnvGroup.add(grass);
   walkableObjects.push(grass);
 
   // 2. Jalan aspal depan memanjang ke horizon + marka jalan
@@ -1429,7 +1816,7 @@ export function createHouseScene(container) {
   road.rotation.x = -Math.PI / 2;
   road.position.set(0, 0.0, 12.6);
   road.userData.walkable = true;
-  scene.add(road);
+  standardEnvGroup.add(road);
   walkableObjects.push(road);
 
   const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
@@ -1437,7 +1824,7 @@ export function createHouseScene(container) {
     const stripe = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.16), stripeMat);
     stripe.rotation.x = -Math.PI / 2;
     stripe.position.set(sx, 0.015, 12.6);
-    scene.add(stripe);
+    standardEnvGroup.add(stripe);
   }
 
   // Jalur setapak dari gerbang ke pintu rumah (walkable)
@@ -1447,7 +1834,7 @@ export function createHouseScene(container) {
   );
   pathway.position.set(0, 0.01, 5.2);
   pathway.userData.walkable = true;
-  scene.add(pathway);
+  standardEnvGroup.add(pathway);
   walkableObjects.push(pathway);
 
   // Pagar depan kiri & kanan mengapit gerbang
@@ -1455,7 +1842,7 @@ export function createHouseScene(container) {
   [-6.9, 6.9].forEach((fx) => {
     const fenceRail = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.95, 0.2), fenceMat);
     fenceRail.position.set(fx, 0.48, 9.5);
-    scene.add(fenceRail);
+    standardEnvGroup.add(fenceRail);
     obstacleObjects.push(fenceRail);
   });
 
@@ -1463,33 +1850,60 @@ export function createHouseScene(container) {
   [-11.2, 11.2].forEach((fx) => {
     const sideFence = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.95, 20.5), fenceMat);
     sideFence.position.set(fx, 0.48, -0.75);
-    scene.add(sideFence);
+    standardEnvGroup.add(sideFence);
     obstacleObjects.push(sideFence);
   });
 
   // Dekorasi pohon & semak low-poly ringan
-  scene.add(createLowPolyTree(-8.4, 6.6, 1.15));
-  scene.add(createLowPolyTree(8.2, 6.8, 1.05));
-  scene.add(createLowPolyTree(-8.8, -1.8, 1.25));
-  scene.add(createLowPolyTree(8.6, -2.5, 1.1));
-  scene.add(createBush(-4.8, 8.3, 0.55));
-  scene.add(createBush(4.8, 8.2, 0.52));
-  scene.add(createBush(4.3, 1.4, 0.45));
-  scene.add(createBush(-4.4, 1.3, 0.48));
+  standardEnvGroup.add(createLowPolyTree(-8.4, 6.6, 1.15));
+  standardEnvGroup.add(createLowPolyTree(8.2, 6.8, 1.05));
+  standardEnvGroup.add(createLowPolyTree(-8.8, -1.8, 1.25));
+  standardEnvGroup.add(createLowPolyTree(8.6, -2.5, 1.1));
+  standardEnvGroup.add(createBush(-4.8, 8.3, 0.55));
+  standardEnvGroup.add(createBush(4.8, 8.2, 0.52));
+  standardEnvGroup.add(createBush(4.3, 1.4, 0.45));
+  standardEnvGroup.add(createBush(-4.4, 1.3, 0.48));
+
+  // Lanskap horizon minim-void (teluk laut timur, bukit jauh, & awan) untuk tema standar
+  const standardHorizon = buildStandardHorizonScenery();
+  standardEnvGroup.add(standardHorizon.group);
+
+  // Lingkungan 4 tema khusus modular (`balon-angkasa`, `perahu-laut`, `gua-basement`, `bawah-air`)
+  const themeEnvironments = buildThemeEnvironments(scene, walkableObjects);
 
   // 3. Bangunan Rumah
   const { house, wallMat, roofMat, emblemSignMat } = buildHouse(walkableObjects, obstacleObjects);
   scene.add(house);
 
-  // 4. Pintu Gerbang Portal Eksternal, 3 Objek Penyimpanan, & 2 Portal Benda Langit
+  // 4. Pintu Gerbang, 3 Objek Penyimpanan, 2 Portal Benda Langit, 3 Portal Horizon, & Portal Kembali
   const gerbang = buildPortalGate(floatingSprites);
   const rakUtama = buildRakUtama(floatingSprites);
   const mejaKerja = buildMejaKerja(floatingSprites);
   const papanTaman = buildPapanTaman(floatingSprites);
   const { bulanPortal, planetPortal } = buildCelestialPortals();
+  const horizonPortals = buildHorizonPortals();
+  const returnPortal = buildReturnPortal(floatingSprites);
 
-  [gerbang, rakUtama, mejaKerja, papanTaman, bulanPortal, planetPortal].forEach((obj) => {
+  scene.add(horizonPortals.container);
+
+  [
+    gerbang,
+    rakUtama,
+    mejaKerja,
+    papanTaman,
+    bulanPortal,
+    planetPortal,
+    returnPortal,
+  ].forEach((obj) => {
     scene.add(obj);
+    interactiveObjects.push(obj);
+  });
+
+  [
+    horizonPortals.balonPortal,
+    horizonPortals.perahuPortal,
+    horizonPortals.ujungJalanPortal,
+  ].forEach((obj) => {
     interactiveObjects.push(obj);
   });
 
@@ -1537,6 +1951,31 @@ export function createHouseScene(container) {
     bulanPortal.userData.spinTarget.rotation.y = elapsedTime * 0.14;
     planetPortal.userData.spinTarget.rotation.y = elapsedTime * 0.22;
 
+    // Animasi ringan 3 objek horizon interaktif pada tema standar
+    if (horizonPortals.container.visible) {
+      horizonPortals.balonPortal.userData.animTarget.position.y =
+        Math.sin(elapsedTime * 1.15) * 0.55;
+      horizonPortals.balonPortal.userData.animTarget.rotation.y = elapsedTime * 0.18;
+
+      horizonPortals.perahuPortal.userData.animTarget.position.y =
+        Math.sin(elapsedTime * 1.55) * 0.12;
+      horizonPortals.perahuPortal.userData.animTarget.rotation.z =
+        Math.sin(elapsedTime * 1.25) * 0.045;
+
+      horizonPortals.ujungJalanPortal.userData.animTarget.rotation.y = elapsedTime * 1.6;
+      horizonPortals.ujungJalanPortal.userData.animTarget.position.y =
+        3.85 + Math.sin(elapsedTime * 2.6) * 0.12;
+    }
+
+    // Animasi Portal Kembali pada rumah bertema khusus
+    if (returnPortal.visible && returnPortal.userData.coreMesh) {
+      returnPortal.userData.coreMesh.rotation.y = elapsedTime * 1.8;
+      returnPortal.userData.coreMesh.position.y = 1.45 + Math.sin(elapsedTime * 2.5) * 0.09;
+    }
+
+    // Animasi lingkungan tema khusus aktif (awan, ombak, lentera gua, gelembung & ikan)
+    themeEnvironments.update(elapsedTime, delta);
+
     // Animasi Pion 3D melayang lembut di titik berdiri pengguna
     const pud = playerPion.userData;
     pud.crystal.position.y = 0.98 + Math.sin(elapsedTime * 2.8) * 0.08;
@@ -1566,6 +2005,12 @@ export function createHouseScene(container) {
     'planet-portal': planetPortal,
   };
 
+  const horizonPortalsById = {
+    'balon-portal': horizonPortals.balonPortal,
+    'perahu-portal': horizonPortals.perahuPortal,
+    'ujung-jalan-portal': horizonPortals.ujungJalanPortal,
+  };
+
   /**
    * Memperbarui label melayang pada 2 portal benda langit sesuai konfigurasi `portalLangit` rumah.
    */
@@ -1589,16 +2034,52 @@ export function createHouseScene(container) {
   }
 
   /**
-   * Menerapkan tema visual & identitas teritori aktif (warna tembok, warna atap,
-   * langit/kabut, papan gerbang, papan emblem fasad, label 3 slot rak, & portal langit)
+   * Memperbarui label melayang pada 3 portal horizon (`balon-portal`, `perahu-portal`, `ujung-jalan-portal`).
+   */
+  function updateHorizonLabels(portalHorizon = {}) {
+    for (const [portalId, group] of Object.entries(horizonPortalsById)) {
+      const cfg = portalHorizon?.[portalId];
+      const customText = cfg?.label?.trim() || (cfg?.slug ? `Rumah ${cfg.slug}` : '');
+      const displayLabel = customText
+        ? `${group.userData.labelPrefix}${customText}`
+        : group.userData.defaultLabel;
+
+      group.userData.label = displayLabel;
+      const sprite = group.userData.labelSprite;
+      if (sprite?.material) {
+        const prevMap = sprite.material.map;
+        sprite.material.map = createSkyLabelTexture(displayLabel, group.userData.labelAccent);
+        sprite.material.needsUpdate = true;
+        prevMap?.dispose();
+      }
+    }
+  }
+
+  /**
+   * Menerapkan tema visual, tema lingkungan modular (`themeId`), & identitas teritori aktif
    * secara real-time tanpa reload halaman.
    */
   function applyHouseTheme(
     { nama, warnaTembok, warnaLangit, fogHex, emblemEmoji },
     territoryId = 'rumah',
-    portalLangit = null
+    portalLangit = null,
+    themeId = DEFAULT_THEME_ID,
+    portalHorizon = null
   ) {
     const territory = getTerritoryConfig(territoryId);
+    const envTheme = getThemeConfig(themeId);
+
+    // Aktifkan lingkungan sesuai tema modular (`standar` vs 4 tema khusus)
+    const isSpecialEnv = Boolean(envTheme.hideStandardYard);
+    standardEnvGroup.visible = !isSpecialEnv;
+    horizonPortals.container.visible = !isSpecialEnv;
+    returnPortal.visible = isSpecialEnv;
+    themeEnvironments.setActiveTheme(envTheme.id);
+
+    // Portal benda langit disembunyikan di dalam gua tertutup / tabung bawah air agar atmosfer utuh
+    const showCelestials = envTheme.id !== 'gua-basement' && envTheme.id !== 'bawah-air';
+    bulanPortal.visible = showCelestials;
+    planetPortal.visible = showCelestials;
 
     if (warnaTembok) {
       wallMat.color.set(warnaTembok);
@@ -1608,9 +2089,10 @@ export function createHouseScene(container) {
       roofMat.color.set(territory.roofHex);
     }
 
-    const effectiveSkyHex = warnaLangit || '#93c5fd';
-    const effectiveFogHex = fogHex || effectiveSkyHex;
-    const isNight = isNightSkyColor(effectiveSkyHex);
+    const effectiveSkyHex = envTheme.useCustomSky ? envTheme.skyHex : warnaLangit || '#93c5fd';
+    const effectiveFogHex = envTheme.useCustomSky ? envTheme.fogHex : fogHex || effectiveSkyHex;
+    const isNight =
+      envTheme.forceNight !== null ? envTheme.forceNight : isNightSkyColor(effectiveSkyHex);
 
     // Perbarui Sky Dome prosedural, kabut eksponensial, bintang malam & pendaran horizon secara real-time
     const prevSkyMap = skyDomeMat.map;
@@ -1620,28 +2102,45 @@ export function createHouseScene(container) {
 
     scene.background.set(effectiveFogHex);
     scene.fog.color.set(effectiveFogHex);
-    scene.fog.density = isNight ? 0.0165 : 0.014;
+    scene.fog.density = envTheme.useCustomSky
+      ? envTheme.fogDensity
+      : isNight
+        ? 0.0165
+        : 0.014;
 
-    starField.visible = isNight;
-    horizonGlow.visible = !isNight;
+    starField.visible = isNight && showCelestials;
+    horizonGlow.visible = !isNight && showCelestials;
 
-    if (isNight) {
+    if (envTheme.useCustomSky && envTheme.lighting) {
+      const l = envTheme.lighting;
+      hemiLight.color.setHex(l.hemiSky);
+      hemiLight.groundColor.setHex(l.hemiGround);
+      hemiLight.intensity = l.hemiIntensity;
+      ambientLight.color.setHex(l.ambientColor);
+      ambientLight.intensity = l.ambientIntensity;
+      sunLight.color.setHex(l.sunColor);
+      sunLight.intensity = l.sunIntensity;
+    } else if (isNight) {
       hemiLight.color.set(0x64748b);
       hemiLight.groundColor.set(0x1e293b);
       hemiLight.intensity = 0.65;
+      ambientLight.color.set(0xffffff);
       ambientLight.intensity = 0.38;
       sunLight.color.set(0x93c5fd);
       sunLight.intensity = 0.55;
       outerGroundMat.color.set(0x22382c);
+      standardHorizon.seaMat.color.set(0x0c4a6e);
     } else {
       const skyTint = new THREE.Color(effectiveSkyHex).lerp(new THREE.Color(0xffffff), 0.45);
       hemiLight.color.copy(skyTint);
       hemiLight.groundColor.set(0x3f6212);
       hemiLight.intensity = 0.85;
+      ambientLight.color.set(0xffffff);
       ambientLight.intensity = 0.45;
       sunLight.color.set(0xfffbeb);
       sunLight.intensity = 1.15;
       outerGroundMat.color.set(0x528f48);
+      standardHorizon.seaMat.color.set(0x0ea5e9);
     }
 
     // Perbarui papan fasad depan sesuai teritori (Rumah memakai emblem+nama pemilik;
@@ -1651,7 +2150,11 @@ export function createHouseScene(container) {
       const isHome = territory.id === 'rumah';
       const signTitle = isHome ? nama : territory.name;
       const signEmoji = isHome ? emblemEmoji : territory.emoji;
-      const signCaption = isHome ? 'RUMAH MEMORI 3D' : `${emblemEmoji || '🏡'} ${nama}`;
+      const signCaption = isHome
+        ? envTheme.id === DEFAULT_THEME_ID
+          ? 'RUMAH MEMORI 3D'
+          : `${envTheme.emoji} ${envTheme.shortLabel.toUpperCase()}`
+        : `${emblemEmoji || '🏡'} ${nama}`;
       emblemSignMat.map = createHouseIdentityTexture(signTitle, signEmoji, signCaption);
       emblemSignMat.needsUpdate = true;
       prevMap?.dispose();
@@ -1697,6 +2200,35 @@ export function createHouseScene(container) {
     if (portalLangit) {
       updateCelestialLabels(portalLangit);
     }
+
+    if (portalHorizon) {
+      updateHorizonLabels(portalHorizon);
+    }
+  }
+
+  /**
+   * Menyembunyikan seluruh grup tema khusus & mengembalikan atmosfer dasar scene bangunan
+   * saat pengguna berpindah ke mode Peta Pulau agar tidak ada efek tema yang terbawa.
+   */
+  function resetThemeForIsland() {
+    themeEnvironments.hideAll();
+    standardEnvGroup.visible = true;
+    horizonPortals.container.visible = false;
+    returnPortal.visible = false;
+    starField.visible = false;
+    horizonGlow.visible = true;
+
+    scene.background.setHex(0xbfdbfe);
+    scene.fog.color.setHex(0xbfdbfe);
+    scene.fog.density = 0.014;
+
+    hemiLight.color.setHex(0xe0f2fe);
+    hemiLight.groundColor.setHex(0x3f6212);
+    hemiLight.intensity = 0.85;
+    ambientLight.color.setHex(0xffffff);
+    ambientLight.intensity = 0.45;
+    sunLight.color.setHex(0xfffbeb);
+    sunLight.intensity = 1.15;
   }
 
   return {
@@ -1712,7 +2244,9 @@ export function createHouseScene(container) {
     spawnStepTrail: stepTrail.spawn,
     clearStepTrail: stepTrail.clear,
     updateCelestialLabels,
+    updateHorizonLabels,
     applyHouseTheme,
+    resetThemeForIsland,
     updateVisuals,
     dispose() {
       window.removeEventListener('resize', handleResize);
@@ -1726,6 +2260,11 @@ export function createHouseScene(container) {
       horizonGlow.material.dispose();
       bulanPortal.userData.labelSprite?.material?.map?.dispose();
       planetPortal.userData.labelSprite?.material?.map?.dispose();
+      horizonPortals.balonPortal.userData.labelSprite?.material?.map?.dispose();
+      horizonPortals.perahuPortal.userData.labelSprite?.material?.map?.dispose();
+      horizonPortals.ujungJalanPortal.userData.labelSprite?.material?.map?.dispose();
+      returnPortal.userData.labelSprite?.material?.map?.dispose();
+      themeEnvironments.dispose();
       stepTrail.dispose();
       renderer.dispose();
     },

@@ -10,11 +10,18 @@ import { createIslandScene } from './engine/island-scene.js';
 import { setupControls } from './engine/controls.js';
 import { setupRaycaster } from './engine/raycaster.js';
 import { resolveHouseIdentity } from './engine/identity.js';
+import {
+  DEFAULT_THEME_ID,
+  getThemeConfig,
+  isValidThemeId,
+  normalizeThemeId,
+} from './engine/themes.js';
 import { getTerritoryConfig } from './config/territories.js';
 import { openModalRak, isModalRakOpen } from './ui/modal-rak.js';
 import { openModalGerbang, isModalGerbangOpen } from './ui/modal-gerbang.js';
 import { openModalTema, isModalTemaOpen } from './ui/modal-tema.js';
 import { openModalLangit, isModalLangitOpen } from './ui/modal-langit.js';
+import { openModalHorizon, isModalHorizonOpen } from './ui/modal-horizon.js';
 import {
   openModalJelajah,
   openNeighborIslandModal,
@@ -29,6 +36,7 @@ import {
   fetchHouseBySlug,
   sanitizeSlug,
   updateHouseGerbang,
+  updateHousePortalHorizon,
   updateHousePortalLangit,
   updateHouseTheme,
 } from './config/rumah-store.js';
@@ -47,6 +55,8 @@ const toggleIslandButton = document.getElementById('btn-toggle-island');
 const toggleIslandIcon = document.getElementById('btn-toggle-island-icon');
 const toggleIslandLabel = document.getElementById('btn-toggle-island-label');
 const openJelajahButton = document.getElementById('btn-open-jelajah');
+const returnThemeButton = document.getElementById('btn-return-theme');
+const returnThemeLabel = document.getElementById('btn-return-theme-label');
 
 const buildingControlsBar = document.getElementById('building-controls-bar');
 const islandControlsBar = document.getElementById('island-controls-bar');
@@ -82,6 +92,8 @@ let currentUser = null;
 let currentHouse = createDemoHouse();
 let activeStage = 'building'; // 'building' | 'island'
 let activeTerritoryId = 'rumah'; // 'rumah' | 'sekolah' | 'taman' | 'bengkel'
+let demoThemeOverride = ''; // Terisi bila URL memakai ?demoTema=<themeId>
+let returnRouteStack = [];
 let isHudHidden = false;
 let toastTimer = null;
 
@@ -90,8 +102,14 @@ const isModalOpen = () =>
   isModalGerbangOpen() ||
   isModalTemaOpen() ||
   isModalLangitOpen() ||
+  isModalHorizonOpen() ||
   isModalJelajahOpen() ||
   isCreateHouseDialogOpen();
+
+const getActiveThemeId = () =>
+  demoThemeOverride && isValidThemeId(demoThemeOverride)
+    ? normalizeThemeId(demoThemeOverride)
+    : normalizeThemeId(currentHouse?.themeId);
 
 const isBuildingInputBlocked = () => isModalOpen() || activeStage !== 'building';
 const isIslandStageActive = () => activeStage === 'island';
@@ -156,7 +174,9 @@ const {
   spawnStepTrail,
   clearStepTrail,
   updateCelestialLabels,
+  updateHorizonLabels,
   applyHouseTheme,
+  resetThemeForIsland,
   updateVisuals: updateBuildingVisuals,
 } = createHouseScene(container);
 
@@ -262,24 +282,43 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
 
   const identity = resolveHouseIdentity(currentHouse);
   const territory = getTerritoryConfig(activeTerritoryId);
+  const activeThemeId = getActiveThemeId();
+  const envTheme = getThemeConfig(activeThemeId);
 
-  applyHouseTheme(identity, activeTerritoryId, currentHouse.portalLangit);
-  island.applyIslandTheme(identity);
+  if (activeStage === 'island') {
+    // Isolasi penuh mode Peta Pulau: sembunyikan grup tema khusus & reset atmosfer daratan standar
+    resetThemeForIsland();
+    island.resetIslandAtmosphere();
+    island.applyIslandTheme(identity);
+  } else {
+    // Kembalikan / terapkan suasana tema rumah aktif secara penuh saat di mode Bangunan
+    applyHouseTheme(
+      identity,
+      activeTerritoryId,
+      currentHouse.portalLangit,
+      activeThemeId,
+      currentHouse.portalHorizon
+    );
+    island.applyIslandTheme(identity);
+  }
 
   if (houseEmblemEl) {
     houseEmblemEl.textContent =
       activeStage === 'island'
         ? '🏝️'
         : activeTerritoryId === 'rumah'
-          ? identity.emblemEmoji
+          ? activeThemeId !== DEFAULT_THEME_ID && currentHouse.isDemo
+            ? envTheme.emoji
+            : identity.emblemEmoji
           : territory.emoji;
   }
 
   const ownerMode = isCurrentUserOwner();
   houseTitleEl.textContent = identity.nama;
 
+  const themeTag = activeThemeId !== DEFAULT_THEME_ID ? ` • ${envTheme.emoji} ${envTheme.shortLabel}` : '';
   const locLabel =
-    activeStage === 'island' ? 'Peta Pulau (4 Teritori)' : territory.name;
+    activeStage === 'island' ? 'Peta Pulau (4 Teritori)' : `${territory.name}${themeTag}`;
 
   if (currentHouse.isDemo) {
     houseSubtitleEl.textContent = `${locLabel} • Demo (Baca)`;
@@ -290,6 +329,17 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
   } else {
     houseSubtitleEl.textContent = `${locLabel} • Publik (${currentHouse.ownerName})`;
     houseStatusDotEl.className = 'h-2 w-2 shrink-0 rounded-full bg-sky-400';
+  }
+
+  // Tampilkan tombol HUD "Kembali" saat berada di tema khusus atau memiliki riwayat portal
+  if (returnThemeButton) {
+    const showReturn = activeThemeId !== DEFAULT_THEME_ID || returnRouteStack.length > 0;
+    returnThemeButton.classList.toggle('hidden', !showReturn);
+    returnThemeButton.classList.toggle('flex', showReturn);
+    if (returnThemeLabel) {
+      returnThemeLabel.textContent =
+        returnRouteStack.length > 0 ? 'Kembali' : 'Ke Standar';
+    }
   }
 
   document.title = `${identity.emblemEmoji} ${identity.nama} — Rumah Memori 3D`;
@@ -321,6 +371,30 @@ function getSlugFromUrl() {
   return sanitizeSlug(params.get('rumah') || '');
 }
 
+function getDemoTemaFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  const raw = String(params.get('demoTema') || '').trim().toLowerCase();
+  return isValidThemeId(raw) ? normalizeThemeId(raw) : '';
+}
+
+function getCurrentRouteSnapshot() {
+  return {
+    slug: getSlugFromUrl(),
+    demoTema: getDemoTemaFromUrl(),
+  };
+}
+
+function buildRouteUrl({ slug = '', demoTema = '' } = {}) {
+  const params = new URLSearchParams();
+  const cleanSlug = sanitizeSlug(slug);
+  if (cleanSlug) params.set('rumah', cleanSlug);
+  if (demoTema && isValidThemeId(demoTema)) {
+    params.set('demoTema', normalizeThemeId(demoTema));
+  }
+  const qs = params.toString();
+  return qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+}
+
 async function maybeUpgradeLegacyPublicFlag() {
   if (!isCurrentUserOwner()) return;
   if (currentHouse.hasIsPublicField && currentHouse.hasNamaLowerField) return;
@@ -333,9 +407,10 @@ async function maybeUpgradeLegacyPublicFlag() {
 
 async function loadHouseFromUrl() {
   const slug = getSlugFromUrl();
+  demoThemeOverride = getDemoTemaFromUrl();
 
   if (!slug) {
-    currentHouse = createDemoHouse();
+    currentHouse = createDemoHouse(demoThemeOverride || DEFAULT_THEME_ID);
     syncHouseVisualsAndHUD();
     authBar.refreshUI();
     return;
@@ -353,12 +428,12 @@ async function loadHouseFromUrl() {
       return;
     }
 
-    currentHouse = createDemoHouse();
+    currentHouse = createDemoHouse(demoThemeOverride || DEFAULT_THEME_ID);
     syncHouseVisualsAndHUD();
     authBar.refreshUI();
     showToast(`Rumah "${slug}" tidak ditemukan. Menampilkan Rumah Demo.`, 'error');
   } catch (err) {
-    currentHouse = createDemoHouse();
+    currentHouse = createDemoHouse(demoThemeOverride || DEFAULT_THEME_ID);
     syncHouseVisualsAndHUD();
     authBar.refreshUI();
     showToast(
@@ -368,17 +443,56 @@ async function loadHouseFromUrl() {
   }
 }
 
-function navigateToHouseSlug(slug) {
+function navigateToHouseSlug(slug, { pushReturnHistory = false } = {}) {
   const cleanSlug = sanitizeSlug(slug);
-  const nextUrl = cleanSlug
-    ? `${window.location.pathname}?rumah=${encodeURIComponent(cleanSlug)}`
-    : window.location.pathname;
-  window.history.pushState({ slug: cleanSlug }, '', nextUrl);
+  if (pushReturnHistory) {
+    returnRouteStack.push(getCurrentRouteSnapshot());
+  }
+  const nextUrl = buildRouteUrl({ slug: cleanSlug, demoTema: '' });
+  window.history.pushState({ slug: cleanSlug, demoTema: '' }, '', nextUrl);
   activeTerritoryId = 'rumah';
   activeStage = 'building';
   setHoverHintText(null);
   controls.resetPosition();
   loadHouseFromUrl();
+}
+
+function navigateToDemoTheme(themeId, { pushReturnHistory = true } = {}) {
+  const cleanTheme = normalizeThemeId(themeId);
+  if (pushReturnHistory) {
+    returnRouteStack.push(getCurrentRouteSnapshot());
+  }
+  const nextUrl = buildRouteUrl({
+    slug: '',
+    demoTema: cleanTheme === DEFAULT_THEME_ID ? '' : cleanTheme,
+  });
+  window.history.pushState({ slug: '', demoTema: cleanTheme }, '', nextUrl);
+  activeTerritoryId = 'rumah';
+  activeStage = 'building';
+  setHoverHintText(null);
+  controls.resetPosition();
+  loadHouseFromUrl();
+
+  const cfg = getThemeConfig(cleanTheme);
+  showToast(`Memasuki ${cfg.emoji} ${cfg.demoName}`, 'info');
+}
+
+function navigateReturnFromTheme() {
+  const previous = returnRouteStack.pop();
+  const targetRoute = previous || { slug: '', demoTema: '' };
+  const nextUrl = buildRouteUrl(targetRoute);
+  window.history.pushState(targetRoute, '', nextUrl);
+  activeTerritoryId = 'rumah';
+  activeStage = 'building';
+  setHoverHintText(null);
+  controls.resetPosition();
+  loadHouseFromUrl();
+  showToast(
+    previous?.slug
+      ? `Kembali ke rumah "${previous.slug}".`
+      : 'Kembali ke Rumah Standar.',
+    'info'
+  );
 }
 
 function syncViewModeUI(mode) {
@@ -485,9 +599,33 @@ const buildingRaycaster = setupRaycaster({
         showToast('Portal benda langit berhasil diperbarui!', 'success');
         return updated;
       },
-      onVisitSlug: navigateToHouseSlug,
+      onVisitSlug: (slug) => navigateToHouseSlug(slug, { pushReturnHistory: true }),
       onOpenJelajah: openJelajahModal,
     });
+  },
+  onSelectHorizon(portalId) {
+    openModalHorizon({
+      portalId,
+      house: currentHouse,
+      isOwner: isCurrentUserOwner(),
+      async onSaveHorizon(targetPortalId, payload) {
+        const updated = await updateHousePortalHorizon(currentHouse, targetPortalId, payload);
+        currentHouse = updated;
+        updateHorizonLabels(updated.portalHorizon);
+        showToast('Tautan portal horizon berhasil diverifikasi & disimpan!', 'success');
+        return updated;
+      },
+      onVisitSlug(slug) {
+        navigateToHouseSlug(slug, { pushReturnHistory: true });
+      },
+      onVisitDemoTheme(themeId) {
+        navigateToDemoTheme(themeId, { pushReturnHistory: true });
+      },
+      onOpenJelajah: openJelajahModal,
+    });
+  },
+  onSelectReturn() {
+    navigateReturnFromTheme();
   },
   onTapFloor(point) {
     controls.moveTo(point);
@@ -531,9 +669,10 @@ const authBar = initAuthBar({
       async onSaveTema(payload) {
         const updated = await updateHouseTheme(currentHouse, payload);
         currentHouse = updated;
+        demoThemeOverride = '';
         syncHouseVisualsAndHUD();
         authBar.refreshUI();
-        showToast('Tampilan rumah & pulau berhasil diperbarui!', 'success');
+        showToast('Tema lingkungan & tampilan rumah berhasil diperbarui!', 'success');
         return updated;
       },
     });
@@ -693,6 +832,10 @@ toggleIslandButton?.addEventListener('click', () => {
 
 openJelajahButton?.addEventListener('click', () => {
   openJelajahModal();
+});
+
+returnThemeButton?.addEventListener('click', () => {
+  navigateReturnFromTheme();
 });
 
 toggleViewButton?.addEventListener('click', () => {

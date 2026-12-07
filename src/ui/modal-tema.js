@@ -18,6 +18,11 @@ import {
   generateAutoIdentity,
   resolveHouseIdentity,
 } from '../engine/identity.js';
+import {
+  ENVIRONMENT_THEMES,
+  getThemeConfig,
+  normalizeThemeId,
+} from '../engine/themes.js';
 
 let dialogEl = null;
 
@@ -65,10 +70,19 @@ export function openModalTema({ house, onSaveTema }) {
   let selectedEmblem = initial.emblemEmoji;
   let selectedWall = initial.warnaTembok;
   let selectedSky = initial.warnaLangit;
+  let selectedThemeId = normalizeThemeId(house.themeId);
+  let portalBalonSlug = house?.portalHorizon?.['balon-portal']?.slug || '';
+  let portalPerahuSlug = house?.portalHorizon?.['perahu-portal']?.slug || '';
+  let portalJalanSlug = house?.portalHorizon?.['ujung-jalan-portal']?.slug || '';
   let errorMsg = '';
   let isSaving = false;
 
   function render() {
+    const activeEnvTheme = getThemeConfig(selectedThemeId);
+    const themeOptions = ENVIRONMENT_THEMES.map(
+      (item) =>
+        `<option value="${item.id}" ${item.id === selectedThemeId ? 'selected' : ''}>${escapeHtml(item.emoji)} ${escapeHtml(item.label)}</option>`
+    ).join('');
     const emojiButtons = EMBLEM_PRESETS.map((emoji) => {
       const active = emoji === selectedEmblem;
       return `
@@ -170,7 +184,10 @@ export function openModalTema({ house, onSaveTema }) {
               <div id="preview-tema-nama" class="truncate text-base font-bold text-white">
                 ${escapeHtml(selectedNama || 'Rumah Memori 3D')}
               </div>
-              <div class="mt-1 flex items-center gap-2 text-[11px] text-slate-300">
+              <div class="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-slate-300">
+                <span class="rounded-full border px-2 py-0.5 text-[10px] font-semibold ${activeEnvTheme.badgeClass}">
+                  ${escapeHtml(activeEnvTheme.emoji)} ${escapeHtml(activeEnvTheme.shortLabel)}
+                </span>
                 <span class="inline-flex items-center gap-1">
                   <span class="h-3 w-3 rounded-full border border-white/30" style="background-color: ${selectedWall};"></span>
                   Tembok
@@ -181,6 +198,23 @@ export function openModalTema({ house, onSaveTema }) {
                 </span>
               </div>
             </div>
+          </div>
+
+          <!-- Dropdown Pilihan Tema Lingkungan Modular (v1.3) -->
+          <div class="space-y-1.5">
+            <label for="select-tema-lingkungan" class="block text-xs font-semibold text-slate-200">
+              Tema Lingkungan 3D
+            </label>
+            <select
+              id="select-tema-lingkungan"
+              name="themeId"
+              class="w-full cursor-pointer rounded-xl border border-slate-700 bg-slate-950/90 px-3.5 py-2.5 text-sm text-white focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/30"
+            >
+              ${themeOptions}
+            </select>
+            <p class="text-[11px] leading-snug text-slate-400">
+              ${escapeHtml(activeEnvTheme.description)}
+            </p>
           </div>
 
           <!-- Input Nama / Topik Rumah -->
@@ -223,9 +257,64 @@ export function openModalTema({ house, onSaveTema }) {
 
           <!-- Pilihan Warna Langit -->
           <div class="space-y-2">
-            <div class="text-xs font-semibold text-slate-200">Suasana Langit</div>
+            <div class="text-xs font-semibold text-slate-200">Suasana Langit (Tema Standar)</div>
             <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
               ${skyButtons}
+            </div>
+          </div>
+
+          <!-- Tautan Portal Horizon (Khusus Tema Standar) -->
+          <div class="space-y-2.5 rounded-2xl border border-slate-700/80 bg-slate-950/50 p-3.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="text-xs font-semibold text-sky-200">🧭 Tautan Portal Horizon (Tema Standar)</div>
+              <span class="text-[10px] text-slate-400">Opsional • Slug rumah</span>
+            </div>
+            <p class="text-[11px] leading-snug text-slate-400">
+              Portal Balon &amp; Perahu diverifikasi kecocokan temanya (1x baca Firestore) saat disimpan. Kosongkan agar pengunjung otomatis ditawari Rumah Demo bertema.
+            </p>
+            <div class="space-y-2">
+              <div class="space-y-1">
+                <label for="input-portal-balon-slug" class="block text-[11px] font-medium text-sky-200">
+                  🎈 Portal Balon <span class="text-slate-400">(Wajib rumah tema Balon Angkasa)</span>
+                </label>
+                <input
+                  id="input-portal-balon-slug"
+                  name="portalBalonSlug"
+                  type="text"
+                  maxlength="80"
+                  value="${escapeHtml(portalBalonSlug)}"
+                  placeholder="slug rumah balon-angkasa (kosong = Demo)"
+                  class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-xs text-sky-200 placeholder-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/30"
+                />
+              </div>
+              <div class="space-y-1">
+                <label for="input-portal-perahu-slug" class="block text-[11px] font-medium text-cyan-200">
+                  ⛵ Portal Perahu <span class="text-slate-400">(Wajib rumah tema Perahu Laut)</span>
+                </label>
+                <input
+                  id="input-portal-perahu-slug"
+                  name="portalPerahuSlug"
+                  type="text"
+                  maxlength="80"
+                  value="${escapeHtml(portalPerahuSlug)}"
+                  placeholder="slug rumah perahu-laut (kosong = Demo)"
+                  class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-xs text-cyan-200 placeholder-slate-500 focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/30"
+                />
+              </div>
+              <div class="space-y-1">
+                <label for="input-portal-jalan-slug" class="block text-[11px] font-medium text-emerald-200">
+                  🛣️ Portal Ujung Jalan <span class="text-slate-400">(Fleksibel • semua tema)</span>
+                </label>
+                <input
+                  id="input-portal-jalan-slug"
+                  name="portalJalanSlug"
+                  type="text"
+                  maxlength="80"
+                  value="${escapeHtml(portalJalanSlug)}"
+                  placeholder="slug rumah tetangga (kosong = Acak / Jelajah)"
+                  class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-xs text-emerald-200 placeholder-slate-500 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/30"
+                />
+              </div>
             </div>
           </div>
 
@@ -265,6 +354,23 @@ export function openModalTema({ house, onSaveTema }) {
         </footer>
       </form>
     `;
+
+    const themeSelect = dialog.querySelector('#select-tema-lingkungan');
+    themeSelect?.addEventListener('change', () => {
+      selectedThemeId = normalizeThemeId(themeSelect.value);
+      errorMsg = '';
+      render();
+    });
+
+    dialog.querySelector('#input-portal-balon-slug')?.addEventListener('input', (e) => {
+      portalBalonSlug = e.target.value;
+    });
+    dialog.querySelector('#input-portal-perahu-slug')?.addEventListener('input', (e) => {
+      portalPerahuSlug = e.target.value;
+    });
+    dialog.querySelector('#input-portal-jalan-slug')?.addEventListener('input', (e) => {
+      portalJalanSlug = e.target.value;
+    });
 
     const namaInput = dialog.querySelector('#input-tema-nama');
     const charCount = dialog.querySelector('#nama-char-count');
@@ -338,10 +444,16 @@ export function openModalTema({ house, onSaveTema }) {
       try {
         await onSaveTema({
           nama: cleanNama,
+          themeId: selectedThemeId,
           tema: {
             warnaTembok: selectedWall,
             warnaLangit: selectedSky,
             emblemEmoji: selectedEmblem,
+          },
+          portalHorizon: {
+            'balon-portal': { slug: portalBalonSlug },
+            'perahu-portal': { slug: portalPerahuSlug },
+            'ujung-jalan-portal': { slug: portalJalanSlug },
           },
         });
         dialog.close();

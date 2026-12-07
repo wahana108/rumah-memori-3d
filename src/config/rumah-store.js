@@ -22,8 +22,63 @@ import {
 import { db, isFirebaseConfigured } from './firebase.js';
 import { LIMITS } from './limits.js';
 import { isValidHexColor } from '../engine/identity.js';
+import {
+  DEFAULT_THEME_ID,
+  getThemeConfig,
+  normalizeThemeId,
+} from '../engine/themes.js';
 
 export const HOUSES_COLLECTION = 'rumah_users';
+
+export const HORIZON_PORTAL_META = Object.freeze({
+  'balon-portal': {
+    id: 'balon-portal',
+    title: 'Portal Balon Angkasa',
+    emoji: '🎈',
+    requiredThemeId: 'balon-angkasa',
+    demoThemeId: 'balon-angkasa',
+    actionVerb: 'Terbang ke Rumah Ini',
+    demoButtonLabel: 'Masuk Rumah Demo Balon Angkasa',
+    badgeClass: 'border-sky-400/40 bg-sky-500/15 text-sky-200',
+    borderClass: 'border-sky-400/40',
+    description:
+      'Balon udara di langit kejauhan menghubungkan halaman Anda dengan rumah bertema Balon Angkasa.',
+  },
+  'perahu-portal': {
+    id: 'perahu-portal',
+    title: 'Portal Perahu Laut',
+    emoji: '⛵',
+    requiredThemeId: 'perahu-laut',
+    demoThemeId: 'perahu-laut',
+    actionVerb: 'Berlayar ke Rumah Ini',
+    demoButtonLabel: 'Masuk Rumah Demo Perahu Laut',
+    badgeClass: 'border-cyan-400/40 bg-cyan-500/15 text-cyan-200',
+    borderClass: 'border-cyan-400/40',
+    description:
+      'Perahu layar di tepi lautan menghubungkan halaman Anda dengan rumah bertema Perahu Laut.',
+  },
+  'ujung-jalan-portal': {
+    id: 'ujung-jalan-portal',
+    title: 'Portal Ujung Jalan',
+    emoji: '🛣️',
+    requiredThemeId: null,
+    demoThemeId: null,
+    actionVerb: 'Lanjut ke Rumah Ini',
+    demoButtonLabel: '',
+    badgeClass: 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200',
+    borderClass: 'border-emerald-400/40',
+    description:
+      'Penanda ujung jalan mengantarkan pengunjung menuju rumah tetangga pilihan pemilik atau rumah publik acak.',
+  },
+});
+
+function createDefaultPortalHorizon() {
+  return {
+    'balon-portal': { label: '', slug: '' },
+    'perahu-portal': { label: '', slug: '' },
+    'ujung-jalan-portal': { label: '', slug: '' },
+  };
+}
 
 export const SLOT_META = Object.freeze({
   'rak-utama': {
@@ -46,21 +101,23 @@ export const SLOT_META = Object.freeze({
   },
 });
 
-export function createDemoHouse() {
+export function createDemoHouse(themeId = DEFAULT_THEME_ID) {
+  const themeCfg = getThemeConfig(themeId);
   return {
     id: 'demo',
     slug: 'demo',
-    nama: 'Rumah Demo (Contoh)',
-    name: 'Rumah Demo (Contoh)',
+    nama: themeCfg.demoName,
+    name: themeCfg.demoName,
     ownerId: null,
     ownerName: 'Rumah Memori 3D',
     isDemo: true,
     isPublic: true,
     hasIsPublicField: true,
+    themeId: themeCfg.id,
     tema: {
       warnaTembok: '#f1e9da',
-      warnaLangit: '#93c5fd',
-      emblemEmoji: '🏡',
+      warnaLangit: themeCfg.skyHex || '#93c5fd',
+      emblemEmoji: themeCfg.emoji || '🏡',
     },
     slots: {
       'rak-utama': [
@@ -236,6 +293,7 @@ export function createDemoHouse() {
       'bulan-portal': { label: '', target: '' },
       'planet-portal': { label: '', target: '' },
     },
+    portalHorizon: createDefaultPortalHorizon(),
   };
 }
 
@@ -515,7 +573,9 @@ function normalizeHouseDoc(docId, data) {
   const rawSlots = data?.slots && typeof data.slots === 'object' ? data.slots : {};
   const rawTema = data?.tema || {};
   const rawPortalLangit = data?.portalLangit || {};
+  const rawPortalHorizon = data?.portalHorizon || {};
   const resolvedName = data?.nama || data?.name || `Rumah ${docId}`;
+  const resolvedThemeId = normalizeThemeId(data?.themeId || rawTema?.themeId);
   const hasIsPublicField = typeof data?.isPublic === 'boolean';
   const hasNamaLowerField = typeof data?.namaLower === 'string' && data.namaLower.length > 0;
 
@@ -536,6 +596,11 @@ function normalizeHouseDoc(docId, data) {
     target: typeof entry?.target === 'string' ? entry.target.trim() : '',
   });
 
+  const normalizeHorizonItem = (entry) => ({
+    label: typeof entry?.label === 'string' ? entry.label.trim() : '',
+    slug: sanitizeSlug(entry?.slug || ''),
+  });
+
   return {
     id: docId,
     slug: data?.slug || docId,
@@ -548,6 +613,7 @@ function normalizeHouseDoc(docId, data) {
     isPublic: hasIsPublicField ? data.isPublic : false,
     hasIsPublicField,
     hasNamaLowerField,
+    themeId: resolvedThemeId,
     tema: {
       warnaTembok: isValidHexColor(rawTema.warnaTembok) ? rawTema.warnaTembok : '',
       warnaLangit: isValidHexColor(rawTema.warnaLangit) ? rawTema.warnaLangit : '',
@@ -561,6 +627,11 @@ function normalizeHouseDoc(docId, data) {
     portalLangit: {
       'bulan-portal': normalizePortalItem(rawPortalLangit['bulan-portal']),
       'planet-portal': normalizePortalItem(rawPortalLangit['planet-portal']),
+    },
+    portalHorizon: {
+      'balon-portal': normalizeHorizonItem(rawPortalHorizon['balon-portal']),
+      'perahu-portal': normalizeHorizonItem(rawPortalHorizon['perahu-portal']),
+      'ujung-jalan-portal': normalizeHorizonItem(rawPortalHorizon['ujung-jalan-portal']),
     },
   };
 }
@@ -793,6 +864,7 @@ export async function createUserHouse(user, { name, slug }) {
     ownerId: user.uid,
     ownerName: user.displayName || 'Pemilik Rumah',
     isPublic: true,
+    themeId: DEFAULT_THEME_ID,
     tema: {},
     slots: {
       'rak-utama': [],
@@ -807,6 +879,7 @@ export async function createUserHouse(user, { name, slug }) {
       'bulan-portal': { label: '', target: '' },
       'planet-portal': { label: '', target: '' },
     },
+    portalHorizon: createDefaultPortalHorizon(),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
@@ -950,9 +1023,161 @@ export async function updateHouseGerbang(house, { mindmapperUrl, mapsUrl }) {
 }
 
 /**
- * Memperbarui nama/topik dan personalisasi tema visual rumah di Firestore (khusus pemilik).
+ * Mengekstrak slug rumah dari input pemilik (bisa berupa `slug`, `/?rumah=slug`, atau URL origin sama).
  */
-export async function updateHouseTheme(house, { nama, tema }) {
+export function parseHorizonSlugInput(rawValue) {
+  const value = String(rawValue || '').trim();
+  if (!value) return '';
+  const extracted = extractLocalRumahSlug(value);
+  if (extracted) return extracted;
+  return sanitizeSlug(value);
+}
+
+/**
+ * Validasi Strict Theme Matching (tepat 1x baca ke Firestore) untuk tautan Portal Horizon:
+ * - `balon-portal` wajib menuju rumah bertema `balon-angkasa`
+ * - `perahu-portal` wajib menuju rumah bertema `perahu-laut`
+ * - `ujung-jalan-portal` bersifat fleksibel (semua tema diterima, cukup pastikan rumah ada & publik)
+ */
+export async function verifyHorizonPortalTarget(portalId, rawSlug, currentHouseSlug = '') {
+  const meta = HORIZON_PORTAL_META[portalId];
+  if (!meta) {
+    return { ok: false, error: 'ID portal horizon tidak dikenal.' };
+  }
+
+  const rawText = String(rawSlug || '').trim();
+  if (!rawText) {
+    return { ok: true, slug: '', targetName: '', targetThemeId: null };
+  }
+
+  const cleanSlug = parseHorizonSlugInput(rawText);
+  if (cleanSlug.length < 3) {
+    return {
+      ok: false,
+      error: 'Slug rumah tujuan minimal 3 karakter (contoh: rumah-awan-budi).',
+    };
+  }
+
+  if (currentHouseSlug && cleanSlug === sanitizeSlug(currentHouseSlug)) {
+    return {
+      ok: false,
+      error: 'Portal horizon tidak dapat ditautkan ke rumah Anda sendiri.',
+    };
+  }
+
+  assertFirestoreReady();
+
+  // Tepat 1x baca langsung via Document ID (`rumah_users/{slug}`) demi hemat kuota Spark Plan
+  let snap;
+  try {
+    snap = await getDoc(doc(db, HOUSES_COLLECTION, cleanSlug));
+  } catch (err) {
+    if (err?.code === 'permission-denied') {
+      return {
+        ok: false,
+        error: `Rumah "${cleanSlug}" tidak dapat diakses (mungkin privat atau belum tersedia).`,
+      };
+    }
+    throw err;
+  }
+
+  if (!snap.exists()) {
+    return {
+      ok: false,
+      error: `Rumah tujuan dengan slug "${cleanSlug}" tidak ditemukan. Pastikan slug benar.`,
+    };
+  }
+
+  const data = snap.data() || {};
+  if (data.isPublic === false) {
+    return {
+      ok: false,
+      error: `Rumah "${cleanSlug}" tidak berstatus publik sehingga tidak dapat ditautkan.`,
+    };
+  }
+
+  const targetName = data.nama || data.name || cleanSlug;
+  const targetThemeId = normalizeThemeId(data.themeId || data?.tema?.themeId);
+
+  if (meta.requiredThemeId && targetThemeId !== meta.requiredThemeId) {
+    const requiredCfg = getThemeConfig(meta.requiredThemeId);
+    const actualCfg = getThemeConfig(targetThemeId);
+    return {
+      ok: false,
+      error: `Tema tidak cocok! "${targetName}" memakai tema "${actualCfg.shortLabel}", sedangkan ${meta.title} hanya boleh ditautkan ke rumah bertema "${requiredCfg.shortLabel}".`,
+    };
+  }
+
+  return {
+    ok: true,
+    slug: cleanSlug,
+    targetName,
+    targetThemeId,
+  };
+}
+
+/**
+ * Memperbarui salah satu portal horizon (`balon-portal`, `perahu-portal`, `ujung-jalan-portal`)
+ * dengan validasi Strict Theme Matching (1x baca ke Firestore untuk memverifikasi `themeId`).
+ */
+export async function updateHousePortalHorizon(house, portalId, { label, slug }) {
+  assertFirestoreReady();
+  if (!house || house.isDemo) {
+    throw new Error('Rumah demo bersifat baca-saja.');
+  }
+
+  if (!HORIZON_PORTAL_META[portalId]) {
+    throw new Error('ID portal horizon tidak dikenal.');
+  }
+
+  const cleanLabel = String(label || '').trim();
+  if (cleanLabel.length > LIMITS.maxHouseNameLength) {
+    throw new Error(`Label portal maksimal ${LIMITS.maxHouseNameLength} karakter.`);
+  }
+
+  const check = await verifyHorizonPortalTarget(portalId, slug, house.slug);
+  if (!check.ok) {
+    throw new Error(check.error);
+  }
+
+  const nextEntry = {
+    label: check.slug ? cleanLabel || check.targetName.slice(0, LIMITS.maxHouseNameLength) : '',
+    slug: check.slug,
+  };
+
+  await updateDoc(doc(db, HOUSES_COLLECTION, house.id), {
+    [`portalHorizon.${portalId}`]: nextEntry,
+    updatedAt: serverTimestamp(),
+  });
+
+  return {
+    ...house,
+    portalHorizon: {
+      ...createDefaultPortalHorizon(),
+      ...(house.portalHorizon || {}),
+      [portalId]: nextEntry,
+    },
+  };
+}
+
+/**
+ * Memilih 1 rumah publik acak dari cache sesi (0 read tambahan bila cache sudah terisi)
+ * untuk fitur Portal Ujung Jalan.
+ */
+export async function pickRandomPublicHouse(excludeSlug = '') {
+  const cleanExclude = sanitizeSlug(excludeSlug);
+  const { houses } = await fetchPublicHouses({ forceRefresh: false });
+  const candidates = houses.filter((h) => h.slug && h.slug !== cleanExclude);
+  if (candidates.length === 0) return null;
+  const idx = Math.floor(Math.random() * candidates.length);
+  return candidates[idx];
+}
+
+/**
+ * Memperbarui nama/topik, tema lingkungan (`themeId`), personalisasi warna/emblem,
+ * serta opsional tautan Portal Horizon (dengan validasi Strict Theme Matching) di Firestore.
+ */
+export async function updateHouseTheme(house, { nama, tema, themeId, portalHorizon = null }) {
   assertFirestoreReady();
   if (!house || house.isDemo) {
     throw new Error('Rumah demo bersifat baca-saja.');
@@ -969,6 +1194,7 @@ export async function updateHouseTheme(house, { nama, tema }) {
   const warnaTembok = String(tema?.warnaTembok || '').trim();
   const warnaLangit = String(tema?.warnaLangit || '').trim();
   const emblemEmoji = String(tema?.emblemEmoji || '').trim().slice(0, 8);
+  const nextThemeId = normalizeThemeId(themeId ?? house.themeId);
 
   if (warnaTembok && !isValidHexColor(warnaTembok)) {
     throw new Error('Format warna tembok tidak valid.');
@@ -986,11 +1212,47 @@ export async function updateHouseTheme(house, { nama, tema }) {
     emblemEmoji,
   };
 
+  let nextPortalHorizon = {
+    ...createDefaultPortalHorizon(),
+    ...(house.portalHorizon || {}),
+  };
+
+  if (portalHorizon && typeof portalHorizon === 'object') {
+    for (const portalId of Object.keys(HORIZON_PORTAL_META)) {
+      if (!(portalId in portalHorizon)) continue;
+      const incoming = portalHorizon[portalId] || {};
+      const prevSlug = sanitizeSlug(house.portalHorizon?.[portalId]?.slug || '');
+      const nextRawSlug = parseHorizonSlugInput(incoming.slug || '');
+      const nextLabel = String(incoming.label || '').trim().slice(0, LIMITS.maxHouseNameLength);
+
+      // Hanya lakukan 1x read verifikasi Firestore jika slug diisi & berubah (atau portal terikat tema)
+      if (!nextRawSlug) {
+        nextPortalHorizon[portalId] = { label: '', slug: '' };
+      } else if (nextRawSlug !== prevSlug) {
+        const check = await verifyHorizonPortalTarget(portalId, nextRawSlug, house.slug);
+        if (!check.ok) {
+          throw new Error(check.error);
+        }
+        nextPortalHorizon[portalId] = {
+          label: nextLabel || check.targetName.slice(0, LIMITS.maxHouseNameLength),
+          slug: check.slug,
+        };
+      } else {
+        nextPortalHorizon[portalId] = {
+          label: nextLabel || house.portalHorizon?.[portalId]?.label || '',
+          slug: prevSlug,
+        };
+      }
+    }
+  }
+
   await updateDoc(doc(db, HOUSES_COLLECTION, house.id), {
     nama: cleanNama,
     name: cleanNama,
     namaLower: cleanNama.toLowerCase(),
+    themeId: nextThemeId,
     tema: nextTema,
+    portalHorizon: nextPortalHorizon,
     updatedAt: serverTimestamp(),
   });
   clearPublicHousesCache();
@@ -1001,7 +1263,9 @@ export async function updateHouseTheme(house, { nama, tema }) {
     name: cleanNama,
     namaLower: cleanNama.toLowerCase(),
     hasNamaLowerField: true,
+    themeId: nextThemeId,
     tema: nextTema,
+    portalHorizon: nextPortalHorizon,
   };
 }
 

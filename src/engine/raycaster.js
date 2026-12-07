@@ -37,6 +37,28 @@ function findInteractiveGroup(object) {
 }
 
 /**
+ * Mengecek apakah sebuah objek 3D beserta seluruh parent-nya sedang tampak (`visible !== false`).
+ * Penting agar portal horizon atau lantai tema yang sedang disembunyikan tidak ikut terkena raycast.
+ */
+function isObjectVisible(object) {
+  let current = object;
+  while (current) {
+    if (current.visible === false) return false;
+    current = current.parent;
+  }
+  return true;
+}
+
+function getClosestVisibleHit(hits) {
+  for (const hit of hits) {
+    if (isObjectVisible(hit.object)) {
+      return hit;
+    }
+  }
+  return null;
+}
+
+/**
  * Menginisialisasi Raycaster interaktif pada kanvas 3D.
  * @param {object} options
  * @param {THREE.PerspectiveCamera} options.camera
@@ -47,6 +69,8 @@ function findInteractiveGroup(object) {
  * @param {(slotId: string) => void} options.onSelectSlot
  * @param {() => void} options.onSelectGerbang
  * @param {(portalId: string) => void} [options.onSelectLangit]
+ * @param {(portalId: string) => void} [options.onSelectHorizon]
+ * @param {() => void} [options.onSelectReturn]
  * @param {(point: THREE.Vector3) => void} options.onTapFloor
  * @param {(label: string | null) => void} [options.onHoverChange]
  * @param {(label: string) => void} [options.onInteriorBlocked]
@@ -61,6 +85,8 @@ export function setupRaycaster({
   onSelectSlot,
   onSelectGerbang,
   onSelectLangit = () => {},
+  onSelectHorizon = () => {},
+  onSelectReturn = () => {},
   onTapFloor,
   onHoverChange = () => {},
   onInteriorBlocked = () => {},
@@ -164,7 +190,7 @@ export function setupRaycaster({
     raycaster.setFromCamera(pointerNDC, camera);
     const hits = raycaster.intersectObjects(raycastTargets, true);
 
-    const firstHit = hits[0];
+    const firstHit = getClosestVisibleHit(hits);
     const rawGroup = firstHit ? findInteractiveGroup(firstHit.object) : null;
     const hitGroup = canAccessInteractive(rawGroup) ? rawGroup : null;
 
@@ -239,8 +265,9 @@ export function setupRaycaster({
 
     if (hits.length === 0) return;
 
-    // Cek objek terdekat yang terkena sinar: jika dinding/atap lebih dekat, klik terhenti di halangan
-    const closest = hits[0];
+    // Cek objek terdekat yang tampak & terkena sinar: jika dinding/atap lebih dekat, klik terhenti di halangan
+    const closest = getClosestVisibleHit(hits);
+    if (!closest) return;
     const interactiveGroup = findInteractiveGroup(closest.object);
 
     if (interactiveGroup) {
@@ -270,6 +297,10 @@ export function setupRaycaster({
         onSelectGerbang();
       } else if (interactiveType === 'langit') {
         onSelectLangit(interactiveId);
+      } else if (interactiveType === 'horizon') {
+        onSelectHorizon(interactiveId);
+      } else if (interactiveType === 'return') {
+        onSelectReturn();
       } else if (interactiveType === 'slot') {
         onSelectSlot(interactiveId);
       }

@@ -11,6 +11,7 @@
 import { LIMITS } from '../config/limits.js';
 import { fetchPublicHouses, searchPublicHouses } from '../config/rumah-store.js';
 import { resolveHouseIdentity } from '../engine/identity.js';
+import { DEFAULT_THEME_ID, getThemeConfig } from '../engine/themes.js';
 
 let dialogEl = null;
 let neighborDialogEl = null;
@@ -83,6 +84,11 @@ export function openModalJelajah({ currentSlug = '', onVisitHouse }) {
     const cardsMarkup = houses
       .map((house) => {
         const identity = resolveHouseIdentity(house);
+        const envTheme = getThemeConfig(house.themeId);
+        const themeBadge =
+          envTheme.id !== DEFAULT_THEME_ID
+            ? `<span class="shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${envTheme.badgeClass}">${escapeHtml(envTheme.emoji)} ${escapeHtml(envTheme.shortLabel)}</span>`
+            : '';
         const isCurrent = Boolean(currentSlug && currentSlug === house.slug);
 
         return `
@@ -96,7 +102,7 @@ export function openModalJelajah({ currentSlug = '', onVisitHouse }) {
               ${escapeHtml(identity.emblemEmoji)}
             </div>
             <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-1.5">
+              <div class="flex flex-wrap items-center gap-1.5">
                 <span
                   class="h-2.5 w-2.5 shrink-0 rounded-full border border-white/30"
                   style="background-color: ${identity.warnaTembok};"
@@ -104,6 +110,7 @@ export function openModalJelajah({ currentSlug = '', onVisitHouse }) {
                 <span class="truncate text-sm font-bold text-white">
                   ${escapeHtml(identity.nama)}
                 </span>
+                ${themeBadge}
               </div>
               <p class="truncate text-[11px] text-slate-400">
                 ${escapeHtml(house.ownerName || 'Pemilik')} • <span class="font-mono text-sky-300/90">/?rumah=${escapeHtml(house.slug)}</span>
