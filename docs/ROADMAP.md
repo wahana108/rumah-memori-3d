@@ -10,34 +10,31 @@ Dokumen ini mencatat tahapan pengembangan **Rumah Memori 3D** secara kronologis 
 - **v1.1 (`feat/v1.1-ux-pulau` — Selesai):** Sky Dome prosedural & bintang malam, Zoom FOV halus (`45°–85°`), pion 3D & jejak panah *Tap-to-Go* (object pool), thumbnail gambar opsional (*Zero-Upload*), 2 Portal Benda Langit (*Next House*), 2 Pulau Tetangga di kejauhan, serta pencarian hemat kuota di Jelajah Publik.
 - **v1.2 (`feat/v1.2-mobile-ux-roadmap` — Selesai):** Perbaikan bug *click-through* modal di HP (*ghost-click guard* + jeda 350ms), *glassmorphism* tipis HUD, tombol Fokus (Hide/Show HUD), serta tombol Fullscreen dengan *graceful fallback*.
 - **v1.3 (`feat/v1.3-horizon-themes` — Selesai):** 5 tema lingkungan modular ringan (`standar`, `balon-angkasa`, `perahu-laut`, `gua-basement`, `bawah-air`), horizon minim-void dengan 3 portal interaktif (`balon-portal`, `perahu-portal`, `ujung-jalan-portal`), validasi *Strict Theme Matching* (1x baca Firestore), tombol/portal Kembali, serta isolasi penuh atmosfer Peta Pulau.
+- **v1.4 (`feat/v1.4-vertical-privacy` — Selesai):** Revisi `gua-basement` menjadi Lorong Gua Berpintu (4 pintu kamar + tangga naik + portal ujung lorong), Lantai 2 / Loteng dengan Panah Atas/Turun *smooth lerp*, akses dua arah `perahu-laut` ↔ `bawah-air`, serta sistem Kamar Publik vs Kamar Privat yang terpisah aman ke sub-koleksi `rumah_users/{slug}/private_rooms/{roomId}`.
 
 ---
 
-## Fase v1.4 (Sekarang — Navigasi Vertikal, Lorong Basement, & Privasi Kamar)
-**Branch:** `feat/v1.4-vertical-privacy`  
-**Fokus:** Memperluas ruang eksplorasi secara vertikal, mengubah tema `gua-basement` menjadi lorong berpintu yang imersif, menambah konektivitas dua arah antar-tema (`perahu-laut` ↔ `bawah-air`), serta memisahkan konten kamar publik vs privat secara aman di Firestore.
+## Fase v1.4.5 (Sekarang — Pondasi Tier, Multi-Rumah, Pin Memori Pribadi, & Konsep Spot Persinggahan)
+**Branch:** `feat/v1.4.5-multi-house-pins`  
+**Fokus:** Memoles visual Lantai 2, menyiapkan pondasi hak akses berbasis **Tier** dan multi-rumah, serta memungkinkan setiap user menaruh **Pin Memori Pribadi** lintas-rumah secara sangat hemat kuota Firestore.
 
-1. **Revisi Tema `gua-basement` Menjadi Lorong Berpintu:**
-   - Mengganti tampilan rumah utuh di dalam gua menjadi **lorong bawah tanah/gua** dengan 4 pintu kamar di sisi kiri & kanan, tangga naik kembali ke permukaan/rumah standar, serta portal ujung lorong menuju basement lain/acak (minimal 2 akses keluar).
-2. **Navigasi Vertikal & Konektivitas Dua Arah:**
-   - **Panah Atas (Lantai 2 / Loteng):** Kamera meluncur halus (*smooth lerp*) naik ke ruang Lantai 2 yang dilengkapi pintu kamar tambahan & panah turun kembali ke Lantai 1.
-   - **Panah Bawah (Akses Basement):** Portal terikat tema menuju `gua-basement` (bisa ditautkan ke slug basement pemilik dengan validasi tema, atau masuk ke demo/acak basement).
-   - **Akses Dua Arah `perahu-laut` ↔ `bawah-air`:** Titik menyelam di dek perahu menuju `bawah-air`, dan siluet lunas kapal di permukaan atas kubah kaca `bawah-air` menuju `perahu-laut`.
-3. **Sistem Kamar Publik vs Kamar Privat (Aman di Firestore):**
-   - **Kamar Publik:** Pintu terbuka; seluruh pengunjung dapat membaca tautan (*Read-Only*).
-   - **Kamar Privat:** Pintu tertutup/terkunci bagi pengunjung non-pemilik; tautan privat dipisahkan ke sub-koleksi khusus `rumah_users/{slug}/private_rooms/{roomId}` (tidak pernah disimpan di dokumen rumah publik) dan dilindungi **Firestore Security Rules** agar hanya dapat dibaca dan ditulis oleh `ownerId`.
-
----
-
-## Fase v1.4.5 (Berikutnya — Spot Persinggahan / Hub Pemandangan 0 Biaya DB)
-**Fokus:** Menghadirkan ruang persinggahan publik statis (*client-side*, **0 biaya baca/tulis Firestore**) sebagai jembatan visual antar-tema sekaligus panggung interaksi sosial & eksplorasi ringan.
-
-1. **Konsep Spot Persinggahan Statis (0 Biaya DB):**
+1. **Perbaikan Visual Label Lantai 2:**
+   - Menyesuaikan tinggi plafon Lantai 2 & posisi Y label pintu kamar (`lantai2-publik`, `lantai2-privat`) agar seluruh label objek interaktif di Lantai 1, Lantai 2, dan Lorong Basement terlihat utuh dari sudut pandang normal maupun Mode Atas.
+2. **Skema Hak Akses Sistem Tier & Multi-Rumah (Siap Panel Admin Khusus):**
+   - Mengadopsi sistem **Tier** terpusat (`src/config/limits.js`) yang nantinya dikelola melalui halaman **Panel Admin** khusus:
+     - **`default`:** maks `1` rumah, `20` Pin Pribadi.
+     - **`supporter`:** maks `3` rumah, `50` Pin Pribadi.
+     - **`patron`:** maks `5` rumah, `100` Pin Pribadi.
+     - **`admin`:** maks `20` rumah, `200` Pin Pribadi (deteksi awal aman via `VITE_ADMIN_EMAILS`).
+   - Menu **"Rumah Saya"** di Auth Bar untuk melihat seluruh rumah milik akun, berpindah rumah 1-klik, dan membuat rumah baru dengan pilihan `slug` & `themeId` sesuai batas tier.
+3. **Pin Memori Pribadi Lintas-Rumah (`user_pins/{uid}`):**
+   - Menyimpan seluruh pin catatan/tautan pribadi milik user pada rak/kamar publik rumah mana saja dalam **1 dokumen tunggal** `user_pins/{uid}` (maksimal **1x baca per sesi** + cache memori lokal) agar tetap efisien Spark/Blaze Rp 0.
+   - Antarmuka 2 tab di modal rak/kamar: **Tautan Rumah** dan **📌 Pin Pribadi Saya**.
+4. **Konsep Spot Persinggahan Statis (Lanjutan v1.4.5 — 0 Biaya DB):**
    - Lingkungan 3D ringan yang dirender murni di sisi klien tanpa dokumen Firestore khusus, berfungsi sebagai *hub* pemandangan sekaligus titik transit antar-tema:
      - **Dermaga Persinggahan:** Hub tepi laut yang menghubungkan halaman daratan standar dengan pelayaran menuju tema `perahu-laut` & kapal selam.
      - **Kapal Selam / Stasiun Selam:** Titik transit pemandangan laut dalam menuju berbagai rumah bertema `bawah-air` maupun kembali ke permukaan.
      - **Airship / Stasiun Langit (ISS):** Hub angkasa tinggi yang menghubungkan peluncuran ke rumah-rumah bertema `balon-angkasa` dan panorama horison kepulauan.
-2. **Integrasi Masa Depan dengan Gamifikasi v1.5:**
    - Spot Persinggahan juga dirancang sebagai calon lokasi kemunculan **benda misterius / harta karun deterministik harian** pada Fase v1.5 agar pengunjung memiliki alasan rutin untuk singgah dan menjelajah antar-hub tanpa menambah beban database.
 
 ---

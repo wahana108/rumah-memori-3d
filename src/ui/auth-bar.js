@@ -1,24 +1,39 @@
 /**
- * Komponen Bar Autentikasi Opsional & Manajemen Rumah (Pojok Kanan Atas).
+ * Komponen Bar Autentikasi Opsional, Manajemen Multi-Rumah & Tier (Pojok Kanan Atas).
  *
  * - Belum login: Tombol "Login Google" (opsional; pengunjung tetap bebas
  *   menjelajahi rumah publik tanpa login).
- * - Sudah login: Foto/nama mini user, tombol "Buat Rumah Saya" (dibatasi
- *   `LIMITS.maxHousesPerUser`), tombol "Rumah Saya" / "Salin Link Rumah"
- *   (`/?rumah=<slug>`), dan tombol Logout.
+ * - Sudah login: Foto/nama mini user (+ badge Tier jika Admin/Supporter/Patron),
+ *   tombol "🏡 Rumah Saya" (daftar semua rumah milik akun + 1-klik pindah + "+ Buat Rumah Baru"
+ *   dengan pilihan `slug` & `themeId` sesuai kuota Tier), tombol "🎨 Atur Tampilan"
+ *   saat sedang berada di rumah sendiri, serta tombol Logout.
  */
 
 import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { auth, googleProvider, isFirebaseConfigured } from '../config/firebase.js';
-import { LIMITS } from '../config/limits.js';
+import {
+  LIMITS,
+  getAdminEmailSet,
+  getUserPrimaryEmail,
+  isAdminEmail,
+  resolveUserTier,
+} from '../config/limits.js';
 import {
   createUserHouse,
   fetchUserHouses,
   generateSuggestedSlug,
   sanitizeSlug,
 } from '../config/rumah-store.js';
+import { resolveHouseIdentity } from '../engine/identity.js';
+import {
+  DEFAULT_THEME_ID,
+  ENVIRONMENT_THEMES,
+  getThemeConfig,
+  normalizeThemeId,
+} from '../engine/themes.js';
 
 let createDialogEl = null;
+let myHousesDialogEl = null;
 
 function escapeHtml(text) {
   return String(text || '')
@@ -75,12 +90,31 @@ function ensureCreateDialog() {
   return createDialogEl;
 }
 
+function ensureMyHousesDialog() {
+  if (myHousesDialogEl) return myHousesDialogEl;
+
+  myHousesDialogEl = document.createElement('dialog');
+  myHousesDialogEl.id = 'modal-rumah-saya';
+  myHousesDialogEl.setAttribute('aria-labelledby', 'modal-rumah-saya-title');
+  myHousesDialogEl.className =
+    'm-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-emerald-400/40 bg-slate-900/95 p-0 text-slate-100 shadow-2xl backdrop:bg-slate-950/70 backdrop:backdrop-blur-xs';
+
+  myHousesDialogEl.addEventListener('click', (e) => {
+    if (e.target === myHousesDialogEl) {
+      myHousesDialogEl.close();
+    }
+  });
+
+  document.body.appendChild(myHousesDialogEl);
+  return myHousesDialogEl;
+}
+
 export function isCreateHouseDialogOpen() {
-  return Boolean(createDialogEl?.open);
+  return Boolean(createDialogEl?.open || myHousesDialogEl?.open);
 }
 
 /**
- * Menginisialisasi Auth Bar opsional.
+ * Menginisialisasi Auth Bar opsional & manajemen Multi-Rumah berbasis Tier.
  * @param {object} options
  * @param {HTMLElement} options.container
  * @param {() => object | null} options.getCurrentHouse
@@ -89,6 +123,7 @@ export function isCreateHouseDialogOpen() {
  * @param {(house: object) => void} options.onHouseCreated
  * @param {(slug: string) => void} options.onNavigateToSlug
  * @param {() => void} [options.onOpenTema]
+ * @param {() => void} [options.onOpenAdminPanel]
  * @param {(message: string, tone?: 'info' | 'success' | 'error') => void} options.onToast
  */
 export function initAuthBar({
@@ -99,30 +134,59 @@ export function initAuthBar({
   onHouseCreated,
   onNavigateToSlug,
   onOpenTema = () => {},
+  onOpenAdminPanel = () => {},
   onToast = () => {},
 }) {
   let currentUser = null;
   let userHouses = [];
   let isBusy = false;
 
+  function getActiveTier() {
+    return resolveUserTier(currentUser);
+  }
+
   function openCreateHouseModal() {
     if (!currentUser) return;
+    const tier = getActiveTier();
+    if (userHouses.length >= tier.maxHouses) {
+      onToast(
+        `Kuota Tier ${tier.label} tercapai (${userHouses.length} / ${tier.maxHouses} rumah).`,
+        'info'
+      );
+      return;
+    }
+
     const dialog = ensureCreateDialog();
-    const defaultName = `Rumah Memori ${getShortName(currentUser.displayName)}`;
+    const houseIndexLabel = userHouses.length > 0 ? ` #${userHouses.length + 1}` : '';
+    const defaultName = `Rumah Memori ${getShortName(currentUser.displayName)}${houseIndexLabel}`.slice(
+      0,
+      LIMITS.maxHouseNameLength
+    );
     const defaultSlug = generateSuggestedSlug(currentUser.displayName);
+    let selectedThemeId = DEFAULT_THEME_ID;
+
+    const themeOptions = ENVIRONMENT_THEMES.map(
+      (item) =>
+        `<option value="${item.id}">${escapeHtml(item.emoji)} ${escapeHtml(item.label)}</option>`
+    ).join('');
 
     dialog.innerHTML = `
-      <form id="form-buat-rumah" class="flex flex-col" novalidate>
+      <form id="form-buat-rumah" class="flex max-h-[88dvh] flex-col" novalidate>
         <header class="flex items-start justify-between gap-3 border-b border-slate-800 px-5 py-4">
           <div class="space-y-1">
-            <span class="inline-block rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
-              Kuota: ${userHouses.length} / ${LIMITS.maxHousesPerUser} Rumah
-            </span>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${tier.badgeClass}">
+                Tier ${escapeHtml(tier.label)}
+              </span>
+              <span class="inline-block rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-medium text-emerald-300">
+                Kuota: ${userHouses.length} / ${tier.maxHouses} Rumah
+              </span>
+            </div>
             <h2 id="modal-buat-rumah-title" class="text-lg font-bold text-white">
-              Buat Rumah Memori Saya
+              Buat Rumah Baru
             </h2>
             <p class="text-xs text-slate-400">
-              Rumah baru akan tersimpan di Firestore dan bisa dibagikan lewat tautan publik.
+              Pilih nama, slug URL unik, dan tema lingkungan 3D untuk rumah baru Anda.
             </p>
           </div>
           <button
@@ -135,7 +199,7 @@ export function initAuthBar({
           </button>
         </header>
 
-        <div class="space-y-3.5 px-5 py-4">
+        <div class="space-y-3.5 overflow-y-auto px-5 py-4">
           <div class="space-y-1">
             <label for="input-house-name" class="block text-xs font-semibold text-slate-200">
               Nama Rumah <span class="font-normal text-slate-400">(maks. ${LIMITS.maxHouseNameLength} karakter)</span>
@@ -147,7 +211,7 @@ export function initAuthBar({
               required
               maxlength="${LIMITS.maxHouseNameLength}"
               value="${escapeHtml(defaultName)}"
-              placeholder="Contoh: Rumah Belajar Budi"
+              placeholder="Contoh: Kapal Arsip Budi"
               class="w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/30"
             />
           </div>
@@ -168,6 +232,22 @@ export function initAuthBar({
             />
             <p class="text-[11px] text-slate-400">
               Pratinjau tautan: <span id="slug-preview" class="font-mono text-sky-300">/?rumah=${escapeHtml(defaultSlug)}</span>
+            </p>
+          </div>
+
+          <div class="space-y-1">
+            <label for="select-create-theme" class="block text-xs font-semibold text-slate-200">
+              Tema Lingkungan 3D
+            </label>
+            <select
+              id="select-create-theme"
+              name="themeId"
+              class="w-full cursor-pointer rounded-xl border border-slate-700 bg-slate-950/90 px-3.5 py-2.5 text-sm text-white focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/30"
+            >
+              ${themeOptions}
+            </select>
+            <p id="create-theme-desc" class="text-[11px] leading-snug text-slate-400">
+              ${escapeHtml(getThemeConfig(selectedThemeId).description)}
             </p>
           </div>
 
@@ -196,6 +276,8 @@ export function initAuthBar({
     const form = dialog.querySelector('#form-buat-rumah');
     const slugInput = dialog.querySelector('#input-house-slug');
     const slugPreview = dialog.querySelector('#slug-preview');
+    const themeSelect = dialog.querySelector('#select-create-theme');
+    const themeDescEl = dialog.querySelector('#create-theme-desc');
     const errorEl = dialog.querySelector('#create-house-error');
     const submitBtn = dialog.querySelector('#btn-submit-create-house');
 
@@ -203,6 +285,13 @@ export function initAuthBar({
       const cleaned = sanitizeSlug(slugInput.value);
       if (slugPreview) {
         slugPreview.textContent = `/?rumah=${cleaned || '...'}`;
+      }
+    });
+
+    themeSelect?.addEventListener('change', () => {
+      selectedThemeId = normalizeThemeId(themeSelect.value);
+      if (themeDescEl) {
+        themeDescEl.textContent = getThemeConfig(selectedThemeId).description;
       }
     });
 
@@ -217,6 +306,7 @@ export function initAuthBar({
       const formData = new FormData(form);
       const name = String(formData.get('name') || '');
       const slug = String(formData.get('slug') || '');
+      const themeId = normalizeThemeId(String(formData.get('themeId') || selectedThemeId));
 
       if (errorEl) {
         errorEl.classList.add('hidden');
@@ -227,12 +317,13 @@ export function initAuthBar({
       submitBtn.textContent = 'Menyimpan...';
 
       try {
-        const created = await createUserHouse(currentUser, { name, slug });
+        const created = await createUserHouse(currentUser, { name, slug, themeId });
         userHouses = [created, ...userHouses];
         dialog.close();
         render();
         onHouseCreated(created);
-        onToast(`Rumah "${created.name}" berhasil dibuat!`, 'success');
+        const envCfg = getThemeConfig(created.themeId);
+        onToast(`Rumah "${created.name}" (${envCfg.shortLabel}) berhasil dibuat!`, 'success');
       } catch (err) {
         if (errorEl) {
           errorEl.textContent = err?.message || 'Gagal membuat rumah di Firestore.';
@@ -242,6 +333,186 @@ export function initAuthBar({
         submitBtn.disabled = false;
         submitBtn.textContent = 'Buat Rumah';
       }
+    });
+
+    if (!dialog.open) {
+      dialog.showModal();
+    }
+  }
+
+  function openMyHousesModal() {
+    if (!currentUser) return;
+    const dialog = ensureMyHousesDialog();
+    const tier = getActiveTier();
+    const currentHouse = getCurrentHouse?.();
+    const canCreateMore = userHouses.length < tier.maxHouses;
+
+    const listMarkup = userHouses
+      .map((house) => {
+        const identity = resolveHouseIdentity(house);
+        const envTheme = getThemeConfig(house.themeId);
+        const isCurrent = Boolean(!currentHouse?.isDemo && currentHouse?.slug === house.slug);
+
+        return `
+        <li class="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border p-3 transition ${
+          isCurrent
+            ? 'border-emerald-400/50 bg-emerald-500/10'
+            : 'border-slate-700/80 bg-slate-800/70 hover:border-slate-500 hover:bg-slate-800'
+        }">
+          <div class="flex min-w-0 flex-1 items-center gap-3">
+            <div
+              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-600/80 text-xl"
+              style="background: linear-gradient(135deg, ${identity.warnaLangit}40, #0f172a 75%);"
+              aria-hidden="true"
+            >
+              ${escapeHtml(identity.emblemEmoji)}
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="truncate text-sm font-bold text-white">${escapeHtml(identity.nama)}</span>
+                <span class="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium ${envTheme.badgeClass}">
+                  ${escapeHtml(envTheme.emoji)} ${escapeHtml(envTheme.shortLabel)}
+                </span>
+              </div>
+              <p class="truncate font-mono text-[11px] text-sky-300/90">/?rumah=${escapeHtml(house.slug)}</p>
+            </div>
+          </div>
+
+          <div class="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              data-copy-my-slug="${escapeHtml(house.slug)}"
+              title="Salin tautan rumah"
+              class="cursor-pointer rounded-lg border border-sky-400/40 bg-sky-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-sky-200 transition hover:bg-sky-500/25 active:scale-95"
+            >
+              Salin
+            </button>
+            ${
+              isCurrent
+                ? `<span class="rounded-lg border border-emerald-400/45 bg-emerald-500/20 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-200">
+                    Aktif
+                  </span>`
+                : `<button
+                    type="button"
+                    data-visit-my-slug="${escapeHtml(house.slug)}"
+                    class="cursor-pointer rounded-lg bg-emerald-500 px-3 py-1.5 text-[11px] font-bold text-slate-950 transition hover:bg-emerald-400 active:scale-95"
+                  >
+                    Masuk
+                  </button>`
+            }
+          </div>
+        </li>`;
+      })
+      .join('');
+
+    dialog.innerHTML = `
+      <div class="flex max-h-[86dvh] flex-col">
+        <header class="flex items-start justify-between gap-4 border-b border-slate-800 px-5 py-4">
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${tier.badgeClass}">
+                Tier ${escapeHtml(tier.label)}
+              </span>
+              <span class="rounded-full border border-slate-700 bg-slate-800/80 px-2.5 py-0.5 text-[11px] text-slate-300">
+                ${userHouses.length} / ${tier.maxHouses} Rumah
+              </span>
+              <span class="rounded-full border border-slate-700 bg-slate-800/80 px-2.5 py-0.5 text-[11px] text-slate-300">
+                Maks. ${tier.maxPersonalPins} Pin Pribadi
+              </span>
+            </div>
+            <h2 id="modal-rumah-saya-title" class="text-lg font-bold tracking-tight text-white">
+              🏡 Rumah Saya
+            </h2>
+            <p class="text-xs text-slate-400">
+              Pindah antar rumah milik akun Anda dengan 1 klik atau buat rumah bertema baru.
+            </p>
+          </div>
+          <button
+            type="button"
+            data-close-my-houses
+            aria-label="Tutup daftar rumah saya"
+            class="cursor-pointer rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-sm font-semibold text-slate-300 hover:bg-slate-700 hover:text-white"
+          >
+            ✕
+          </button>
+        </header>
+
+        <div class="space-y-3 overflow-y-auto px-5 py-4">
+          ${
+            listMarkup
+              ? `<ul class="space-y-2.5">${listMarkup}</ul>`
+              : `<div class="rounded-xl border border-dashed border-slate-700 p-6 text-center text-xs text-slate-400">
+                  Anda belum memiliki rumah sendiri. Klik tombol <strong>+ Buat Rumah Baru</strong> di bawah untuk memulai!
+                </div>`
+          }
+
+          ${
+            !canCreateMore
+              ? `<p class="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
+                  Kuota rumah untuk Tier <strong>${escapeHtml(tier.label)}</strong> (${tier.maxHouses} rumah) telah terpenuhi. Anda tetap bisa menaruh hingga ${tier.maxPersonalPins} 📌 Pin Pribadi di rumah publik siapa saja.
+                </p>`
+              : ''
+          }
+        </div>
+
+        <footer class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-slate-900/70 px-5 py-3.5">
+          ${
+            canCreateMore
+              ? `<button
+                  id="btn-my-houses-create"
+                  type="button"
+                  class="cursor-pointer rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-emerald-400 active:scale-95"
+                >
+                  + Buat Rumah Baru
+                </button>`
+              : `<span class="text-[11px] text-slate-400">Kuota penuh (${userHouses.length}/${tier.maxHouses})</span>`
+          }
+          <button
+            type="button"
+            data-close-my-houses
+            class="cursor-pointer rounded-lg bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-900 transition hover:bg-white active:scale-95"
+          >
+            Tutup
+          </button>
+        </footer>
+      </div>
+    `;
+
+    dialog.querySelectorAll('[data-close-my-houses]').forEach((btn) => {
+      btn.addEventListener('click', () => dialog.close());
+    });
+
+    dialog.querySelector('#btn-my-houses-create')?.addEventListener('click', () => {
+      dialog.close();
+      openCreateHouseModal();
+    });
+
+    dialog.querySelectorAll('[data-visit-my-slug]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const slug = btn.getAttribute('data-visit-my-slug');
+        dialog.close();
+        if (slug) {
+          onNavigateToSlug(slug);
+        }
+      });
+    });
+
+    dialog.querySelectorAll('[data-copy-my-slug]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const slug = btn.getAttribute('data-copy-my-slug');
+        if (!slug) return;
+        const shareUrl = `${window.location.origin}/?rumah=${encodeURIComponent(slug)}`;
+        try {
+          await copyTextToClipboard(shareUrl);
+          btn.textContent = 'Tersalin ✓';
+          onToast(`Link rumah disalin: /?rumah=${slug}`, 'success');
+          window.setTimeout(() => {
+            if (btn.isConnected) btn.textContent = 'Salin';
+          }, 1600);
+        } catch {
+          onToast(`Salin manual link ini: ${shareUrl}`, 'info');
+        }
+      });
     });
 
     if (!dialog.open) {
@@ -299,33 +570,63 @@ export function initAuthBar({
       return;
     }
 
-    const myHouse = userHouses[0] || null;
-    const canCreateMore = userHouses.length < LIMITS.maxHousesPerUser;
+    const tier = getActiveTier();
+    const isAdmin = isAdminEmail(getUserPrimaryEmail(currentUser));
     const currentHouse = getCurrentHouse?.();
-    const isViewingOwnHouse = Boolean(myHouse && currentHouse?.slug === myHouse.slug);
     const ownerEditingCurrent = Boolean(isCurrentUserOwner?.());
+    const activeCopyHouse =
+      ownerEditingCurrent && currentHouse?.slug ? currentHouse : userHouses[0] || null;
+    const canCreateMore = userHouses.length < tier.maxHouses;
 
     const avatarHtml = currentUser.photoURL
       ? `<img src="${escapeHtml(currentUser.photoURL)}" alt="" referrerpolicy="no-referrer" class="h-6 w-6 rounded-full border border-slate-600 object-cover" />`
       : `<span class="inline-flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500/20 text-[11px] font-bold text-emerald-300">${escapeHtml(getInitials(currentUser.displayName))}</span>`;
 
+    const tierMiniBadge =
+      tier.id !== 'default'
+        ? `<span class="rounded-full border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider ${tier.badgeClass}">${escapeHtml(tier.label)}</span>`
+        : '';
+
     container.innerHTML = `
       <div class="hud-glass flex flex-wrap items-center justify-end gap-1.5 rounded-2xl border border-white/15 p-1.5 shadow-lg shadow-slate-950/20">
         <div class="flex items-center gap-1.5 px-1.5 py-1 sm:gap-2 sm:px-2">
           ${avatarHtml}
-          <span class="max-w-20 truncate text-xs font-semibold text-white sm:max-w-32">
+          <span class="max-w-20 truncate text-xs font-semibold text-white sm:max-w-28">
             ${escapeHtml(getShortName(currentUser.displayName))}
           </span>
+          ${tierMiniBadge}
         </div>
 
+        <button
+          id="btn-open-my-houses"
+          type="button"
+          title="Lihat daftar rumah milik Anda (${userHouses.length}/${tier.maxHouses}) & buat rumah baru"
+          class="cursor-pointer rounded-lg border border-emerald-300/45 bg-emerald-500/20 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-100 transition hover:bg-emerald-500/30 active:scale-95"
+        >
+          🏡 Rumah Saya${userHouses.length > 0 ? ` (${userHouses.length})` : ''}
+        </button>
+
         ${
-          canCreateMore
+          isAdmin
+            ? `<button
+                id="btn-open-admin-panel"
+                type="button"
+                title="Buka Panel Parameter Admin (Tier, Buat Rumah Cepat & Circuit Breaker)"
+                class="cursor-pointer rounded-lg border border-amber-300/60 bg-amber-500/25 px-2.5 py-1.5 text-[11px] font-bold text-amber-100 transition hover:bg-amber-500/35 active:scale-95"
+              >
+                ⚙ Panel Admin
+              </button>`
+            : ''
+        }
+
+        ${
+          userHouses.length === 0 && canCreateMore
             ? `<button
                 id="btn-create-house"
                 type="button"
                 class="cursor-pointer rounded-lg bg-emerald-500/90 px-2.5 py-1.5 text-[11px] font-bold text-slate-950 transition hover:bg-emerald-400 active:scale-95"
               >
-                + Buat Rumah Saya
+                + Buat Rumah
               </button>`
             : ''
         }
@@ -335,7 +636,7 @@ export function initAuthBar({
             ? `<button
                 id="btn-open-tema"
                 type="button"
-                title="Ubah nama, emblem emoji, warna tembok & langit rumah"
+                title="Ubah nama, tema lingkungan, emblem emoji, warna tembok & portal horizon"
                 class="cursor-pointer rounded-lg border border-amber-300/45 bg-amber-500/20 px-2.5 py-1.5 text-[11px] font-semibold text-amber-100 transition hover:bg-amber-500/30 active:scale-95"
               >
                 🎨 Atur Tampilan
@@ -344,26 +645,14 @@ export function initAuthBar({
         }
 
         ${
-          myHouse && !isViewingOwnHouse
-            ? `<button
-                id="btn-goto-my-house"
-                type="button"
-                class="cursor-pointer rounded-lg border border-emerald-300/45 bg-emerald-500/20 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-100 transition hover:bg-emerald-500/30 active:scale-95"
-              >
-                Rumah Saya
-              </button>`
-            : ''
-        }
-
-        ${
-          myHouse
+          activeCopyHouse
             ? `<button
                 id="btn-copy-house-link"
                 type="button"
-                title="Salin URL rumah: /?rumah=${escapeHtml(myHouse.slug)}"
+                title="Salin URL rumah: /?rumah=${escapeHtml(activeCopyHouse.slug)}"
                 class="cursor-pointer rounded-lg border border-sky-300/45 bg-sky-500/20 px-2.5 py-1.5 text-[11px] font-semibold text-sky-100 transition hover:bg-sky-500/30 active:scale-95"
               >
-                Salin Link Rumah
+                Salin Link
               </button>`
             : ''
         }
@@ -378,6 +667,14 @@ export function initAuthBar({
       </div>
     `;
 
+    container.querySelector('#btn-open-my-houses')?.addEventListener('click', () => {
+      openMyHousesModal();
+    });
+
+    container.querySelector('#btn-open-admin-panel')?.addEventListener('click', () => {
+      onOpenAdminPanel();
+    });
+
     container.querySelector('#btn-create-house')?.addEventListener('click', () => {
       openCreateHouseModal();
     });
@@ -386,22 +683,16 @@ export function initAuthBar({
       onOpenTema();
     });
 
-    container.querySelector('#btn-goto-my-house')?.addEventListener('click', () => {
-      if (myHouse) {
-        onNavigateToSlug(myHouse.slug);
-      }
-    });
-
     const copyBtn = container.querySelector('#btn-copy-house-link');
     copyBtn?.addEventListener('click', async () => {
-      if (!myHouse) return;
-      const shareUrl = `${window.location.origin}/?rumah=${encodeURIComponent(myHouse.slug)}`;
+      if (!activeCopyHouse) return;
+      const shareUrl = `${window.location.origin}/?rumah=${encodeURIComponent(activeCopyHouse.slug)}`;
       try {
         await copyTextToClipboard(shareUrl);
         copyBtn.textContent = 'Tersalin ✓';
-        onToast(`Link rumah disalin: /?rumah=${myHouse.slug}`, 'success');
+        onToast(`Link rumah disalin: /?rumah=${activeCopyHouse.slug}`, 'success');
         window.setTimeout(() => {
-          if (copyBtn.isConnected) copyBtn.textContent = 'Salin Link Rumah';
+          if (copyBtn.isConnected) copyBtn.textContent = 'Salin Link';
         }, 1800);
       } catch {
         onToast(`Salin manual link ini: ${shareUrl}`, 'info');
@@ -425,11 +716,20 @@ export function initAuthBar({
     unsubscribeAuth = onAuthStateChanged(auth, async (user) => {
       currentUser = user;
       userHouses = [];
+      const userEmail = getUserPrimaryEmail(user);
+      const isAdmin = isAdminEmail(userEmail);
+      console.log('[Auth] User Email:', userEmail || null, 'isAdmin:', isAdmin);
+      if (user && !isAdmin && getAdminEmailSet().size === 0) {
+        console.info(
+          '[Auth] VITE_ADMIN_EMAILS saat ini kosong. Tambahkan VITE_ADMIN_EMAILS di .env (atau Environment Variables Vercel) lalu restart server Vite.'
+        );
+      }
       render();
 
       if (user) {
+        const tier = resolveUserTier(user);
         try {
-          userHouses = await fetchUserHouses(user.uid);
+          userHouses = await fetchUserHouses(user.uid, tier.maxHouses);
         } catch (err) {
           onToast(
             err?.message || 'Gagal memuat daftar rumah milik akun Anda (cek Firestore Rules).',
@@ -448,6 +748,21 @@ export function initAuthBar({
 
   return {
     refreshUI: render,
+    addHouseToCache(createdHouse) {
+      if (!createdHouse?.slug) return;
+      if (!userHouses.some((h) => h.slug === createdHouse.slug)) {
+        userHouses = [createdHouse, ...userHouses];
+      }
+      render();
+    },
+    syncUpdatedHouse(updatedHouse) {
+      if (!updatedHouse?.slug) return;
+      const idx = userHouses.findIndex((h) => h.slug === updatedHouse.slug);
+      if (idx >= 0) {
+        userHouses[idx] = updatedHouse;
+      }
+      render();
+    },
     getUser: () => currentUser,
     getUserHouses: () => userHouses,
     dispose() {

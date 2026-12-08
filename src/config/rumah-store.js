@@ -20,7 +20,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { db, isFirebaseConfigured } from './firebase.js';
-import { LIMITS } from './limits.js';
+import { LIMITS, isReadOnlyEmergencyMode, resolveUserTier } from './limits.js';
 import {
   createDefaultRoomPrivacy,
   isRoomSlotId,
@@ -35,6 +35,7 @@ import {
 
 export const HOUSES_COLLECTION = 'rumah_users';
 export const PRIVATE_ROOMS_SUBCOLLECTION = 'private_rooms';
+export const USER_PINS_COLLECTION = 'user_pins';
 
 export const HORIZON_PORTAL_META = Object.freeze({
   'balon-portal': {
@@ -741,6 +742,32 @@ function assertFirestoreReady() {
   }
 }
 
+function assertWritesAllowed() {
+  if (isReadOnlyEmergencyMode()) {
+    throw new Error(
+      'Mode Darurat Read-Only (Circuit Breaker) sedang aktif. Operasi simpan/tulis ke Firestore ditahan sementara.'
+    );
+  }
+}
+
+// Penghitung aktivitas sesi ringan (hanya untuk pemantauan di Panel Admin)
+const sessionQuotaMetrics = {
+  reads: 0,
+  writes: 0,
+};
+
+function trackRead(count = 1) {
+  sessionQuotaMetrics.reads += count;
+}
+
+function trackWrite(count = 1) {
+  sessionQuotaMetrics.writes += count;
+}
+
+export function getSessionQuotaMetrics() {
+  return { ...sessionQuotaMetrics };
+}
+
 /**
  * Memuat data rumah publik berdasarkan slug dari koleksi `rumah_users` (tanpa wajib login).
  *
@@ -758,6 +785,7 @@ export async function fetchHouseBySlug(slug) {
   // 1. Coba baca langsung via Document ID (1 read, paling hemat kuota)
   let directPermissionError = null;
   try {
+    trackRead(1);
     const directSnap = await getDoc(doc(db, HOUSES_COLLECTION, cleanSlug));
     if (directSnap.exists()) {
       return normalizeHouseDoc(directSnap.id, directSnap.data());
@@ -792,19 +820,22 @@ export async function fetchHouseBySlug(slug) {
 }
 
 /**
- * Mengambil daftar rumah milik user tertentu (dibatasi `maxHousesPerUser + 1`).
+ * Mengambil daftar rumah milik user tertentu sesuai batas kuota tier (`maxHouses + 1`).
  * @param {string} uid
+ * @param {number} [maxHouses]
  */
-export async function fetchUserHouses(uid) {
+export async function fetchUserHouses(uid, maxHouses = LIMITS.maxHousesPerUser) {
   assertFirestoreReady();
   if (!uid) return [];
 
+  const safeMax = Math.max(1, Math.min(50, Number(maxHouses) || LIMITS.maxHousesPerUser));
   const q = query(
     collection(db, HOUSES_COLLECTION),
     where('ownerId', '==', uid),
-    limit(LIMITS.maxHousesPerUser + 1)
+    limit(safeMax + 1)
   );
   const snap = await getDocs(q);
+  trackRead(Math.max(1, snap.docs.length));
   return snap.docs.map((d) => normalizeHouseDoc(d.id, d.data()));
 }
 
@@ -838,6 +869,7 @@ export async function fetchPublicHouses({ forceRefresh = false } = {}) {
     limit(LIMITS.maxPublicExploreItems)
   );
   const snap = await getDocs(q);
+  trackRead(Math.max(1, snap.docs.length));
   const houses = snap.docs.map((d) => normalizeHouseDoc(d.id, d.data()));
   publicHousesCache = houses;
 
@@ -919,10 +951,12 @@ export async function searchPublicHouses(keyword) {
 }
 
 /**
- * Membuat rumah baru untuk user yang sudah login dengan validasi kuota `maxHousesPerUser`.
+ * Membuat rumah baru untuk user yang sudah login dengan validasi kuota Tier (`maxHouses`)
+ * serta dukungan pilihan tema lingkungan (`themeId`).
  */
-export async function createUserHouse(user, { name, slug }) {
+export async function createUserHouse(user, { name, slug, themeId = DEFAULT_THEME_ID }) {
   assertFirestoreReady();
+  assertWritesAllowed();
   if (!user?.uid) {
     throw new Error('Silakan login terlebih dahulu untuk membuat rumah.');
   }
@@ -940,11 +974,14 @@ export async function createUserHouse(user, { name, slug }) {
     throw new Error('Slug URL minimal 3 karakter (huruf kecil, angka, atau tanda hubung).');
   }
 
-  // Cek batas kuota rumah per user dari limits.js
-  const existingHouses = await fetchUserHouses(user.uid);
-  if (existingHouses.length >= LIMITS.maxHousesPerUser) {
+  const nextThemeId = normalizeThemeId(themeId);
+  const tier = resolveUserTier(user);
+
+  // Cek batas kuota rumah per user sesuai Tier efektif (`default`, `supporter`, `patron`, `admin`)
+  const existingHouses = await fetchUserHouses(user.uid, tier.maxHouses);
+  if (existingHouses.length >= tier.maxHouses) {
     throw new Error(
-      `Kuota tercapai: setiap akun saat ini maksimal memiliki ${LIMITS.maxHousesPerUser} rumah.`
+      `Kuota Tier ${tier.label} tercapai: akun Anda maksimal memiliki ${tier.maxHouses} rumah.`
     );
   }
 
@@ -963,7 +1000,7 @@ export async function createUserHouse(user, { name, slug }) {
     ownerId: user.uid,
     ownerName: user.displayName || 'Pemilik Rumah',
     isPublic: true,
-    themeId: DEFAULT_THEME_ID,
+    themeId: nextThemeId,
     tema: {},
     slots: {
       'rak-utama': [],
@@ -985,6 +1022,7 @@ export async function createUserHouse(user, { name, slug }) {
   };
 
   await setDoc(ref, payload);
+  trackWrite(1);
   clearPublicHousesCache();
   return normalizeHouseDoc(cleanSlug, payload);
 }
@@ -1018,6 +1056,7 @@ export async function ensureLegacyHousePublic(house) {
  */
 export async function addLinkToHouseSlot(house, slotId, { title, url, imageUrl = '' }) {
   assertFirestoreReady();
+  assertWritesAllowed();
   if (!house || house.isDemo) {
     throw new Error('Rumah demo bersifat baca-saja.');
   }
@@ -1063,6 +1102,7 @@ export async function addLinkToHouseSlot(house, slotId, { title, url, imageUrl =
  */
 export async function deleteLinkFromHouseSlot(house, slotId, linkIndexOrId) {
   assertFirestoreReady();
+  assertWritesAllowed();
   if (!house || house.isDemo) {
     throw new Error('Rumah demo bersifat baca-saja.');
   }
@@ -1092,6 +1132,7 @@ export async function deleteLinkFromHouseSlot(house, slotId, linkIndexOrId) {
  */
 export async function updateHouseGerbang(house, { mindmapperUrl, mapsUrl }) {
   assertFirestoreReady();
+  assertWritesAllowed();
   if (!house || house.isDemo) {
     throw new Error('Rumah demo bersifat baca-saja.');
   }
@@ -1222,6 +1263,7 @@ export async function verifyHorizonPortalTarget(portalId, rawSlug, currentHouseS
  */
 export async function updateHousePortalHorizon(house, portalId, { label, slug }) {
   assertFirestoreReady();
+  assertWritesAllowed();
   if (!house || house.isDemo) {
     throw new Error('Rumah demo bersifat baca-saja.');
   }
@@ -1336,6 +1378,7 @@ export async function fetchPrivateRoomLinks(house, roomId, currentUser, { forceR
  */
 export async function addLinkToPrivateRoom(house, roomId, { title, url, imageUrl = '' }, currentUser) {
   assertPrivateRoomOwner(house, roomId, currentUser);
+  assertWritesAllowed();
 
   const currentLinks = await fetchPrivateRoomLinks(house, roomId, currentUser);
   const check = validateLinkInput({
@@ -1380,6 +1423,7 @@ export async function addLinkToPrivateRoom(house, roomId, { title, url, imageUrl
  */
 export async function deleteLinkFromPrivateRoom(house, roomId, linkIndexOrId, currentUser) {
   assertPrivateRoomOwner(house, roomId, currentUser);
+  assertWritesAllowed();
 
   const currentLinks = await fetchPrivateRoomLinks(house, roomId, currentUser);
   const updatedLinks = currentLinks.filter((item, idx) => {
@@ -1410,6 +1454,7 @@ export async function deleteLinkFromPrivateRoom(house, roomId, linkIndexOrId, cu
  */
 export async function updateHouseRoomPrivacy(house, roomId, nextPrivacy, currentUser) {
   assertPrivateRoomOwner(house, roomId, currentUser);
+  assertWritesAllowed();
   if (nextPrivacy !== 'public' && nextPrivacy !== 'private') {
     throw new Error('Status privasi kamar harus "public" atau "private".');
   }
@@ -1513,6 +1558,7 @@ export async function updateHouseRoomPrivacy(house, roomId, nextPrivacy, current
  */
 export async function updateHouseTheme(house, { nama, tema, themeId, portalHorizon = null }) {
   assertFirestoreReady();
+  assertWritesAllowed();
   if (!house || house.isDemo) {
     throw new Error('Rumah demo bersifat baca-saja.');
   }
@@ -1609,6 +1655,7 @@ export async function updateHouseTheme(house, { nama, tema, themeId, portalHoriz
  */
 export async function updateHousePortalLangit(house, portalId, { label, target }) {
   assertFirestoreReady();
+  assertWritesAllowed();
   if (!house || house.isDemo) {
     throw new Error('Rumah demo bersifat baca-saja.');
   }
@@ -1644,4 +1691,233 @@ export async function updateHousePortalLangit(house, portalId, { label, target }
       [portalId]: nextPortalEntry,
     },
   };
+}
+
+// ============================================================================
+// PIN MEMORI PRIBADI LINTAS-RUMAH (`user_pins/{uid}` — 1 Dokumen / 1x Baca Sesi)
+// ============================================================================
+
+let userPinsCache = {
+  uid: null,
+  loaded: false,
+  pins: [],
+};
+
+export function clearUserPinsCache() {
+  userPinsCache = { uid: null, loaded: false, pins: [] };
+}
+
+export function getCachedUserPins(uid) {
+  if (!uid || !userPinsCache.loaded || userPinsCache.uid !== uid) return [];
+  return userPinsCache.pins;
+}
+
+function normalizePersonalPinItem(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const title = String(raw.title || '').trim().slice(0, LIMITS.maxTitleLength);
+  const houseSlug = sanitizeSlug(raw.houseSlug || '') || 'demo';
+  const slotId = String(raw.slotId || '').trim().slice(0, 64);
+  if (!title || !slotId) return null;
+
+  const urlCheck = validateHttpsUrl(raw.url || '', { allowEmpty: true });
+  const note = String(raw.note || '').trim().slice(0, LIMITS.maxPinNoteLength);
+
+  return {
+    id:
+      typeof raw.id === 'string' && raw.id.trim()
+        ? raw.id.trim().slice(0, 64)
+        : `pin-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    houseSlug,
+    slotId,
+    title,
+    url: urlCheck.ok ? urlCheck.value : '',
+    note,
+    createdAt: typeof raw.createdAt === 'number' ? raw.createdAt : Date.now(),
+  };
+}
+
+/**
+ * Validasi input Pin Memori Pribadi terhadap batas tier (`maxPersonalPins`) & panjang karakter.
+ */
+export function validatePersonalPinInput({
+  title,
+  url = '',
+  note = '',
+  currentTotalCount = 0,
+  maxPersonalPins = LIMITS.maxPersonalPinsPerUser,
+}) {
+  if (currentTotalCount >= maxPersonalPins) {
+    return {
+      ok: false,
+      error: `Kuota Pin Pribadi penuh (${currentTotalCount} / ${maxPersonalPins} pin). Hapus pin lama untuk menambah yang baru.`,
+    };
+  }
+
+  const cleanTitle = String(title || '').trim();
+  if (!cleanTitle) {
+    return { ok: false, error: 'Judul pin pribadi wajib diisi.' };
+  }
+  if (cleanTitle.length > LIMITS.maxTitleLength) {
+    return {
+      ok: false,
+      error: `Judul pin maksimal ${LIMITS.maxTitleLength} karakter.`,
+    };
+  }
+
+  const urlCheck = validateHttpsUrl(url, { allowEmpty: true });
+  if (!urlCheck.ok) {
+    return { ok: false, error: `URL opsional: ${urlCheck.error}` };
+  }
+
+  const cleanNote = String(note || '').trim();
+  if (cleanNote.length > LIMITS.maxPinNoteLength) {
+    return {
+      ok: false,
+      error: `Catatan / clue singkat maksimal ${LIMITS.maxPinNoteLength} karakter.`,
+    };
+  }
+
+  return {
+    ok: true,
+    value: {
+      title: cleanTitle,
+      url: urlCheck.value,
+      note: cleanNote,
+    },
+  };
+}
+
+/**
+ * Memuat seluruh Pin Memori Pribadi milik user dari 1 dokumen tunggal `user_pins/{uid}`
+ * maksimal 1x per sesi lalu menyimpannya di cache memori lokal (0 read untuk panggilan berikutnya).
+ */
+export async function loadUserPinsOnce(user, { forceRefresh = false } = {}) {
+  if (!user?.uid) {
+    clearUserPinsCache();
+    return [];
+  }
+
+  if (!forceRefresh && userPinsCache.loaded && userPinsCache.uid === user.uid) {
+    return userPinsCache.pins;
+  }
+
+  if (!isFirebaseConfigured() || !db) {
+    userPinsCache = { uid: user.uid, loaded: true, pins: [] };
+    return [];
+  }
+
+  const tier = resolveUserTier(user);
+  const ref = doc(db, USER_PINS_COLLECTION, user.uid);
+  trackRead(1);
+  const snap = await getDoc(ref);
+  const rawList = snap.exists() && Array.isArray(snap.data()?.pins) ? snap.data().pins : [];
+  const normalized = rawList
+    .map(normalizePersonalPinItem)
+    .filter(Boolean)
+    .slice(0, tier.maxPersonalPins);
+
+  userPinsCache = {
+    uid: user.uid,
+    loaded: true,
+    pins: normalized,
+  };
+  return normalized;
+}
+
+/**
+ * Menambahkan 1 Pin Memori Pribadi ke dokumen tunggal `user_pins/{uid}`
+ * dengan penegakan kuota `maxPersonalPins` sesuai Tier user.
+ */
+export async function addUserPersonalPin(
+  user,
+  { houseSlug, slotId, title, url = '', note = '' }
+) {
+  assertFirestoreReady();
+  assertWritesAllowed();
+  if (!user?.uid) {
+    throw new Error('Silakan login dengan Google untuk menyimpan Pin Pribadi.');
+  }
+
+  const cleanHouseSlug = sanitizeSlug(houseSlug || '') || 'demo';
+  const cleanSlotId = String(slotId || '').trim().slice(0, 64);
+  if (!cleanSlotId) {
+    throw new Error('Slot penyimpanan pin tidak valid.');
+  }
+
+  const tier = resolveUserTier(user);
+  const currentPins = await loadUserPinsOnce(user);
+  const check = validatePersonalPinInput({
+    title,
+    url,
+    note,
+    currentTotalCount: currentPins.length,
+    maxPersonalPins: tier.maxPersonalPins,
+  });
+
+  if (!check.ok) {
+    throw new Error(check.error);
+  }
+
+  const newPin = {
+    id: `pin-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    houseSlug: cleanHouseSlug,
+    slotId: cleanSlotId,
+    title: check.value.title,
+    url: check.value.url,
+    note: check.value.note,
+    createdAt: Date.now(),
+  };
+
+  const updatedPins = [...currentPins, newPin].slice(0, tier.maxPersonalPins);
+  const ref = doc(db, USER_PINS_COLLECTION, user.uid);
+  await setDoc(
+    ref,
+    {
+      uid: user.uid,
+      pins: updatedPins,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
+  trackWrite(1);
+
+  userPinsCache = {
+    uid: user.uid,
+    loaded: true,
+    pins: updatedPins,
+  };
+  return updatedPins;
+}
+
+/**
+ * Menghapus 1 Pin Memori Pribadi dari dokumen tunggal `user_pins/{uid}`.
+ */
+export async function deleteUserPersonalPin(user, pinId) {
+  assertFirestoreReady();
+  assertWritesAllowed();
+  if (!user?.uid) {
+    throw new Error('Silakan login terlebih dahulu.');
+  }
+
+  const currentPins = await loadUserPinsOnce(user);
+  const updatedPins = currentPins.filter((item) => item.id !== pinId);
+
+  const ref = doc(db, USER_PINS_COLLECTION, user.uid);
+  await setDoc(
+    ref,
+    {
+      uid: user.uid,
+      pins: updatedPins,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true }
+  );
+  trackWrite(1);
+
+  userPinsCache = {
+    uid: user.uid,
+    loaded: true,
+    pins: updatedPins,
+  };
+  return updatedPins;
 }

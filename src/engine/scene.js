@@ -41,7 +41,7 @@ export const WORLD_CONFIG = Object.freeze({
     maxX: 6.0,
     minZ: -9.5,
     maxZ: 0.0,
-    maxY: 7.8,
+    maxY: 8.2,
   },
   bounds: {
     minX: -10.5,
@@ -805,37 +805,37 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
   house.add(floor2Rug);
   walkableObjects.push(floor2Rug);
 
-  // Dinding Lantai 2 / Loteng (tinggi 3.25m dari y=4.15..7.40)
-  addWall(12.35, 3.25, 0.35, 0, 5.77, 0);
-  addWall(0.35, 3.25, 9.5, -6.0, 5.77, -4.75);
-  addWall(0.35, 3.25, 9.5, 6.0, 5.77, -4.75);
-  addWall(12.35, 3.25, 0.35, 0, 5.77, -9.5);
+  // Dinding Lantai 2 / Loteng (tinggi lega 3.65m dari y=4.15..7.80 agar label pintu tidak terpotong plafon)
+  addWall(12.35, 3.65, 0.35, 0, 5.97, 0);
+  addWall(0.35, 3.65, 9.5, -6.0, 5.97, -4.75);
+  addWall(0.35, 3.65, 9.5, 6.0, 5.97, -4.75);
+  addWall(12.35, 3.65, 0.35, 0, 5.97, -9.5);
 
   // Jendela panorama Lantai 2 (depan & belakang)
   [0, -9.5].forEach((wz) => {
     const loftWinFrame = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.25, 0.42), trimMat);
-    loftWinFrame.position.set(0, 5.85, wz);
+    loftWinFrame.position.set(0, 6.05, wz);
     house.add(loftWinFrame);
     obstacleObjects.push(loftWinFrame);
 
     const loftWinGlass = new THREE.Mesh(new THREE.BoxGeometry(2.55, 1.0, 0.45), glassMat);
-    loftWinGlass.position.set(0, 5.85, wz);
+    loftWinGlass.position.set(0, 6.05, wz);
     house.add(loftWinGlass);
     obstacleObjects.push(loftWinGlass);
   });
 
-  // Plafon Lantai 2 & Atap solid utuh di atas Lantai 2 (y = 7.42 & 9.0)
+  // Plafon Lantai 2 & Atap solid utuh di atas Lantai 2 (y = 7.82 & 9.44)
   const loftCeiling = new THREE.Mesh(
     new THREE.BoxGeometry(12.2, 0.16, 9.7),
     new THREE.MeshLambertMaterial({ color: 0xdfd3be })
   );
-  loftCeiling.position.set(0, 7.42, -4.75);
+  loftCeiling.position.set(0, 7.82, -4.75);
   house.add(loftCeiling);
   obstacleObjects.push(loftCeiling);
 
   const roofMat = new THREE.MeshLambertMaterial({ color: 0xb45309 });
   const roof = new THREE.Mesh(new THREE.ConeGeometry(9.8, 3.2, 4), roofMat);
-  roof.position.set(0, 9.04, -4.75);
+  roof.position.set(0, 9.44, -4.75);
   roof.rotation.y = Math.PI / 4;
   roof.scale.set(1.06, 1, 0.88);
   house.add(roof);
@@ -850,14 +850,14 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
       emissiveIntensity: 0.9,
     })
   );
-  loftLamp.position.set(0, 7.08, -4.8);
+  loftLamp.position.set(0, 7.46, -4.8);
   house.add(loftLamp);
 
   const loftLight = new THREE.PointLight(0xfff1d6, 1.05, 15);
-  loftLight.position.set(0, 6.72, -4.8);
+  loftLight.position.set(0, 7.1, -4.8);
   house.add(loftLight);
 
-  // 2 Pintu Kamar Lantai 2 (Kiri = Publik, Kanan = Privat)
+  // 2 Pintu Kamar Lantai 2 (Kiri = Publik, Kanan = Privat; labelY = 2.92 agar utuh di bawah plafon)
   const lantai2PublikDoor = createInteractiveRoomDoor({
     roomId: 'lantai2-publik',
     baseLabel: ROOM_DEFINITIONS['lantai2-publik'].shortLabel,
@@ -867,6 +867,7 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
     rotationY: Math.PI / 2,
     frameColor: 0x7c4a2d,
     doorColor: 0x0f766e,
+    labelY: 2.92,
     isInterior: true,
     registerInteractive: registerInteractiveGroup,
   });
@@ -882,6 +883,7 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
     rotationY: -Math.PI / 2,
     frameColor: 0x7c4a2d,
     doorColor: 0x7c2d12,
+    labelY: 2.92,
     isInterior: true,
     registerInteractive: registerInteractiveGroup,
   });

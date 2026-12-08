@@ -1,14 +1,23 @@
 /**
- * Modal UI Pop-up untuk menampilkan & mengelola isi slot/rak penyimpanan 3D.
+ * Modal UI Pop-up untuk menampilkan & mengelola isi slot/rak/kamar 3D (Fase v1.4.5).
  *
- * - Pemilik (`isOwner === true`): Menampilkan form "Tambah Tautan" (Judul + URL)
- *   dan tombol "Hapus" pada tiap item, dengan validasi wajib `https://`, batas
- *   karakter, dan batas kuota `LIMITS.maxLinksPerSlot` dari `src/config/limits.js`.
- * - Pengunjung / Demo (`isOwner === false`): Mode baca saja (Read-Only).
+ * Dilengkapi 2 Tab rapi:
+ * 1. "Tautan Rumah" (Default) — daftar tautan milik pemilik rumah (atau brankas
+ *    privat di sub-koleksi `private_rooms` bila dibuka oleh pemilik), lengkap dengan
+ *    form edit pemilik & switch privasi kamar.
+ * 2. "📌 Pin Pribadi Saya" — jangkar memori personal lintas-rumah yang tersimpan
+ *    di 1 dokumen tunggal `user_pins/{uid}` (maks. 1x baca per sesi, patuh kuota Tier).
+ *
+ * Mempertahankan proteksi jeda anti click-through (350ms) untuk layar sentuh HP.
  */
 
-import { LIMITS } from '../config/limits.js';
-import { validateLinkInput, verifyLinkWithServer } from '../config/rumah-store.js';
+import { LIMITS, resolveUserTier } from '../config/limits.js';
+import {
+  sanitizeSlug,
+  validateLinkInput,
+  validatePersonalPinInput,
+  verifyLinkWithServer,
+} from '../config/rumah-store.js';
 import { getSlotMetaById } from '../config/territories.js';
 
 const OPEN_CLICK_GUARD_MS = 350;
@@ -33,7 +42,7 @@ function getSafeHref(url) {
   } catch {
     // Abaikan URL tidak valid
   }
-  return '#';
+  return '';
 }
 
 function getSafeImageUrl(url) {
@@ -82,7 +91,7 @@ function ensureDialog() {
   dialogEl.id = 'modal-rak';
   dialogEl.setAttribute('aria-labelledby', 'modal-rak-title');
   dialogEl.className =
-    'm-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-slate-700/80 bg-slate-900/95 p-0 text-slate-100 shadow-2xl backdrop:bg-slate-950/70 backdrop:backdrop-blur-xs';
+    'm-auto w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-white/15 bg-slate-900/92 p-0 text-slate-100 shadow-2xl backdrop-blur-md backdrop:bg-slate-950/70 backdrop:backdrop-blur-xs';
 
   // Cegah ghost click / click-through pada seluruh isi modal & backdrop selama jeda buka awal
   dialogEl.addEventListener(
@@ -109,13 +118,7 @@ function ensureDialog() {
 }
 
 /**
- * Membuka modal daftar tautan untuk ID slot tertentu.
- * @param {object} options
- * @param {string} options.slotId - 'rak-utama' | 'meja-kerja' | 'papan-taman'
- * @param {object} options.house - Data rumah yang sedang aktif
- * @param {boolean} options.isOwner - Apakah user login adalah pemilik rumah
- * @param {(slotId: string, payload: { title: string, url: string }) => Promise<object>} [options.onAddLink]
- * @param {(slotId: string, linkIdOrIndex: string | number) => Promise<object>} [options.onDeleteLink]
+ * Membuka modal daftar tautan & Pin Memori Pribadi untuk ID slot/kamar tertentu.
  */
 export function openModalRak({
   slotId,
@@ -123,25 +126,42 @@ export function openModalRak({
   isOwner = false,
   isRoom = false,
   roomPrivacy = 'public',
+  currentUser = null,
+  initialPersonalPins = [],
   loadPrivateLinks = null,
+  loadPersonalPins = null,
   onAddLink = null,
   onDeleteLink = null,
   onTogglePrivacy = null,
+  onAddPersonalPin = null,
+  onDeletePersonalPin = null,
 }) {
   const dialog = ensureDialog();
   let activeHouse = house;
+  let activeTab = 'house'; // 'house' | 'pins'
   let activePrivacy = isRoom ? (roomPrivacy === 'private' ? 'private' : 'public') : 'public';
   let privateLinks = [];
+  let allPersonalPins = Array.isArray(initialPersonalPins) ? initialPersonalPins : [];
   let isLoadingPrivate = Boolean(isRoom && activePrivacy === 'private' && isOwner && loadPrivateLinks);
+  let isLoadingPins = Boolean(currentUser && loadPersonalPins && allPersonalPins.length === 0);
   let isTogglingPrivacy = false;
   let feedbackMsg = '';
   let feedbackTone = 'info';
+
+  const houseSlugKey = sanitizeSlug(house?.slug || '') || 'demo';
+  const userTier = resolveUserTier(currentUser);
 
   function getActiveLinks() {
     if (isRoom && activePrivacy === 'private') {
       return Array.isArray(privateLinks) ? privateLinks : [];
     }
     return Array.isArray(activeHouse?.slots?.[slotId]) ? activeHouse.slots[slotId] : [];
+  }
+
+  function getSlotPersonalPins() {
+    return allPersonalPins.filter(
+      (pin) => (sanitizeSlug(pin.houseSlug || '') || 'demo') === houseSlugKey && pin.slotId === slotId
+    );
   }
 
   function render() {
@@ -152,9 +172,20 @@ export function openModalRak({
     const visibleLinks = rawLinks.slice(0, LIMITS.maxLinksPerSlot);
     const isQuotaFull = visibleLinks.length >= LIMITS.maxLinksPerSlot;
 
+    const slotPins = getSlotPersonalPins();
+    const totalPinsCount = allPersonalPins.length;
+    const isPinQuotaFull = totalPinsCount >= userTier.maxPersonalPins;
+
+    const feedbackClass =
+      feedbackTone === 'error'
+        ? 'border-rose-500/40 bg-rose-500/15 text-rose-200'
+        : feedbackTone === 'success'
+          ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
+          : 'border-slate-700 bg-slate-800/80 text-slate-200';
+
     const linksMarkup = visibleLinks
       .map((item, idx) => {
-        const safeHref = getSafeHref(item.url);
+        const safeHref = getSafeHref(item.url) || '#';
         const safeThumb = getSafeImageUrl(item.imageUrl);
         const categoryBadge = item.category
           ? `<span class="inline-block rounded-md border border-slate-600/80 bg-slate-900/80 px-2 py-0.5 text-[11px] font-medium text-emerald-300">${escapeHtml(item.category)}</span>`
@@ -217,15 +248,60 @@ export function openModalRak({
       })
       .join('');
 
-    const feedbackClass =
-      feedbackTone === 'error'
-        ? 'border-rose-500/40 bg-rose-500/15 text-rose-200'
-        : feedbackTone === 'success'
-          ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
-          : 'border-slate-700 bg-slate-800/80 text-slate-200';
+    const pinsMarkup = slotPins
+      .map((pin) => {
+        const safeHref = getSafeHref(pin.url);
+        return `
+        <li class="flex items-stretch gap-2">
+          <div class="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-xl border border-violet-400/35 bg-violet-500/10 p-3">
+            <div class="min-w-0 flex-1 space-y-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="rounded-md border border-violet-400/40 bg-violet-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-violet-200">
+                  📌 Pin Saya
+                </span>
+                <span class="truncate text-sm font-semibold text-white">
+                  ${escapeHtml(pin.title)}
+                </span>
+              </div>
+              ${
+                pin.note
+                  ? `<p class="text-xs leading-relaxed text-slate-200/95">${escapeHtml(pin.note)}</p>`
+                  : ''
+              }
+              ${
+                safeHref
+                  ? `<p class="truncate font-mono text-[11px] text-sky-300/90">${escapeHtml(safeHref)}</p>`
+                  : ''
+              }
+            </div>
+            ${
+              safeHref
+                ? `<a
+                    href="${escapeHtml(safeHref)}"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="shrink-0 rounded-lg bg-violet-400 px-2.5 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-violet-300"
+                  >
+                    Buka ↗
+                  </a>`
+                : ''
+            }
+          </div>
+          <button
+            type="button"
+            data-delete-pin="${escapeHtml(pin.id)}"
+            title="Hapus pin pribadi ini"
+            class="shrink-0 cursor-pointer rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/25 hover:text-rose-100 disabled:opacity-50"
+          >
+            Hapus
+          </button>
+        </li>`;
+      })
+      .join('');
 
-    const ownerFormMarkup = isOwner
-      ? `
+    const ownerFormMarkup =
+      activeTab === 'house' && isOwner
+        ? `
       <section class="border-t border-slate-800 bg-slate-950/45 px-5 py-4">
         <div class="mb-2.5 flex items-center justify-between gap-2">
           <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-300">
@@ -284,15 +360,83 @@ export function openModalRak({
               </form>`
         }
       </section>`
-      : '';
+        : '';
 
-    const footerNote = activeHouse?.isDemo
-      ? 'Rumah Demo (Read-Only) • Login & Buat Rumah untuk mengedit'
-      : isOwner
-        ? isPrivateMode
-          ? 'Mode Pemilik • Disimpan terpisah di sub-koleksi private_rooms'
-          : 'Mode Pemilik • Perubahan tersimpan ke Firestore'
-        : `Rumah Publik milik ${escapeHtml(activeHouse?.ownerName || 'Pemilik')} (Read-Only)`;
+    const pinFormMarkup =
+      activeTab === 'pins' && currentUser
+        ? `
+      <section class="border-t border-slate-800 bg-slate-950/45 px-5 py-4">
+        <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-violet-300">
+            📌 Tambah Pin Memori Pribadi
+          </h3>
+          <span class="text-[11px] text-slate-400">
+            Total Pin: <strong class="text-violet-200">${totalPinsCount} / ${userTier.maxPersonalPins}</strong> (Tier ${escapeHtml(userTier.label)})
+          </span>
+        </div>
+
+        ${
+          isPinQuotaFull
+            ? `<p class="rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs text-amber-200">
+                Kuota Pin Pribadi Tier ${escapeHtml(userTier.label)} (${userTier.maxPersonalPins} pin) sudah penuh. Hapus pin lama untuk menambah yang baru.
+              </p>`
+            : `<form id="form-add-pin" class="space-y-2" novalidate>
+                <div class="grid gap-2 sm:grid-cols-2">
+                  <input
+                    id="input-pin-title"
+                    name="title"
+                    type="text"
+                    required
+                    maxlength="${LIMITS.maxTitleLength}"
+                    placeholder="Judul pin / pengingat (maks. ${LIMITS.maxTitleLength} kar)"
+                    class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-400/30"
+                  />
+                  <input
+                    id="input-pin-url"
+                    name="url"
+                    type="url"
+                    maxlength="${LIMITS.maxUrlLength}"
+                    placeholder="URL opsional (wajib https://)"
+                    class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-400/30"
+                  />
+                </div>
+                <div>
+                  <input
+                    id="input-pin-note"
+                    name="note"
+                    type="text"
+                    maxlength="${LIMITS.maxPinNoteLength}"
+                    placeholder="Catatan / clue memori singkat (opsional, maks. ${LIMITS.maxPinNoteLength} karakter)"
+                    class="w-full rounded-xl border border-slate-700/80 bg-slate-900 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-400/30"
+                  />
+                </div>
+                <div class="flex items-center justify-between gap-2 pt-0.5">
+                  <span class="text-[10px] text-slate-400">Hanya terlihat oleh akun Anda sendiri.</span>
+                  <button
+                    id="btn-submit-pin"
+                    type="submit"
+                    class="cursor-pointer rounded-lg bg-violet-400 px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-violet-300 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    + Simpan Pin
+                  </button>
+                </div>
+              </form>`
+        }
+      </section>`
+        : '';
+
+    const footerNote =
+      activeTab === 'pins'
+        ? currentUser
+          ? `Pin Pribadi tersimpan di 1 dokumen user_pins • Tier ${escapeHtml(userTier.label)}`
+          : 'Login Google di pojok kanan atas untuk menyimpan Pin Pribadi lintas-rumah'
+        : activeHouse?.isDemo
+          ? 'Rumah Demo (Read-Only) • Login & Buat Rumah untuk mengedit'
+          : isOwner
+            ? isPrivateMode
+              ? 'Mode Pemilik • Disimpan terpisah di sub-koleksi private_rooms'
+              : 'Mode Pemilik • Perubahan tersimpan ke Firestore'
+            : `Rumah Publik milik ${escapeHtml(activeHouse?.ownerName || 'Pemilik')} (Read-Only)`;
 
     const privacyBadge = isRoom
       ? isPrivateMode
@@ -301,7 +445,7 @@ export function openModalRak({
       : '';
 
     const privacyControlBar =
-      isRoom && isOwner && onTogglePrivacy
+      activeTab === 'house' && isRoom && isOwner && onTogglePrivacy
         ? `
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 bg-slate-950/45 px-5 py-2.5">
           <div class="text-[11px] text-slate-300">
@@ -331,6 +475,54 @@ export function openModalRak({
           </button>
         </div>`
         : '';
+
+    let mainBodyMarkup = '';
+    if (activeTab === 'house') {
+      mainBodyMarkup = isLoadingPrivate
+        ? `<div class="flex flex-col items-center justify-center gap-2 py-8 text-center text-xs text-amber-200">
+            <span class="h-5 w-5 animate-spin rounded-full border-2 border-amber-400 border-t-transparent"></span>
+            <span>Memuat brankas tautan privat khusus pemilik...</span>
+          </div>`
+        : `<ul class="space-y-2.5">
+            ${
+              linksMarkup ||
+              `<li class="rounded-xl border border-dashed border-slate-700 p-4 text-center text-xs text-slate-400">
+                ${
+                  isOwner
+                    ? isPrivateMode
+                      ? 'Kamar privat ini masih kosong. Tautan yang ditambahkan akan tersimpan terpisah khusus untuk Anda.'
+                      : 'Rak/kamar ini masih kosong. Tambahkan tautan pertama Anda lewat formulir di bawah.'
+                    : 'Belum ada tautan yang disimpan di ruang ini.'
+                }
+              </li>`
+            }
+          </ul>`;
+    } else if (!currentUser) {
+      mainBodyMarkup = `
+        <div class="space-y-2.5 rounded-2xl border border-violet-400/35 bg-violet-500/10 p-5 text-center">
+          <div class="text-2xl" aria-hidden="true">📌</div>
+          <p class="text-sm font-bold text-white">Login Diperlukan untuk Pin Pribadi</p>
+          <p class="text-xs leading-relaxed text-slate-300">
+            Silakan <strong>Login Google</strong> terlebih dahulu di pojok kanan atas agar Anda dapat menaruh catatan &amp; tautan pribadi di rak atau kamar publik milik siapa saja sebagai jangkar memori personal.
+          </p>
+        </div>`;
+    } else if (isLoadingPins) {
+      mainBodyMarkup = `
+        <div class="flex flex-col items-center justify-center gap-2 py-8 text-center text-xs text-violet-200">
+          <span class="h-5 w-5 animate-spin rounded-full border-2 border-violet-400 border-t-transparent"></span>
+          <span>Memuat Pin Memori Pribadi Anda...</span>
+        </div>`;
+    } else {
+      mainBodyMarkup = `
+        <ul class="space-y-2.5">
+          ${
+            pinsMarkup ||
+            `<li class="rounded-xl border border-dashed border-violet-400/35 bg-violet-500/5 p-4 text-center text-xs text-slate-300">
+              Belum ada Pin Pribadi Anda di slot <strong>${escapeHtml(meta.name)}</strong> pada rumah ini. Tambahkan catatan/tautan memori pribadi Anda di bawah!
+            </li>`
+          }
+        </ul>`;
+    }
 
     dialog.innerHTML = `
       <div class="flex max-h-[88dvh] flex-col">
@@ -365,6 +557,48 @@ export function openModalRak({
           </button>
         </header>
 
+        <!-- Tab Switcher: Tautan Rumah vs Pin Pribadi Saya -->
+        <nav
+          role="tablist"
+          aria-label="Tipe konten slot"
+          class="grid grid-cols-2 gap-1.5 border-b border-slate-800 bg-slate-950/55 px-5 py-2.5"
+        >
+          <button
+            type="button"
+            role="tab"
+            data-rak-tab="house"
+            aria-selected="${activeTab === 'house'}"
+            class="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition active:scale-[0.99] ${
+              activeTab === 'house'
+                ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-100 shadow-sm'
+                : 'border-white/10 bg-slate-900/45 text-slate-300 hover:border-white/25 hover:text-white'
+            }"
+          >
+            <span aria-hidden="true">📚</span>
+            <span>Tautan Rumah</span>
+            <span class="rounded-full bg-slate-950/60 px-1.5 py-0.5 text-[10px]">${visibleLinks.length}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            data-rak-tab="pins"
+            aria-selected="${activeTab === 'pins'}"
+            class="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition active:scale-[0.99] ${
+              activeTab === 'pins'
+                ? 'border-violet-400/55 bg-violet-500/20 text-violet-100 shadow-sm'
+                : 'border-white/10 bg-slate-900/45 text-slate-300 hover:border-white/25 hover:text-white'
+            }"
+          >
+            <span aria-hidden="true">📌</span>
+            <span>Pin Pribadi Saya</span>
+            ${
+              currentUser
+                ? `<span class="rounded-full bg-slate-950/60 px-1.5 py-0.5 text-[10px]">${slotPins.length}</span>`
+                : ''
+            }
+          </button>
+        </nav>
+
         ${privacyControlBar}
 
         <div
@@ -376,30 +610,11 @@ export function openModalRak({
               ? `<p class="mb-3 rounded-xl border px-3 py-2 text-xs ${feedbackClass}" role="status">${escapeHtml(feedbackMsg)}</p>`
               : ''
           }
-          ${
-            isLoadingPrivate
-              ? `<div class="flex flex-col items-center justify-center gap-2 py-8 text-center text-xs text-amber-200">
-                  <span class="h-5 w-5 animate-spin rounded-full border-2 border-amber-400 border-t-transparent"></span>
-                  <span>Memuat brankas tautan privat khusus pemilik...</span>
-                </div>`
-              : `<ul class="space-y-2.5">
-                  ${
-                    linksMarkup ||
-                    `<li class="rounded-xl border border-dashed border-slate-700 p-4 text-center text-xs text-slate-400">
-                      ${
-                        isOwner
-                          ? isPrivateMode
-                            ? 'Kamar privat ini masih kosong. Tautan yang ditambahkan akan tersimpan terpisah khusus untuk Anda.'
-                            : 'Rak/kamar ini masih kosong. Tambahkan tautan pertama Anda lewat formulir di bawah.'
-                          : 'Belum ada tautan yang disimpan di ruang ini.'
-                      }
-                    </li>`
-                  }
-                </ul>`
-          }
+          ${mainBodyMarkup}
         </div>
 
         ${ownerFormMarkup}
+        ${pinFormMarkup}
 
         <footer class="flex items-center justify-between gap-3 border-t border-slate-800 bg-slate-900/70 px-5 py-3.5">
           <span class="text-[11px] text-slate-400">${footerNote}</span>
@@ -418,7 +633,17 @@ export function openModalRak({
       btn.addEventListener('click', () => dialog.close());
     });
 
-    if (isRoom && isOwner && onTogglePrivacy) {
+    dialog.querySelectorAll('[data-rak-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextTab = btn.getAttribute('data-rak-tab') === 'pins' ? 'pins' : 'house';
+        if (nextTab === activeTab) return;
+        activeTab = nextTab;
+        feedbackMsg = '';
+        render();
+      });
+    });
+
+    if (activeTab === 'house' && isRoom && isOwner && onTogglePrivacy) {
       dialog.querySelector('#btn-toggle-room-privacy')?.addEventListener('click', async () => {
         const nextPrivacy = activePrivacy === 'private' ? 'public' : 'private';
         isTogglingPrivacy = true;
@@ -447,7 +672,7 @@ export function openModalRak({
       });
     }
 
-    // Fallback rapi bila URL gambar eksternal gagal dimuat (404 / non-gambar / hotlink ditolak)
+    // Fallback rapi bila URL gambar eksternal gagal dimuat
     dialog.querySelectorAll('img[data-thumb-img]').forEach((img) => {
       img.addEventListener(
         'error',
@@ -461,7 +686,7 @@ export function openModalRak({
       );
     });
 
-    if (isOwner && onAddLink) {
+    if (activeTab === 'house' && isOwner && onAddLink) {
       const form = dialog.querySelector('#form-add-link');
       const submitBtn = dialog.querySelector('#btn-submit-link');
 
@@ -544,7 +769,7 @@ export function openModalRak({
       });
     }
 
-    if (isOwner && onDeleteLink) {
+    if (activeTab === 'house' && isOwner && onDeleteLink) {
       dialog.querySelectorAll('[data-delete-link]').forEach((btn) => {
         btn.addEventListener('click', async () => {
           const linkId = btn.getAttribute('data-delete-link');
@@ -567,6 +792,94 @@ export function openModalRak({
             render();
           } catch (err) {
             feedbackMsg = err?.message || 'Gagal menghapus tautan.';
+            feedbackTone = 'error';
+            render();
+          }
+        });
+      });
+    }
+
+    if (activeTab === 'pins' && currentUser && onAddPersonalPin) {
+      const pinForm = dialog.querySelector('#form-add-pin');
+      const pinSubmitBtn = dialog.querySelector('#btn-submit-pin');
+
+      pinForm?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const formData = new FormData(pinForm);
+        const title = String(formData.get('title') || '');
+        const url = String(formData.get('url') || '');
+        const note = String(formData.get('note') || '');
+
+        const check = validatePersonalPinInput({
+          title,
+          url,
+          note,
+          currentTotalCount: allPersonalPins.length,
+          maxPersonalPins: userTier.maxPersonalPins,
+        });
+
+        if (!check.ok) {
+          feedbackMsg = check.error;
+          feedbackTone = 'error';
+          render();
+          return;
+        }
+
+        if (pinSubmitBtn) {
+          pinSubmitBtn.disabled = true;
+          pinSubmitBtn.textContent = check.value.url ? 'Memeriksa URL...' : 'Menyimpan...';
+        }
+
+        try {
+          let verifiedUrl = check.value.url;
+          if (verifiedUrl) {
+            const serverCheck = await verifyLinkWithServer(verifiedUrl);
+            if (!serverCheck.ok) {
+              feedbackMsg = serverCheck.error || 'URL pin ditolak pemeriksaan keamanan.';
+              feedbackTone = 'error';
+              render();
+              return;
+            }
+            verifiedUrl = serverCheck.url || verifiedUrl;
+          }
+
+          if (pinSubmitBtn) {
+            pinSubmitBtn.textContent = 'Menyimpan...';
+          }
+
+          allPersonalPins = await onAddPersonalPin({
+            houseSlug: houseSlugKey,
+            slotId,
+            title: check.value.title,
+            url: verifiedUrl,
+            note: check.value.note,
+          });
+          feedbackMsg = '📌 Pin Pribadi berhasil disimpan ke dokumen pribadi Anda.';
+          feedbackTone = 'success';
+          render();
+        } catch (err) {
+          feedbackMsg = err?.message || 'Gagal menyimpan Pin Pribadi ke Firestore.';
+          feedbackTone = 'error';
+          render();
+        }
+      });
+    }
+
+    if (activeTab === 'pins' && currentUser && onDeletePersonalPin) {
+      dialog.querySelectorAll('[data-delete-pin]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const pinId = btn.getAttribute('data-delete-pin');
+          if (!pinId) return;
+          btn.disabled = true;
+          btn.textContent = '...';
+
+          try {
+            allPersonalPins = await onDeletePersonalPin(pinId);
+            feedbackMsg = 'Pin Pribadi berhasil dihapus.';
+            feedbackTone = 'info';
+            render();
+          } catch (err) {
+            feedbackMsg = err?.message || 'Gagal menghapus Pin Pribadi.';
             feedbackTone = 'error';
             render();
           }
@@ -598,6 +911,23 @@ export function openModalRak({
       })
       .finally(() => {
         isLoadingPrivate = false;
+        if (dialog.open) {
+          render();
+        }
+      });
+  }
+
+  // Ambil cache Pin Pribadi (maks. 1x baca per sesi) bila user login
+  if (isLoadingPins && loadPersonalPins) {
+    loadPersonalPins()
+      .then((pins) => {
+        allPersonalPins = Array.isArray(pins) ? pins : [];
+      })
+      .catch(() => {
+        // Jangan ganggu tab utama bila user_pins rules belum dipasang; error tampil saat user simpan pin
+      })
+      .finally(() => {
+        isLoadingPins = false;
         if (dialog.open) {
           render();
         }

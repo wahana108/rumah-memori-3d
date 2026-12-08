@@ -2,7 +2,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Koleksi Utama Rumah
+    // 1. Koleksi Utama Rumah
     match /rumah_users/{houseId} {
       // Boleh baca jika dokumen belum ada (cek slug), bersifat publik, atau milik sendiri
       allow read: if resource == null
@@ -103,7 +103,83 @@ service cloud.firestore {
       }
     }
 
-    // Tolak semua akses ke koleksi lain secara default
+    // 2. Koleksi Pin Memori Pribadi (1 dokumen per user, terkunci HANYA untuk pemilik UID)
+    match /user_pins/{userId} {
+      function isAuthenticated() {
+        return request.auth != null;
+      }
+
+      function isOwner(uid) {
+        return isAuthenticated() && request.auth.uid == uid;
+      }
+
+      function uidUnchanged(uid) {
+        return request.resource.data.uid is string &&
+          request.resource.data.uid == uid &&
+          request.resource.data.uid == request.auth.uid;
+      }
+
+      function uidNotModified() {
+        return resource.data.uid == request.auth.uid &&
+          request.resource.data.uid == resource.data.uid;
+      }
+
+      function isValidPinUrl(url) {
+        return url is string &&
+          (
+            url == '' ||
+            (url.size() <= 500 && url.matches('^https://[^\\s/]+(/.*)?$'))
+          );
+      }
+
+      function isValidPinItem(pin) {
+        return pin is map &&
+          pin.keys().hasAll(['id', 'houseSlug', 'slotId', 'title', 'url', 'note', 'createdAt']) &&
+          pin.keys().hasOnly(['id', 'houseSlug', 'slotId', 'title', 'url', 'note', 'createdAt']) &&
+          pin.id is string && pin.id.size() >= 1 && pin.id.size() <= 64 &&
+          pin.houseSlug is string && pin.houseSlug.size() >= 1 && pin.houseSlug.size() <= 40 &&
+            pin.houseSlug.matches('^[a-z0-9-]+$') &&
+          pin.slotId is string && pin.slotId.size() >= 1 && pin.slotId.size() <= 64 &&
+          pin.title is string && pin.title.size() >= 1 && pin.title.size() <= 80 &&
+          isValidPinUrl(pin.url) &&
+          pin.note is string && pin.note.size() <= 160 &&
+          (
+            ((pin.createdAt is int || pin.createdAt is float) && pin.createdAt >= 0) ||
+            pin.createdAt is timestamp
+          );
+      }
+
+      function isValidUserPinsDoc(data, uid) {
+        return data.keys().hasAll(['uid', 'pins', 'updatedAt']) &&
+          data.keys().hasOnly(['uid', 'pins', 'updatedAt']) &&
+          uidUnchanged(uid) &&
+          data.pins is list &&
+          data.pins.size() <= 200 &&
+          (
+            data.pins.size() == 0 ||
+            (
+              isValidPinItem(data.pins[0]) &&
+              (data.pins.size() == 1 || isValidPinItem(data.pins[data.pins.size() - 1]))
+            )
+          ) &&
+          data.updatedAt is timestamp &&
+          data.updatedAt == request.time;
+      }
+
+      allow get: if isOwner(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        isValidUserPinsDoc(request.resource.data, userId);
+
+      allow update: if isOwner(userId) &&
+        uidNotModified() &&
+        isValidUserPinsDoc(request.resource.data, userId);
+
+      allow delete: if isOwner(userId);
+    }
+
+    // 3. Tolak semua akses ke koleksi lain secara default
     match /{document=**} {
       allow read, write: if false;
     }

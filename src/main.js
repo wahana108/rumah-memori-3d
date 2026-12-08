@@ -23,6 +23,7 @@ import { openModalGerbang, isModalGerbangOpen } from './ui/modal-gerbang.js';
 import { openModalTema, isModalTemaOpen } from './ui/modal-tema.js';
 import { openModalLangit, isModalLangitOpen } from './ui/modal-langit.js';
 import { openModalHorizon, isModalHorizonOpen } from './ui/modal-horizon.js';
+import { openModalAdmin, isModalAdminOpen } from './ui/modal-admin.js';
 import {
   openModalJelajah,
   openNeighborIslandModal,
@@ -32,13 +33,18 @@ import { initAuthBar, isCreateHouseDialogOpen } from './ui/auth-bar.js';
 import {
   addLinkToHouseSlot,
   addLinkToPrivateRoom,
+  addUserPersonalPin,
   clearPrivateRoomsCache,
+  clearUserPinsCache,
   createDemoHouse,
   deleteLinkFromHouseSlot,
   deleteLinkFromPrivateRoom,
+  deleteUserPersonalPin,
   ensureLegacyHousePublic,
   fetchHouseBySlug,
   fetchPrivateRoomLinks,
+  getCachedUserPins,
+  loadUserPinsOnce,
   sanitizeSlug,
   updateHouseGerbang,
   updateHousePortalHorizon,
@@ -112,6 +118,7 @@ const isModalOpen = () =>
   isModalLangitOpen() ||
   isModalHorizonOpen() ||
   isModalJelajahOpen() ||
+  isModalAdminOpen() ||
   isCreateHouseDialogOpen();
 
 const getActiveThemeId = () =>
@@ -594,6 +601,9 @@ const buildingRaycaster = setupRaycaster({
       slotId,
       house: currentHouse,
       isOwner: isCurrentUserOwner(),
+      currentUser,
+      initialPersonalPins: getCachedUserPins(currentUser?.uid),
+      loadPersonalPins: () => loadUserPinsOnce(currentUser),
       async onAddLink(targetSlotId, payload) {
         const updated = await addLinkToHouseSlot(currentHouse, targetSlotId, payload);
         currentHouse = updated;
@@ -603,6 +613,12 @@ const buildingRaycaster = setupRaycaster({
         const updated = await deleteLinkFromHouseSlot(currentHouse, targetSlotId, linkKey);
         currentHouse = updated;
         return updated;
+      },
+      async onAddPersonalPin(pinPayload) {
+        return addUserPersonalPin(currentUser, pinPayload);
+      },
+      async onDeletePersonalPin(pinId) {
+        return deleteUserPersonalPin(currentUser, pinId);
       },
     });
   },
@@ -685,6 +701,9 @@ const buildingRaycaster = setupRaycaster({
       isOwner: ownerMode,
       isRoom: true,
       roomPrivacy: privacy,
+      currentUser,
+      initialPersonalPins: getCachedUserPins(currentUser?.uid),
+      loadPersonalPins: () => loadUserPinsOnce(currentUser),
       async loadPrivateLinks(targetRoomId) {
         return fetchPrivateRoomLinks(currentHouse, targetRoomId, currentUser);
       },
@@ -721,6 +740,12 @@ const buildingRaycaster = setupRaycaster({
         );
         return result;
       },
+      async onAddPersonalPin(pinPayload) {
+        return addUserPersonalPin(currentUser, pinPayload);
+      },
+      async onDeletePersonalPin(pinId) {
+        return deleteUserPersonalPin(currentUser, pinId);
+      },
     });
   },
   onTapFloor(point) {
@@ -742,8 +767,15 @@ const authBar = initAuthBar({
   onAuthStateChange(user) {
     if (!user || user.uid !== currentUser?.uid) {
       clearPrivateRoomsCache();
+      clearUserPinsCache();
     }
     currentUser = user;
+    if (user) {
+      // Muat dokumen tunggal `user_pins/{uid}` maksimal 1x per sesi lalu simpan di cache memori
+      loadUserPinsOnce(user).catch(() => {
+        // Abaikan diam-diam saat awal login bila rules user_pins belum dipasang
+      });
+    }
     const urlSlug = getSlugFromUrl();
     if (user && urlSlug && currentHouse.isDemo) {
       loadHouseFromUrl();
@@ -754,9 +786,12 @@ const authBar = initAuthBar({
   },
   onHouseCreated(createdHouse) {
     currentHouse = createdHouse;
+    demoThemeOverride = '';
     activeTerritoryId = 'rumah';
+    activeStage = 'building';
     const nextUrl = `${window.location.pathname}?rumah=${encodeURIComponent(createdHouse.slug)}`;
-    window.history.pushState({ slug: createdHouse.slug }, '', nextUrl);
+    window.history.pushState({ slug: createdHouse.slug, demoTema: '' }, '', nextUrl);
+    controls.resetPosition();
     syncHouseVisualsAndHUD();
     authBar.refreshUI();
   },
@@ -770,10 +805,29 @@ const authBar = initAuthBar({
         currentHouse = updated;
         demoThemeOverride = '';
         syncHouseVisualsAndHUD();
-        authBar.refreshUI();
+        authBar.syncUpdatedHouse(updated);
         showToast('Tema lingkungan & tampilan rumah berhasil diperbarui!', 'success');
         return updated;
       },
+    });
+  },
+  onOpenAdminPanel() {
+    openModalAdmin({
+      user: currentUser,
+      userHouses: authBar.getUserHouses(),
+      onHouseCreated(createdHouse) {
+        authBar.addHouseToCache(createdHouse);
+        currentHouse = createdHouse;
+        demoThemeOverride = '';
+        activeTerritoryId = 'rumah';
+        activeStage = 'building';
+        const nextUrl = `${window.location.pathname}?rumah=${encodeURIComponent(createdHouse.slug)}`;
+        window.history.pushState({ slug: createdHouse.slug, demoTema: '' }, '', nextUrl);
+        controls.resetPosition();
+        syncHouseVisualsAndHUD();
+        authBar.refreshUI();
+      },
+      onToast: showToast,
     });
   },
   onToast: showToast,

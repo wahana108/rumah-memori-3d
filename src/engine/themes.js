@@ -223,6 +223,7 @@ export function createInteractiveRoomDoor({
   rotationY = 0,
   frameColor = 0x57534e,
   doorColor = 0x854d0e,
+  labelY = 2.92,
   isInterior = false,
   registerInteractive,
 }) {
@@ -310,8 +311,8 @@ export function createInteractiveRoomDoor({
 
   group.add(doorPivot);
 
-  const labelSprite = createThemeLabelSprite(`🔓 ${baseLabel}`, '#10b981', 2.45, 0.56, true);
-  labelSprite.position.set(0, 3.12, 0.16);
+  const labelSprite = createThemeLabelSprite(`🔓 ${baseLabel}`, '#10b981', 2.38, 0.52, true);
+  labelSprite.position.set(0, labelY, 0.22);
   group.add(labelSprite);
 
   const registered = registerInteractive(group, {
@@ -481,7 +482,7 @@ function buildBalonAngkasaEnvironment(walkableObjects) {
 
   // Balon Udara Raksasa di atas atap Lantai 2 rumah (mengayun halus di animasi)
   const balloonPivot = new THREE.Group();
-  balloonPivot.position.set(0, 18.4, -4.6);
+  balloonPivot.position.set(0, 18.8, -4.6);
 
   const balloonTex = createBalloonStripeTexture();
   const envelopeMat = new THREE.MeshStandardMaterial({
@@ -580,7 +581,7 @@ function buildBalonAngkasaEnvironment(walkableObjects) {
   return {
     group,
     update(elapsedTime) {
-      balloonPivot.position.y = 18.4 + Math.sin(elapsedTime * 1.1) * 0.35;
+      balloonPivot.position.y = 18.8 + Math.sin(elapsedTime * 1.1) * 0.35;
       balloonPivot.rotation.z = Math.sin(elapsedTime * 0.7) * 0.025;
       burnerFlame.scale.y = 1.2 + Math.sin(elapsedTime * 8.0) * 0.22;
 
