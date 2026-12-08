@@ -1,16 +1,21 @@
 /**
- * Panel Parameter Admin (Khusus akun terdaftar pada `VITE_ADMIN_EMAILS`) — Fase v1.4.5.
+ * Panel Parameter Admin (Khusus akun terdaftar pada `VITE_ADMIN_EMAILS`) — Fase v1.4.6.
  *
  * Fitur:
- * 1. Ringkasan Akun Admin (email aktif, status badge Admin, jumlah rumah & pin sesi).
- * 2. Tabel Preset Tier (default, supporter, patron, admin) langsung dari `src/config/limits.js`.
- * 3. Formulir Cepat Buat Rumah Khusus Admin (pilih tema apa saja sesuai kuota tier admin).
- * 4. Status Kuota Sesi & Sakelar Mode Darurat Read-Only (Global Circuit Breaker).
+ * Tab 1 — Ringkasan & Kuota:
+ *   1. Ringkasan Akun Admin (email aktif, status badge Admin, jumlah rumah & pin sesi).
+ *   2. Tabel Preset Tier (default, supporter, patron, admin) langsung dari `src/config/limits.js`.
+ *   3. Formulir Cepat Buat Rumah Khusus Admin (pilih tema apa saja sesuai kuota tier admin).
+ *   4. Status Kuota Sesi & Sakelar Mode Darurat Read-Only (Global Circuit Breaker).
+ * Tab 2 — Kelola User (Live `user_profiles/{uid}`):
+ *   - Pencarian user berdasarkan email/nama (dibatasi maksimal 20 user per muat agar hemat Read).
+ *   - Ubah dropdown Tier (`default`, `supporter`, `patron`, `admin`) & Custom Limit Rumah langsung dari UI.
  */
 
 import {
   LIMITS,
   USER_TIERS,
+  VALID_TIER_IDS,
   getUserPrimaryEmail,
   isAdminEmail,
   isReadOnlyEmergencyMode,
@@ -19,10 +24,12 @@ import {
 } from '../config/limits.js';
 import {
   createUserHouse,
+  fetchAdminUserProfiles,
   generateSuggestedSlug,
   getCachedUserPins,
   getSessionQuotaMetrics,
   sanitizeSlug,
+  updateAdminUserProfileTier,
 } from '../config/rumah-store.js';
 import {
   DEFAULT_THEME_ID,
@@ -74,12 +81,14 @@ function ensureDialog() {
  * @param {import('firebase/auth').User | null} options.user
  * @param {object[]} [options.userHouses]
  * @param {(house: object) => void} options.onHouseCreated
+ * @param {(result: { uid: string, tier: string, customMaxHouses: number | null }) => void} [options.onUserTierUpdated]
  * @param {(message: string, tone?: 'info' | 'success' | 'error') => void} [options.onToast]
  */
 export function openModalAdmin({
   user,
   userHouses = [],
   onHouseCreated = () => {},
+  onUserTierUpdated = () => {},
   onToast = () => {},
 }) {
   const email = getUserPrimaryEmail(user);
@@ -89,8 +98,8 @@ export function openModalAdmin({
   }
 
   const dialog = ensureDialog();
-  const adminTier = resolveUserTier(user);
 
+  let activeTab = 'overview'; // 'overview' | 'users'
   let ownedHouses = Array.isArray(userHouses) ? [...userHouses] : [];
   let draftName = `Rumah Admin #${ownedHouses.length + 1}`.slice(0, LIMITS.maxHouseNameLength);
   let draftSlug = generateSuggestedSlug(`admin-${ownedHouses.length + 1}`);
@@ -99,7 +108,66 @@ export function openModalAdmin({
   let feedbackTone = 'info';
   let isCreating = false;
 
+  // State khusus Tab "Kelola User"
+  let userSearchDraft = '';
+  let lastAppliedSearch = '';
+  let adminUsers = [];
+  let hasLoadedUsers = false;
+  let isLoadingUsers = false;
+  let usersError = '';
+  const userDraftEdits = new Map(); // uid -> { tier: string, customMaxHouses: string }
+  const savingUserUids = new Set();
+
+  function getUserDraft(u) {
+    if (userDraftEdits.has(u.uid)) {
+      return userDraftEdits.get(u.uid);
+    }
+    return {
+      tier: u.tier || 'default',
+      customMaxHouses: u.customMaxHouses !== null && u.customMaxHouses !== undefined ? String(u.customMaxHouses) : '',
+    };
+  }
+
+  async function loadUsersList({ search = userSearchDraft, forceRefresh = false } = {}) {
+    if (isLoadingUsers) return;
+    isLoadingUsers = true;
+    usersError = '';
+    lastAppliedSearch = String(search || '').trim();
+    render();
+
+    try {
+      const result = await fetchAdminUserProfiles({
+        search: lastAppliedSearch,
+        forceRefresh,
+      });
+      adminUsers = Array.isArray(result.users) ? result.users : [];
+      hasLoadedUsers = true;
+      // Sinkronkan draft untuk user yang belum sedang diedit
+      for (const u of adminUsers) {
+        if (!savingUserUids.has(u.uid)) {
+          userDraftEdits.set(u.uid, {
+            tier: u.tier || 'default',
+            customMaxHouses:
+              u.customMaxHouses !== null && u.customMaxHouses !== undefined
+                ? String(u.customMaxHouses)
+                : '',
+          });
+        }
+      }
+    } catch (err) {
+      hasLoadedUsers = true;
+      usersError =
+        err?.code === 'permission-denied'
+          ? 'Akses Firestore ditolak (permission-denied). Pastikan firestore.rules terbaru sudah dipasang & email Admin Anda cocok di daftar admin rules.'
+          : err?.message || 'Gagal memuat daftar user dari koleksi user_profiles.';
+    } finally {
+      isLoadingUsers = false;
+      render();
+    }
+  }
+
   function render() {
+    const adminTier = resolveUserTier(user);
     const emergencyOn = isReadOnlyEmergencyMode();
     const metrics = getSessionQuotaMetrics();
     const pinsCount = getCachedUserPins(user.uid).length;
@@ -139,40 +207,101 @@ export function openModalAdmin({
           ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-200'
           : 'border-sky-500/40 bg-sky-500/15 text-sky-200';
 
-    dialog.innerHTML = `
-      <div class="flex max-h-[90dvh] flex-col">
-        <header class="flex items-start justify-between gap-4 border-b border-white/10 bg-slate-950/45 px-5 py-4">
-          <div class="space-y-1">
-            <div class="flex flex-wrap items-center gap-1.5">
-              <span class="rounded-full border border-amber-400/50 bg-amber-500/20 px-2.5 py-0.5 text-[11px] font-bold text-amber-200">
-                🛡️ Khusus Admin
-              </span>
-              <span class="rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                emergencyOn
-                  ? 'border-rose-400/50 bg-rose-500/20 text-rose-200'
-                  : 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
-              }">
-                ${emergencyOn ? '🔴 Read-Only Darurat' : '🟢 Operasional Normal'}
-              </span>
-            </div>
-            <h2 id="modal-admin-title" class="text-lg font-bold tracking-tight text-white">
-              ⚙ Panel Parameter Admin
-            </h2>
-            <p class="text-xs text-slate-300/90">
-              Pemantauan preset Tier, pembuatan rumah cepat, serta kontrol Circuit Breaker kuota.
-            </p>
-          </div>
-          <button
-            type="button"
-            data-close-admin
-            aria-label="Tutup Panel Parameter Admin"
-            class="cursor-pointer rounded-lg border border-white/15 bg-slate-900/60 px-2.5 py-1.5 text-sm font-semibold text-slate-200 transition hover:bg-slate-800 hover:text-white"
-          >
-            ✕
-          </button>
-        </header>
+    const usersCardsMarkup = adminUsers
+      .map((u) => {
+        const draft = getUserDraft(u);
+        const currentTierCfg = USER_TIERS[u.tier] || USER_TIERS.default;
+        const draftTierCfg = USER_TIERS[draft.tier] || USER_TIERS.default;
+        const effectiveTier = resolveUserTier({ uid: u.uid, email: u.email }, u);
+        const isEnvAdmin = isAdminEmail(u.email);
+        const isSelf = u.uid === user.uid;
+        const isSavingRow = savingUserUids.has(u.uid);
 
-        <div class="space-y-4 overflow-y-auto px-5 py-4">
+        const tierOptions = VALID_TIER_IDS.map((tid) => {
+          const cfg = USER_TIERS[tid];
+          return `<option value="${tid}" ${draft.tier === tid ? 'selected' : ''}>${escapeHtml(cfg.label)} (${cfg.maxHouses} rumah)</option>`;
+        }).join('');
+
+        return `
+          <li class="space-y-2.5 rounded-xl border border-white/10 bg-slate-950/60 p-3">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="truncate text-xs font-bold text-white">${escapeHtml(u.displayName || 'Pengguna')}</span>
+                  <span class="rounded-full border px-2 py-0.5 text-[10px] font-semibold ${currentTierCfg.badgeClass}">
+                    ${escapeHtml(currentTierCfg.label)}
+                  </span>
+                  ${
+                    isEnvAdmin
+                      ? '<span class="rounded-full border border-amber-400/50 bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold uppercase text-amber-200">Admin Env</span>'
+                      : ''
+                  }
+                  ${
+                    isSelf
+                      ? '<span class="rounded-full border border-sky-400/40 bg-sky-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-sky-200">Anda</span>'
+                      : ''
+                  }
+                </div>
+                <p class="mt-0.5 truncate font-mono text-[11px] text-slate-300">${escapeHtml(u.email || '(tanpa email)')}</p>
+              </div>
+              <div class="shrink-0 text-right text-[10px] text-slate-400">
+                <div>Limit aktif: <strong class="font-mono text-emerald-200">${effectiveTier.maxHouses}</strong> rumah</div>
+                ${
+                  u.customMaxHouses !== null
+                    ? `<div class="text-amber-300">Custom: ${u.customMaxHouses}</div>`
+                    : '<div>Mengikuti Tier</div>'
+                }
+              </div>
+            </div>
+
+            <div class="grid items-end gap-2 sm:grid-cols-[1fr_130px_auto]">
+              <div class="space-y-1">
+                <label for="select-tier-${escapeHtml(u.uid)}" class="block text-[10px] font-medium text-slate-400">
+                  Tier User
+                </label>
+                <select
+                  id="select-tier-${escapeHtml(u.uid)}"
+                  data-user-tier-uid="${escapeHtml(u.uid)}"
+                  ${isSavingRow || emergencyOn ? 'disabled' : ''}
+                  class="w-full cursor-pointer rounded-lg border border-white/15 bg-slate-900 px-2.5 py-1.5 text-xs text-white focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/30 disabled:opacity-55"
+                >
+                  ${tierOptions}
+                </select>
+              </div>
+
+              <div class="space-y-1">
+                <label for="input-limit-${escapeHtml(u.uid)}" class="block text-[10px] font-medium text-slate-400">
+                  Custom Limit Rumah
+                </label>
+                <input
+                  id="input-limit-${escapeHtml(u.uid)}"
+                  type="number"
+                  min="1"
+                  max="${LIMITS.maxCustomHousesLimit}"
+                  step="1"
+                  inputmode="numeric"
+                  data-user-limit-uid="${escapeHtml(u.uid)}"
+                  value="${escapeHtml(draft.customMaxHouses)}"
+                  placeholder="Default (${draftTierCfg.maxHouses})"
+                  ${isSavingRow || emergencyOn ? 'disabled' : ''}
+                  class="w-full rounded-lg border border-white/15 bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/30 disabled:opacity-55"
+                />
+              </div>
+
+              <button
+                type="button"
+                data-save-user-uid="${escapeHtml(u.uid)}"
+                ${isSavingRow || emergencyOn ? 'disabled' : ''}
+                class="cursor-pointer rounded-lg bg-amber-400 px-3.5 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-amber-300 active:scale-95 disabled:cursor-not-allowed disabled:opacity-55"
+              >
+                ${isSavingRow ? 'Menyimpan...' : 'Simpan'}
+              </button>
+            </div>
+          </li>`;
+      })
+      .join('');
+
+    const overviewTabContent = `
           <!-- 1. Ringkasan Akun Admin -->
           <section class="rounded-2xl border border-amber-400/30 bg-slate-900/55 p-3.5">
             <div class="flex flex-wrap items-center justify-between gap-3">
@@ -207,7 +336,7 @@ export function openModalAdmin({
               <h3 class="text-xs font-bold uppercase tracking-wider text-sky-200">
                 Preset Tier &amp; Kuota (limits.js)
               </h3>
-              <span class="text-[10px] text-slate-400">Read-Only • Sinkronisasi DB di v1.5</span>
+              <span class="text-[10px] text-slate-400">Live per user di Tab Kelola User</span>
             </div>
             <div class="overflow-hidden rounded-xl border border-white/10 bg-slate-950/50">
               <table class="w-full text-left text-xs">
@@ -358,6 +487,158 @@ export function openModalAdmin({
               <span>• Target Biaya Blaze Plan: <strong class="text-emerald-300">Rp 0</strong></span>
             </div>
           </section>
+    `;
+
+    const usersTabContent = `
+          <section class="space-y-3 rounded-2xl border border-amber-400/25 bg-slate-900/45 p-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="text-xs font-bold uppercase tracking-wider text-amber-200">
+                  👥 Kelola Tier &amp; Limit User (user_profiles)
+                </h3>
+                <p class="mt-0.5 text-[11px] text-slate-300/90">
+                  Cari user berdasarkan email atau nama. Query dibatasi maksimal <strong>${LIMITS.maxAdminUsersPerQuery} user</strong> per muat agar hemat kuota Read Firestore.
+                </p>
+              </div>
+              <span class="rounded-full border border-white/15 bg-slate-950/60 px-2.5 py-0.5 text-[10px] font-semibold text-slate-300">
+                ${adminUsers.length} / ${LIMITS.maxAdminUsersPerQuery} tampil
+              </span>
+            </div>
+
+            <form id="form-admin-user-search" class="flex flex-col gap-2 sm:flex-row" novalidate>
+              <input
+                id="input-admin-user-search"
+                type="search"
+                value="${escapeHtml(userSearchDraft)}"
+                placeholder="Cari email atau nama user (tekan Enter / Cari)..."
+                class="min-w-0 flex-1 rounded-xl border border-white/15 bg-slate-950/80 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/30"
+              />
+              <div class="flex shrink-0 items-center gap-1.5">
+                <button
+                  type="submit"
+                  ${isLoadingUsers ? 'disabled' : ''}
+                  class="cursor-pointer rounded-xl bg-amber-400 px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-amber-300 active:scale-95 disabled:opacity-55"
+                >
+                  🔍 Cari
+                </button>
+                <button
+                  id="btn-admin-refresh-users"
+                  type="button"
+                  ${isLoadingUsers ? 'disabled' : ''}
+                  title="Muat ulang daftar user dari Firestore"
+                  class="cursor-pointer rounded-xl border border-white/15 bg-slate-800/80 px-3 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-700 active:scale-95 disabled:opacity-55"
+                >
+                  ↻ Muat Ulang
+                </button>
+              </div>
+            </form>
+
+            ${
+              emergencyOn
+                ? `<p class="rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-2 text-[11px] text-rose-200">
+                    Mode Darurat Read-Only sedang aktif. Nonaktifkan dulu di tab Ringkasan untuk menyimpan perubahan Tier user.
+                  </p>`
+                : ''
+            }
+
+            ${
+              usersError
+                ? `<p class="rounded-xl border border-rose-500/45 bg-rose-500/15 px-3 py-2 text-xs text-rose-200" role="alert">${escapeHtml(usersError)}</p>`
+                : ''
+            }
+
+            ${
+              isLoadingUsers
+                ? `<div class="rounded-xl border border-white/10 bg-slate-950/50 px-4 py-8 text-center text-xs text-slate-300">
+                    Memuat daftar user dari Firestore (maks. ${LIMITS.maxAdminUsersPerQuery} dokumen)...
+                  </div>`
+                : adminUsers.length > 0
+                  ? `<ul class="space-y-2.5">${usersCardsMarkup}</ul>`
+                  : `<div class="rounded-xl border border-dashed border-slate-700 px-4 py-8 text-center text-xs text-slate-400">
+                      ${
+                        lastAppliedSearch
+                          ? `Tidak ada user yang cocok dengan kata kunci "<strong class="text-slate-200">${escapeHtml(lastAppliedSearch)}</strong>".`
+                          : 'Belum ada dokumen di koleksi <code>user_profiles</code>. Profil dibuat otomatis saat user login.'
+                      }
+                    </div>`
+            }
+
+            <p class="text-[10px] leading-relaxed text-slate-400">
+              • Kosongkan kolom <strong>Custom Limit Rumah</strong> agar user mengikuti kuota bawaan Tier.<br />
+              • Perubahan Tier/Limit langsung tersimpan di <code>user_profiles/{uid}</code> dan berlaku saat sesi berikutnya (atau langsung bila mengubah akun Anda sendiri).
+            </p>
+          </section>
+    `;
+
+    dialog.innerHTML = `
+      <div class="flex max-h-[90dvh] flex-col">
+        <header class="flex items-start justify-between gap-4 border-b border-white/10 bg-slate-950/45 px-5 py-4">
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="rounded-full border border-amber-400/50 bg-amber-500/20 px-2.5 py-0.5 text-[11px] font-bold text-amber-200">
+                🛡️ Khusus Admin
+              </span>
+              <span class="rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                emergencyOn
+                  ? 'border-rose-400/50 bg-rose-500/20 text-rose-200'
+                  : 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200'
+              }">
+                ${emergencyOn ? '🔴 Read-Only Darurat' : '🟢 Operasional Normal'}
+              </span>
+            </div>
+            <h2 id="modal-admin-title" class="text-lg font-bold tracking-tight text-white">
+              ⚙ Panel Parameter Admin
+            </h2>
+            <p class="text-xs text-slate-300/90">
+              Pemantauan preset Tier, kelola Tier &amp; limit user live, pembuatan rumah cepat, serta kontrol Circuit Breaker.
+            </p>
+          </div>
+          <button
+            type="button"
+            data-close-admin
+            aria-label="Tutup Panel Parameter Admin"
+            class="cursor-pointer rounded-lg border border-white/15 bg-slate-900/60 px-2.5 py-1.5 text-sm font-semibold text-slate-200 transition hover:bg-slate-800 hover:text-white"
+          >
+            ✕
+          </button>
+        </header>
+
+        <!-- Navigasi Tab Panel Admin -->
+        <div role="tablist" aria-label="Bagian Panel Admin" class="flex gap-1.5 border-b border-white/10 bg-slate-950/35 px-5 py-2.5">
+          <button
+            id="tab-admin-overview"
+            type="button"
+            role="tab"
+            aria-selected="${activeTab === 'overview'}"
+            aria-controls="panel-admin-content"
+            data-admin-tab="overview"
+            class="cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+              activeTab === 'overview'
+                ? 'border border-amber-400/50 bg-amber-500/20 text-amber-100'
+                : 'border border-transparent bg-slate-900/50 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+            }"
+          >
+            ⚙ Ringkasan &amp; Kuota
+          </button>
+          <button
+            id="tab-admin-users"
+            type="button"
+            role="tab"
+            aria-selected="${activeTab === 'users'}"
+            aria-controls="panel-admin-content"
+            data-admin-tab="users"
+            class="cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+              activeTab === 'users'
+                ? 'border border-amber-400/50 bg-amber-500/20 text-amber-100'
+                : 'border border-transparent bg-slate-900/50 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+            }"
+          >
+            👥 Kelola User
+          </button>
+        </div>
+
+        <div id="panel-admin-content" role="tabpanel" class="space-y-4 overflow-y-auto px-5 py-4">
+          ${activeTab === 'overview' ? overviewTabContent : usersTabContent}
 
           ${
             feedbackMsg
@@ -385,66 +666,172 @@ export function openModalAdmin({
       btn.addEventListener('click', () => dialog.close());
     });
 
-    dialog.querySelector('#btn-toggle-circuit-breaker')?.addEventListener('click', () => {
-      const next = setReadOnlyEmergencyMode(!isReadOnlyEmergencyMode());
-      feedbackMsg = next
-        ? 'Mode Darurat Read-Only diaktifkan untuk sesi ini. Semua operasi tulis ditahan sementara.'
-        : 'Mode Darurat Read-Only dimatikan. Operasi baca/tulis kembali normal.';
-      feedbackTone = next ? 'error' : 'success';
-      onToast(feedbackMsg, next ? 'info' : 'success');
-      render();
-    });
-
-    const nameInput = dialog.querySelector('#admin-house-name');
-    const slugInput = dialog.querySelector('#admin-house-slug');
-    const slugPreview = dialog.querySelector('#admin-slug-preview');
-    const themeSelect = dialog.querySelector('#admin-house-theme');
-    const themeDesc = dialog.querySelector('#admin-theme-desc');
-
-    nameInput?.addEventListener('input', () => {
-      draftName = nameInput.value;
-    });
-
-    slugInput?.addEventListener('input', () => {
-      draftSlug = slugInput.value;
-      if (slugPreview) {
-        slugPreview.textContent = `/?rumah=${sanitizeSlug(draftSlug) || '...'}`;
-      }
-    });
-
-    themeSelect?.addEventListener('change', () => {
-      draftThemeId = normalizeThemeId(themeSelect.value);
-      if (themeDesc) {
-        themeDesc.textContent = getThemeConfig(draftThemeId).description;
-      }
-    });
-
-    dialog.querySelector('#form-admin-quick-house')?.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      if (isCreating) return;
-
-      isCreating = true;
-      feedbackMsg = '';
-      render();
-
-      try {
-        const created = await createUserHouse(user, {
-          name: draftName,
-          slug: draftSlug,
-          themeId: draftThemeId,
-        });
-        ownedHouses = [created, ...ownedHouses];
-        dialog.close();
-        onHouseCreated(created);
-        const envCfg = getThemeConfig(created.themeId);
-        onToast(`Rumah Admin "${created.name}" (${envCfg.shortLabel}) berhasil dibuat!`, 'success');
-      } catch (err) {
-        isCreating = false;
-        feedbackMsg = err?.message || 'Gagal membuat rumah baru di Firestore.';
-        feedbackTone = 'error';
+    dialog.querySelectorAll('[data-admin-tab]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const nextTab = btn.getAttribute('data-admin-tab');
+        if (!nextTab || nextTab === activeTab) return;
+        activeTab = nextTab;
+        feedbackMsg = '';
         render();
-      }
+        if (activeTab === 'users' && !hasLoadedUsers && !isLoadingUsers) {
+          loadUsersList({ search: userSearchDraft, forceRefresh: false });
+        }
+      });
     });
+
+    if (activeTab === 'overview') {
+      dialog.querySelector('#btn-toggle-circuit-breaker')?.addEventListener('click', () => {
+        const next = setReadOnlyEmergencyMode(!isReadOnlyEmergencyMode());
+        feedbackMsg = next
+          ? 'Mode Darurat Read-Only diaktifkan untuk sesi ini. Semua operasi tulis ditahan sementara.'
+          : 'Mode Darurat Read-Only dimatikan. Operasi baca/tulis kembali normal.';
+        feedbackTone = next ? 'error' : 'success';
+        onToast(feedbackMsg, next ? 'info' : 'success');
+        render();
+      });
+
+      const nameInput = dialog.querySelector('#admin-house-name');
+      const slugInput = dialog.querySelector('#admin-house-slug');
+      const slugPreview = dialog.querySelector('#admin-slug-preview');
+      const themeSelect = dialog.querySelector('#admin-house-theme');
+      const themeDesc = dialog.querySelector('#admin-theme-desc');
+
+      nameInput?.addEventListener('input', () => {
+        draftName = nameInput.value;
+      });
+
+      slugInput?.addEventListener('input', () => {
+        draftSlug = slugInput.value;
+        if (slugPreview) {
+          slugPreview.textContent = `/?rumah=${sanitizeSlug(draftSlug) || '...'}`;
+        }
+      });
+
+      themeSelect?.addEventListener('change', () => {
+        draftThemeId = normalizeThemeId(themeSelect.value);
+        if (themeDesc) {
+          themeDesc.textContent = getThemeConfig(draftThemeId).description;
+        }
+      });
+
+      dialog.querySelector('#form-admin-quick-house')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (isCreating) return;
+
+        isCreating = true;
+        feedbackMsg = '';
+        render();
+
+        try {
+          const created = await createUserHouse(user, {
+            name: draftName,
+            slug: draftSlug,
+            themeId: draftThemeId,
+          });
+          ownedHouses = [created, ...ownedHouses];
+          dialog.close();
+          onHouseCreated(created);
+          const envCfg = getThemeConfig(created.themeId);
+          onToast(`Rumah Admin "${created.name}" (${envCfg.shortLabel}) berhasil dibuat!`, 'success');
+        } catch (err) {
+          isCreating = false;
+          feedbackMsg = err?.message || 'Gagal membuat rumah baru di Firestore.';
+          feedbackTone = 'error';
+          render();
+        }
+      });
+    } else {
+      const searchInput = dialog.querySelector('#input-admin-user-search');
+      searchInput?.addEventListener('input', () => {
+        userSearchDraft = searchInput.value;
+      });
+
+      dialog.querySelector('#form-admin-user-search')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        feedbackMsg = '';
+        loadUsersList({ search: userSearchDraft, forceRefresh: false });
+      });
+
+      dialog.querySelector('#btn-admin-refresh-users')?.addEventListener('click', () => {
+        feedbackMsg = '';
+        loadUsersList({ search: userSearchDraft, forceRefresh: true });
+      });
+
+      dialog.querySelectorAll('[data-user-tier-uid]').forEach((selectEl) => {
+        selectEl.addEventListener('change', () => {
+          const uid = selectEl.getAttribute('data-user-tier-uid');
+          if (!uid) return;
+          const prev = userDraftEdits.get(uid) || { tier: 'default', customMaxHouses: '' };
+          const nextTier = selectEl.value;
+          userDraftEdits.set(uid, { ...prev, tier: nextTier });
+          const limitInput = dialog.querySelector(`[data-user-limit-uid="${CSS.escape(uid)}"]`);
+          const nextCfg = USER_TIERS[nextTier] || USER_TIERS.default;
+          if (limitInput) {
+            limitInput.setAttribute('placeholder', `Default (${nextCfg.maxHouses})`);
+          }
+        });
+      });
+
+      dialog.querySelectorAll('[data-user-limit-uid]').forEach((inputEl) => {
+        inputEl.addEventListener('input', () => {
+          const uid = inputEl.getAttribute('data-user-limit-uid');
+          if (!uid) return;
+          const prev = userDraftEdits.get(uid) || { tier: 'default', customMaxHouses: '' };
+          userDraftEdits.set(uid, { ...prev, customMaxHouses: inputEl.value });
+        });
+      });
+
+      dialog.querySelectorAll('[data-save-user-uid]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const uid = btn.getAttribute('data-save-user-uid');
+          if (!uid || savingUserUids.has(uid)) return;
+          const targetUser = adminUsers.find((u) => u.uid === uid);
+          if (!targetUser) return;
+
+          const draft = getUserDraft(targetUser);
+          savingUserUids.add(uid);
+          feedbackMsg = '';
+          render();
+
+          try {
+            const result = await updateAdminUserProfileTier(uid, {
+              tier: draft.tier,
+              customMaxHouses: draft.customMaxHouses,
+            });
+            adminUsers = adminUsers.map((u) =>
+              u.uid === uid
+                ? { ...u, tier: result.tier, customMaxHouses: result.customMaxHouses }
+                : u
+            );
+            userDraftEdits.set(uid, {
+              tier: result.tier,
+              customMaxHouses:
+                result.customMaxHouses !== null ? String(result.customMaxHouses) : '',
+            });
+            savingUserUids.delete(uid);
+
+            const tierLabel = USER_TIERS[result.tier]?.label || result.tier;
+            const limitLabel =
+              result.customMaxHouses !== null
+                ? `Custom Limit ${result.customMaxHouses} rumah`
+                : 'Limit default tier';
+            feedbackMsg = `Profil "${targetUser.email || targetUser.displayName}" diperbarui ke Tier ${tierLabel} (${limitLabel}).`;
+            feedbackTone = 'success';
+            onToast(feedbackMsg, 'success');
+            onUserTierUpdated(result);
+            render();
+          } catch (err) {
+            savingUserUids.delete(uid);
+            feedbackMsg =
+              err?.code === 'permission-denied'
+                ? 'Akses simpan ditolak oleh Firestore Rules. Pastikan email Admin Anda terdaftar di firestore.rules.'
+                : err?.message || 'Gagal menyimpan perubahan tier user.';
+            feedbackTone = 'error';
+            render();
+          }
+        });
+      });
+    }
   }
 
   render();

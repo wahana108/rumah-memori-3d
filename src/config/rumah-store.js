@@ -9,6 +9,7 @@
 
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -20,7 +21,16 @@ import {
   where,
 } from 'firebase/firestore';
 import { db, isFirebaseConfigured } from './firebase.js';
-import { LIMITS, isReadOnlyEmergencyMode, resolveUserTier } from './limits.js';
+import {
+  LIMITS,
+  USER_TIERS,
+  clearActiveUserProfile,
+  getUserPrimaryEmail,
+  isReadOnlyEmergencyMode,
+  normalizeCustomMaxHouses,
+  resolveUserTier,
+  setActiveUserProfile,
+} from './limits.js';
 import {
   createDefaultRoomPrivacy,
   isRoomSlotId,
@@ -36,6 +46,7 @@ import {
 export const HOUSES_COLLECTION = 'rumah_users';
 export const PRIVATE_ROOMS_SUBCOLLECTION = 'private_rooms';
 export const USER_PINS_COLLECTION = 'user_pins';
+export const USER_PROFILES_COLLECTION = 'user_profiles';
 
 export const HORIZON_PORTAL_META = Object.freeze({
   'balon-portal': {
@@ -1635,6 +1646,7 @@ export async function updateHouseTheme(house, { nama, tema, themeId, portalHoriz
     portalHorizon: nextPortalHorizon,
     updatedAt: serverTimestamp(),
   });
+  trackWrite(1);
   clearPublicHousesCache();
 
   return {
@@ -1646,6 +1658,98 @@ export async function updateHouseTheme(house, { nama, tema, themeId, portalHoriz
     themeId: nextThemeId,
     tema: nextTema,
     portalHorizon: nextPortalHorizon,
+  };
+}
+
+/**
+ * Memperbarui hanya nama tampilan rumah (`name` / `nama`, maks 60 karakter) tanpa mengubah `slug`
+ * agar seluruh tautan portal tetap utuh.
+ */
+export async function updateHouseName(house, newName) {
+  assertFirestoreReady();
+  assertWritesAllowed();
+  if (!house || house.isDemo) {
+    throw new Error('Rumah demo bersifat baca-saja.');
+  }
+
+  const cleanName = String(newName || '').trim();
+  if (!cleanName) {
+    throw new Error('Nama rumah wajib diisi.');
+  }
+  if (cleanName.length > LIMITS.maxHouseNameLength) {
+    throw new Error(`Nama rumah maksimal ${LIMITS.maxHouseNameLength} karakter.`);
+  }
+
+  await updateDoc(doc(db, HOUSES_COLLECTION, house.id), {
+    nama: cleanName,
+    name: cleanName,
+    namaLower: cleanName.toLowerCase(),
+    updatedAt: serverTimestamp(),
+  });
+  trackWrite(1);
+  clearPublicHousesCache();
+
+  return {
+    ...house,
+    nama: cleanName,
+    name: cleanName,
+    namaLower: cleanName.toLowerCase(),
+    hasNamaLowerField: true,
+  };
+}
+
+/**
+ * Menghapus rumah milik user sekaligus membersihkan seluruh dokumen sub-koleksi `private_rooms`
+ * di bawah rumah tersebut agar tidak meninggalkan data yatim (orphan data).
+ *
+ * Catatan urutan keamanan Firestore Rules:
+ * Dokumen sub-koleksi `private_rooms` WAJIB dihapus terlebih dahulu sebelum dokumen induk
+ * `rumah_users/{houseId}` dihapus karena rule `isParentHouseOwner()` memeriksa eksistensi dokumen induk.
+ */
+export async function deleteUserHouse(house, currentUser) {
+  assertFirestoreReady();
+  assertWritesAllowed();
+  if (!house || house.isDemo) {
+    throw new Error('Rumah demo tidak dapat dihapus.');
+  }
+  if (!currentUser?.uid || (house.ownerId && house.ownerId !== currentUser.uid)) {
+    throw new Error('Akses ditolak: hanya pemilik rumah yang dapat menghapus rumah ini.');
+  }
+
+  // 1. Bersihkan seluruh dokumen sub-koleksi `private_rooms` di bawah rumah ini terlebih dahulu
+  const privateRoomsColRef = collection(
+    db,
+    HOUSES_COLLECTION,
+    house.id,
+    PRIVATE_ROOMS_SUBCOLLECTION
+  );
+  const privateSnap = await getDocs(privateRoomsColRef);
+  trackRead(Math.max(1, privateSnap.docs.length));
+
+  let deletedPrivateRoomsCount = 0;
+  for (const roomDoc of privateSnap.docs) {
+    await deleteDoc(roomDoc.ref);
+    trackWrite(1);
+    deletedPrivateRoomsCount += 1;
+  }
+
+  // Bersihkan cache memori kamar privat untuk rumah ini
+  const prefix = `${house.id}::`;
+  for (const key of Array.from(privateRoomLinksCache.keys())) {
+    if (key.startsWith(prefix)) {
+      privateRoomLinksCache.delete(key);
+    }
+  }
+
+  // 2. Hapus dokumen induk rumah di koleksi `rumah_users`
+  await deleteDoc(doc(db, HOUSES_COLLECTION, house.id));
+  trackWrite(1);
+  clearPublicHousesCache();
+
+  return {
+    deletedId: house.id,
+    deletedSlug: house.slug,
+    deletedPrivateRoomsCount,
   };
 }
 
@@ -1920,4 +2024,264 @@ export async function deleteUserPersonalPin(user, pinId) {
     pins: updatedPins,
   };
   return updatedPins;
+}
+
+// ============================================================================
+// PROFIL USER & MANAJEMEN TIER LIVE (`user_profiles/{uid}` — Hemat Kuota)
+// ============================================================================
+
+let userProfileCache = {
+  uid: null,
+  loaded: false,
+  profile: null,
+};
+
+let adminUsersCache = null;
+
+export function clearUserProfileCache() {
+  userProfileCache = { uid: null, loaded: false, profile: null };
+  adminUsersCache = null;
+  clearActiveUserProfile();
+}
+
+export function clearAdminUsersCache() {
+  adminUsersCache = null;
+}
+
+export function getCachedUserProfile(uid) {
+  if (!uid || !userProfileCache.loaded || userProfileCache.uid !== uid) return null;
+  return userProfileCache.profile ? { ...userProfileCache.profile } : null;
+}
+
+function normalizeUserProfileDoc(docId, data = {}) {
+  const rawTier = String(data?.tier || 'default').trim().toLowerCase();
+  const safeTier = Object.prototype.hasOwnProperty.call(USER_TIERS, rawTier)
+    ? rawTier
+    : 'default';
+
+  return {
+    uid: String(data?.uid || docId || '').trim(),
+    email: String(data?.email || '').trim().toLowerCase(),
+    displayName: String(data?.displayName || '').trim() || 'Pengguna',
+    tier: safeTier,
+    customMaxHouses: normalizeCustomMaxHouses(data?.customMaxHouses),
+    createdAt: data?.createdAt || null,
+    updatedAt: data?.updatedAt || null,
+  };
+}
+
+/**
+ * Menyinkronkan dokumen `user_profiles/{uid}` maksimal 1x per sesi login (cache memori).
+ * - Jika dokumen belum ada, otomatis dibuat dengan `tier: 'default'` dan `customMaxHouses: null`.
+ * - Hasil langsung disinkronkan ke `setActiveUserProfile()` agar `resolveUserTier()` memakai limit live.
+ */
+export async function syncUserProfileOnce(user, { forceRefresh = false } = {}) {
+  if (!user?.uid) {
+    clearUserProfileCache();
+    return null;
+  }
+
+  if (!forceRefresh && userProfileCache.loaded && userProfileCache.uid === user.uid) {
+    return userProfileCache.profile;
+  }
+
+  const email = getUserPrimaryEmail(user).toLowerCase();
+  const displayName = String(user.displayName || '').trim().slice(0, 80) || 'Pengguna';
+
+  if (!isFirebaseConfigured() || !db) {
+    const localProfile = normalizeUserProfileDoc(user.uid, {
+      uid: user.uid,
+      email,
+      displayName,
+      tier: 'default',
+      customMaxHouses: null,
+    });
+    userProfileCache = { uid: user.uid, loaded: true, profile: localProfile };
+    setActiveUserProfile(localProfile);
+    return localProfile;
+  }
+
+  const ref = doc(db, USER_PROFILES_COLLECTION, user.uid);
+  trackRead(1);
+  const snap = await getDoc(ref);
+
+  if (snap.exists()) {
+    const profile = normalizeUserProfileDoc(snap.id, snap.data());
+    userProfileCache = { uid: user.uid, loaded: true, profile };
+    setActiveUserProfile(profile);
+    return profile;
+  }
+
+  // Jika Mode Darurat Read-Only aktif, kembalikan fallback lokal tanpa memaksa Write
+  if (isReadOnlyEmergencyMode()) {
+    const fallbackProfile = normalizeUserProfileDoc(user.uid, {
+      uid: user.uid,
+      email,
+      displayName,
+      tier: 'default',
+      customMaxHouses: null,
+    });
+    userProfileCache = { uid: user.uid, loaded: true, profile: fallbackProfile };
+    setActiveUserProfile(fallbackProfile);
+    return fallbackProfile;
+  }
+
+  const payload = {
+    uid: user.uid,
+    email,
+    displayName,
+    tier: 'default',
+    customMaxHouses: null,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  await setDoc(ref, payload);
+  trackWrite(1);
+
+  const createdProfile = normalizeUserProfileDoc(user.uid, payload);
+  userProfileCache = { uid: user.uid, loaded: true, profile: createdProfile };
+  setActiveUserProfile(createdProfile);
+  return createdProfile;
+}
+
+/**
+ * Mengambil daftar profil user untuk Tab "Kelola User" di Panel Admin.
+ * Dibatasi maksimal `LIMITS.maxAdminUsersPerQuery` (20) user per muat agar hemat Read Firestore.
+ *
+ * - Tanpa keyword: muat 20 user pertama (disimpan di cache sesi sampai Muat Ulang).
+ * - Dengan keyword: prefix query Firestore pada `email` (maks 20) + filter lokal pada cache sesi
+ *   untuk mendukung pencarian berdasarkan `displayName` maupun substring `email` (0 read ekstra).
+ */
+export async function fetchAdminUserProfiles({ search = '', forceRefresh = false } = {}) {
+  assertFirestoreReady();
+
+  const maxItems = LIMITS.maxAdminUsersPerQuery;
+  const cleanQ = String(search || '').trim().toLowerCase();
+
+  if (!cleanQ) {
+    if (!forceRefresh && Array.isArray(adminUsersCache)) {
+      return { users: adminUsersCache.map((u) => ({ ...u })), fromCache: true };
+    }
+
+    const q = query(collection(db, USER_PROFILES_COLLECTION), limit(maxItems));
+    const snap = await getDocs(q);
+    trackRead(Math.max(1, snap.docs.length));
+    const users = snap.docs.map((d) => normalizeUserProfileDoc(d.id, d.data()));
+    adminUsersCache = users;
+    return { users: users.map((u) => ({ ...u })), fromCache: false };
+  }
+
+  const matchesByUid = new Map();
+
+  // 1. Prefix query Firestore pada field `email` (maks 20 dokumen)
+  try {
+    const emailPrefixQ = query(
+      collection(db, USER_PROFILES_COLLECTION),
+      where('email', '>=', cleanQ),
+      where('email', '<=', `${cleanQ}\uf8ff`),
+      limit(maxItems)
+    );
+    const snap = await getDocs(emailPrefixQ);
+    trackRead(Math.max(1, snap.docs.length));
+    snap.docs.forEach((d) => {
+      const normalized = normalizeUserProfileDoc(d.id, d.data());
+      matchesByUid.set(normalized.uid, normalized);
+    });
+  } catch (err) {
+    // Jika terjadi error permission-denied, lempar agar Admin tahu aturan Firestore belum dipasang
+    if (err?.code === 'permission-denied') {
+      throw err;
+    }
+  }
+
+  // 2. Filter lokal pada cache batch awal untuk kecocokan nama (`displayName`) atau potongan email
+  if (!Array.isArray(adminUsersCache)) {
+    try {
+      const baseQ = query(collection(db, USER_PROFILES_COLLECTION), limit(maxItems));
+      const baseSnap = await getDocs(baseQ);
+      trackRead(Math.max(1, baseSnap.docs.length));
+      adminUsersCache = baseSnap.docs.map((d) => normalizeUserProfileDoc(d.id, d.data()));
+    } catch {
+      // Abaikan bila gagal; hasil prefix query tetap ditampilkan
+    }
+  }
+
+  if (Array.isArray(adminUsersCache)) {
+    for (const u of adminUsersCache) {
+      if (matchesByUid.size >= maxItems) break;
+      if (matchesByUid.has(u.uid)) continue;
+      const haystack = `${u.displayName || ''} ${u.email || ''} ${u.uid || ''}`.toLowerCase();
+      if (haystack.includes(cleanQ)) {
+        matchesByUid.set(u.uid, { ...u });
+      }
+    }
+  }
+
+  return {
+    users: Array.from(matchesByUid.values()).slice(0, maxItems),
+    fromCache: false,
+  };
+}
+
+/**
+ * Memperbarui `tier` dan/atau `customMaxHouses` milik user tertentu di `user_profiles/{uid}`
+ * (hanya diizinkan untuk Admin oleh Firestore Security Rules).
+ */
+export async function updateAdminUserProfileTier(targetUid, { tier, customMaxHouses = null }) {
+  assertFirestoreReady();
+  assertWritesAllowed();
+
+  const cleanUid = String(targetUid || '').trim();
+  if (!cleanUid) {
+    throw new Error('UID pengguna target tidak valid.');
+  }
+
+  const normalizedTier = String(tier || '').trim().toLowerCase();
+  if (!Object.prototype.hasOwnProperty.call(USER_TIERS, normalizedTier)) {
+    throw new Error('Pilihan Tier tidak valid (harus default, supporter, patron, atau admin).');
+  }
+
+  let normalizedCustomLimit = null;
+  if (customMaxHouses !== null && customMaxHouses !== undefined && String(customMaxHouses).trim() !== '') {
+    const parsed = Number(String(customMaxHouses).trim());
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > LIMITS.maxCustomHousesLimit) {
+      throw new Error(
+        `Custom Limit Rumah harus berupa bilangan bulat antara 1 hingga ${LIMITS.maxCustomHousesLimit}, atau kosongkan untuk mengikuti preset Tier.`
+      );
+    }
+    normalizedCustomLimit = parsed;
+  }
+
+  await updateDoc(doc(db, USER_PROFILES_COLLECTION, cleanUid), {
+    tier: normalizedTier,
+    customMaxHouses: normalizedCustomLimit,
+    updatedAt: serverTimestamp(),
+  });
+  trackWrite(1);
+
+  // Sinkronkan cache lokal Admin & profil aktif bila yang diubah adalah akun sendiri
+  if (Array.isArray(adminUsersCache)) {
+    adminUsersCache = adminUsersCache.map((u) =>
+      u.uid === cleanUid
+        ? { ...u, tier: normalizedTier, customMaxHouses: normalizedCustomLimit }
+        : u
+    );
+  }
+
+  if (userProfileCache.loaded && userProfileCache.uid === cleanUid && userProfileCache.profile) {
+    const nextProfile = {
+      ...userProfileCache.profile,
+      tier: normalizedTier,
+      customMaxHouses: normalizedCustomLimit,
+    };
+    userProfileCache = { uid: cleanUid, loaded: true, profile: nextProfile };
+    setActiveUserProfile(nextProfile);
+  }
+
+  return {
+    uid: cleanUid,
+    tier: normalizedTier,
+    customMaxHouses: normalizedCustomLimit,
+  };
 }

@@ -1,12 +1,12 @@
 /**
- * Parameter dinamis pembatasan kuota (Dynamic Quota Control), Pondasi Sistem Tier,
- * dan sakelar Circuit Breaker (Mode Darurat Read-Only) — Fase v1.4.5.
+ * Parameter dinamis pembatasan kuota (Dynamic Quota Control), Sistem Tier Live (`user_profiles`),
+ * dan sakelar Circuit Breaker (Mode Darurat Read-Only) — Fase v1.4.6.
  *
  * Seluruh aktivitas baca/tulis user wajib mengacu pada konfigurasi terpusat ini
  * (dan pada v1.5 akan disinkronkan dengan dokumen Firestore `system_config/limits`)
  * agar penggunaan tetap efisien dan aman sesuai target biaya Rp 0.
  *
- * Referensi: docs/CONTEXT.md (Bagian 3.C) & docs/ROADMAP.md (Fase v1.4.5 & v1.5)
+ * Referensi: docs/CONTEXT.md (Bagian 3.C) & docs/ROADMAP.md (Fase v1.4.6 & v1.5)
  */
 
 // Baca langsung lewat `import.meta.env.VITE_ADMIN_EMAILS` agar Vite selalu melakukan
@@ -51,9 +51,11 @@ export const DEFAULT_LIMITS = Object.freeze({
   maxSlotsPerHouse: 12,
   maxLinksPerSlot: 10,
   maxPublicExploreItems: 10,
+  maxAdminUsersPerQuery: 20,
+  maxCustomHousesLimit: 100,
 
   // Batas panjang karakter input
-  maxHouseNameLength: 40,
+  maxHouseNameLength: 60,
   maxTitleLength: 80,
   maxDescriptionLength: 200,
   maxPinNoteLength: 160,
@@ -122,26 +124,114 @@ export function isAdminEmail(email) {
   return getAdminEmailSet().has(clean);
 }
 
+export const VALID_TIER_IDS = Object.freeze(Object.keys(USER_TIERS));
+
+// Cache memori sesi profil aktif (`user_profiles/{uid}`) agar `resolveUserTier(user)`
+// otomatis memakai `tier` & `customMaxHouses` live tanpa pembacaan Firestore berulang.
+let activeUserProfile = null;
+
+/**
+ * Menormalkan angka `customMaxHouses` (integer 1..100, atau `null` bila mengikuti preset tier).
+ * @param {unknown} rawValue
+ * @returns {number | null}
+ */
+export function normalizeCustomMaxHouses(rawValue) {
+  if (rawValue === null || rawValue === undefined || rawValue === '') {
+    return null;
+  }
+  const num = Number(rawValue);
+  if (!Number.isInteger(num) || num < 1 || num > LIMITS.maxCustomHousesLimit) {
+    return null;
+  }
+  return num;
+}
+
+/**
+ * Menyimpan profil aktif hasil sinkronisasi `user_profiles/{uid}` di cache memori sesi.
+ * @param {{ uid?: string, tier?: string, customMaxHouses?: number | null } | null} profile
+ */
+export function setActiveUserProfile(profile) {
+  if (!profile || !profile.uid) {
+    activeUserProfile = null;
+    return null;
+  }
+  const normalizedTier = String(profile.tier || 'default').trim().toLowerCase();
+  const safeTier = Object.prototype.hasOwnProperty.call(USER_TIERS, normalizedTier)
+    ? normalizedTier
+    : 'default';
+
+  activeUserProfile = {
+    uid: String(profile.uid),
+    email: String(profile.email || '').trim().toLowerCase(),
+    displayName: String(profile.displayName || '').trim(),
+    tier: safeTier,
+    customMaxHouses: normalizeCustomMaxHouses(profile.customMaxHouses),
+  };
+  return activeUserProfile;
+}
+
+export function clearActiveUserProfile() {
+  activeUserProfile = null;
+}
+
+export function getActiveUserProfile(uid = null) {
+  if (!activeUserProfile) return null;
+  if (uid && activeUserProfile.uid !== uid) return null;
+  return { ...activeUserProfile };
+}
+
 /**
  * Menentukan preset Tier dan batas kuota efektif (`maxHouses`, `maxPersonalPins`)
  * untuk user yang sedang login.
  *
- * - Akun dengan email di `VITE_ADMIN_EMAILS` otomatis mendapatkan tier `admin`.
- * - Parameter `explicitTierId` disiapkan untuk integrasi Panel Admin khusus ke depannya.
+ * Prioritas penentuan limit:
+ * 1. Akun dengan email di `VITE_ADMIN_EMAILS` SELALU diprioritaskan mendapat tier `admin`.
+ * 2. Selain itu, mengambil `tier` dan `customMaxHouses` dari profil `user_profiles/{uid}`
+ *    (baik lewat parameter kedua maupun dari cache memori sesi `activeUserProfile`).
+ * 3. Fallback ke preset `default` bila profil belum tersedia.
  *
- * @param {{ email?: string | null, providerData?: Array<{ email?: string | null }> } | null | undefined} user
- * @param {string | null} [explicitTierId]
+ * @param {{ uid?: string, email?: string | null, providerData?: Array<{ email?: string | null }> } | null | undefined} user
+ * @param {string | { tier?: string | null, customMaxHouses?: number | null } | null} [profileOrTier]
  */
-export function resolveUserTier(user, explicitTierId = null) {
+export function resolveUserTier(user, profileOrTier = null) {
+  let profile = null;
+  if (profileOrTier && typeof profileOrTier === 'object') {
+    profile = profileOrTier;
+  } else if (typeof profileOrTier === 'string' && profileOrTier.trim()) {
+    profile = { tier: profileOrTier, customMaxHouses: null };
+  } else if (user?.uid && activeUserProfile?.uid === user.uid) {
+    profile = activeUserProfile;
+  }
+
+  const customMaxHouses = normalizeCustomMaxHouses(profile?.customMaxHouses);
   const email = getUserPrimaryEmail(user);
+
   if (email && isAdminEmail(email)) {
-    return { ...USER_TIERS.admin, isAdmin: true };
+    const base = USER_TIERS.admin;
+    return {
+      ...base,
+      maxHouses: customMaxHouses ?? base.maxHouses,
+      baseMaxHouses: base.maxHouses,
+      customMaxHouses,
+      isAdmin: true,
+      isEnvAdmin: true,
+    };
   }
-  const normalized = String(explicitTierId || '').trim().toLowerCase();
-  if (normalized && Object.prototype.hasOwnProperty.call(USER_TIERS, normalized)) {
-    return { ...USER_TIERS[normalized], isAdmin: normalized === 'admin' };
-  }
-  return { ...USER_TIERS.default, isAdmin: false };
+
+  const normalized = String(profile?.tier || '').trim().toLowerCase();
+  const base =
+    normalized && Object.prototype.hasOwnProperty.call(USER_TIERS, normalized)
+      ? USER_TIERS[normalized]
+      : USER_TIERS.default;
+
+  return {
+    ...base,
+    maxHouses: customMaxHouses ?? base.maxHouses,
+    baseMaxHouses: base.maxHouses,
+    customMaxHouses,
+    isAdmin: base.id === 'admin',
+    isEnvAdmin: false,
+  };
 }
 
 /**

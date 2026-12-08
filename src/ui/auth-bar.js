@@ -19,10 +19,14 @@ import {
   resolveUserTier,
 } from '../config/limits.js';
 import {
+  clearUserProfileCache,
   createUserHouse,
+  deleteUserHouse,
   fetchUserHouses,
   generateSuggestedSlug,
   sanitizeSlug,
+  syncUserProfileOnce,
+  updateHouseName,
 } from '../config/rumah-store.js';
 import { resolveHouseIdentity } from '../engine/identity.js';
 import {
@@ -34,6 +38,7 @@ import {
 
 let createDialogEl = null;
 let myHousesDialogEl = null;
+let deleteHouseDialogEl = null;
 
 function escapeHtml(text) {
   return String(text || '')
@@ -109,8 +114,27 @@ function ensureMyHousesDialog() {
   return myHousesDialogEl;
 }
 
+function ensureDeleteHouseDialog() {
+  if (deleteHouseDialogEl) return deleteHouseDialogEl;
+
+  deleteHouseDialogEl = document.createElement('dialog');
+  deleteHouseDialogEl.id = 'modal-hapus-rumah';
+  deleteHouseDialogEl.setAttribute('aria-labelledby', 'modal-hapus-rumah-title');
+  deleteHouseDialogEl.className =
+    'm-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-rose-500/45 bg-slate-900/95 p-0 text-slate-100 shadow-2xl backdrop:bg-slate-950/75 backdrop:backdrop-blur-xs';
+
+  deleteHouseDialogEl.addEventListener('click', (e) => {
+    if (e.target === deleteHouseDialogEl) {
+      deleteHouseDialogEl.close();
+    }
+  });
+
+  document.body.appendChild(deleteHouseDialogEl);
+  return deleteHouseDialogEl;
+}
+
 export function isCreateHouseDialogOpen() {
-  return Boolean(createDialogEl?.open || myHousesDialogEl?.open);
+  return Boolean(createDialogEl?.open || myHousesDialogEl?.open || deleteHouseDialogEl?.open);
 }
 
 /**
@@ -121,6 +145,8 @@ export function isCreateHouseDialogOpen() {
  * @param {() => boolean} [options.isCurrentUserOwner]
  * @param {(user: import('firebase/auth').User | null, userHouses: object[]) => void} options.onAuthStateChange
  * @param {(house: object) => void} options.onHouseCreated
+ * @param {(house: object) => void} [options.onHouseRenamed]
+ * @param {(deletedHouse: object, remainingHouses: object[]) => void} [options.onHouseDeleted]
  * @param {(slug: string) => void} options.onNavigateToSlug
  * @param {() => void} [options.onOpenTema]
  * @param {() => void} [options.onOpenAdminPanel]
@@ -132,6 +158,8 @@ export function initAuthBar({
   isCurrentUserOwner = () => false,
   onAuthStateChange,
   onHouseCreated,
+  onHouseRenamed = () => {},
+  onHouseDeleted = () => {},
   onNavigateToSlug,
   onOpenTema = () => {},
   onOpenAdminPanel = () => {},
@@ -340,180 +368,502 @@ export function initAuthBar({
     }
   }
 
-  function openMyHousesModal() {
-    if (!currentUser) return;
-    const dialog = ensureMyHousesDialog();
-    const tier = getActiveTier();
-    const currentHouse = getCurrentHouse?.();
-    const canCreateMore = userHouses.length < tier.maxHouses;
+  function openDeleteHouseConfirmModal(targetHouse) {
+    if (!currentUser || !targetHouse || targetHouse.isDemo) return;
+    if (targetHouse.ownerId && targetHouse.ownerId !== currentUser.uid) {
+      onToast('Hanya pemilik rumah yang dapat menghapus rumah ini.', 'error');
+      return;
+    }
 
-    const listMarkup = userHouses
-      .map((house) => {
-        const identity = resolveHouseIdentity(house);
-        const envTheme = getThemeConfig(house.themeId);
-        const isCurrent = Boolean(!currentHouse?.isDemo && currentHouse?.slug === house.slug);
-
-        return `
-        <li class="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border p-3 transition ${
-          isCurrent
-            ? 'border-emerald-400/50 bg-emerald-500/10'
-            : 'border-slate-700/80 bg-slate-800/70 hover:border-slate-500 hover:bg-slate-800'
-        }">
-          <div class="flex min-w-0 flex-1 items-center gap-3">
-            <div
-              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-slate-600/80 text-xl"
-              style="background: linear-gradient(135deg, ${identity.warnaLangit}40, #0f172a 75%);"
-              aria-hidden="true"
-            >
-              ${escapeHtml(identity.emblemEmoji)}
-            </div>
-            <div class="min-w-0 flex-1">
-              <div class="flex flex-wrap items-center gap-1.5">
-                <span class="truncate text-sm font-bold text-white">${escapeHtml(identity.nama)}</span>
-                <span class="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium ${envTheme.badgeClass}">
-                  ${escapeHtml(envTheme.emoji)} ${escapeHtml(envTheme.shortLabel)}
-                </span>
-              </div>
-              <p class="truncate font-mono text-[11px] text-sky-300/90">/?rumah=${escapeHtml(house.slug)}</p>
-            </div>
-          </div>
-
-          <div class="flex shrink-0 items-center gap-1.5">
-            <button
-              type="button"
-              data-copy-my-slug="${escapeHtml(house.slug)}"
-              title="Salin tautan rumah"
-              class="cursor-pointer rounded-lg border border-sky-400/40 bg-sky-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-sky-200 transition hover:bg-sky-500/25 active:scale-95"
-            >
-              Salin
-            </button>
-            ${
-              isCurrent
-                ? `<span class="rounded-lg border border-emerald-400/45 bg-emerald-500/20 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-200">
-                    Aktif
-                  </span>`
-                : `<button
-                    type="button"
-                    data-visit-my-slug="${escapeHtml(house.slug)}"
-                    class="cursor-pointer rounded-lg bg-emerald-500 px-3 py-1.5 text-[11px] font-bold text-slate-950 transition hover:bg-emerald-400 active:scale-95"
-                  >
-                    Masuk
-                  </button>`
-            }
-          </div>
-        </li>`;
-      })
-      .join('');
+    const dialog = ensureDeleteHouseDialog();
+    const identity = resolveHouseIdentity(targetHouse);
+    const expectedSlug = String(targetHouse.slug || targetHouse.id || '').trim();
+    let isDeleting = false;
 
     dialog.innerHTML = `
-      <div class="flex max-h-[86dvh] flex-col">
-        <header class="flex items-start justify-between gap-4 border-b border-slate-800 px-5 py-4">
+      <form id="form-hapus-rumah" class="flex max-h-[88dvh] flex-col" novalidate>
+        <header class="flex items-start justify-between gap-3 border-b border-rose-500/25 bg-rose-950/25 px-5 py-4">
           <div class="space-y-1">
-            <div class="flex flex-wrap items-center gap-1.5">
-              <span class="rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${tier.badgeClass}">
-                Tier ${escapeHtml(tier.label)}
-              </span>
-              <span class="rounded-full border border-slate-700 bg-slate-800/80 px-2.5 py-0.5 text-[11px] text-slate-300">
-                ${userHouses.length} / ${tier.maxHouses} Rumah
-              </span>
-              <span class="rounded-full border border-slate-700 bg-slate-800/80 px-2.5 py-0.5 text-[11px] text-slate-300">
-                Maks. ${tier.maxPersonalPins} Pin Pribadi
-              </span>
-            </div>
-            <h2 id="modal-rumah-saya-title" class="text-lg font-bold tracking-tight text-white">
-              🏡 Rumah Saya
+            <span class="inline-block rounded-full border border-rose-400/50 bg-rose-500/20 px-2.5 py-0.5 text-[11px] font-bold text-rose-200">
+              ⚠️ Konfirmasi Keamanan
+            </span>
+            <h2 id="modal-hapus-rumah-title" class="text-lg font-bold text-white">
+              🗑 Hapus Rumah Permanen
             </h2>
-            <p class="text-xs text-slate-400">
-              Pindah antar rumah milik akun Anda dengan 1 klik atau buat rumah bertema baru.
+            <p class="text-xs text-slate-300">
+              Tindakan ini tidak dapat dibatalkan. Seluruh tautan rak dan data kamar privat (<code class="font-mono text-rose-200">private_rooms</code>) di rumah ini juga akan dihapus.
             </p>
           </div>
           <button
             type="button"
-            data-close-my-houses
-            aria-label="Tutup daftar rumah saya"
+            data-close-delete
+            aria-label="Tutup dialog hapus rumah"
             class="cursor-pointer rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-sm font-semibold text-slate-300 hover:bg-slate-700 hover:text-white"
           >
             ✕
           </button>
         </header>
 
-        <div class="space-y-3 overflow-y-auto px-5 py-4">
-          ${
-            listMarkup
-              ? `<ul class="space-y-2.5">${listMarkup}</ul>`
-              : `<div class="rounded-xl border border-dashed border-slate-700 p-6 text-center text-xs text-slate-400">
-                  Anda belum memiliki rumah sendiri. Klik tombol <strong>+ Buat Rumah Baru</strong> di bawah untuk memulai!
-                </div>`
-          }
+        <div class="space-y-3.5 overflow-y-auto px-5 py-4">
+          <div class="rounded-xl border border-slate-700/80 bg-slate-950/60 p-3">
+            <div class="flex items-center gap-2.5">
+              <span class="text-xl" aria-hidden="true">${escapeHtml(identity.emblemEmoji)}</span>
+              <div class="min-w-0">
+                <div class="truncate text-sm font-bold text-white">${escapeHtml(identity.nama)}</div>
+                <div class="truncate font-mono text-xs text-rose-300">/?rumah=${escapeHtml(expectedSlug)}</div>
+              </div>
+            </div>
+          </div>
 
-          ${
-            !canCreateMore
-              ? `<p class="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
-                  Kuota rumah untuk Tier <strong>${escapeHtml(tier.label)}</strong> (${tier.maxHouses} rumah) telah terpenuhi. Anda tetap bisa menaruh hingga ${tier.maxPersonalPins} 📌 Pin Pribadi di rumah publik siapa saja.
-                </p>`
-              : ''
-          }
+          <div class="space-y-1.5">
+            <label for="input-confirm-delete-slug" class="block text-xs font-semibold text-slate-200">
+              Ketik ulang slug rumah berikut untuk mengaktifkan tombol hapus:
+            </label>
+            <div class="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-1.5 font-mono text-xs font-bold text-rose-200 select-all">
+              ${escapeHtml(expectedSlug)}
+            </div>
+            <input
+              id="input-confirm-delete-slug"
+              name="confirmSlug"
+              type="text"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Ketik: ${escapeHtml(expectedSlug)}"
+              class="w-full rounded-xl border border-slate-700 bg-slate-950/85 px-3.5 py-2.5 font-mono text-sm text-white placeholder-slate-500 focus:border-rose-400 focus:outline-none focus:ring-2 focus:ring-rose-400/30"
+            />
+          </div>
+
+          <p id="delete-house-error" class="hidden rounded-xl border border-rose-500/45 bg-rose-500/15 px-3 py-2 text-xs text-rose-200" role="alert"></p>
         </div>
 
-        <footer class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-slate-900/70 px-5 py-3.5">
-          ${
-            canCreateMore
-              ? `<button
-                  id="btn-my-houses-create"
-                  type="button"
-                  class="cursor-pointer rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-emerald-400 active:scale-95"
-                >
-                  + Buat Rumah Baru
-                </button>`
-              : `<span class="text-[11px] text-slate-400">Kuota penuh (${userHouses.length}/${tier.maxHouses})</span>`
-          }
+        <footer class="flex items-center justify-end gap-2.5 border-t border-slate-800 bg-slate-900/70 px-5 py-3.5">
           <button
             type="button"
-            data-close-my-houses
-            class="cursor-pointer rounded-lg bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-900 transition hover:bg-white active:scale-95"
+            data-close-delete
+            class="cursor-pointer rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700"
           >
-            Tutup
+            Batal
+          </button>
+          <button
+            id="btn-confirm-delete-house"
+            type="submit"
+            disabled
+            class="cursor-pointer rounded-lg bg-rose-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-rose-500 active:scale-95 disabled:cursor-not-allowed disabled:bg-rose-900/50 disabled:text-rose-300/60"
+          >
+            🗑 Hapus Rumah
           </button>
         </footer>
-      </div>
+      </form>
     `;
 
-    dialog.querySelectorAll('[data-close-my-houses]').forEach((btn) => {
-      btn.addEventListener('click', () => dialog.close());
-    });
+    const form = dialog.querySelector('#form-hapus-rumah');
+    const confirmInput = dialog.querySelector('#input-confirm-delete-slug');
+    const confirmBtn = dialog.querySelector('#btn-confirm-delete-house');
+    const errorEl = dialog.querySelector('#delete-house-error');
 
-    dialog.querySelector('#btn-my-houses-create')?.addEventListener('click', () => {
-      dialog.close();
-      openCreateHouseModal();
-    });
+    const syncConfirmButtonState = () => {
+      if (!confirmBtn || !confirmInput) return;
+      const matches = confirmInput.value.trim() === expectedSlug;
+      confirmBtn.disabled = isDeleting || !matches;
+    };
 
-    dialog.querySelectorAll('[data-visit-my-slug]').forEach((btn) => {
+    confirmInput?.addEventListener('input', syncConfirmButtonState);
+
+    dialog.querySelectorAll('[data-close-delete]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const slug = btn.getAttribute('data-visit-my-slug');
-        dialog.close();
-        if (slug) {
-          onNavigateToSlug(slug);
-        }
+        if (!isDeleting) dialog.close();
       });
     });
 
-    dialog.querySelectorAll('[data-copy-my-slug]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const slug = btn.getAttribute('data-copy-my-slug');
-        if (!slug) return;
-        const shareUrl = `${window.location.origin}/?rumah=${encodeURIComponent(slug)}`;
-        try {
-          await copyTextToClipboard(shareUrl);
-          btn.textContent = 'Tersalin ✓';
-          onToast(`Link rumah disalin: /?rumah=${slug}`, 'success');
-          window.setTimeout(() => {
-            if (btn.isConnected) btn.textContent = 'Salin';
-          }, 1600);
-        } catch {
-          onToast(`Salin manual link ini: ${shareUrl}`, 'info');
+    form?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (isDeleting || !confirmInput || confirmInput.value.trim() !== expectedSlug) return;
+
+      isDeleting = true;
+      if (errorEl) {
+        errorEl.classList.add('hidden');
+        errorEl.textContent = '';
+      }
+      if (confirmBtn) {
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = 'Menghapus...';
+      }
+
+      try {
+        await deleteUserHouse(targetHouse, currentUser);
+        const wasCurrent =
+          !getCurrentHouse?.()?.isDemo && getCurrentHouse?.()?.slug === targetHouse.slug;
+        userHouses = userHouses.filter((h) => h.slug !== targetHouse.slug);
+
+        dialog.close();
+        if (wasCurrent && myHousesDialogEl?.open) {
+          myHousesDialogEl.close();
+        } else if (myHousesDialogEl?.open) {
+          openMyHousesModal();
+        }
+        render();
+        onHouseDeleted(targetHouse, [...userHouses]);
+      } catch (err) {
+        isDeleting = false;
+        if (errorEl) {
+          errorEl.textContent = err?.message || 'Gagal menghapus rumah dari Firestore.';
+          errorEl.classList.remove('hidden');
+        }
+        if (confirmBtn) {
+          confirmBtn.textContent = '🗑 Hapus Rumah';
+        }
+        syncConfirmButtonState();
+      }
+    });
+
+    if (!dialog.open) {
+      dialog.showModal();
+    }
+    confirmInput?.focus();
+  }
+
+  function openMyHousesModal() {
+    if (!currentUser) return;
+    const dialog = ensureMyHousesDialog();
+    let editingSlug = null;
+    let editingNameDraft = '';
+    let editingError = '';
+    let isRenaming = false;
+
+    function renderMyHousesDialog() {
+      const tier = getActiveTier();
+      const currentHouse = getCurrentHouse?.();
+      const canCreateMore = userHouses.length < tier.maxHouses;
+
+      const listMarkup = userHouses
+        .map((house) => {
+          const identity = resolveHouseIdentity(house);
+          const envTheme = getThemeConfig(house.themeId);
+          const isCurrent = Boolean(!currentHouse?.isDemo && currentHouse?.slug === house.slug);
+          const isOwned = Boolean(currentUser?.uid && house.ownerId === currentUser.uid);
+          const isEditing = editingSlug === house.slug;
+
+          return `
+          <li class="flex flex-col gap-3 rounded-xl border p-3.5 transition ${
+            isCurrent
+              ? 'border-emerald-400/50 bg-emerald-500/10'
+              : 'border-slate-700/80 bg-slate-800/70 hover:border-slate-500 hover:bg-slate-800'
+          }">
+            <!-- Baris 1: Identitas Rumah -->
+            <div class="flex items-start gap-3">
+              <div
+                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-slate-600/80 text-xl"
+                style="background: linear-gradient(135deg, ${identity.warnaLangit}40, #0f172a 75%);"
+                aria-hidden="true"
+              >
+                ${escapeHtml(identity.emblemEmoji)}
+              </div>
+              <div class="min-w-0 flex-1 space-y-1">
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span class="break-words text-sm font-bold leading-snug text-white">${escapeHtml(identity.nama)}</span>
+                  <span class="inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium ${envTheme.badgeClass}">
+                    ${escapeHtml(envTheme.emoji)} ${escapeHtml(envTheme.shortLabel)}
+                  </span>
+                </div>
+                <p class="break-all font-mono text-[11px] text-sky-300/90">/?rumah=${escapeHtml(house.slug)}</p>
+              </div>
+            </div>
+
+            <!-- Baris 2: Baris Aksi -->
+            <div class="flex flex-wrap items-center gap-2 border-t border-white/10 pt-2.5">
+              ${
+                isCurrent
+                  ? `<span class="inline-flex items-center rounded-lg border border-emerald-400/45 bg-emerald-500/20 px-3 py-1.5 text-[11px] font-semibold text-emerald-200">
+                      Aktif
+                    </span>`
+                  : `<button
+                      type="button"
+                      data-visit-my-slug="${escapeHtml(house.slug)}"
+                      class="cursor-pointer rounded-lg bg-emerald-500 px-3 py-1.5 text-[11px] font-bold text-slate-950 transition hover:bg-emerald-400 active:scale-95"
+                    >
+                      Masuk
+                    </button>`
+              }
+              <button
+                type="button"
+                data-copy-my-slug="${escapeHtml(house.slug)}"
+                title="Salin tautan rumah"
+                class="cursor-pointer rounded-lg border border-sky-400/40 bg-sky-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-sky-200 transition hover:bg-sky-500/25 active:scale-95"
+              >
+                Salin
+              </button>
+              ${
+                isOwned
+                  ? `<button
+                      type="button"
+                      data-rename-my-slug="${escapeHtml(house.slug)}"
+                      title="Ubah nama tampilan rumah (slug tetap utuh)"
+                      class="cursor-pointer rounded-lg border border-amber-400/40 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/25 active:scale-95"
+                    >
+                      ✏ Ubah Nama
+                    </button>
+                    <button
+                      type="button"
+                      data-delete-my-slug="${escapeHtml(house.slug)}"
+                      title="Hapus rumah ini secara permanen"
+                      class="cursor-pointer rounded-lg border border-rose-400/40 bg-rose-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-rose-200 transition hover:bg-rose-500/25 active:scale-95"
+                    >
+                      🗑 Hapus Rumah
+                    </button>`
+                  : ''
+              }
+            </div>
+
+            ${
+              isEditing
+                ? `<form data-form-rename-slug="${escapeHtml(house.slug)}" class="flex flex-col gap-2 rounded-xl border border-amber-400/35 bg-slate-950/75 p-3" novalidate>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <label for="input-inline-rename" class="min-w-0 text-[11px] font-semibold text-amber-200">
+                        Ubah Judul Rumah <span class="font-normal text-slate-400">(slug <code class="font-mono text-sky-300">/?rumah=${escapeHtml(house.slug)}</code> tetap utuh)</span>
+                      </label>
+                      <span id="inline-rename-count" class="shrink-0 text-[10px] text-slate-400">
+                        ${editingNameDraft.length} / ${LIMITS.maxHouseNameLength}
+                      </span>
+                    </div>
+                    <div class="flex flex-col gap-2 sm:flex-row">
+                      <input
+                        id="input-inline-rename"
+                        type="text"
+                        required
+                        maxlength="${LIMITS.maxHouseNameLength}"
+                        value="${escapeHtml(editingNameDraft)}"
+                        placeholder="Nama tampilan baru..."
+                        class="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/30"
+                      />
+                      <div class="flex shrink-0 items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          data-cancel-rename
+                          ${isRenaming ? 'disabled' : ''}
+                          class="cursor-pointer rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-[11px] font-semibold text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+                        >
+                          Batal
+                        </button>
+                        <button
+                          type="submit"
+                          ${isRenaming ? 'disabled' : ''}
+                          class="cursor-pointer rounded-lg bg-amber-400 px-3.5 py-1.5 text-[11px] font-bold text-slate-950 transition hover:bg-amber-300 disabled:opacity-55"
+                        >
+                          ${isRenaming ? 'Menyimpan...' : 'Simpan'}
+                        </button>
+                      </div>
+                    </div>
+                    ${
+                      editingError
+                        ? `<p class="text-[11px] text-rose-300" role="alert">${escapeHtml(editingError)}</p>`
+                        : ''
+                    }
+                  </form>`
+                : ''
+            }
+          </li>`;
+        })
+        .join('');
+
+      dialog.innerHTML = `
+        <div class="flex max-h-[86dvh] flex-col">
+          <header class="flex items-start justify-between gap-4 border-b border-slate-800 px-5 py-4">
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${tier.badgeClass}">
+                  Tier ${escapeHtml(tier.label)}
+                </span>
+                <span class="rounded-full border border-slate-700 bg-slate-800/80 px-2.5 py-0.5 text-[11px] text-slate-300">
+                  ${userHouses.length} / ${tier.maxHouses} Rumah${tier.customMaxHouses !== null ? ' (Custom)' : ''}
+                </span>
+                <span class="rounded-full border border-slate-700 bg-slate-800/80 px-2.5 py-0.5 text-[11px] text-slate-300">
+                  Maks. ${tier.maxPersonalPins} Pin Pribadi
+                </span>
+              </div>
+              <h2 id="modal-rumah-saya-title" class="text-lg font-bold tracking-tight text-white">
+                🏡 Rumah Saya
+              </h2>
+              <p class="text-xs text-slate-400">
+                Pindah antar rumah milik akun Anda, ubah judul tampilan, hapus rumah, atau buat rumah bertema baru.
+              </p>
+            </div>
+            <button
+              type="button"
+              data-close-my-houses
+              aria-label="Tutup daftar rumah saya"
+              class="cursor-pointer rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-sm font-semibold text-slate-300 hover:bg-slate-700 hover:text-white"
+            >
+              ✕
+            </button>
+          </header>
+
+          <div class="space-y-3 overflow-y-auto px-5 py-4">
+            ${
+              listMarkup
+                ? `<ul class="space-y-2.5">${listMarkup}</ul>`
+                : `<div class="rounded-xl border border-dashed border-slate-700 p-6 text-center text-xs text-slate-400">
+                    Anda belum memiliki rumah sendiri. Klik tombol <strong>+ Buat Rumah Baru</strong> di bawah untuk memulai!
+                  </div>`
+            }
+
+            ${
+              !canCreateMore
+                ? `<p class="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-200">
+                    Kuota rumah untuk Tier <strong>${escapeHtml(tier.label)}</strong> (${tier.maxHouses} rumah) telah terpenuhi. Anda tetap bisa menaruh hingga ${tier.maxPersonalPins} 📌 Pin Pribadi di rumah publik siapa saja.
+                  </p>`
+                : ''
+            }
+          </div>
+
+          <footer class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-slate-900/70 px-5 py-3.5">
+            ${
+              canCreateMore
+                ? `<button
+                    id="btn-my-houses-create"
+                    type="button"
+                    class="cursor-pointer rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-emerald-400 active:scale-95"
+                  >
+                    + Buat Rumah Baru
+                  </button>`
+                : `<span class="text-[11px] text-slate-400">Kuota penuh (${userHouses.length}/${tier.maxHouses})</span>`
+            }
+            <button
+              type="button"
+              data-close-my-houses
+              class="cursor-pointer rounded-lg bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-900 transition hover:bg-white active:scale-95"
+            >
+              Tutup
+            </button>
+          </footer>
+        </div>
+      `;
+
+      dialog.querySelectorAll('[data-close-my-houses]').forEach((btn) => {
+        btn.addEventListener('click', () => dialog.close());
+      });
+
+      dialog.querySelector('#btn-my-houses-create')?.addEventListener('click', () => {
+        dialog.close();
+        openCreateHouseModal();
+      });
+
+      dialog.querySelectorAll('[data-visit-my-slug]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const slug = btn.getAttribute('data-visit-my-slug');
+          dialog.close();
+          if (slug) {
+            onNavigateToSlug(slug);
+          }
+        });
+      });
+
+      dialog.querySelectorAll('[data-copy-my-slug]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const slug = btn.getAttribute('data-copy-my-slug');
+          if (!slug) return;
+          const shareUrl = `${window.location.origin}/?rumah=${encodeURIComponent(slug)}`;
+          try {
+            await copyTextToClipboard(shareUrl);
+            btn.textContent = 'Tersalin ✓';
+            onToast(`Link rumah disalin: /?rumah=${slug}`, 'success');
+            window.setTimeout(() => {
+              if (btn.isConnected) btn.textContent = 'Salin';
+            }, 1600);
+          } catch {
+            onToast(`Salin manual link ini: ${shareUrl}`, 'info');
+          }
+        });
+      });
+
+      dialog.querySelectorAll('[data-rename-my-slug]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const slug = btn.getAttribute('data-rename-my-slug');
+          if (!slug) return;
+          if (editingSlug === slug) {
+            editingSlug = null;
+            editingNameDraft = '';
+            editingError = '';
+          } else {
+            const target = userHouses.find((h) => h.slug === slug);
+            if (!target) return;
+            editingSlug = slug;
+            editingNameDraft = resolveHouseIdentity(target).nama;
+            editingError = '';
+          }
+          renderMyHousesDialog();
+          dialog.querySelector('#input-inline-rename')?.focus();
+        });
+      });
+
+      dialog.querySelectorAll('[data-delete-my-slug]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const slug = btn.getAttribute('data-delete-my-slug');
+          const target = userHouses.find((h) => h.slug === slug);
+          if (!target) return;
+          openDeleteHouseConfirmModal(target);
+        });
+      });
+
+      const inlineRenameInput = dialog.querySelector('#input-inline-rename');
+      const inlineRenameCount = dialog.querySelector('#inline-rename-count');
+      inlineRenameInput?.addEventListener('input', () => {
+        editingNameDraft = inlineRenameInput.value;
+        if (inlineRenameCount) {
+          inlineRenameCount.textContent = `${editingNameDraft.length} / ${LIMITS.maxHouseNameLength}`;
         }
       });
-    });
+
+      dialog.querySelector('[data-cancel-rename]')?.addEventListener('click', () => {
+        if (isRenaming) return;
+        editingSlug = null;
+        editingNameDraft = '';
+        editingError = '';
+        renderMyHousesDialog();
+      });
+
+      dialog.querySelector('[data-form-rename-slug]')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (isRenaming || !editingSlug) return;
+
+        const targetHouse = userHouses.find((h) => h.slug === editingSlug);
+        if (!targetHouse) return;
+
+        const cleanName = String(editingNameDraft || '').trim();
+        if (!cleanName) {
+          editingError = 'Nama rumah wajib diisi.';
+          renderMyHousesDialog();
+          return;
+        }
+        if (cleanName.length > LIMITS.maxHouseNameLength) {
+          editingError = `Nama rumah maksimal ${LIMITS.maxHouseNameLength} karakter.`;
+          renderMyHousesDialog();
+          return;
+        }
+
+        isRenaming = true;
+        editingError = '';
+        renderMyHousesDialog();
+
+        try {
+          const updated = await updateHouseName(targetHouse, cleanName);
+          userHouses = userHouses.map((h) => (h.slug === updated.slug ? updated : h));
+          isRenaming = false;
+          editingSlug = null;
+          editingNameDraft = '';
+          editingError = '';
+          renderMyHousesDialog();
+          render();
+          onHouseRenamed(updated);
+          onToast(`Nama rumah diperbarui menjadi "${updated.name}".`, 'success');
+        } catch (err) {
+          isRenaming = false;
+          editingError = err?.message || 'Gagal memperbarui nama rumah.';
+          renderMyHousesDialog();
+        }
+      });
+    }
+
+    renderMyHousesDialog();
 
     if (!dialog.open) {
       dialog.showModal();
@@ -724,9 +1074,20 @@ export function initAuthBar({
           '[Auth] VITE_ADMIN_EMAILS saat ini kosong. Tambahkan VITE_ADMIN_EMAILS di .env (atau Environment Variables Vercel) lalu restart server Vite.'
         );
       }
+      if (!user) {
+        clearUserProfileCache();
+      }
       render();
 
       if (user) {
+        // 1. Sinkronkan `user_profiles/{uid}` maksimal 1x per sesi agar `resolveUserTier()` memakai tier & limit live
+        try {
+          await syncUserProfileOnce(user);
+        } catch (err) {
+          console.warn('[Profile] Gagal sinkronisasi user_profiles (fallback tier default/env):', err?.message || err);
+        }
+
+        // 2. Muat daftar rumah milik akun sesuai kuota efektif dari profil/tier
         const tier = resolveUserTier(user);
         try {
           userHouses = await fetchUserHouses(user.uid, tier.maxHouses);

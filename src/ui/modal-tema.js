@@ -2,11 +2,11 @@
  * Panel Personalisasi Ringan Khusus Pemilik (`Atur Tampilan`).
  *
  * Fitur:
- * - Input Nama / Topik Rumah (dibatasi `LIMITS.maxHouseNameLength` = 40 karakter)
+ * - Input Nama / Topik Rumah (dibatasi `LIMITS.maxHouseNameLength` = 60 karakter) + tombol simpan judul cepat
  * - Grid pilihan cepat Emblem Emoji kurasi (tanpa upload gambar)
  * - Pilihan preset Warna Tembok dan Warna Langit yang estetik
  * - Tombol "Reset ke Otomatis" (mengembalikan tema deterministik berbasis hash ID)
- * - Menyimpan `nama` & `tema` ke dokumen Firestore `rumah_users` dan langsung
+ * - Menyimpan `nama` & `tema` ke dokumen Firestore `rumah_users` (tanpa mengubah `slug`) dan langsung
  *   memperbarui tampilan 3D + HUD secara real-time.
  */
 
@@ -58,15 +58,17 @@ function ensureDialog() {
  * Membuka modal Atur Tampilan khusus pemilik rumah.
  * @param {object} options
  * @param {object} options.house
- * @param {(payload: { nama: string, tema: { warnaTembok: string, warnaLangit: string, emblemEmoji: string } }) => Promise<object>} options.onSaveTema
+ * @param {(payload: { nama: string, themeId: string, tema: { warnaTembok: string, warnaLangit: string, emblemEmoji: string }, portalHorizon: object }) => Promise<object>} options.onSaveTema
+ * @param {(newName: string) => Promise<object>} [options.onUpdateName]
  */
-export function openModalTema({ house, onSaveTema }) {
+export function openModalTema({ house, onSaveTema, onUpdateName = null }) {
   if (!house || house.isDemo) return;
 
   const dialog = ensureDialog();
   const initial = resolveHouseIdentity(house);
 
   let selectedNama = initial.nama;
+  let savedNama = initial.nama;
   let selectedEmblem = initial.emblemEmoji;
   let selectedWall = initial.warnaTembok;
   let selectedSky = initial.warnaLangit;
@@ -76,7 +78,9 @@ export function openModalTema({ house, onSaveTema }) {
   let portalJalanSlug = house?.portalHorizon?.['ujung-jalan-portal']?.slug || '';
   let portalBasementSlug = house?.portalHorizon?.['basement-portal']?.slug || '';
   let errorMsg = '';
+  let successMsg = '';
   let isSaving = false;
+  let isSavingName = false;
 
   function render() {
     const activeEnvTheme = getThemeConfig(selectedThemeId);
@@ -218,26 +222,44 @@ export function openModalTema({ house, onSaveTema }) {
             </p>
           </div>
 
-          <!-- Input Nama / Topik Rumah -->
+          <!-- Input Nama / Topik Rumah (maks 60 karakter, slug tetap utuh) -->
           <div class="space-y-1.5">
-            <div class="flex items-center justify-between">
+            <div class="flex items-center justify-between gap-2">
               <label for="input-tema-nama" class="text-xs font-semibold text-slate-200">
-                Nama / Topik Rumah
+                Nama / Judul Tampilan Rumah
               </label>
               <span id="nama-char-count" class="text-[11px] text-slate-400">
                 ${selectedNama.length} / ${LIMITS.maxHouseNameLength}
               </span>
             </div>
-            <input
-              id="input-tema-nama"
-              name="nama"
-              type="text"
-              required
-              maxlength="${LIMITS.maxHouseNameLength}"
-              value="${escapeHtml(selectedNama)}"
-              placeholder="Contoh: Rumah Riset Sains"
-              class="w-full rounded-xl border border-slate-700 bg-slate-950/80 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/30"
-            />
+            <div class="flex flex-col gap-2 sm:flex-row">
+              <input
+                id="input-tema-nama"
+                name="nama"
+                type="text"
+                required
+                maxlength="${LIMITS.maxHouseNameLength}"
+                value="${escapeHtml(selectedNama)}"
+                placeholder="Contoh: Rumah Riset Sains"
+                class="min-w-0 flex-1 rounded-xl border border-slate-700 bg-slate-950/80 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/30"
+              />
+              ${
+                onUpdateName
+                  ? `<button
+                      id="btn-quick-save-nama"
+                      type="button"
+                      ${isSaving || isSavingName ? 'disabled' : ''}
+                      class="shrink-0 cursor-pointer rounded-xl border border-emerald-400/50 bg-emerald-500/20 px-3.5 py-2.5 text-xs font-bold text-emerald-200 transition hover:bg-emerald-500/30 active:scale-95 disabled:cursor-not-allowed disabled:opacity-55"
+                    >
+                      ${isSavingName ? 'Menyimpan...' : '💾 Simpan Judul'}
+                    </button>`
+                  : ''
+              }
+            </div>
+            <p class="text-[11px] text-slate-400">
+              Slug tautan tetap utuh: <code class="font-mono text-sky-300">/?rumah=${escapeHtml(house.slug)}</code>
+              ${savedNama && savedNama !== selectedNama.trim() ? ' • <span class="text-amber-300">Belum disimpan</span>' : ''}
+            </p>
           </div>
 
           <!-- Pilihan Emblem Emoji -->
@@ -334,6 +356,12 @@ export function openModalTema({ house, onSaveTema }) {
           </div>
 
           ${
+            successMsg
+              ? `<p class="rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-xs text-emerald-200" role="status">${escapeHtml(successMsg)}</p>`
+              : ''
+          }
+
+          ${
             errorMsg
               ? `<p class="rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-2 text-xs text-rose-200" role="alert">${escapeHtml(errorMsg)}</p>`
               : ''
@@ -396,11 +424,47 @@ export function openModalTema({ house, onSaveTema }) {
 
     namaInput?.addEventListener('input', () => {
       selectedNama = namaInput.value;
+      successMsg = '';
       if (charCount) {
         charCount.textContent = `${selectedNama.length} / ${LIMITS.maxHouseNameLength}`;
       }
       if (previewNama) {
         previewNama.textContent = selectedNama.trim() || 'Rumah Memori 3D';
+      }
+    });
+
+    dialog.querySelector('#btn-quick-save-nama')?.addEventListener('click', async () => {
+      if (!onUpdateName || isSavingName || isSaving) return;
+      const cleanNama = String(selectedNama || '').trim();
+      if (!cleanNama) {
+        errorMsg = 'Nama / Judul rumah wajib diisi.';
+        successMsg = '';
+        render();
+        return;
+      }
+      if (cleanNama.length > LIMITS.maxHouseNameLength) {
+        errorMsg = `Nama / Judul rumah maksimal ${LIMITS.maxHouseNameLength} karakter.`;
+        successMsg = '';
+        render();
+        return;
+      }
+
+      isSavingName = true;
+      errorMsg = '';
+      successMsg = '';
+      render();
+
+      try {
+        await onUpdateName(cleanNama);
+        savedNama = cleanNama;
+        selectedNama = cleanNama;
+        isSavingName = false;
+        successMsg = `Judul rumah diperbarui menjadi "${cleanNama}" (slug tetap utuh).`;
+        render();
+      } catch (err) {
+        isSavingName = false;
+        errorMsg = err?.message || 'Gagal memperbarui judul rumah.';
+        render();
       }
     });
 

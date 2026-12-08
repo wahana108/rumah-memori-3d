@@ -36,6 +36,7 @@ import {
   addUserPersonalPin,
   clearPrivateRoomsCache,
   clearUserPinsCache,
+  clearUserProfileCache,
   createDemoHouse,
   deleteLinkFromHouseSlot,
   deleteLinkFromPrivateRoom,
@@ -47,6 +48,7 @@ import {
   loadUserPinsOnce,
   sanitizeSlug,
   updateHouseGerbang,
+  updateHouseName,
   updateHousePortalHorizon,
   updateHousePortalLangit,
   updateHouseRoomPrivacy,
@@ -765,6 +767,9 @@ const authBar = initAuthBar({
   getCurrentHouse: () => currentHouse,
   isCurrentUserOwner,
   onAuthStateChange(user) {
+    if (!user) {
+      clearUserProfileCache();
+    }
     if (!user || user.uid !== currentUser?.uid) {
       clearPrivateRoomsCache();
       clearUserPinsCache();
@@ -795,11 +800,54 @@ const authBar = initAuthBar({
     syncHouseVisualsAndHUD();
     authBar.refreshUI();
   },
+  onHouseRenamed(updatedHouse) {
+    if (!currentHouse.isDemo && currentHouse.slug === updatedHouse.slug) {
+      currentHouse = updatedHouse;
+      syncHouseVisualsAndHUD();
+    }
+  },
+  onHouseDeleted(deletedHouse, remainingHouses) {
+    returnRouteStack = returnRouteStack.filter((item) => item?.slug !== deletedHouse.slug);
+    const deletedIsCurrent = !currentHouse.isDemo && currentHouse.slug === deletedHouse.slug;
+
+    if (deletedIsCurrent) {
+      if (Array.isArray(remainingHouses) && remainingHouses.length > 0) {
+        const nextHouse = remainingHouses[0];
+        navigateToHouseSlug(nextHouse.slug);
+        showToast(
+          `Rumah "${deletedHouse.name}" telah dihapus. Dialihkan ke "${nextHouse.name}".`,
+          'info'
+        );
+      } else {
+        const nextUrl = buildRouteUrl({ slug: '', demoTema: '' });
+        window.history.pushState({ slug: '', demoTema: '' }, '', nextUrl);
+        demoThemeOverride = '';
+        activeTerritoryId = 'rumah';
+        activeStage = 'building';
+        setHoverHintText(null);
+        controls.resetPosition();
+        loadHouseFromUrl();
+        showToast(`Rumah "${deletedHouse.name}" telah dihapus. Dialihkan ke Rumah Demo.`, 'info');
+      }
+      return;
+    }
+
+    authBar.refreshUI();
+    showToast(`Rumah "${deletedHouse.name}" berhasil dihapus.`, 'success');
+  },
   onNavigateToSlug: navigateToHouseSlug,
   onOpenTema() {
     if (!isCurrentUserOwner()) return;
     openModalTema({
       house: currentHouse,
+      async onUpdateName(newName) {
+        const updated = await updateHouseName(currentHouse, newName);
+        currentHouse = updated;
+        syncHouseVisualsAndHUD();
+        authBar.syncUpdatedHouse(updated);
+        showToast(`Judul rumah diperbarui menjadi "${updated.name}"!`, 'success');
+        return updated;
+      },
       async onSaveTema(payload) {
         const updated = await updateHouseTheme(currentHouse, payload);
         currentHouse = updated;
@@ -825,6 +873,9 @@ const authBar = initAuthBar({
         window.history.pushState({ slug: createdHouse.slug, demoTema: '' }, '', nextUrl);
         controls.resetPosition();
         syncHouseVisualsAndHUD();
+        authBar.refreshUI();
+      },
+      onUserTierUpdated() {
         authBar.refreshUI();
       },
       onToast: showToast,

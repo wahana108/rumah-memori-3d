@@ -11,31 +11,32 @@ Dokumen ini mencatat tahapan pengembangan **Rumah Memori 3D** secara kronologis 
 - **v1.2 (`feat/v1.2-mobile-ux-roadmap` — Selesai):** Perbaikan bug *click-through* modal di HP (*ghost-click guard* + jeda 350ms), *glassmorphism* tipis HUD, tombol Fokus (Hide/Show HUD), serta tombol Fullscreen dengan *graceful fallback*.
 - **v1.3 (`feat/v1.3-horizon-themes` — Selesai):** 5 tema lingkungan modular ringan (`standar`, `balon-angkasa`, `perahu-laut`, `gua-basement`, `bawah-air`), horizon minim-void dengan 3 portal interaktif (`balon-portal`, `perahu-portal`, `ujung-jalan-portal`), validasi *Strict Theme Matching* (1x baca Firestore), tombol/portal Kembali, serta isolasi penuh atmosfer Peta Pulau.
 - **v1.4 (`feat/v1.4-vertical-privacy` — Selesai):** Revisi `gua-basement` menjadi Lorong Gua Berpintu (4 pintu kamar + tangga naik + portal ujung lorong), Lantai 2 / Loteng dengan Panah Atas/Turun *smooth lerp*, akses dua arah `perahu-laut` ↔ `bawah-air`, serta sistem Kamar Publik vs Kamar Privat yang terpisah aman ke sub-koleksi `rumah_users/{slug}/private_rooms/{roomId}`.
+- **v1.4.5 (`feat/v1.4.5-multi-house-pins` — Selesai):** Perbaikan visual label Lantai 2, pondasi sistem Tier (`default`, `supporter`, `patron`, `admin`) & multi-rumah di menu **🏡 Rumah Saya**, Panel Parameter Admin awal (Preset Tier, Buat Rumah Cepat, Circuit Breaker), serta fitur **📌 Pin Memori Pribadi** lintas-rumah pada 1 dokumen tunggal `user_pins/{uid}`.
 
 ---
 
-## Fase v1.4.5 (Sekarang — Pondasi Tier, Multi-Rumah, Pin Memori Pribadi, & Konsep Spot Persinggahan)
-**Branch:** `feat/v1.4.5-multi-house-pins`  
-**Fokus:** Memoles visual Lantai 2, menyiapkan pondasi hak akses berbasis **Tier** dan multi-rumah, serta memungkinkan setiap user menaruh **Pin Memori Pribadi** lintas-rumah secara sangat hemat kuota Firestore.
+## Fase v1.4.6 (Sekarang — Edit/Hapus Rumah & Manajemen Tier User Live di Panel Admin)
+**Branch:** `feat/v1.4.6-house-crud-user-tiers`  
+**Fokus:** Melengkapi siklus hidup manajemen rumah pemilik (ubah judul & hapus rumah dengan konfirmasi aman) serta menghadirkan manajemen **Tier User** dan **Custom Limit Rumah** secara live melalui koleksi `user_profiles/{uid}` di Panel Admin.
 
-1. **Perbaikan Visual Label Lantai 2:**
-   - Menyesuaikan tinggi plafon Lantai 2 & posisi Y label pintu kamar (`lantai2-publik`, `lantai2-privat`) agar seluruh label objek interaktif di Lantai 1, Lantai 2, dan Lorong Basement terlihat utuh dari sudut pandang normal maupun Mode Atas.
-2. **Skema Hak Akses Sistem Tier & Multi-Rumah (Siap Panel Admin Khusus):**
-   - Mengadopsi sistem **Tier** terpusat (`src/config/limits.js`) yang nantinya dikelola melalui halaman **Panel Admin** khusus:
-     - **`default`:** maks `1` rumah, `20` Pin Pribadi.
-     - **`supporter`:** maks `3` rumah, `50` Pin Pribadi.
-     - **`patron`:** maks `5` rumah, `100` Pin Pribadi.
-     - **`admin`:** maks `20` rumah, `200` Pin Pribadi (deteksi awal aman via `VITE_ADMIN_EMAILS`).
-   - Menu **"Rumah Saya"** di Auth Bar untuk melihat seluruh rumah milik akun, berpindah rumah 1-klik, dan membuat rumah baru dengan pilihan `slug` & `themeId` sesuai batas tier.
-3. **Pin Memori Pribadi Lintas-Rumah (`user_pins/{uid}`):**
-   - Menyimpan seluruh pin catatan/tautan pribadi milik user pada rak/kamar publik rumah mana saja dalam **1 dokumen tunggal** `user_pins/{uid}` (maksimal **1x baca per sesi** + cache memori lokal) agar tetap efisien Spark/Blaze Rp 0.
-   - Antarmuka 2 tab di modal rak/kamar: **Tautan Rumah** dan **📌 Pin Pribadi Saya**.
-4. **Konsep Spot Persinggahan Statis (Lanjutan v1.4.5 — 0 Biaya DB):**
-   - Lingkungan 3D ringan yang dirender murni di sisi klien tanpa dokumen Firestore khusus, berfungsi sebagai *hub* pemandangan sekaligus titik transit antar-tema:
-     - **Dermaga Persinggahan:** Hub tepi laut yang menghubungkan halaman daratan standar dengan pelayaran menuju tema `perahu-laut` & kapal selam.
-     - **Kapal Selam / Stasiun Selam:** Titik transit pemandangan laut dalam menuju berbagai rumah bertema `bawah-air` maupun kembali ke permukaan.
-     - **Airship / Stasiun Langit (ISS):** Hub angkasa tinggi yang menghubungkan peluncuran ke rumah-rumah bertema `balon-angkasa` dan panorama horison kepulauan.
-   - Spot Persinggahan juga dirancang sebagai calon lokasi kemunculan **benda misterius / harta karun deterministik harian** pada Fase v1.5 agar pengunjung memiliki alasan rutin untuk singgah dan menjelajah antar-hub tanpa menambah beban database.
+1. **Edit Judul Rumah (`updateHouseName`):**
+   - Pemilik dapat mengubah nama tampilan rumah (`name`, maks. `60` karakter) langsung dari panel **"🎨 Atur Tampilan"** maupun dari daftar **"🏡 Rumah Saya"**.
+   - Perubahan nama tidak mengubah `slug` URL sehingga seluruh tautan portal tetap utuh, dan judul di HUD & papan 3D langsung diperbarui secara real-time.
+2. **Hapus Rumah Aman (`deleteUserHouse`):**
+   - Tombol **🗑 Hapus Rumah** pada setiap kartu rumah milik user di modal **"🏡 Rumah Saya"** dengan dialog konfirmasi keamanan (wajib mengetik ulang `slug` rumah sebelum tombol hapus aktif).
+   - Membersihkan dokumen sub-koleksi `private_rooms` terlebih dahulu sebelum menghapus dokumen utama rumah agar tidak ada data yatim (*orphan data*).
+   - Jika rumah yang dihapus sedang dibuka, pengguna otomatis dialihkan ke rumah lain miliknya (atau ke Rumah Demo bila sudah tidak memiliki rumah).
+3. **Sinkronisasi Profil Hemat Kuota (`user_profiles/{uid}`) & Tab "Kelola User" di Panel Admin:**
+   - Saat login, aplikasi membaca dokumen `user_profiles/{uid}` maksimal **1x per sesi** (tersimpan di cache memori dan dibersihkan saat logout), serta membuat profil default otomatis (`tier: 'default'`, `customMaxHouses: null`) bila belum ada.
+   - `resolveUserTier()` menggunakan `tier` dan `customMaxHouses` dari `user_profiles/{uid}` sebagai acuan limit aktif, sambil tetap memprioritaskan tier `admin` bagi email yang terdaftar di `VITE_ADMIN_EMAILS`.
+   - Tab **"👥 Kelola User"** khusus Admin di `modal-admin.js` dengan kolom pencarian email/nama (dibatasi maksimal **20 user per muat**), dropdown ubah Tier (`default`, `supporter`, `patron`, `admin`), dan input opsional `Custom Limit Rumah`.
+4. **Pembaruan Utuh `firestore.rules`:**
+   - Menambahkan blok aturan aman `match /user_profiles/{userId}` (user hanya boleh `get` miliknya & `create` awal dengan `tier == 'default'` dan `customMaxHouses == null`; hanya Admin terverifikasi yang boleh `list` dan `update` `tier` / `customMaxHouses`) tanpa merusak aturan `rumah_users`, `private_rooms`, `user_pins`, dan *default deny*.
+
+---
+
+## Konsep Lanjutan (Spot Persinggahan Statis — 0 Biaya DB)
+- Lingkungan 3D ringan sisi klien tanpa dokumen Firestore khusus (**Dermaga Persinggahan**, **Kapal Selam / Stasiun Selam**, **Airship / Stasiun Langit**) sebagai *hub* transit antar-tema dan calon lokasi harta karun harian di Fase v1.5.
 
 ---
 

@@ -1,8 +1,70 @@
 rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — Rumah Memori 3D (Fase v1.4.6)
+// ===============================================================
+//
+// 1. Collection: rumah_users/{houseId}
+//    - Dokumen rumah publik / pribadi milik pengguna (dipertahankan utuh).
+//    - Sub-collection: rumah_users/{houseId}/private_rooms/{roomId}
+//      - ownerId: string (immutable, == request.auth.uid == parent house ownerId)
+//      - roomId: string (immutable, enum 6 kamar valid)
+//      - links: list (maks 10 item link HTTPS tervalidasi)
+//      - updatedAt: timestamp (== request.time)
+//
+// 2. Collection: user_pins/{userId}
+//    - Dokumen tunggal Pin Memori Pribadi lintas-rumah per UID (dipertahankan utuh).
+//    - uid: string (immutable, == userId == request.auth.uid)
+//    - pins: list (maks 200 item pin tervalidasi)
+//    - updatedAt: timestamp (== request.time)
+//
+// 3. Collection: user_profiles/{userId}
+//    - Profil akun & Manajemen Tier Live per UID (tepat 7 field, mengandung PII `email`).
+//    - Fields:
+//      - uid: string (required, immutable, 1..128 chars, == userId; saat create == request.auth.uid)
+//      - email: string (required, immutable, lowercase, <= 254 chars; saat create cocok dgn token email)
+//      - displayName: string (required, immutable untuk klien, 1..80 chars)
+//      - tier: string (required, enum ['default', 'supporter', 'patron', 'admin']; saat create wajib 'default')
+//      - customMaxHouses: null | int (required, null atau int 1..100; saat create wajib null)
+//      - createdAt: timestamp (required, immutable, saat create == request.time)
+//      - updatedAt: timestamp (required, saat create & update == request.time)
+//
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // ===============================================================
+    // Helper Functions Global
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Verifikasi Admin resmi berdasarkan token Firebase Auth yang terverifikasi.
+    // Sumber otoritas HANYA berasal dari `request.auth.token` (tidak pernah dari data klien).
+    function isVerifiedAdmin() {
+      return request.auth != null &&
+        'email_verified' in request.auth.token &&
+        request.auth.token.email_verified == true &&
+        'email' in request.auth.token &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() in [
+          // PENTING: Ganti daftar email di bawah ini agar SAMA PERSIS dengan `VITE_ADMIN_EMAILS`
+          // pada file `.env` / environment Vercel Anda (wajib huruf kecil semua, pisahkan dengan koma).
+          // Contoh: 'admin1@domainanda.com', 'admin2@domainanda.com'
+          'ramawan01@gmail.com'
+        ];
+    }
+
+    // ===============================================================
     // 1. Koleksi Utama Rumah
+    // ===============================================================
     match /rumah_users/{houseId} {
       // Boleh baca jika dokumen belum ada (cek slug), bersifat publik, atau milik sendiri
       allow read: if resource == null
@@ -103,16 +165,10 @@ service cloud.firestore {
       }
     }
 
+    // ===============================================================
     // 2. Koleksi Pin Memori Pribadi (1 dokumen per user, terkunci HANYA untuk pemilik UID)
+    // ===============================================================
     match /user_pins/{userId} {
-      function isAuthenticated() {
-        return request.auth != null;
-      }
-
-      function isOwner(uid) {
-        return isAuthenticated() && request.auth.uid == uid;
-      }
-
       function uidUnchanged(uid) {
         return request.resource.data.uid is string &&
           request.resource.data.uid == uid &&
@@ -179,7 +235,104 @@ service cloud.firestore {
       allow delete: if isOwner(userId);
     }
 
-    // 3. Tolak semua akses ke koleksi lain secara default
+    // ===============================================================
+    // 3. Koleksi Profil User & Manajemen Tier Live (user_profiles/{userId})
+    //    - Mengandung PII (`email`): dilarang keras dibaca publik atau user lain.
+    //    - Pemilik hanya dapat `get` dan `create` profil awal (`tier == 'default'`, `customMaxHouses == null`).
+    //    - Hanya Admin terverifikasi yang dapat `list` dan `update` tier / customMaxHouses.
+    // ===============================================================
+    match /user_profiles/{userId} {
+      function isValidTier(tier) {
+        return tier is string &&
+          tier in ['default', 'supporter', 'patron', 'admin'];
+      }
+
+      function isValidCustomMaxHouses(val) {
+        return val == null ||
+          (val is int && val >= 1 && val <= 100);
+      }
+
+      function isValidProfileEmail(email) {
+        return email is string &&
+          email.size() <= 254 &&
+          email == email.lower() &&
+          (email == '' || email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$'));
+      }
+
+      // Domain Validator utama (WAJIB dipanggil di create maupun update)
+      function isValidUserProfile(data, uid) {
+        return data.keys().hasAll([
+            'uid',
+            'email',
+            'displayName',
+            'tier',
+            'customMaxHouses',
+            'createdAt',
+            'updatedAt'
+          ]) &&
+          data.keys().hasOnly([
+            'uid',
+            'email',
+            'displayName',
+            'tier',
+            'customMaxHouses',
+            'createdAt',
+            'updatedAt'
+          ]) &&
+          data.uid is string &&
+          data.uid.size() >= 1 &&
+          data.uid.size() <= 128 &&
+          data.uid == uid &&
+          isValidProfileEmail(data.email) &&
+          data.displayName is string &&
+          data.displayName.size() >= 1 &&
+          data.displayName.size() <= 80 &&
+          isValidTier(data.tier) &&
+          isValidCustomMaxHouses(data.customMaxHouses) &&
+          data.createdAt is timestamp &&
+          data.updatedAt is timestamp &&
+          data.updatedAt == request.time;
+      }
+
+      // Baca 1 dokumen profil: hanya pemilik sendiri atau Admin terverifikasi
+      allow get: if isOwner(userId) || isVerifiedAdmin();
+
+      // Daftar / pencarian prefix email (Tab Kelola User): HANYA Admin terverifikasi
+      allow list: if isVerifiedAdmin();
+
+      // Pembuatan profil awal saat login pertama: hanya pemilik sendiri dengan tier terkunci 'default'
+      allow create: if isOwner(userId) &&
+        isValidUserProfile(request.resource.data, userId) &&
+        request.resource.data.uid == request.auth.uid &&
+        (
+          !('email' in request.auth.token) ||
+          !(request.auth.token.email is string) ||
+          request.resource.data.email == request.auth.token.email.lower()
+        ) &&
+        request.resource.data.tier == 'default' &&
+        request.resource.data.customMaxHouses == null &&
+        request.resource.data.createdAt == request.time;
+
+      // Perubahan Tier & Custom Limit Rumah: HANYA Admin terverifikasi, field identitas wajib imutabel
+      allow update: if isVerifiedAdmin() &&
+        isValidUserProfile(request.resource.data, userId) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'tier',
+          'customMaxHouses',
+          'updatedAt'
+        ]) &&
+        request.resource.data.uid == resource.data.uid &&
+        request.resource.data.email == resource.data.email &&
+        request.resource.data.displayName == resource.data.displayName &&
+        request.resource.data.createdAt == resource.data.createdAt;
+
+      // Profil tidak boleh dihapus dari klien
+      allow delete: if false;
+    }
+
+    // ===============================================================
+    // 4. Tolak semua akses ke koleksi lain secara default (Default Deny)
+    // ===============================================================
     match /{document=**} {
       allow read, write: if false;
     }
