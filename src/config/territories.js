@@ -203,6 +203,16 @@ export function getSlotMetaById(slotId) {
   if (roomDef) {
     return roomDef;
   }
+  if (slotId === 'papan-spot') {
+    return {
+      id: 'papan-spot',
+      name: 'Papan Info Spot Persinggahan',
+      label: 'Papan Info Spot Persinggahan',
+      location: 'Spot Persinggahan 3D • 0 Biaya DB',
+      accentClass: 'bg-cyan-500/15 text-cyan-200 border-cyan-400/35',
+      description: 'Sematkan Pin Pribadi Anda di Spot Persinggahan ini sebagai jangkar memori lintas-rute.',
+    };
+  }
   return (
     ALL_SLOT_META[slotId] || {
       id: slotId,

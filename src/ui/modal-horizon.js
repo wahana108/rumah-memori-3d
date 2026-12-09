@@ -13,10 +13,13 @@
 import { LIMITS } from '../config/limits.js';
 import {
   HORIZON_PORTAL_META,
+  fetchPublicHouses,
+  getCachedPublicHousesByTheme,
   parseHorizonSlugInput,
   pickRandomPublicHouse,
   pickRandomPublicHouseByTheme,
 } from '../config/rumah-store.js';
+import { resolveHouseIdentity } from '../engine/identity.js';
 import { getThemeConfig } from '../engine/themes.js';
 
 const OPEN_CLICK_GUARD_MS = 350;
@@ -108,6 +111,7 @@ export function openModalHorizon({
   onSaveHorizon = null,
   onVisitSlug = () => {},
   onVisitDemoTheme = () => {},
+  onVisitSpot = null,
   onOpenJelajah = () => {},
 }) {
   const meta = HORIZON_PORTAL_META[portalId] || HORIZON_PORTAL_META['balon-portal'];
@@ -245,6 +249,27 @@ export function openModalHorizon({
         </div>`;
     }
 
+    const extraDiveSpotShortcut =
+      portalId === 'menyelam-portal' && typeof onVisitSpot === 'function'
+        ? `
+          <div class="space-y-2 rounded-xl border border-teal-400/30 bg-teal-500/10 p-3">
+            <div class="text-[11px] font-semibold text-teal-200">
+              🤿 Jalur Transit Kapal Selam (Perspektif Bawah Laut)
+            </div>
+            <p class="text-[11px] leading-relaxed text-slate-300">
+              Ingin melihat kubah kaca bawah air dari dek observasi kapal selam terlebih dahulu sebelum memilih rumah?
+            </p>
+            <button
+              id="btn-horizon-via-sub-spot"
+              type="button"
+              class="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-teal-300/50 bg-slate-900/75 px-3 py-2 text-xs font-semibold text-teal-100 transition hover:bg-teal-500/20 active:scale-[0.99]"
+            >
+              <span>🤿</span>
+              <span>Masuk Spot Kapal Selam (0 Biaya DB)</span>
+            </button>
+          </div>`
+        : '';
+
     const extraRoadShortcuts =
       portalId === 'ujung-jalan-portal'
         ? `
@@ -374,6 +399,7 @@ export function openModalHorizon({
           class="space-y-3 overflow-y-auto px-5 py-4${performance.now() < guardUntil ? ' pointer-events-none' : ''}"
         >
           ${primarySection}
+          ${extraDiveSpotShortcut}
           ${extraRoadShortcuts}
           ${
             feedbackMsg
@@ -418,6 +444,11 @@ export function openModalHorizon({
     dialog.querySelector('#btn-horizon-open-jelajah')?.addEventListener('click', () => {
       dialog.close();
       onOpenJelajah();
+    });
+
+    dialog.querySelector('#btn-horizon-via-sub-spot')?.addEventListener('click', () => {
+      dialog.close();
+      onVisitSpot?.('spot-kapal-selam');
     });
 
     dialog.querySelectorAll('[data-quick-demo-theme]').forEach((btn) => {
@@ -538,6 +569,309 @@ export function closeModalHorizon() {
   if (dialogEl?.open) {
     dialogEl.close();
   }
+}
+
+/**
+ * Membuka Modal Pilihan Rumah Bertema saat pengunjung mengklik objek lanskap 3D di dalam
+ * Spot Persinggahan (Gugusan Perahu Laut, Kubah Bawah Air, Siluet Lunas Kapal,
+ * Mulut Gua Pegunungan, atau Balon Udara di Kejauhan).
+ *
+ * Prinsip hemat kuota:
+ * - Membaca daftar rumah publik bertema sama dari cache sesi terlebih dahulu (0 DB read).
+ * - Selalu menyediakan akses langsung ke Rumah Demo (`?demoTema=<themeId>`) tanpa biaya DB.
+ * - Mempertahankan proteksi anti click-through 350ms untuk layar sentuh.
+ */
+export function openModalSpotTheme({
+  themeId,
+  spotTitle = 'Spot Persinggahan',
+  spotEmoji = '🧭',
+  originLabel = '',
+  onVisitSlug = () => {},
+  onVisitDemoTheme = () => {},
+  onOpenJelajah = () => {},
+}) {
+  const themeCfg = getThemeConfig(themeId);
+  const dialog = ensureDialog();
+
+  dialog.classList.remove(
+    'border-sky-400/40',
+    'border-cyan-400/40',
+    'border-emerald-400/40',
+    'border-amber-400/40',
+    'border-teal-400/40'
+  );
+  const borderByTheme = {
+    'perahu-laut': 'border-cyan-400/40',
+    'bawah-air': 'border-teal-400/40',
+    'gua-basement': 'border-amber-400/40',
+    'balon-angkasa': 'border-sky-400/40',
+  };
+  dialog.classList.add(borderByTheme[themeCfg.id] || 'border-sky-400/40');
+
+  let cacheState = getCachedPublicHousesByTheme(themeCfg.id);
+  let isLoadingList = false;
+  let isPickingRandom = false;
+  let feedbackMsg = '';
+  let feedbackTone = 'info';
+
+  function render() {
+    const houses = cacheState.houses || [];
+    const feedbackClass =
+      feedbackTone === 'error'
+        ? 'border-rose-500/40 bg-rose-500/15 text-rose-200'
+        : 'border-slate-700 bg-slate-800/80 text-slate-200';
+
+    let publicListSection = '';
+    if (isLoadingList) {
+      publicListSection = `
+        <div class="flex flex-col items-center justify-center gap-2 rounded-xl border border-slate-700/70 bg-slate-800/50 py-5 text-xs text-slate-300">
+          <span class="h-5 w-5 animate-spin rounded-full border-2 border-sky-400 border-t-transparent"></span>
+          <span>Memuat daftar rumah publik bertema ${escapeHtml(themeCfg.shortLabel)}...</span>
+        </div>`;
+    } else if (!cacheState.loaded) {
+      publicListSection = `
+        <div class="space-y-2.5 rounded-xl border border-slate-700/75 bg-slate-800/45 p-3.5 text-center">
+          <p class="text-[11px] leading-relaxed text-slate-300">
+            Daftar rumah publik komunitas belum dimuat di cache sesi ini (menjaga 0 baca database saat masuk Spot).
+          </p>
+          <button
+            id="btn-spot-load-cache"
+            type="button"
+            class="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-sky-400/45 bg-sky-500/15 px-3 py-1.5 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25 active:scale-95"
+          >
+            <span>📋</span>
+            <span>Muat Rumah Publik ${escapeHtml(themeCfg.shortLabel)}</span>
+          </button>
+        </div>`;
+    } else if (houses.length === 0) {
+      publicListSection = `
+        <div class="space-y-2 rounded-xl border border-dashed border-slate-700 bg-slate-900/50 p-3.5 text-center">
+          <p class="text-xs text-slate-300">
+            Belum ada rumah publik bertema <strong>${escapeHtml(themeCfg.shortLabel)}</strong> di cache sesi saat ini.
+          </p>
+          <div class="flex justify-center">
+            <button
+              id="btn-spot-refresh-cache"
+              type="button"
+              class="cursor-pointer rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-300 hover:bg-slate-700 hover:text-white"
+            >
+              ↻ Segarkan Daftar
+            </button>
+          </div>
+        </div>`;
+    } else {
+      const itemsMarkup = houses
+        .map((h) => {
+          const identity = resolveHouseIdentity(h);
+          return `
+            <li class="flex items-center justify-between gap-2.5 rounded-xl border border-slate-700/80 bg-slate-800/75 p-2.5 transition hover:border-sky-400/50">
+              <div class="flex min-w-0 flex-1 items-center gap-2.5">
+                <div
+                  class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-slate-600/80 text-lg"
+                  style="background: linear-gradient(135deg, ${identity.warnaLangit}40, #0f172a 75%);"
+                  aria-hidden="true"
+                >
+                  ${escapeHtml(identity.emblemEmoji)}
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="truncate text-xs font-bold text-white">${escapeHtml(identity.nama)}</div>
+                  <p class="truncate text-[10px] text-slate-400">
+                    ${escapeHtml(h.ownerName || 'Pemilik')} • <span class="font-mono text-sky-300/90">/?rumah=${escapeHtml(h.slug)}</span>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                data-spot-visit-slug="${escapeHtml(h.slug)}"
+                class="shrink-0 cursor-pointer rounded-lg bg-sky-400 px-2.5 py-1.5 text-[11px] font-bold text-slate-950 transition hover:bg-sky-300 active:scale-95"
+              >
+                Kunjungi
+              </button>
+            </li>`;
+        })
+        .join('');
+
+      publicListSection = `
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+              Rumah Publik Bertema ${escapeHtml(themeCfg.shortLabel)} (${houses.length})
+            </span>
+            <button
+              id="btn-spot-refresh-cache"
+              type="button"
+              class="cursor-pointer rounded-md border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-[10px] font-semibold text-slate-300 hover:bg-slate-700 hover:text-white"
+            >
+              ↻ Segarkan
+            </button>
+          </div>
+          <ul class="max-h-48 space-y-2 overflow-y-auto pr-0.5">${itemsMarkup}</ul>
+        </div>`;
+    }
+
+    dialog.innerHTML = `
+      <div class="flex max-h-[88dvh] flex-col">
+        <header class="flex items-start justify-between gap-4 border-b border-slate-800 px-5 py-4">
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${themeCfg.badgeClass}">
+                ${escapeHtml(themeCfg.emoji)} Tema ${escapeHtml(themeCfg.shortLabel)}
+              </span>
+              <span class="rounded-full border border-slate-700 bg-slate-800/80 px-2.5 py-0.5 text-[11px] text-slate-300">
+                ${escapeHtml(spotEmoji)} ${escapeHtml(spotTitle)}
+              </span>
+            </div>
+            <h2 id="modal-horizon-title" class="text-lg font-bold tracking-tight text-white">
+              ${escapeHtml(originLabel || themeCfg.label)}
+            </h2>
+            <p class="text-xs leading-relaxed text-slate-400">
+              ${escapeHtml(themeCfg.description)}
+            </p>
+          </div>
+          <button
+            type="button"
+            data-close-horizon
+            aria-label="Tutup pilihan tujuan"
+            class="cursor-pointer rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-sm font-semibold text-slate-300 hover:bg-slate-700 hover:text-white"
+          >
+            ✕
+          </button>
+        </header>
+
+        <div
+          data-horizon-body
+          class="space-y-3.5 overflow-y-auto px-5 py-4${performance.now() < guardUntil ? ' pointer-events-none' : ''}"
+        >
+          <!-- Aksi Cepat: Demo Tema (0 DB) & Rumah Acak Bertema Sama -->
+          <div class="space-y-2 rounded-2xl border border-slate-700/80 bg-slate-800/55 p-3.5">
+            <button
+              id="btn-spot-visit-demo"
+              type="button"
+              class="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-sky-400 to-teal-300 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-md transition hover:brightness-110 active:scale-[0.99]"
+            >
+              <span>${escapeHtml(themeCfg.emoji)}</span>
+              <span>Masuk ${escapeHtml(themeCfg.demoName)} (0 Biaya DB)</span>
+            </button>
+
+            <button
+              id="btn-spot-random-theme"
+              type="button"
+              ${isPickingRandom ? 'disabled' : ''}
+              class="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-amber-400/45 bg-amber-500/15 px-4 py-2 text-xs font-semibold text-amber-100 transition hover:bg-amber-500/25 active:scale-95 disabled:opacity-60"
+            >
+              <span>🎲</span>
+              <span>${
+                isPickingRandom
+                  ? 'Mencari rumah acak...'
+                  : `Kunjungi Rumah ${escapeHtml(themeCfg.shortLabel)} Publik Acak`
+              }</span>
+            </button>
+          </div>
+
+          ${publicListSection}
+
+          ${
+            feedbackMsg
+              ? `<p class="rounded-xl border px-3 py-2 text-xs leading-relaxed ${feedbackClass}" role="status">${escapeHtml(feedbackMsg)}</p>`
+              : ''
+          }
+        </div>
+
+        <footer class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-slate-900/70 px-5 py-3.5">
+          <button
+            id="btn-spot-open-jelajah"
+            type="button"
+            class="cursor-pointer rounded-lg border border-sky-400/35 bg-sky-500/10 px-3 py-1.5 text-[11px] font-semibold text-sky-200 transition hover:bg-sky-500/20"
+          >
+            🌐 Semua Jelajah Publik
+          </button>
+          <button
+            type="button"
+            data-close-horizon
+            class="cursor-pointer rounded-lg bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-900 transition hover:bg-white active:scale-95"
+          >
+            Tutup
+          </button>
+        </footer>
+      </div>
+    `;
+
+    dialog.querySelectorAll('[data-close-horizon]').forEach((btn) => {
+      btn.addEventListener('click', () => dialog.close());
+    });
+
+    dialog.querySelector('#btn-spot-visit-demo')?.addEventListener('click', () => {
+      dialog.close();
+      onVisitDemoTheme(themeCfg.id);
+    });
+
+    dialog.querySelector('#btn-spot-open-jelajah')?.addEventListener('click', () => {
+      dialog.close();
+      onOpenJelajah();
+    });
+
+    dialog.querySelectorAll('[data-spot-visit-slug]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const slug = btn.getAttribute('data-spot-visit-slug');
+        if (!slug) return;
+        dialog.close();
+        onVisitSlug(slug);
+      });
+    });
+
+    const loadCacheHouses = async (forceRefresh = false) => {
+      isLoadingList = true;
+      feedbackMsg = '';
+      render();
+      try {
+        await fetchPublicHouses({ forceRefresh });
+        cacheState = getCachedPublicHousesByTheme(themeCfg.id);
+      } catch (err) {
+        feedbackMsg = err?.message || 'Tidak dapat memuat daftar rumah publik dari Firestore.';
+        feedbackTone = 'error';
+      } finally {
+        isLoadingList = false;
+        if (dialog.open) render();
+      }
+    };
+
+    dialog.querySelector('#btn-spot-load-cache')?.addEventListener('click', () => {
+      loadCacheHouses(false);
+    });
+
+    dialog.querySelector('#btn-spot-refresh-cache')?.addEventListener('click', () => {
+      loadCacheHouses(true);
+    });
+
+    dialog.querySelector('#btn-spot-random-theme')?.addEventListener('click', async () => {
+      isPickingRandom = true;
+      feedbackMsg = '';
+      render();
+      try {
+        const randomHouse = await pickRandomPublicHouseByTheme(themeCfg.id);
+        if (randomHouse?.slug) {
+          dialog.close();
+          onVisitSlug(randomHouse.slug);
+          return;
+        }
+        dialog.close();
+        onVisitDemoTheme(themeCfg.id);
+      } catch {
+        dialog.close();
+        onVisitDemoTheme(themeCfg.id);
+      } finally {
+        isPickingRandom = false;
+      }
+    });
+  }
+
+  guardUntil = performance.now() + OPEN_CLICK_GUARD_MS;
+  render();
+
+  if (!dialog.open) {
+    dialog.showModal();
+  }
+  armInteractionGuard(dialog);
 }
 
 export function isModalHorizonOpen() {

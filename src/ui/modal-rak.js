@@ -127,6 +127,9 @@ export function openModalRak({
   isOwner = false,
   isRoom = false,
   roomPrivacy = 'public',
+  initialTab = 'house',
+  slotMetaOverride = null,
+  isSpotBoard = false,
   currentUser = null,
   initialPersonalPins = [],
   loadPrivateLinks = null,
@@ -139,7 +142,7 @@ export function openModalRak({
 }) {
   const dialog = ensureDialog();
   let activeHouse = house;
-  let activeTab = 'house'; // 'house' | 'pins'
+  let activeTab = initialTab === 'pins' ? 'pins' : 'house'; // 'house' | 'pins'
   let activePrivacy = isRoom ? (roomPrivacy === 'private' ? 'private' : 'public') : 'public';
   let privateLinks = [];
   let allPersonalPins = Array.isArray(initialPersonalPins) ? initialPersonalPins : [];
@@ -166,7 +169,8 @@ export function openModalRak({
   }
 
   function render() {
-    const meta = getSlotMetaById(slotId);
+    const baseMeta = getSlotMetaById(slotId);
+    const meta = slotMetaOverride ? { ...baseMeta, ...slotMetaOverride } : baseMeta;
     const isPrivateMode = isRoom && activePrivacy === 'private';
 
     const rawLinks = getActiveLinks();
@@ -513,13 +517,15 @@ export function openModalRak({
         ? currentUser
           ? `Pin Pribadi tersimpan di 1 dokumen user_pins • Tier ${escapeHtml(userTier.label)}`
           : 'Login Google di pojok kanan atas untuk menyimpan Pin Pribadi lintas-rumah'
-        : activeHouse?.isDemo
-          ? 'Rumah Demo (Read-Only) • Login & Buat Rumah untuk mengedit'
-          : isOwner
-            ? isPrivateMode
-              ? 'Mode Pemilik • Disimpan terpisah di sub-koleksi private_rooms'
-              : 'Mode Pemilik • Perubahan tersimpan ke Firestore'
-            : `Rumah Publik milik ${escapeHtml(activeHouse?.ownerName || 'Pemilik')} (Read-Only)`;
+        : isSpotBoard
+          ? 'Spot Persinggahan Publik (0 Biaya DB) • Gunakan tab Pin Pribadi untuk catatan Anda'
+          : activeHouse?.isDemo
+            ? 'Rumah Demo (Read-Only) • Login & Buat Rumah untuk mengedit'
+            : isOwner
+              ? isPrivateMode
+                ? 'Mode Pemilik • Disimpan terpisah di sub-koleksi private_rooms'
+                : 'Mode Pemilik • Perubahan tersimpan ke Firestore'
+              : `Rumah Publik milik ${escapeHtml(activeHouse?.ownerName || 'Pemilik')} (Read-Only)`;
 
     const privacyBadge = isRoom
       ? isPrivateMode
@@ -575,7 +581,9 @@ export function openModalRak({
                     ? isPrivateMode
                       ? 'Kamar privat ini masih kosong. Tautan yang ditambahkan akan tersimpan terpisah khusus untuk Anda.'
                       : 'Rak/kamar ini masih kosong. Tambahkan tautan pertama Anda lewat formulir di bawah.'
-                    : 'Belum ada tautan yang disimpan di ruang ini.'
+                    : isSpotBoard
+                      ? 'Spot Persinggahan ini bersifat publik (0 biaya DB). Beralih ke tab 📌 Pin Pribadi Saya untuk menyimpan catatan & tautan memori pribadi Anda di lokasi ini.'
+                      : 'Belum ada tautan yang disimpan di ruang ini.'
                 }
               </li>`
             }
@@ -601,7 +609,9 @@ export function openModalRak({
           ${
             pinsMarkup ||
             `<li class="rounded-xl border border-dashed border-violet-400/35 bg-violet-500/5 p-4 text-center text-xs text-slate-300">
-              Belum ada Pin Pribadi Anda di slot <strong>${escapeHtml(meta.name)}</strong> pada rumah ini. Tambahkan catatan/tautan memori pribadi Anda di bawah!
+              Belum ada Pin Pribadi Anda di <strong>${escapeHtml(meta.name)}</strong>${
+                isSpotBoard ? ' pada spot persinggahan ini' : ' pada rumah ini'
+              }. Tambahkan catatan/tautan memori pribadi Anda di bawah!
             </li>`
           }
         </ul>`;
@@ -616,7 +626,11 @@ export function openModalRak({
                 ${escapeHtml(meta.location)}
               </span>
               <span class="rounded-full border border-slate-700 bg-slate-800/80 px-2.5 py-0.5 text-[11px] text-slate-300">
-                ${visibleLinks.length} / ${LIMITS.maxLinksPerSlot} tautan
+                ${
+                  isSpotBoard
+                    ? `📌 ${slotPins.length} pin di spot ini`
+                    : `${visibleLinks.length} / ${LIMITS.maxLinksPerSlot} tautan`
+                }
               </span>
               ${privacyBadge}
               ${
@@ -657,8 +671,8 @@ export function openModalRak({
                 : 'border-white/10 bg-slate-900/45 text-slate-300 hover:border-white/25 hover:text-white'
             }"
           >
-            <span aria-hidden="true">📚</span>
-            <span>Tautan Rumah</span>
+            <span aria-hidden="true">${isSpotBoard ? '🧭' : '📚'}</span>
+            <span>${isSpotBoard ? 'Info Spot' : 'Tautan Rumah'}</span>
             <span class="rounded-full bg-slate-950/60 px-1.5 py-0.5 text-[10px]">${visibleLinks.length}</span>
           </button>
           <button

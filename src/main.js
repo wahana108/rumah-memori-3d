@@ -7,6 +7,7 @@ import './style.css';
 import * as THREE from 'three';
 import { createHouseScene } from './engine/scene.js';
 import { ACTIVE_ISLAND_META, createIslandScene } from './engine/island-scene.js';
+import { createSpotsScene, getSpotConfig, isValidSpotId } from './engine/spots.js';
 import { setupControls } from './engine/controls.js';
 import { setupRaycaster } from './engine/raycaster.js';
 import { resolveHouseIdentity } from './engine/identity.js';
@@ -22,7 +23,11 @@ import { openModalRak, isModalRakOpen } from './ui/modal-rak.js';
 import { openModalGerbang, isModalGerbangOpen } from './ui/modal-gerbang.js';
 import { openModalTema, isModalTemaOpen } from './ui/modal-tema.js';
 import { openModalLangit, isModalLangitOpen } from './ui/modal-langit.js';
-import { openModalHorizon, isModalHorizonOpen } from './ui/modal-horizon.js';
+import {
+  openModalHorizon,
+  openModalSpotTheme,
+  isModalHorizonOpen,
+} from './ui/modal-horizon.js';
 import { openModalAdmin, isModalAdminOpen } from './ui/modal-admin.js';
 import { openModalNusantara, isModalNusantaraOpen } from './ui/modal-nusantara.js';
 import { isModalYoutubeOpen } from './ui/modal-youtube.js';
@@ -109,7 +114,8 @@ const ICON_FULLSCREEN_EXIT =
 // State aplikasi terpusat
 let currentUser = null;
 let currentHouse = createDemoHouse();
-let activeStage = 'building'; // 'building' | 'island'
+let activeStage = 'building'; // 'building' | 'island' | 'spot'
+let activeSpotId = ''; // '' | 'spot-dermaga' | 'spot-kapal-selam' | 'spot-airship'
 let activeTerritoryId = 'rumah'; // 'rumah' | 'sekolah' | 'taman' | 'bengkel'
 let currentFloorLevel = 1; // 1 | 2
 let demoThemeOverride = ''; // Terisi bila URL memakai ?demoTema=<themeId>
@@ -136,6 +142,7 @@ const getActiveThemeId = () =>
 
 const isBuildingInputBlocked = () => isModalOpen() || activeStage !== 'building';
 const isIslandStageActive = () => activeStage === 'island';
+const isSpotInputBlocked = () => isModalOpen() || activeStage !== 'spot';
 
 const isCurrentUserOwner = () =>
   Boolean(
@@ -217,6 +224,7 @@ function openNusantaraModal() {
   openModalNusantara({
     isOnIslandStage: activeStage === 'island',
     activeThemeId: getActiveThemeId(),
+    activeSpotId: activeStage === 'spot' ? activeSpotId : '',
     onEnterBaliIsland() {
       if (activeStage === 'island') {
         island.resetOrbit();
@@ -226,6 +234,14 @@ function openNusantaraModal() {
       showToast(`🏝️ Menampilkan Peta 3D ${ACTIVE_ISLAND_META.fullLabel}.`, 'info');
     },
     onEnterStandardHouse() {
+      if (activeStage === 'spot') {
+        if (!currentHouse.isDemo && currentHouse.slug && normalizeThemeId(currentHouse.themeId) === DEFAULT_THEME_ID) {
+          navigateToHouseSlug(currentHouse.slug, { pushReturnHistory: true });
+          return;
+        }
+        navigateToDemoTheme(DEFAULT_THEME_ID, { pushReturnHistory: true });
+        return;
+      }
       if (getActiveThemeId() !== DEFAULT_THEME_ID) {
         navigateToDemoTheme(DEFAULT_THEME_ID, { pushReturnHistory: true });
         return;
@@ -239,8 +255,8 @@ function openNusantaraModal() {
       }
       navigateToDemoTheme('balon-angkasa', { pushReturnHistory: true });
     },
-    onSelectSpotPreview(spot) {
-      showToast(`${spot.emoji} ${spot.name} disiapkan untuk Gelombang 2 (Rp 0 DB).`, 'info');
+    onEnterSpot(spotId) {
+      navigateToSpot(spotId, { pushReturnHistory: true });
     },
   });
 }
@@ -264,15 +280,62 @@ const island = createIslandScene({
   },
 });
 
+// 2b. Inisialisasi Scene Terisolasi untuk 3 Spot Persinggahan 3D (0 Biaya DB, berbagi renderer)
+const spots = createSpotsScene();
+
+function openSpotPinBoardModal(spotId) {
+  const spotCfg = getSpotConfig(spotId) || getSpotConfig(activeSpotId);
+  if (!spotCfg) return;
+
+  const virtualSpotHouse = {
+    id: spotCfg.id,
+    slug: spotCfg.id,
+    nama: spotCfg.name,
+    name: spotCfg.name,
+    isDemo: true,
+    ownerName: 'Spot Persinggahan',
+    slots: { 'papan-spot': [] },
+  };
+
+  openModalRak({
+    slotId: 'papan-spot',
+    house: virtualSpotHouse,
+    isOwner: false,
+    isSpotBoard: true,
+    initialTab: 'pins',
+    slotMetaOverride: {
+      name: spotCfg.boardTitle,
+      location: spotCfg.boardLocation,
+      accentClass: spotCfg.boardAccentClass,
+      description: spotCfg.boardDescription,
+    },
+    currentUser,
+    initialPersonalPins: getCachedUserPins(currentUser?.uid),
+    loadPersonalPins: () => loadUserPinsOnce(currentUser),
+    async onAddPersonalPin(pinPayload) {
+      return addUserPersonalPin(currentUser, pinPayload);
+    },
+    async onDeletePersonalPin(pinId) {
+      return deleteUserPersonalPin(currentUser, pinId);
+    },
+  });
+}
+
 function syncStageUI() {
   const isIsland = activeStage === 'island';
+  const isSpot = activeStage === 'spot';
   const territory = getTerritoryConfig(activeTerritoryId);
+  const spotCfg = activeSpotId ? getSpotConfig(activeSpotId) : null;
 
   if (toggleIslandButton) {
     toggleIslandButton.setAttribute('aria-pressed', String(isIsland));
     if (isIsland) {
-      if (toggleIslandIcon) toggleIslandIcon.textContent = territory.emoji;
-      if (toggleIslandLabel) toggleIslandLabel.textContent = `Masuk ${territory.name.split(' ')[0]}`;
+      if (toggleIslandIcon) toggleIslandIcon.textContent = spotCfg ? spotCfg.emoji : territory.emoji;
+      if (toggleIslandLabel) {
+        toggleIslandLabel.textContent = spotCfg
+          ? `Ke ${spotCfg.shortName}`
+          : `Masuk ${territory.name.split(' ')[0]}`;
+      }
       toggleIslandButton.classList.remove(
         'hud-glass',
         'border-teal-300/40',
@@ -315,16 +378,24 @@ function syncStageUI() {
   islandControlsBar?.classList.toggle('hidden', !isIsland);
   islandControlsBar?.classList.toggle('flex', isIsland);
 
+  if (resetButton) {
+    resetButton.title = isSpot
+      ? 'Kembalikan sudut pandang awal Spot Persinggahan'
+      : 'Kembalikan kamera ke depan gerbang';
+  }
+
   if (controlsHintEl) {
     controlsHintEl.innerHTML = isIsland
-      ? '<p><strong class="text-white">Pulau Bali (Pulau Aktif #1):</strong> Drag untuk putar • Scroll / Cubit 2 jari / +/- untuk zoom</p><p><strong class="text-white">4 Teritori Tetap:</strong> Klik bangunan untuk masuk • Gunakan <strong>🗺️ Peta Nusantara</strong> untuk peta kepulauan</p>'
-      : '<p><strong class="text-white">PC:</strong> WASD / Panah • Drag menoleh • Scroll / +/- untuk zoom</p><p><strong class="text-white">HP / PC:</strong> Tap lantai (jejak panah) • Cubit 2 jari zoom • Masuk rumah klik rak</p>';
+      ? '<p><strong class="text-white">Pulau Bali (Pulau Aktif #1):</strong> Drag untuk putar • Scroll / Cubit 2 jari / +/- untuk zoom</p><p><strong class="text-white">4 Teritori Tetap:</strong> Klik bangunan untuk masuk • Gunakan <strong>🗺️ Peta Nusantara</strong> untuk rute Spot 3D</p>'
+      : isSpot
+        ? '<p><strong class="text-white">Spot Persinggahan 3D (0 DB):</strong> WASD / Panah • Drag menoleh • Tap lantai dek • Mode Atas</p><p><strong class="text-white">Objek Interaktif:</strong> Klik lanskap 3D untuk jelajahi tema terkait • Klik Papan Info untuk <strong>📌 Pin Pribadi</strong></p>'
+        : '<p><strong class="text-white">PC:</strong> WASD / Panah • Drag menoleh • Scroll / +/- untuk zoom</p><p><strong class="text-white">HP / PC:</strong> Tap lantai (jejak panah) • Cubit 2 jari zoom • Masuk rumah klik rak</p>';
   }
 }
 
 /**
- * Menyinkronkan identitas visual 3D (Scene Bangunan & Scene Peta Pulau)
- * serta HUD atas kiri berdasarkan rumah & teritori aktif.
+ * Menyinkronkan identitas visual 3D (Scene Bangunan, Scene Spot Persinggahan & Scene Peta Pulau)
+ * serta HUD atas kiri secara terisolasi penuh tanpa kebocoran atmosfer.
  */
 function syncHouseVisualsAndHUD(loadingLabel = null) {
   if (!houseTitleEl || !houseSubtitleEl || !houseStatusDotEl) return;
@@ -342,6 +413,41 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
   const envTheme = getThemeConfig(activeThemeId);
   const ownerMode = isCurrentUserOwner();
 
+  if (activeStage === 'spot') {
+    const spotCfg = spots.setActiveSpot(activeSpotId);
+    activeSpotId = spotCfg.id;
+    // Isolasi penuh: pastikan scene rumah kembali ke atmosfer netral & grup tema khusus tersembunyi
+    resetThemeForIsland();
+
+    if (houseEmblemEl) {
+      houseEmblemEl.textContent = spotCfg.emoji;
+    }
+    houseTitleEl.textContent = spotCfg.name;
+    houseSubtitleEl.textContent = spotCfg.subtitle;
+    houseStatusDotEl.className = 'h-2 w-2 shrink-0 rounded-full bg-cyan-400';
+
+    if (floorDownButton) {
+      floorDownButton.classList.add('hidden');
+      floorDownButton.classList.remove('flex');
+    }
+    syncViewModeUI(spotControls.getViewMode());
+
+    if (returnThemeButton) {
+      returnThemeButton.classList.remove('hidden');
+      returnThemeButton.classList.add('flex');
+      if (returnThemeLabel) {
+        returnThemeLabel.textContent =
+          returnRouteStack.length > 0 ? 'Kembali' : 'Ke Pulau Bali';
+      }
+    }
+
+    document.title = `${spotCfg.emoji} ${spotCfg.name} — Rumah Memori 3D`;
+    syncStageUI();
+    return;
+  }
+
+  // Pastikan seluruh grup Spot 3D tersembunyi saat berada di Rumah atau Pulau Bali
+  spots.hideAll();
   controls?.setNavigationMode(activeThemeId === 'gua-basement' ? 'basement' : 'house');
 
   if (activeStage === 'island') {
@@ -361,6 +467,8 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
       ownerMode
     );
     island.applyIslandTheme(identity);
+    syncViewModeUI(controls.getViewMode());
+    syncFloorUI(controls.getFloorLevel());
   }
 
   if (houseEmblemEl) {
@@ -418,15 +526,30 @@ function setActiveStage(nextStage) {
   setHoverHintText(null);
   buildingRaycaster.clearHover();
   island.clearHover();
+  spotRaycaster.clearHover();
   syncHouseVisualsAndHUD();
 }
 
 function enterTerritory(territoryId) {
   const territory = getTerritoryConfig(territoryId);
+  const wasInSpotUrl = Boolean(getSpotFromUrl());
   activeTerritoryId = territory.id;
+  activeSpotId = '';
   activeStage = 'building';
+  if (wasInSpotUrl) {
+    const nextUrl = buildRouteUrl({
+      slug: currentHouse.isDemo ? '' : currentHouse.slug,
+      demoTema: demoThemeOverride,
+    });
+    window.history.pushState(
+      { slug: currentHouse.isDemo ? '' : currentHouse.slug, demoTema: demoThemeOverride, spot: '' },
+      '',
+      nextUrl
+    );
+  }
   setHoverHintText(null);
   island.clearHover();
+  spotRaycaster.clearHover();
   controls.resetPosition();
   syncHouseVisualsAndHUD();
   showToast(`Memasuki ${territory.emoji} ${territory.name} (${territory.direction})`, 'info');
@@ -443,15 +566,41 @@ function getDemoTemaFromUrl() {
   return isValidThemeId(raw) ? normalizeThemeId(raw) : '';
 }
 
+function getSpotFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  const raw = String(params.get('spot') || '').trim().toLowerCase();
+  return isValidSpotId(raw) ? raw : '';
+}
+
 function getCurrentRouteSnapshot() {
   return {
-    slug: getSlugFromUrl(),
-    demoTema: getDemoTemaFromUrl(),
+    stage: activeStage,
+    slug: activeStage === 'spot' ? '' : getSlugFromUrl(),
+    demoTema: activeStage === 'spot' ? '' : getDemoTemaFromUrl(),
+    spot: activeStage === 'spot' ? activeSpotId : '',
   };
 }
 
-function buildRouteUrl({ slug = '', demoTema = '' } = {}) {
+function pushReturnSnapshot(snapshot) {
+  const top = returnRouteStack[returnRouteStack.length - 1];
+  if (
+    top &&
+    top.stage === snapshot.stage &&
+    top.slug === snapshot.slug &&
+    top.demoTema === snapshot.demoTema &&
+    top.spot === snapshot.spot
+  ) {
+    return;
+  }
+  returnRouteStack.push(snapshot);
+}
+
+function buildRouteUrl({ slug = '', demoTema = '', spot = '' } = {}) {
   const params = new URLSearchParams();
+  if (spot && isValidSpotId(spot)) {
+    params.set('spot', String(spot).trim().toLowerCase());
+    return `${window.location.pathname}?${params.toString()}`;
+  }
   const cleanSlug = sanitizeSlug(slug);
   if (cleanSlug) params.set('rumah', cleanSlug);
   if (demoTema && isValidThemeId(demoTema)) {
@@ -472,6 +621,31 @@ async function maybeUpgradeLegacyPublicFlag() {
 }
 
 async function loadHouseFromUrl() {
+  const spotId = getSpotFromUrl();
+  if (spotId) {
+    const spotCfg = getSpotConfig(spotId);
+    if (spotCfg) {
+      activeSpotId = spotCfg.id;
+      activeStage = 'spot';
+      demoThemeOverride = '';
+      setHoverHintText(null);
+      buildingRaycaster.clearHover();
+      island.clearHover();
+      spotRaycaster.clearHover();
+      spots.setActiveSpot(spotCfg.id);
+      spotControls.setZoneConfig(spotCfg.camera);
+      spotControls.resetPosition();
+      syncHouseVisualsAndHUD();
+      authBar.refreshUI();
+      return;
+    }
+  }
+
+  activeSpotId = '';
+  if (activeStage === 'spot') {
+    activeStage = 'building';
+  }
+
   const slug = getSlugFromUrl();
   demoThemeOverride = getDemoTemaFromUrl();
 
@@ -509,16 +683,48 @@ async function loadHouseFromUrl() {
   }
 }
 
+function navigateToSpot(spotId, { pushReturnHistory = true } = {}) {
+  const spotCfg = getSpotConfig(spotId);
+  if (!spotCfg) return;
+
+  if (activeStage === 'spot' && activeSpotId === spotCfg.id) {
+    spotControls.resetPosition();
+    showToast(`${spotCfg.emoji} Anda sudah berada di ${spotCfg.name}.`, 'info');
+    return;
+  }
+
+  if (pushReturnHistory) {
+    pushReturnSnapshot(getCurrentRouteSnapshot());
+  }
+
+  const nextUrl = buildRouteUrl({ spot: spotCfg.id });
+  window.history.pushState({ spot: spotCfg.id, slug: '', demoTema: '' }, '', nextUrl);
+  activeSpotId = spotCfg.id;
+  activeStage = 'spot';
+  setHoverHintText(null);
+  buildingRaycaster.clearHover();
+  island.clearHover();
+  spotRaycaster.clearHover();
+
+  spots.setActiveSpot(spotCfg.id);
+  spotControls.setZoneConfig(spotCfg.camera);
+  spotControls.resetPosition();
+  syncHouseVisualsAndHUD();
+  showToast(`Memasuki ${spotCfg.emoji} ${spotCfg.name} (0 Biaya DB)`, 'info');
+}
+
 function navigateToHouseSlug(slug, { pushReturnHistory = false } = {}) {
   const cleanSlug = sanitizeSlug(slug);
   if (pushReturnHistory) {
-    returnRouteStack.push(getCurrentRouteSnapshot());
+    pushReturnSnapshot(getCurrentRouteSnapshot());
   }
   const nextUrl = buildRouteUrl({ slug: cleanSlug, demoTema: '' });
-  window.history.pushState({ slug: cleanSlug, demoTema: '' }, '', nextUrl);
+  window.history.pushState({ slug: cleanSlug, demoTema: '', spot: '' }, '', nextUrl);
+  activeSpotId = '';
   activeTerritoryId = 'rumah';
   activeStage = 'building';
   setHoverHintText(null);
+  spotRaycaster.clearHover();
   controls.resetPosition();
   loadHouseFromUrl();
 }
@@ -526,16 +732,18 @@ function navigateToHouseSlug(slug, { pushReturnHistory = false } = {}) {
 function navigateToDemoTheme(themeId, { pushReturnHistory = true } = {}) {
   const cleanTheme = normalizeThemeId(themeId);
   if (pushReturnHistory) {
-    returnRouteStack.push(getCurrentRouteSnapshot());
+    pushReturnSnapshot(getCurrentRouteSnapshot());
   }
   const nextUrl = buildRouteUrl({
     slug: '',
     demoTema: cleanTheme === DEFAULT_THEME_ID ? '' : cleanTheme,
   });
-  window.history.pushState({ slug: '', demoTema: cleanTheme }, '', nextUrl);
+  window.history.pushState({ slug: '', demoTema: cleanTheme, spot: '' }, '', nextUrl);
+  activeSpotId = '';
   activeTerritoryId = 'rumah';
   activeStage = 'building';
   setHoverHintText(null);
+  spotRaycaster.clearHover();
   controls.resetPosition();
   loadHouseFromUrl();
 
@@ -545,12 +753,41 @@ function navigateToDemoTheme(themeId, { pushReturnHistory = true } = {}) {
 
 function navigateReturnFromTheme() {
   const previous = returnRouteStack.pop();
+
+  if (previous?.stage === 'island') {
+    activeSpotId = '';
+    const nextUrl = buildRouteUrl({ slug: previous.slug || '', demoTema: previous.demoTema || '' });
+    window.history.pushState(previous, '', nextUrl);
+    setActiveStage('island');
+    showToast(`🏝️ Kembali ke Peta 3D ${ACTIVE_ISLAND_META.fullLabel}.`, 'info');
+    return;
+  }
+
+  if (previous?.spot && isValidSpotId(previous.spot)) {
+    navigateToSpot(previous.spot, { pushReturnHistory: false });
+    return;
+  }
+
+  if (!previous && activeStage === 'spot') {
+    activeSpotId = '';
+    const nextUrl = buildRouteUrl({
+      slug: currentHouse.isDemo ? '' : currentHouse.slug,
+      demoTema: demoThemeOverride,
+    });
+    window.history.pushState({ slug: currentHouse.isDemo ? '' : currentHouse.slug, demoTema: demoThemeOverride, spot: '' }, '', nextUrl);
+    setActiveStage('island');
+    showToast(`🏝️ Menampilkan Peta 3D ${ACTIVE_ISLAND_META.fullLabel}.`, 'info');
+    return;
+  }
+
   const targetRoute = previous || { slug: '', demoTema: '' };
   const nextUrl = buildRouteUrl(targetRoute);
   window.history.pushState(targetRoute, '', nextUrl);
+  activeSpotId = '';
   activeTerritoryId = 'rumah';
   activeStage = 'building';
   setHoverHintText(null);
+  spotRaycaster.clearHover();
   controls.resetPosition();
   loadHouseFromUrl();
   showToast(
@@ -620,14 +857,28 @@ const controls = setupControls({
   domElement: renderer.domElement,
   tapMarker,
   isBlockedByUI: isBuildingInputBlocked,
-  onModeChange: syncViewModeUI,
+  onModeChange(mode) {
+    if (activeStage === 'building') syncViewModeUI(mode);
+  },
   onFloorChange(floor) {
     syncFloorUI(floor);
-    syncHouseVisualsAndHUD();
+    if (activeStage === 'building') syncHouseVisualsAndHUD();
   },
   onSpawnStepTrail: spawnStepTrail,
   onClearStepTrail: clearStepTrail,
   onUpdatePlayerPosition: setPlayerPionPosition,
+});
+
+// 3b. Inisialisasi Kontrol Hybrid khusus Spot Persinggahan 3D (WASD, Drag, Tap-to-Go, Zoom FOV, Mode Atas)
+const spotControls = setupControls({
+  camera: spots.camera,
+  domElement: renderer.domElement,
+  tapMarker: spots.tapMarker,
+  isBlockedByUI: isSpotInputBlocked,
+  onModeChange(mode) {
+    if (activeStage === 'spot') syncViewModeUI(mode);
+  },
+  onUpdatePlayerPosition: spots.setPlayerPionPosition,
 });
 
 // 4. Inisialisasi Raycaster Bangunan (rak, gerbang, & 2 portal benda langit)
@@ -709,8 +960,14 @@ const buildingRaycaster = setupRaycaster({
       onVisitDemoTheme(themeId) {
         navigateToDemoTheme(themeId, { pushReturnHistory: true });
       },
+      onVisitSpot(spotId) {
+        navigateToSpot(spotId, { pushReturnHistory: true });
+      },
       onOpenJelajah: openJelajahModal,
     });
+  },
+  onSelectSpot(spotId) {
+    navigateToSpot(spotId, { pushReturnHistory: true });
   },
   onSelectReturn() {
     navigateReturnFromTheme();
@@ -801,6 +1058,47 @@ const buildingRaycaster = setupRaycaster({
   },
 });
 
+// 4b. Inisialisasi Raycaster khusus 3 Spot Persinggahan 3D
+const spotRaycaster = setupRaycaster({
+  camera: spots.camera,
+  domElement: renderer.domElement,
+  interactiveObjects: spots.interactiveObjects,
+  walkableObjects: spots.walkableObjects,
+  obstacleObjects: spots.obstacleObjects,
+  isBlockedByUI: isSpotInputBlocked,
+  onSelectSpot(spotId) {
+    navigateToSpot(spotId, { pushReturnHistory: true });
+  },
+  onSelectSpotTheme(_id, data) {
+    const spotCfg = getSpotConfig(data?.originSpotId || activeSpotId);
+    openModalSpotTheme({
+      themeId: data?.targetThemeId || DEFAULT_THEME_ID,
+      spotTitle: spotCfg?.shortName || 'Spot Persinggahan',
+      spotEmoji: spotCfg?.emoji || '🧭',
+      originLabel: data?.originLabel || '',
+      onVisitSlug(slug) {
+        navigateToHouseSlug(slug, { pushReturnHistory: true });
+      },
+      onVisitDemoTheme(themeId) {
+        navigateToDemoTheme(themeId, { pushReturnHistory: true });
+      },
+      onOpenJelajah: openJelajahModal,
+    });
+  },
+  onSelectSpotPin(_id, data) {
+    openSpotPinBoardModal(data?.spotId || activeSpotId);
+  },
+  onSelectSpotReturn() {
+    navigateReturnFromTheme();
+  },
+  onTapFloor(point) {
+    spotControls.moveTo(point);
+  },
+  onHoverChange(label) {
+    setHoverHintText(label ? `Klik: ${label}` : null);
+  },
+});
+
 // 5. Inisialisasi Bar Autentikasi Opsional, Manajemen Rumah & Tombol Atur Tampilan
 const authBar = initAuthBar({
   container: authBarContainer,
@@ -832,10 +1130,11 @@ const authBar = initAuthBar({
   onHouseCreated(createdHouse) {
     currentHouse = createdHouse;
     demoThemeOverride = '';
+    activeSpotId = '';
     activeTerritoryId = 'rumah';
     activeStage = 'building';
     const nextUrl = `${window.location.pathname}?rumah=${encodeURIComponent(createdHouse.slug)}`;
-    window.history.pushState({ slug: createdHouse.slug, demoTema: '' }, '', nextUrl);
+    window.history.pushState({ slug: createdHouse.slug, demoTema: '', spot: '' }, '', nextUrl);
     controls.resetPosition();
     syncHouseVisualsAndHUD();
     authBar.refreshUI();
@@ -860,8 +1159,9 @@ const authBar = initAuthBar({
         );
       } else {
         const nextUrl = buildRouteUrl({ slug: '', demoTema: '' });
-        window.history.pushState({ slug: '', demoTema: '' }, '', nextUrl);
+        window.history.pushState({ slug: '', demoTema: '', spot: '' }, '', nextUrl);
         demoThemeOverride = '';
+        activeSpotId = '';
         activeTerritoryId = 'rumah';
         activeStage = 'building';
         setHoverHintText(null);
@@ -907,10 +1207,11 @@ const authBar = initAuthBar({
         authBar.addHouseToCache(createdHouse);
         currentHouse = createdHouse;
         demoThemeOverride = '';
+        activeSpotId = '';
         activeTerritoryId = 'rumah';
         activeStage = 'building';
         const nextUrl = `${window.location.pathname}?rumah=${encodeURIComponent(createdHouse.slug)}`;
-        window.history.pushState({ slug: createdHouse.slug, demoTema: '' }, '', nextUrl);
+        window.history.pushState({ slug: createdHouse.slug, demoTema: '', spot: '' }, '', nextUrl);
         controls.resetPosition();
         syncHouseVisualsAndHUD();
         authBar.refreshUI();
@@ -1071,7 +1372,11 @@ document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
 syncFullscreenUI();
 
 toggleIslandButton?.addEventListener('click', () => {
-  setActiveStage(activeStage === 'island' ? 'building' : 'island');
+  if (activeStage === 'island') {
+    setActiveStage(activeSpotId && isValidSpotId(activeSpotId) ? 'spot' : 'building');
+  } else {
+    setActiveStage('island');
+  }
 });
 
 openNusantaraButton?.addEventListener('click', () => {
@@ -1091,24 +1396,41 @@ returnThemeButton?.addEventListener('click', () => {
 });
 
 toggleViewButton?.addEventListener('click', () => {
-  controls.toggleViewMode();
+  if (activeStage === 'spot') {
+    spotControls.toggleViewMode();
+  } else {
+    controls.toggleViewMode();
+  }
 });
 
 floorDownButton?.addEventListener('click', () => {
+  if (activeStage !== 'building') return;
   controls.goToFloor(1);
   showToast('⬇️ Turun kembali ke Lantai 1.', 'info');
 });
 
 buildingZoomInButton?.addEventListener('click', () => {
-  controls.zoomIn();
+  if (activeStage === 'spot') {
+    spotControls.zoomIn();
+  } else {
+    controls.zoomIn();
+  }
 });
 
 buildingZoomOutButton?.addEventListener('click', () => {
-  controls.zoomOut();
+  if (activeStage === 'spot') {
+    spotControls.zoomOut();
+  } else {
+    controls.zoomOut();
+  }
 });
 
 resetButton?.addEventListener('click', () => {
-  controls.resetPosition();
+  if (activeStage === 'spot') {
+    spotControls.resetPosition();
+  } else {
+    controls.resetPosition();
+  }
 });
 
 resetIslandButton?.addEventListener('click', () => {
@@ -1141,6 +1463,10 @@ function animate() {
   if (activeStage === 'island') {
     island.update(elapsed, delta);
     renderer.render(island.scene, island.camera);
+  } else if (activeStage === 'spot') {
+    spotControls.update(delta);
+    spots.update(elapsed, delta);
+    renderer.render(spots.scene, spots.camera);
   } else {
     controls.update(delta);
     updateBuildingVisuals(elapsed, delta);

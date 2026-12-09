@@ -73,6 +73,10 @@ function getClosestVisibleHit(hits) {
  * @param {() => void} [options.onSelectReturn]
  * @param {(roomId: string) => void} [options.onSelectRoom]
  * @param {(actionId: string) => void} [options.onSelectVertical]
+ * @param {(spotId: string, data?: object) => void} [options.onSelectSpot]
+ * @param {(id: string, data?: object) => void} [options.onSelectSpotTheme]
+ * @param {(id: string, data?: object) => void} [options.onSelectSpotPin]
+ * @param {(id: string, data?: object) => void} [options.onSelectSpotReturn]
  * @param {(point: THREE.Vector3) => void} options.onTapFloor
  * @param {(label: string | null) => void} [options.onHoverChange]
  * @param {(label: string) => void} [options.onInteriorBlocked]
@@ -91,6 +95,10 @@ export function setupRaycaster({
   onSelectReturn = () => {},
   onSelectRoom = () => {},
   onSelectVertical = () => {},
+  onSelectSpot = () => {},
+  onSelectSpotTheme = () => {},
+  onSelectSpotPin = () => {},
+  onSelectSpotReturn = () => {},
   onTapFloor,
   onHoverChange = () => {},
   onInteriorBlocked = () => {},
@@ -309,6 +317,14 @@ export function setupRaycaster({
         onSelectRoom(interactiveId);
       } else if (interactiveType === 'vertical') {
         onSelectVertical(interactiveId);
+      } else if (interactiveType === 'spot') {
+        onSelectSpot(interactiveGroup.userData.targetSpotId || interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'spot-theme') {
+        onSelectSpotTheme(interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'spot-pin') {
+        onSelectSpotPin(interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'spot-return') {
+        onSelectSpotReturn(interactiveId, interactiveGroup.userData);
       } else if (interactiveType === 'slot') {
         onSelectSlot(interactiveId);
       }

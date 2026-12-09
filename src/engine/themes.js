@@ -440,7 +440,7 @@ function createLowPolyCloud(scale = 1, opacity = 0.94) {
  * 1. Lingkungan Tema `balon-angkasa`:
  * Platform melayang, balon udara raksasa di atas atap rumah, tali pengikat, & hamparan awan.
  */
-function buildBalonAngkasaEnvironment(walkableObjects) {
+function buildBalonAngkasaEnvironment(walkableObjects, interactiveObjects, registerInteractive) {
   const group = new THREE.Group();
   group.name = 'theme-env-balon-angkasa';
   group.visible = false;
@@ -578,12 +578,107 @@ function buildBalonAngkasaEnvironment(walkableObjects) {
     floatingClouds.push(c);
   });
 
+  // Siluet 3D Airship di langit kejauhan -> langsung masuk `spot-airship` (Perspektif Pegunungan)
+  const airshipGroup = new THREE.Group();
+  airshipGroup.position.set(24.5, 12.6, -22.5);
+  airshipGroup.rotation.y = -0.68;
+
+  const airshipVisual = new THREE.Group();
+  const hullMat = new THREE.MeshStandardMaterial({
+    color: 0xfef3c7,
+    emissive: 0xd97706,
+    emissiveIntensity: 0.18,
+    roughness: 0.45,
+    fog: false,
+  });
+  const finMat = new THREE.MeshStandardMaterial({
+    color: 0xdc2626,
+    emissive: 0x991b1b,
+    emissiveIntensity: 0.2,
+    roughness: 0.45,
+    fog: false,
+  });
+  const gondolaMat = new THREE.MeshStandardMaterial({
+    color: 0x78350f,
+    roughness: 0.65,
+    fog: false,
+  });
+
+  const airshipEnvelope = new THREE.Mesh(new THREE.SphereGeometry(2.35, 16, 12), hullMat);
+  airshipEnvelope.scale.set(1.0, 0.88, 2.35);
+  airshipVisual.add(airshipEnvelope);
+
+  const airshipBand = new THREE.Mesh(
+    new THREE.TorusGeometry(2.26, 0.22, 8, 20),
+    new THREE.MeshStandardMaterial({
+      color: 0x0284c7,
+      emissive: 0x0ea5e9,
+      emissiveIntensity: 0.35,
+      fog: false,
+    })
+  );
+  airshipBand.position.z = 0.2;
+  airshipVisual.add(airshipBand);
+
+  const tailTopFin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.9, 2.3), finMat);
+  tailTopFin.position.set(0, 1.55, 3.8);
+  airshipVisual.add(tailTopFin);
+
+  [-1.7, 1.7].forEach((fx) => {
+    const sideFin = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.16, 2.1), finMat.clone());
+    sideFin.position.set(fx, 0, 3.8);
+    airshipVisual.add(sideFin);
+  });
+
+  const gondola = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.95, 3.2), gondolaMat);
+  gondola.position.set(0, -2.75, 0.2);
+  airshipVisual.add(gondola);
+
+  const cabinGlow = new THREE.Mesh(
+    new THREE.BoxGeometry(1.52, 0.32, 2.2),
+    new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.9,
+      fog: false,
+    })
+  );
+  cabinGlow.position.set(0, -2.68, 0.2);
+  airshipVisual.add(cabinGlow);
+
+  const airshipProp = new THREE.Mesh(
+    new THREE.BoxGeometry(1.65, 0.2, 0.1),
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35, fog: false })
+  );
+  airshipProp.position.set(0, -2.75, 1.95);
+  airshipVisual.add(airshipProp);
+
+  airshipGroup.add(airshipVisual);
+
+  const airshipLabel = createThemeLabelSprite('🛩️ Spot Airship (Pegunungan)', '#38bdf8', 9.2, 2.0, false);
+  airshipLabel.position.set(0, 3.6, 0);
+  airshipGroup.add(airshipLabel);
+
+  const airshipSpotPortal = registerInteractive(airshipGroup, {
+    id: 'spot-airship',
+    type: 'spot',
+    label: '🛩️ Spot Airship — Perspektif Pegunungan',
+    highlightColor: 0x38bdf8,
+    isInterior: false,
+  });
+  airshipSpotPortal.userData.targetSpotId = 'spot-airship';
+  group.add(airshipSpotPortal);
+  interactiveObjects.push(airshipSpotPortal);
+
   return {
     group,
     update(elapsedTime) {
       balloonPivot.position.y = 18.8 + Math.sin(elapsedTime * 1.1) * 0.35;
       balloonPivot.rotation.z = Math.sin(elapsedTime * 0.7) * 0.025;
       burnerFlame.scale.y = 1.2 + Math.sin(elapsedTime * 8.0) * 0.22;
+
+      airshipVisual.position.y = Math.sin(elapsedTime * 0.95) * 0.55;
+      airshipProp.rotation.z = elapsedTime * 8.5;
 
       for (const c of floatingClouds) {
         c.position.y = c.userData.baseY + Math.sin(elapsedTime * 0.55 + c.userData.phase) * 0.4;
@@ -592,6 +687,7 @@ function buildBalonAngkasaEnvironment(walkableObjects) {
     },
     dispose() {
       balloonTex.dispose();
+      airshipLabel.material?.map?.dispose();
     },
   };
 }
@@ -816,6 +912,110 @@ function buildPerahuLautEnvironment(walkableObjects, interactiveObjects, registe
   group.add(menyelamPortal);
   interactiveObjects.push(menyelamPortal);
 
+  // Akses 3D ke Spot Dermaga di sisi kanan dek perahu -> langsung masuk `spot-dermaga`
+  const dockAccessGroup = new THREE.Group();
+  dockAccessGroup.position.set(8.4, 0.05, 5.4);
+
+  const gangway = new THREE.Mesh(
+    new THREE.BoxGeometry(2.6, 0.16, 1.5),
+    new THREE.MeshStandardMaterial({ color: 0xa16207, roughness: 0.75 })
+  );
+  gangway.position.set(0.8, 0.1, 0);
+  dockAccessGroup.add(gangway);
+
+  const bollard = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.18, 0.22, 1.1, 8),
+    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55 })
+  );
+  bollard.position.set(0.2, 0.55, -0.55);
+  dockAccessGroup.add(bollard);
+
+  const dockBeacon = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.32, 0),
+    new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.95,
+      roughness: 0.2,
+    })
+  );
+  dockBeacon.position.set(1.2, 1.28, 0);
+  dockAccessGroup.add(dockBeacon);
+
+  const tenderBoat = new THREE.Group();
+  tenderBoat.position.set(3.4, -0.35, 0.4);
+  tenderBoat.rotation.y = 0.25;
+  const tenderHull = new THREE.Mesh(
+    new THREE.BoxGeometry(1.3, 0.42, 2.8),
+    new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.7 })
+  );
+  tenderBoat.add(tenderHull);
+  dockAccessGroup.add(tenderBoat);
+
+  const dockAccessLabel = createThemeLabelSprite('⚓ Akses Spot Dermaga', '#22d3ee', 3.5, 0.72, false);
+  dockAccessLabel.position.set(1.3, 2.35, 0);
+  dockAccessGroup.add(dockAccessLabel);
+
+  const dockAccessPortal = registerInteractive(dockAccessGroup, {
+    id: 'spot-dermaga',
+    type: 'spot',
+    label: '⚓ Akses Dermaga (Spot Dermaga — Selat Bali)',
+    highlightColor: 0x06b6d4,
+    isInterior: false,
+  });
+  dockAccessPortal.userData.targetSpotId = 'spot-dermaga';
+  group.add(dockAccessPortal);
+  interactiveObjects.push(dockAccessPortal);
+
+  // Kapal Selam mengapung di sisi kiri perahu -> langsung masuk `spot-kapal-selam`
+  const subSideGroup = new THREE.Group();
+  subSideGroup.position.set(-14.6, -0.38, -2.2);
+  subSideGroup.rotation.y = 0.32;
+
+  const subVisual = new THREE.Group();
+  const subHullMat = new THREE.MeshStandardMaterial({
+    color: 0xf59e0b,
+    emissive: 0xb45309,
+    emissiveIntensity: 0.2,
+    roughness: 0.4,
+    fog: false,
+  });
+  const subCyl = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.05, 4.8, 12), subHullMat);
+  subCyl.rotation.x = Math.PI / 2;
+  subCyl.position.y = 0.45;
+  subVisual.add(subCyl);
+
+  const subNose = new THREE.Mesh(new THREE.SphereGeometry(1.05, 12, 8), subHullMat.clone());
+  subNose.position.set(0, 0.45, -2.4);
+  subVisual.add(subNose);
+
+  const subTower = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.62, 1.45, 10), subHullMat.clone());
+  subTower.position.set(0, 1.6, -0.35);
+  subVisual.add(subTower);
+
+  const subPeriscope = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.07, 0.07, 0.95, 6),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5, fog: false })
+  );
+  subPeriscope.position.set(0, 2.65, -0.35);
+  subVisual.add(subPeriscope);
+  subSideGroup.add(subVisual);
+
+  const subSideLabel = createThemeLabelSprite('🤿 Spot Kapal Selam', '#2dd4bf', 4.2, 0.86, false);
+  subSideLabel.position.set(0, 3.85, 0);
+  subSideGroup.add(subSideLabel);
+
+  const subSidePortal = registerInteractive(subSideGroup, {
+    id: 'spot-kapal-selam',
+    type: 'spot',
+    label: '🤿 Kapal Selam (Masuk Spot Kapal Selam)',
+    highlightColor: 0x14b8a6,
+    isInterior: false,
+  });
+  subSidePortal.userData.targetSpotId = 'spot-kapal-selam';
+  group.add(subSidePortal);
+  interactiveObjects.push(subSidePortal);
+
   return {
     group,
     portals: { 'menyelam-portal': menyelamPortal },
@@ -832,9 +1032,16 @@ function buildPerahuLautEnvironment(walkableObjects, interactiveObjects, registe
       diveBeacon.rotation.y = elapsedTime * 1.5;
       const dScale = 1 + Math.sin(elapsedTime * 2.6) * 0.08;
       diveRing.scale.set(dScale, dScale, 1);
+
+      dockBeacon.position.y = 1.28 + Math.sin(elapsedTime * 2.2) * 0.1;
+      dockBeacon.rotation.y = -elapsedTime * 1.4;
+      tenderBoat.position.y = -0.35 + Math.sin(elapsedTime * 1.7) * 0.07;
+      subVisual.position.y = Math.sin(elapsedTime * 1.5 + 1.0) * 0.08;
     },
     dispose() {
       diveLabel.material?.map?.dispose();
+      dockAccessLabel.material?.map?.dispose();
+      subSideLabel.material?.map?.dispose();
     },
   };
 }
@@ -1445,7 +1652,11 @@ export function buildThemeEnvironments(
   registerInteractive
 ) {
   const envs = {
-    'balon-angkasa': buildBalonAngkasaEnvironment(walkableObjects),
+    'balon-angkasa': buildBalonAngkasaEnvironment(
+      walkableObjects,
+      interactiveObjects,
+      registerInteractive
+    ),
     'perahu-laut': buildPerahuLautEnvironment(
       walkableObjects,
       interactiveObjects,

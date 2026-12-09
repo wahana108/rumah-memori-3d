@@ -1953,12 +1953,107 @@ function buildHorizonPortals() {
   basementPortal.userData.labelPrefix = '⬇️ ';
   container.add(basementPortal);
 
+  // 5. Dermaga Kayu & Mercusuar di Sisi Pantai/Laut Timur -> Langsung masuk Spot Dermaga (v1.4.7 Gel. 2)
+  const dermagaGroup = new THREE.Group();
+  dermagaGroup.position.set(22.4, 0, -9.2);
+
+  const pierWoodMat = new THREE.MeshStandardMaterial({ color: 0xa16207, roughness: 0.78, fog: false });
+  const pierPostMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.82, fog: false });
+
+  // Dermaga kayu menjorok dari pantai ke laut timur
+  const pierDeck = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.24, 2.5), pierWoodMat);
+  pierDeck.position.set(1.6, 0.34, 0);
+  dermagaGroup.add(pierDeck);
+
+  [-1.0, 2.0, 4.6].forEach((px) => {
+    [-1.05, 1.05].forEach((pz) => {
+      const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 1.15, 6), pierPostMat.clone());
+      piling.position.set(px, 0.12, pz);
+      dermagaGroup.add(piling);
+    });
+  });
+
+  // Mercusuar merah-putih di tepi dermaga (penanda visual ikonik dari halaman rumah)
+  const lhBase = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.45, 1.85, 0.85, 8),
+    new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.8, fog: false })
+  );
+  lhBase.position.set(0.2, 0.42, -2.5);
+  dermagaGroup.add(lhBase);
+
+  [0xf8fafc, 0xef4444, 0xf8fafc, 0xef4444].forEach((col, i) => {
+    const rBot = 1.18 - i * 0.14;
+    const rTop = 1.18 - (i + 1) * 0.14;
+    const band = new THREE.Mesh(
+      new THREE.CylinderGeometry(rTop, rBot, 1.45, 10),
+      new THREE.MeshStandardMaterial({ color: col, roughness: 0.6, fog: false })
+    );
+    band.position.set(0.2, 1.5 + i * 1.45, -2.5);
+    dermagaGroup.add(band);
+  });
+
+  const lhBeacon = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.56, 0.56, 0.95, 10),
+    new THREE.MeshStandardMaterial({
+      color: 0xfef9c3,
+      emissive: 0xfbbf24,
+      emissiveIntensity: 1.15,
+      roughness: 0.15,
+      fog: false,
+    })
+  );
+  lhBeacon.position.set(0.2, 7.15, -2.5);
+  dermagaGroup.add(lhBeacon);
+
+  const lhRoof = new THREE.Mesh(
+    new THREE.ConeGeometry(0.88, 0.9, 10),
+    new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.55, fog: false })
+  );
+  lhRoof.position.set(0.2, 8.05, -2.5);
+  dermagaGroup.add(lhRoof);
+
+  const lhBeamPivot = new THREE.Group();
+  lhBeamPivot.position.set(0.2, 7.15, -2.5);
+  const lhBeam = new THREE.Mesh(
+    new THREE.ConeGeometry(1.8, 9.5, 10, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.18,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      fog: false,
+    })
+  );
+  lhBeam.rotation.z = Math.PI / 2;
+  lhBeam.position.x = 5.0;
+  lhBeamPivot.add(lhBeam);
+  dermagaGroup.add(lhBeamPivot);
+
+  const dermagaLabel = createSkyLabelSprite('⚓ Spot Dermaga & Mercusuar', '#22d3ee');
+  dermagaLabel.position.set(1.2, 9.8, -1.2);
+  dermagaLabel.scale.set(9.4, 2.0, 1);
+  dermagaGroup.add(dermagaLabel);
+
+  const dermagaSpotPortal = registerInteractiveGroup(dermagaGroup, {
+    id: 'spot-dermaga',
+    type: 'spot',
+    label: '⚓ Spot Dermaga & Mercusuar (Selat Bali)',
+    highlightColor: 0x06b6d4,
+    isInterior: false,
+  });
+  dermagaSpotPortal.userData.targetSpotId = 'spot-dermaga';
+  dermagaSpotPortal.userData.animTarget = lhBeamPivot;
+  dermagaSpotPortal.userData.labelSprite = dermagaLabel;
+  container.add(dermagaSpotPortal);
+
   return {
     container,
     balonPortal,
     perahuPortal,
     ujungJalanPortal,
     basementPortal,
+    dermagaSpotPortal,
   };
 }
 
@@ -2246,6 +2341,7 @@ export function createHouseScene(container) {
     horizonPortals.perahuPortal,
     horizonPortals.ujungJalanPortal,
     horizonPortals.basementPortal,
+    horizonPortals.dermagaSpotPortal,
   ].forEach((obj) => {
     interactiveObjects.push(obj);
   });
@@ -2312,6 +2408,10 @@ export function createHouseScene(container) {
       horizonPortals.basementPortal.userData.animTarget.position.y =
         1.28 + Math.sin(elapsedTime * 2.8) * 0.1;
       horizonPortals.basementPortal.userData.animTarget.rotation.y = elapsedTime * 1.4;
+
+      if (horizonPortals.dermagaSpotPortal?.userData?.animTarget) {
+        horizonPortals.dermagaSpotPortal.userData.animTarget.rotation.y = elapsedTime * 0.72;
+      }
     }
 
     // Animasi Panah Vertikal Lantai 1 <-> Lantai 2
@@ -2666,6 +2766,7 @@ export function createHouseScene(container) {
       horizonPortals.perahuPortal.userData.labelSprite?.material?.map?.dispose();
       horizonPortals.ujungJalanPortal.userData.labelSprite?.material?.map?.dispose();
       horizonPortals.basementPortal.userData.labelSprite?.material?.map?.dispose();
+      horizonPortals.dermagaSpotPortal?.userData?.labelSprite?.material?.map?.dispose();
       Object.values(floor2RoomDoors).forEach((d) => d.userData.labelSprite?.material?.map?.dispose());
       returnPortal.userData.labelSprite?.material?.map?.dispose();
       themeEnvironments.dispose();

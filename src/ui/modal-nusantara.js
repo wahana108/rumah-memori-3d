@@ -115,8 +115,8 @@ export const NUSANTARA_ISLANDS = Object.freeze([
 
 const ISLAND_BY_ID = new Map(NUSANTARA_ISLANDS.map((island) => [island.id, island]));
 
-// Pratinjau 3 rute persinggahan dari Pulau Bali (siap dihubungkan ke 3 Spot 3D pada Gelombang 2)
-const BALI_ROUTE_PREVIEWS = Object.freeze([
+// 3 Rute Spot Persinggahan 3D dari Pulau Bali (Gelombang 2 — aktif & 0 Biaya DB)
+const BALI_ROUTE_SPOTS = Object.freeze([
   {
     id: 'spot-dermaga',
     emoji: '⚓',
@@ -472,22 +472,23 @@ function buildNusantaraSvg(selectedId) {
  * @param {object} options
  * @param {boolean} [options.isOnIslandStage]
  * @param {string} [options.activeThemeId]
+ * @param {string} [options.activeSpotId]
  * @param {() => void} [options.onEnterBaliIsland]
  * @param {() => void} [options.onEnterStandardHouse]
  * @param {() => void} [options.onEnterBalonAngkasa]
- * @param {(spotInfo: object) => void} [options.onSelectSpotPreview]
+ * @param {(spotId: string) => void} [options.onEnterSpot]
  */
 export function openModalNusantara({
   isOnIslandStage = false,
   activeThemeId = 'standar',
+  activeSpotId = '',
   onEnterBaliIsland = () => {},
   onEnterStandardHouse = () => {},
   onEnterBalonAngkasa = () => {},
-  onSelectSpotPreview = null,
+  onEnterSpot = null,
 } = {}) {
   const dialog = ensureDialog();
   let selectedIslandId = 'bali';
-  let previewNotice = '';
 
   function render() {
     const selected = ISLAND_BY_ID.get(selectedIslandId) || ISLAND_BY_ID.get('bali');
@@ -569,44 +570,43 @@ export function openModalNusantara({
             </button>
           </div>
 
-          <!-- Pratinjau Rute Laut & Udara (siap disambungkan ke 3 Spot 3D Gelombang 2) -->
+          <!-- Rute Laut & Udara Pulau Bali: 3 Spot Persinggahan 3D Aktif -->
           <div class="space-y-2 border-t border-emerald-400/20 pt-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-[11px] font-bold uppercase tracking-wider text-teal-200">
-                🧭 Rute Laut &amp; Udara Pulau Bali (Pratinjau Gelombang 2)
+                🧭 Rute Laut &amp; Udara Pulau Bali (Spot Persinggahan 3D)
               </span>
-              <span class="rounded-full border border-white/15 bg-slate-900/65 px-2 py-0.5 text-[10px] text-slate-300">
-                3 Spot Persinggahan • Rp 0 DB
+              <span class="rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-200">
+                3 Spot Aktif • Rp 0 DB
               </span>
             </div>
 
             <div class="grid gap-2 sm:grid-cols-3">
-              ${BALI_ROUTE_PREVIEWS.map(
-                (spot) => `
+              ${BALI_ROUTE_SPOTS.map((spot) => {
+                const isCurrentSpot = activeSpotId === spot.id;
+                return `
                 <button
                   type="button"
-                  data-spot-preview="${escapeHtml(spot.id)}"
-                  class="flex cursor-pointer flex-col items-start gap-1 rounded-xl border p-2.5 text-left transition active:scale-[0.98] ${spot.accentClass}"
+                  data-spot-enter="${escapeHtml(spot.id)}"
+                  class="flex cursor-pointer flex-col items-start gap-1 rounded-xl border p-2.5 text-left transition active:scale-[0.98] ${spot.accentClass}${
+                    isCurrentSpot ? ' ring-2 ring-emerald-300/75' : ''
+                  }"
                 >
                   <div class="flex w-full items-center justify-between gap-1.5">
                     <span class="text-xs font-bold text-white">${escapeHtml(spot.emoji)} ${escapeHtml(spot.kind)}</span>
-                    <span class="rounded-md bg-slate-950/60 px-1.5 py-0.5 text-[9px] font-semibold text-amber-200">
-                      Gel. 2
+                    <span class="rounded-md px-1.5 py-0.5 text-[9px] font-bold ${
+                      isCurrentSpot
+                        ? 'bg-emerald-400 text-slate-950'
+                        : 'bg-slate-950/65 text-teal-200'
+                    }">
+                      ${isCurrentSpot ? 'Aktif' : 'Masuk 3D'}
                     </span>
                   </div>
                   <span class="text-[11px] font-semibold">${escapeHtml(spot.name)}</span>
                   <span class="text-[10px] leading-snug text-slate-300/90">${escapeHtml(spot.hint)}</span>
-                </button>`
-              ).join('')}
+                </button>`;
+              }).join('')}
             </div>
-
-            ${
-              previewNotice
-                ? `<p role="status" class="rounded-xl border border-teal-400/35 bg-teal-500/15 px-3 py-2 text-[11px] text-teal-100">
-                    ${escapeHtml(previewNotice)}
-                  </p>`
-                : ''
-            }
           </div>
         </section>`
       : `
@@ -716,7 +716,6 @@ export function openModalNusantara({
         const nextId = el.getAttribute('data-island-select');
         if (!nextId || !ISLAND_BY_ID.has(nextId)) return;
         selectedIslandId = nextId;
-        previewNotice = '';
         render();
       };
 
@@ -744,17 +743,14 @@ export function openModalNusantara({
       onEnterBalonAngkasa();
     });
 
-    dialog.querySelectorAll('[data-spot-preview]').forEach((btn) => {
+    dialog.querySelectorAll('[data-spot-enter]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const spotId = btn.getAttribute('data-spot-preview');
-        const spot = BALI_ROUTE_PREVIEWS.find((item) => item.id === spotId);
-        if (!spot) return;
-
-        if (typeof onSelectSpotPreview === 'function') {
-          onSelectSpotPreview(spot);
+        const spotId = btn.getAttribute('data-spot-enter');
+        if (!spotId) return;
+        dialog.close();
+        if (typeof onEnterSpot === 'function') {
+          onEnterSpot(spotId);
         }
-        previewNotice = `${spot.emoji} ${spot.name} (${spot.kind}) disiapkan sebagai Spot Persinggahan 3D berbiaya Rp 0 DB pada Gelombang 2!`;
-        render();
       });
     });
   }

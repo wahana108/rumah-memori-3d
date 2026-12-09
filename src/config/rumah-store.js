@@ -860,6 +860,24 @@ export function clearPublicHousesCache() {
 }
 
 /**
+ * Membaca daftar rumah publik bertema tertentu dari cache memori sesi (0 read Firestore).
+ * @param {string} themeId
+ * @returns {{ loaded: boolean, houses: object[] }}
+ */
+export function getCachedPublicHousesByTheme(themeId) {
+  if (!Array.isArray(publicHousesCache)) {
+    return { loaded: false, houses: [] };
+  }
+  const targetTheme = normalizeThemeId(themeId);
+  return {
+    loaded: true,
+    houses: publicHousesCache.filter(
+      (h) => h.slug && normalizeThemeId(h.themeId) === targetTheme
+    ),
+  };
+}
+
+/**
  * Mengambil daftar rumah publik untuk menu "Jelajah Publik" secara hemat kuota:
  * - Hanya mengambil dokumen dengan `isPublic == true`
  * - Dibatasi `LIMITS.maxPublicExploreItems` (default 10)

@@ -82,6 +82,7 @@ export function setupControls({
   let viewMode = 'walk'; // 'walk' | 'drone'
   let navigationMode = 'house'; // 'house' | 'basement'
   let floorLevel = 1; // 1 | 2 (Lantai 1 atau Lantai 2 / Loteng)
+  let customZoneConfig = null; // Konfigurasi batas & pose kamera khusus Spot Persinggahan
   let yaw = WORLD_CONFIG.startYaw;
   let pitch = WORLD_CONFIG.startPitch;
   let targetFov = DEFAULT_FOV;
@@ -144,22 +145,71 @@ export function setupControls({
   }
 
   function getCurrentFloorBaseY() {
+    if (customZoneConfig) return 0;
     return navigationMode === 'house' && floorLevel === 2 ? WORLD_CONFIG.floor2SurfaceY : 0;
   }
 
   function getCurrentEyeHeight() {
+    if (customZoneConfig) {
+      return customZoneConfig.eyeHeight ?? WORLD_CONFIG.eyeHeight;
+    }
     return navigationMode === 'house' && floorLevel === 2
       ? WORLD_CONFIG.floor2EyeHeight
       : WORLD_CONFIG.eyeHeight;
   }
 
   function getActiveWalkBounds() {
+    if (customZoneConfig?.walkBounds) return customZoneConfig.walkBounds;
     if (navigationMode === 'basement') return WORLD_CONFIG.basementBounds;
     if (floorLevel === 2) return WORLD_CONFIG.floor2Bounds;
     return WORLD_CONFIG.bounds;
   }
 
+  function getActiveDroneBounds() {
+    return customZoneConfig?.droneBounds || WORLD_CONFIG.droneBounds;
+  }
+
+  function getDronePose() {
+    if (customZoneConfig?.dronePosition) {
+      return {
+        position: customZoneConfig.dronePosition.clone(),
+        yaw: customZoneConfig.droneYaw ?? WORLD_CONFIG.droneYaw,
+        pitch: customZoneConfig.dronePitch ?? WORLD_CONFIG.dronePitch,
+      };
+    }
+    return {
+      position: WORLD_CONFIG.dronePosition.clone(),
+      yaw: WORLD_CONFIG.droneYaw,
+      pitch: WORLD_CONFIG.dronePitch,
+    };
+  }
+
+  function getStartPose() {
+    if (customZoneConfig?.startPosition) {
+      return {
+        position: customZoneConfig.startPosition.clone(),
+        yaw: customZoneConfig.startYaw ?? WORLD_CONFIG.startYaw,
+        pitch: customZoneConfig.startPitch ?? WORLD_CONFIG.startPitch,
+      };
+    }
+    return {
+      position: WORLD_CONFIG.startPosition.clone(),
+      yaw: WORLD_CONFIG.startYaw,
+      pitch: WORLD_CONFIG.startPitch,
+    };
+  }
+
   function isWalkPointBlocked(x, z) {
+    if (customZoneConfig) {
+      const colliders = customZoneConfig.colliders;
+      if (!Array.isArray(colliders) || colliders.length === 0) return false;
+      for (const box of colliders) {
+        if (x > box.minX && x < box.maxX && z > box.minZ && z < box.maxZ) {
+          return true;
+        }
+      }
+      return false;
+    }
     if (navigationMode === 'basement' || floorLevel === 2) return false;
     return isBlocked(x, z);
   }
@@ -183,10 +233,11 @@ export function setupControls({
   }
 
   function setDronePosition(nextX, nextZ) {
-    const clamped = clampToBounds(nextX, nextZ, WORLD_CONFIG.droneBounds);
+    const dronePose = getDronePose();
+    const clamped = clampToBounds(nextX, nextZ, getActiveDroneBounds());
     camera.position.x = clamped.x;
     camera.position.z = clamped.z;
-    camera.position.y = WORLD_CONFIG.dronePosition.y;
+    camera.position.y = dronePose.position.y;
   }
 
   function onKeyDown(e) {
@@ -334,8 +385,9 @@ export function setupControls({
     transitionTarget = null;
 
     if (viewMode === 'drone') {
-      const clamped = clampToBounds(point.x, point.z + 8, WORLD_CONFIG.droneBounds);
-      moveTarget = new THREE.Vector3(clamped.x, WORLD_CONFIG.dronePosition.y, clamped.z);
+      const dronePose = getDronePose();
+      const clamped = clampToBounds(point.x, point.z + 8, getActiveDroneBounds());
+      moveTarget = new THREE.Vector3(clamped.x, dronePose.position.y, clamped.z);
       if (tapMarker) {
         tapMarker.position.set(point.x, 0.08, point.z);
         tapMarker.visible = true;
@@ -390,6 +442,10 @@ export function setupControls({
     onFloorChange(floorLevel);
   }
 
+  function setZoneConfig(nextConfig) {
+    customZoneConfig = nextConfig || null;
+  }
+
   function setNavigationMode(nextNavMode) {
     const normalized = nextNavMode === 'basement' ? 'basement' : 'house';
     if (normalized === navigationMode) return;
@@ -427,10 +483,11 @@ export function setupControls({
         true,
         getCurrentFloorBaseY()
       );
+      const dronePose = getDronePose();
       transitionTarget = {
-        position: WORLD_CONFIG.dronePosition.clone(),
-        yaw: WORLD_CONFIG.droneYaw,
-        pitch: WORLD_CONFIG.dronePitch,
+        position: dronePose.position,
+        yaw: dronePose.yaw,
+        pitch: dronePose.pitch,
       };
     } else {
       viewMode = 'walk';
@@ -469,9 +526,10 @@ export function setupControls({
     keys.clear();
     targetFov = DEFAULT_FOV;
 
-    savedWalkPose.position.copy(WORLD_CONFIG.startPosition);
-    savedWalkPose.yaw = WORLD_CONFIG.startYaw;
-    savedWalkPose.pitch = WORLD_CONFIG.startPitch;
+    const startPose = getStartPose();
+    savedWalkPose.position.copy(startPose.position);
+    savedWalkPose.yaw = startPose.yaw;
+    savedWalkPose.pitch = startPose.pitch;
 
     if (floorLevel !== 1) {
       floorLevel = 1;
@@ -483,9 +541,9 @@ export function setupControls({
       onModeChange('walk');
     }
 
-    camera.position.copy(WORLD_CONFIG.startPosition);
-    yaw = WORLD_CONFIG.startYaw;
-    pitch = WORLD_CONFIG.startPitch;
+    camera.position.copy(startPose.position);
+    yaw = startPose.yaw;
+    pitch = startPose.pitch;
     applyCameraRotation();
     onUpdatePlayerPosition(camera.position.x, camera.position.z, false, 0);
   }
@@ -609,6 +667,7 @@ export function setupControls({
     goToFloor,
     getFloorLevel,
     setNavigationMode,
+    setZoneConfig,
     zoomIn,
     zoomOut,
     setViewMode,
