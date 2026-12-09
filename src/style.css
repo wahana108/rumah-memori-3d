@@ -43,3 +43,24 @@ body.hud-hidden [data-hud-panel] {
   pointer-events: none !important;
   transform: translateY(6px);
 }
+
+/* Efek denyut halus penanda Pulau Bali (Aktif #1) pada Peta Nusantara 2D SVG */
+@keyframes nusantara-bali-pulse {
+  0%,
+  100% {
+    opacity: 0.9;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.nusantara-bali-pulse {
+  animation: nusantara-bali-pulse 2.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nusantara-bali-pulse {
+    animation: none;
+  }
+}

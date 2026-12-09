@@ -1,7 +1,8 @@
 /**
- * Scene Peta Pulau 3D Organik (Fixed Territory) untuk Rumah Memori 3D.
+ * Scene Peta 3D Pulau Bali (Pulau Aktif #1 — Fixed Territory) untuk Rumah Memori 3D.
  *
  * Fitur utama:
+ * - Identitas resmi Pulau Bali (Pulau Aktif #1) dengan tugu penanda pusat pulau.
  * - Kontur pulau organik berlapis (laguna dangkal, pantai berpasir dengan teluk
  *   dermaga, dan dataran hijau luas menyisakan lahan untuk ekspansi gelombang 2).
  * - 4 bangunan miniatur proporsional di koordinat permanen:
@@ -24,6 +25,14 @@ const MIN_ZOOM_RADIUS = 13;
 const MAX_ZOOM_RADIUS = 58;
 const ZOOM_STEP = 5.5;
 const GROUND_Y = 0.5;
+
+export const ACTIVE_ISLAND_META = Object.freeze({
+  id: 'bali',
+  name: 'Pulau Bali',
+  badge: 'Pulau Aktif #1',
+  fullLabel: 'Pulau Bali (Pulau Aktif #1)',
+  emoji: '🏝️',
+});
 
 /**
  * Membuat bentuk kurva tertutup organik dari daftar titik kontrol 2D (x, z).
@@ -1010,6 +1019,21 @@ export function createIslandScene({
 
   // 4. Bangun 4 Teritori Tetap (Fixed Territory) dengan skala proporsional
   const floatingSprites = [];
+
+  // Papan nama resmi Pulau Bali (Pulau Aktif #1) melayang di atas tugu kompas pusat
+  const islandBannerSprite = createLabelSprite({
+    emoji: ACTIVE_ISLAND_META.emoji,
+    title: ACTIVE_ISLAND_META.name,
+    subtitle: `${ACTIVE_ISLAND_META.badge} • 4 Teritori Tetap`,
+    accentHex: '#2dd4bf',
+  });
+  islandBannerSprite.position.set(0, GROUND_Y + 2.65, -0.5);
+  islandBannerSprite.scale.set(4.55, 1.25, 1);
+  islandBannerSprite.userData.baseY = GROUND_Y + 2.65;
+  islandBannerSprite.userData.phase = 0.8;
+  scene.add(islandBannerSprite);
+  floatingSprites.push(islandBannerSprite);
+
   const { group: rumahGroup, wallMat: rumahWallMat, labelSprite: rumahLabelSprite } =
     buildMiniRumah(floatingSprites);
   const sekolahGroup = buildMiniSekolah(floatingSprites);
@@ -1412,6 +1436,7 @@ export function createIslandScene({
   return {
     scene,
     camera,
+    islandMeta: ACTIVE_ISLAND_META,
     territories: TERRITORY_LIST,
     applyIslandTheme,
     resetIslandAtmosphere,

@@ -19,6 +19,7 @@ import {
   verifyLinkWithServer,
 } from '../config/rumah-store.js';
 import { getSlotMetaById } from '../config/territories.js';
+import { extractYouTubeVideoId, openModalYoutube } from './modal-youtube.js';
 
 const OPEN_CLICK_GUARD_MS = 350;
 
@@ -187,8 +188,12 @@ export function openModalRak({
       .map((item, idx) => {
         const safeHref = getSafeHref(item.url) || '#';
         const safeThumb = getSafeImageUrl(item.imageUrl);
+        const ytVideoId = safeHref !== '#' ? extractYouTubeVideoId(safeHref) : null;
         const categoryBadge = item.category
           ? `<span class="inline-block rounded-md border border-slate-600/80 bg-slate-900/80 px-2 py-0.5 text-[11px] font-medium text-emerald-300">${escapeHtml(item.category)}</span>`
+          : '';
+        const ytBadge = ytVideoId
+          ? '<span class="inline-block rounded-md border border-rose-400/45 bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">▶ YouTube</span>'
           : '';
         const descMarkup = item.description
           ? `<p class="text-xs leading-relaxed text-slate-300">${escapeHtml(item.description)}</p>`
@@ -205,6 +210,62 @@ export function openModalRak({
               />
             </div>`
           : '';
+
+        const deleteBtnMarkup = isOwner
+          ? `<button
+              type="button"
+              data-delete-link="${escapeHtml(item.id || String(idx))}"
+              data-delete-index="${idx}"
+              title="Hapus tautan ini"
+              class="shrink-0 cursor-pointer rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/25 hover:text-rose-100 disabled:opacity-50"
+            >
+              Hapus
+            </button>`
+          : '';
+
+        if (ytVideoId) {
+          return `
+        <li class="flex items-stretch gap-2">
+          <div class="flex min-w-0 flex-1 flex-col gap-2.5 rounded-xl border border-rose-400/35 bg-slate-800/75 p-3 transition hover:border-rose-400/60">
+            <div class="flex items-center gap-3">
+              ${thumbMarkup}
+              <div class="min-w-0 flex-1 space-y-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  ${ytBadge}
+                  ${categoryBadge}
+                  <span class="truncate text-sm font-semibold text-white">
+                    ${escapeHtml(item.title)}
+                  </span>
+                </div>
+                ${descMarkup}
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-play-yt-id="${escapeHtml(ytVideoId)}"
+                data-play-yt-title="${escapeHtml(item.title)}"
+                data-play-yt-url="${escapeHtml(safeHref)}"
+                data-play-yt-source="Tautan Rumah"
+                class="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-rose-500 px-3 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-rose-400 active:scale-95 focus:outline-none focus:ring-2 focus:ring-rose-300"
+              >
+                <span aria-hidden="true">▶</span>
+                <span>Putar di Sini</span>
+              </button>
+              <a
+                href="${escapeHtml(safeHref)}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-slate-600/80 bg-slate-900/75 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-rose-300/60 hover:bg-slate-900 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-rose-300"
+              >
+                <span aria-hidden="true">↗</span>
+                <span>Buka di YouTube</span>
+              </a>
+            </div>
+          </div>
+          ${deleteBtnMarkup}
+        </li>`;
+        }
 
         return `
         <li class="flex items-stretch gap-2">
@@ -231,19 +292,7 @@ export function openModalRak({
               Buka ↗
             </span>
           </a>
-          ${
-            isOwner
-              ? `<button
-                  type="button"
-                  data-delete-link="${escapeHtml(item.id || String(idx))}"
-                  data-delete-index="${idx}"
-                  title="Hapus tautan ini"
-                  class="shrink-0 cursor-pointer rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/25 hover:text-rose-100 disabled:opacity-50"
-                >
-                  Hapus
-                </button>`
-              : ''
-          }
+          ${deleteBtnMarkup}
         </li>`;
       })
       .join('');
@@ -251,39 +300,73 @@ export function openModalRak({
     const pinsMarkup = slotPins
       .map((pin) => {
         const safeHref = getSafeHref(pin.url);
+        const ytVideoId = safeHref ? extractYouTubeVideoId(safeHref) : null;
         return `
         <li class="flex items-stretch gap-2">
-          <div class="flex min-w-0 flex-1 items-center justify-between gap-3 rounded-xl border border-violet-400/35 bg-violet-500/10 p-3">
-            <div class="min-w-0 flex-1 space-y-1">
-              <div class="flex flex-wrap items-center gap-1.5">
-                <span class="rounded-md border border-violet-400/40 bg-violet-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-violet-200">
-                  📌 Pin Saya
-                </span>
-                <span class="truncate text-sm font-semibold text-white">
-                  ${escapeHtml(pin.title)}
-                </span>
+          <div class="flex min-w-0 flex-1 flex-col gap-2.5 rounded-xl border border-violet-400/35 bg-violet-500/10 p-3">
+            <div class="flex items-center justify-between gap-3">
+              <div class="min-w-0 flex-1 space-y-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="rounded-md border border-violet-400/40 bg-violet-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-violet-200">
+                    📌 Pin Saya
+                  </span>
+                  ${
+                    ytVideoId
+                      ? '<span class="rounded-md border border-rose-400/45 bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">▶ YouTube</span>'
+                      : ''
+                  }
+                  <span class="truncate text-sm font-semibold text-white">
+                    ${escapeHtml(pin.title)}
+                  </span>
+                </div>
+                ${
+                  pin.note
+                    ? `<p class="text-xs leading-relaxed text-slate-200/95">${escapeHtml(pin.note)}</p>`
+                    : ''
+                }
+                ${
+                  safeHref
+                    ? `<p class="truncate font-mono text-[11px] text-sky-300/90">${escapeHtml(safeHref)}</p>`
+                    : ''
+                }
               </div>
               ${
-                pin.note
-                  ? `<p class="text-xs leading-relaxed text-slate-200/95">${escapeHtml(pin.note)}</p>`
-                  : ''
-              }
-              ${
-                safeHref
-                  ? `<p class="truncate font-mono text-[11px] text-sky-300/90">${escapeHtml(safeHref)}</p>`
+                safeHref && !ytVideoId
+                  ? `<a
+                      href="${escapeHtml(safeHref)}"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="shrink-0 rounded-lg bg-violet-400 px-2.5 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-violet-300"
+                    >
+                      Buka ↗
+                    </a>`
                   : ''
               }
             </div>
             ${
-              safeHref
-                ? `<a
-                    href="${escapeHtml(safeHref)}"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="shrink-0 rounded-lg bg-violet-400 px-2.5 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-violet-300"
-                  >
-                    Buka ↗
-                  </a>`
+              ytVideoId
+                ? `<div class="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      data-play-yt-id="${escapeHtml(ytVideoId)}"
+                      data-play-yt-title="${escapeHtml(pin.title)}"
+                      data-play-yt-url="${escapeHtml(safeHref)}"
+                      data-play-yt-source="Pin Pribadi Saya"
+                      class="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-rose-500 px-3 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-rose-400 active:scale-95 focus:outline-none focus:ring-2 focus:ring-rose-300"
+                    >
+                      <span aria-hidden="true">▶</span>
+                      <span>Putar di Sini</span>
+                    </button>
+                    <a
+                      href="${escapeHtml(safeHref)}"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-violet-300/40 bg-slate-900/75 px-3 py-1.5 text-xs font-semibold text-violet-100 transition hover:border-rose-300/60 hover:bg-slate-900 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-violet-300"
+                    >
+                      <span aria-hidden="true">↗</span>
+                      <span>Buka di YouTube</span>
+                    </a>
+                  </div>`
                 : ''
             }
           </div>
@@ -671,6 +754,18 @@ export function openModalRak({
         }
       });
     }
+
+    // Tombol pemutar YouTube dalam frame ("▶ Putar di Sini") pada Tautan Rumah & Pin Pribadi
+    dialog.querySelectorAll('[data-play-yt-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const videoId = btn.getAttribute('data-play-yt-id') || '';
+        const title = btn.getAttribute('data-play-yt-title') || 'Video YouTube';
+        const url = btn.getAttribute('data-play-yt-url') || '';
+        const sourceLabel = btn.getAttribute('data-play-yt-source') || 'Tautan Video';
+        if (!videoId) return;
+        openModalYoutube({ videoId, title, url, sourceLabel });
+      });
+    });
 
     // Fallback rapi bila URL gambar eksternal gagal dimuat
     dialog.querySelectorAll('img[data-thumb-img]').forEach((img) => {

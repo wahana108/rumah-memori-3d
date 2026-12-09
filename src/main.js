@@ -6,7 +6,7 @@
 import './style.css';
 import * as THREE from 'three';
 import { createHouseScene } from './engine/scene.js';
-import { createIslandScene } from './engine/island-scene.js';
+import { ACTIVE_ISLAND_META, createIslandScene } from './engine/island-scene.js';
 import { setupControls } from './engine/controls.js';
 import { setupRaycaster } from './engine/raycaster.js';
 import { resolveHouseIdentity } from './engine/identity.js';
@@ -24,6 +24,8 @@ import { openModalTema, isModalTemaOpen } from './ui/modal-tema.js';
 import { openModalLangit, isModalLangitOpen } from './ui/modal-langit.js';
 import { openModalHorizon, isModalHorizonOpen } from './ui/modal-horizon.js';
 import { openModalAdmin, isModalAdminOpen } from './ui/modal-admin.js';
+import { openModalNusantara, isModalNusantaraOpen } from './ui/modal-nusantara.js';
+import { isModalYoutubeOpen } from './ui/modal-youtube.js';
 import {
   openModalJelajah,
   openNeighborIslandModal,
@@ -68,12 +70,14 @@ const controlsHintEl = document.getElementById('controls-hint');
 const toggleIslandButton = document.getElementById('btn-toggle-island');
 const toggleIslandIcon = document.getElementById('btn-toggle-island-icon');
 const toggleIslandLabel = document.getElementById('btn-toggle-island-label');
+const openNusantaraButton = document.getElementById('btn-open-nusantara');
 const openJelajahButton = document.getElementById('btn-open-jelajah');
 const returnThemeButton = document.getElementById('btn-return-theme');
 const returnThemeLabel = document.getElementById('btn-return-theme-label');
 
 const buildingControlsBar = document.getElementById('building-controls-bar');
 const islandControlsBar = document.getElementById('island-controls-bar');
+const islandNusantaraButton = document.getElementById('btn-island-nusantara');
 const resetButton = document.getElementById('btn-reset-pos');
 const resetIslandButton = document.getElementById('btn-reset-island');
 const buildingZoomInButton = document.getElementById('btn-building-zoom-in');
@@ -121,6 +125,8 @@ const isModalOpen = () =>
   isModalHorizonOpen() ||
   isModalJelajahOpen() ||
   isModalAdminOpen() ||
+  isModalNusantaraOpen() ||
+  isModalYoutubeOpen() ||
   isCreateHouseDialogOpen();
 
 const getActiveThemeId = () =>
@@ -207,6 +213,38 @@ function openJelajahModal() {
   });
 }
 
+function openNusantaraModal() {
+  openModalNusantara({
+    isOnIslandStage: activeStage === 'island',
+    activeThemeId: getActiveThemeId(),
+    onEnterBaliIsland() {
+      if (activeStage === 'island') {
+        island.resetOrbit();
+      } else {
+        setActiveStage('island');
+      }
+      showToast(`🏝️ Menampilkan Peta 3D ${ACTIVE_ISLAND_META.fullLabel}.`, 'info');
+    },
+    onEnterStandardHouse() {
+      if (getActiveThemeId() !== DEFAULT_THEME_ID) {
+        navigateToDemoTheme(DEFAULT_THEME_ID, { pushReturnHistory: true });
+        return;
+      }
+      enterTerritory('rumah');
+    },
+    onEnterBalonAngkasa() {
+      if (getActiveThemeId() === 'balon-angkasa' && activeStage === 'building') {
+        showToast('🎈 Anda sudah berada di Rumah Balon Angkasa.', 'info');
+        return;
+      }
+      navigateToDemoTheme('balon-angkasa', { pushReturnHistory: true });
+    },
+    onSelectSpotPreview(spot) {
+      showToast(`${spot.emoji} ${spot.name} disiapkan untuk Gelombang 2 (Rp 0 DB).`, 'info');
+    },
+  });
+}
+
 // 2. Inisialisasi Scene Peta Pulau 3D (4 Teritori Tetap + 2 Pulau Tetangga, berbagi renderer)
 const island = createIslandScene({
   domElement: renderer.domElement,
@@ -251,8 +289,8 @@ function syncStageUI() {
         'hover:text-slate-950'
       );
     } else {
-      if (toggleIslandIcon) toggleIslandIcon.textContent = '🏝️';
-      if (toggleIslandLabel) toggleIslandLabel.textContent = 'Peta Pulau';
+      if (toggleIslandIcon) toggleIslandIcon.textContent = ACTIVE_ISLAND_META.emoji;
+      if (toggleIslandLabel) toggleIslandLabel.textContent = ACTIVE_ISLAND_META.name;
       toggleIslandButton.classList.remove(
         'border-teal-300',
         'bg-teal-400/95',
@@ -279,7 +317,7 @@ function syncStageUI() {
 
   if (controlsHintEl) {
     controlsHintEl.innerHTML = isIsland
-      ? '<p><strong class="text-white">Peta Pulau:</strong> Drag untuk putar • Scroll / Cubit 2 jari / +/- untuk zoom</p><p><strong class="text-white">4 Teritori Tetap:</strong> Klik salah satu bangunan untuk masuk</p>'
+      ? '<p><strong class="text-white">Pulau Bali (Pulau Aktif #1):</strong> Drag untuk putar • Scroll / Cubit 2 jari / +/- untuk zoom</p><p><strong class="text-white">4 Teritori Tetap:</strong> Klik bangunan untuk masuk • Gunakan <strong>🗺️ Peta Nusantara</strong> untuk peta kepulauan</p>'
       : '<p><strong class="text-white">PC:</strong> WASD / Panah • Drag menoleh • Scroll / +/- untuk zoom</p><p><strong class="text-white">HP / PC:</strong> Tap lantai (jejak panah) • Cubit 2 jari zoom • Masuk rumah klik rak</p>';
   }
 }
@@ -344,7 +382,9 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
       ? ' • Lantai 2'
       : '';
   const locLabel =
-    activeStage === 'island' ? 'Peta Pulau (4 Teritori)' : `${territory.name}${themeTag}${floorTag}`;
+    activeStage === 'island'
+      ? `${ACTIVE_ISLAND_META.fullLabel} • 4 Teritori`
+      : `${territory.name}${themeTag}${floorTag}`;
 
   if (currentHouse.isDemo) {
     houseSubtitleEl.textContent = `${locLabel} • Demo (Baca)`;
@@ -1032,6 +1072,14 @@ syncFullscreenUI();
 
 toggleIslandButton?.addEventListener('click', () => {
   setActiveStage(activeStage === 'island' ? 'building' : 'island');
+});
+
+openNusantaraButton?.addEventListener('click', () => {
+  openNusantaraModal();
+});
+
+islandNusantaraButton?.addEventListener('click', () => {
+  openNusantaraModal();
 });
 
 openJelajahButton?.addEventListener('click', () => {
