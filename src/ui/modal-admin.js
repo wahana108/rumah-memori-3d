@@ -26,10 +26,15 @@ import {
   createUserHouse,
   fetchAdminUserProfiles,
   generateSuggestedSlug,
+  getCachedFeaturedConfig,
   getCachedUserPins,
   getSessionQuotaMetrics,
+  isActiveFeaturedWinner,
+  loadFeaturedConfigOnce,
+  resetFeaturedWinner,
   sanitizeSlug,
   updateAdminUserProfileTier,
+  updateFeaturedConfig,
 } from '../config/rumah-store.js';
 import {
   DEFAULT_THEME_ID,
@@ -87,8 +92,10 @@ function ensureDialog() {
 export function openModalAdmin({
   user,
   userHouses = [],
+  featuredConfig = null,
   onHouseCreated = () => {},
   onUserTierUpdated = () => {},
+  onFeaturedConfigUpdated = () => {},
   onToast = () => {},
 }) {
   const email = getUserPrimaryEmail(user);
@@ -101,6 +108,11 @@ export function openModalAdmin({
 
   let activeTab = 'overview'; // 'overview' | 'users'
   let ownedHouses = Array.isArray(userHouses) ? [...userHouses] : [];
+  let currentFeatured = featuredConfig || getCachedFeaturedConfig();
+  let draftDemoSlug = currentFeatured.demoHouseSlug || '';
+  let draftHelpUrl = currentFeatured.helpUrl || '';
+  let isSavingFeatured = false;
+  let isResettingWinner = false;
   let draftName = `Rumah Admin #${ownedHouses.length + 1}`.slice(0, LIMITS.maxHouseNameLength);
   let draftSlug = generateSuggestedSlug(`admin-${ownedHouses.length + 1}`);
   let draftThemeId = DEFAULT_THEME_ID;
@@ -199,6 +211,30 @@ export function openModalAdmin({
       (item) =>
         `<option value="${item.id}" ${item.id === draftThemeId ? 'selected' : ''}>${escapeHtml(item.emoji)} ${escapeHtml(item.label)}</option>`
     ).join('');
+
+    const hasDraftSlugInOwned = ownedHouses.some((h) => h.slug === draftDemoSlug);
+    const featuredHouseOptions = [
+      `<option value="" ${!draftDemoSlug ? 'selected' : ''}>— Gunakan Demo Bawaan (Fallback Statis) —</option>`,
+      ...ownedHouses.map(
+        (h) =>
+          `<option value="${escapeHtml(h.slug)}" ${h.slug === draftDemoSlug ? 'selected' : ''}>🏡 ${escapeHtml(h.name || h.nama || h.slug)} (/?rumah=${escapeHtml(h.slug)})</option>`
+      ),
+      ...(draftDemoSlug && !hasDraftSlugInOwned
+        ? [
+            `<option value="${escapeHtml(draftDemoSlug)}" selected>🔗 Slug Kustom: /?rumah=${escapeHtml(draftDemoSlug)}</option>`,
+          ]
+        : []),
+    ].join('');
+
+    const winnerActive = isActiveFeaturedWinner(currentFeatured);
+    const winnerBadgeText = winnerActive
+      ? `🏆 Aktif: ${currentFeatured.winner.houseName || currentFeatured.winner.houseSlug}`
+      : currentFeatured.winner
+        ? '⏱ Kedaluwarsa (Tersembunyi)'
+        : 'Kosong (null)';
+    const winnerBadgeClass = winnerActive
+      ? 'border-amber-400/50 bg-amber-500/20 text-amber-200'
+      : 'border-white/15 bg-slate-950/60 text-slate-300';
 
     const feedbackClass =
       feedbackTone === 'error'
@@ -328,6 +364,101 @@ export function openModalAdmin({
                 </span>
               </div>
             </div>
+          </section>
+
+          <!-- 1b. Pengaturan Rumah Demo & Spotlight (system_config/featured — Fase v1.5a) -->
+          <section class="space-y-3 rounded-2xl border border-sky-400/30 bg-slate-900/50 p-3.5">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 class="text-xs font-bold uppercase tracking-wider text-sky-200">
+                  🌟 Pengaturan Rumah Demo &amp; Spotlight (system_config/featured)
+                </h3>
+                <p class="mt-0.5 text-[11px] text-slate-300/90">
+                  Tunjuk salah satu rumah publik milik Admin sebagai <strong>Default Landing House</strong> pada beranda (<code class="text-sky-300">/</code>) &amp; atur URL Panduan Slot #1.
+                </p>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5 text-[10px]">
+                <span class="rounded-full border px-2 py-0.5 font-semibold ${
+                  currentFeatured.demoHouseSlug
+                    ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200'
+                    : 'border-white/15 bg-slate-950/60 text-slate-300'
+                }">
+                  Demo: ${escapeHtml(currentFeatured.demoHouseSlug || 'Fallback Bawaan')}
+                </span>
+                <span class="rounded-full border px-2 py-0.5 font-semibold ${winnerBadgeClass}">
+                  Spotlight: ${escapeHtml(winnerBadgeText)}
+                </span>
+              </div>
+            </div>
+
+            <form id="form-admin-featured-config" class="space-y-2.5" novalidate>
+              <div class="grid gap-2 sm:grid-cols-2">
+                <div class="space-y-1">
+                  <label for="admin-featured-select" class="block text-[11px] font-medium text-slate-300">
+                    Pilih Rumah Demo Aktif (dari Rumah Admin)
+                  </label>
+                  <select
+                    id="admin-featured-select"
+                    ${isSavingFeatured || isResettingWinner || emergencyOn ? 'disabled' : ''}
+                    class="w-full cursor-pointer rounded-xl border border-white/15 bg-slate-950/85 px-3 py-2 text-xs text-white focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/30 disabled:opacity-55"
+                  >
+                    ${featuredHouseOptions}
+                  </select>
+                </div>
+
+                <div class="space-y-1">
+                  <label for="admin-featured-slug" class="block text-[11px] font-medium text-slate-300">
+                    Slug Rumah Demo (<code class="text-sky-300">demoHouseSlug</code>)
+                  </label>
+                  <input
+                    id="admin-featured-slug"
+                    name="demoHouseSlug"
+                    type="text"
+                    maxlength="40"
+                    value="${escapeHtml(draftDemoSlug)}"
+                    placeholder="Kosongkan untuk Demo Bawaan"
+                    ${isSavingFeatured || isResettingWinner || emergencyOn ? 'disabled' : ''}
+                    class="w-full rounded-xl border border-white/15 bg-slate-950/75 px-3 py-2 font-mono text-xs text-sky-200 placeholder-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/30 disabled:opacity-55"
+                  />
+                </div>
+              </div>
+
+              <div class="space-y-1">
+                <label for="admin-featured-help-url" class="block text-[11px] font-medium text-slate-300">
+                  URL Panduan / CCL E-Book untuk Slot #1 Permanen (<code class="text-sky-300">helpUrl</code>, opsional)
+                </label>
+                <input
+                  id="admin-featured-help-url"
+                  name="helpUrl"
+                  type="url"
+                  maxlength="${LIMITS.maxUrlLength}"
+                  value="${escapeHtml(draftHelpUrl)}"
+                  placeholder="https://... (kosongkan untuk ringkasan panduan bawaan)"
+                  ${isSavingFeatured || isResettingWinner || emergencyOn ? 'disabled' : ''}
+                  class="w-full rounded-xl border border-white/15 bg-slate-950/75 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/30 disabled:opacity-55"
+                />
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                <button
+                  id="btn-reset-featured-winner"
+                  type="button"
+                  ${isSavingFeatured || isResettingWinner || emergencyOn ? 'disabled' : ''}
+                  class="cursor-pointer rounded-xl border border-amber-400/45 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-100 transition hover:bg-amber-500/25 active:scale-95 disabled:cursor-not-allowed disabled:opacity-55"
+                >
+                  ${isResettingWinner ? 'Mereset...' : '🔄 Reset Spotlight Pemenang'}
+                </button>
+
+                <button
+                  id="btn-save-featured-config"
+                  type="submit"
+                  ${isSavingFeatured || isResettingWinner || emergencyOn ? 'disabled' : ''}
+                  class="cursor-pointer rounded-xl bg-sky-400 px-4 py-2 text-xs font-bold text-slate-950 transition hover:bg-sky-300 active:scale-95 disabled:cursor-not-allowed disabled:opacity-55"
+                >
+                  ${isSavingFeatured ? 'Menyimpan...' : '💾 Simpan Pengaturan Demo'}
+                </button>
+              </div>
+            </form>
           </section>
 
           <!-- 2. Tabel Preset Tier (src/config/limits.js) -->
@@ -680,6 +811,79 @@ export function openModalAdmin({
     });
 
     if (activeTab === 'overview') {
+      const featuredSelect = dialog.querySelector('#admin-featured-select');
+      const featuredSlugInput = dialog.querySelector('#admin-featured-slug');
+      const featuredHelpInput = dialog.querySelector('#admin-featured-help-url');
+
+      featuredSelect?.addEventListener('change', () => {
+        draftDemoSlug = featuredSelect.value;
+        if (featuredSlugInput) {
+          featuredSlugInput.value = draftDemoSlug;
+        }
+      });
+
+      featuredSlugInput?.addEventListener('input', () => {
+        draftDemoSlug = featuredSlugInput.value;
+      });
+
+      featuredHelpInput?.addEventListener('input', () => {
+        draftHelpUrl = featuredHelpInput.value;
+      });
+
+      dialog.querySelector('#form-admin-featured-config')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (isSavingFeatured || isResettingWinner) return;
+
+        isSavingFeatured = true;
+        feedbackMsg = '';
+        render();
+
+        try {
+          const updated = await updateFeaturedConfig(user, {
+            demoHouseSlug: draftDemoSlug,
+            helpUrl: draftHelpUrl,
+          });
+          currentFeatured = updated;
+          draftDemoSlug = updated.demoHouseSlug || '';
+          draftHelpUrl = updated.helpUrl || '';
+          feedbackMsg = updated.demoHouseSlug
+            ? `Pengaturan Demo tersimpan! Beranda default (/) kini menampilkan /?rumah=${updated.demoHouseSlug}.`
+            : 'Pengaturan Demo tersimpan! Beranda default (/) menggunakan Rumah Demo Bawaan (Fallback Statis).';
+          feedbackTone = 'success';
+          onFeaturedConfigUpdated(updated);
+          onToast(feedbackMsg, 'success');
+        } catch (err) {
+          feedbackMsg = err?.message || 'Gagal menyimpan pengaturan Rumah Demo ke system_config/featured.';
+          feedbackTone = 'error';
+        } finally {
+          isSavingFeatured = false;
+          render();
+        }
+      });
+
+      dialog.querySelector('#btn-reset-featured-winner')?.addEventListener('click', async () => {
+        if (isSavingFeatured || isResettingWinner) return;
+
+        isResettingWinner = true;
+        feedbackMsg = '';
+        render();
+
+        try {
+          const updated = await resetFeaturedWinner(user);
+          currentFeatured = updated;
+          feedbackMsg = '🔄 Spotlight Pemenang Siklus (winner) berhasil direset menjadi kosong (null).';
+          feedbackTone = 'success';
+          onFeaturedConfigUpdated(updated);
+          onToast(feedbackMsg, 'success');
+        } catch (err) {
+          feedbackMsg = err?.message || 'Gagal mereset spotlight pemenang di system_config/featured.';
+          feedbackTone = 'error';
+        } finally {
+          isResettingWinner = false;
+          render();
+        }
+      });
+
       dialog.querySelector('#btn-toggle-circuit-breaker')?.addEventListener('click', () => {
         const next = setReadOnlyEmergencyMode(!isReadOnlyEmergencyMode());
         feedbackMsg = next
@@ -839,6 +1043,24 @@ export function openModalAdmin({
   if (!dialog.open) {
     dialog.showModal();
   }
+
+  // Pastikan konfigurasi `system_config/featured` tersinkronisasi (maks. 1x baca per sesi)
+  loadFeaturedConfigOnce()
+    .then((loaded) => {
+      const changed =
+        loaded.demoHouseSlug !== currentFeatured.demoHouseSlug ||
+        loaded.helpUrl !== currentFeatured.helpUrl ||
+        JSON.stringify(loaded.winner) !== JSON.stringify(currentFeatured.winner);
+      if (changed && !isSavingFeatured && !isResettingWinner) {
+        currentFeatured = loaded;
+        draftDemoSlug = loaded.demoHouseSlug || '';
+        draftHelpUrl = loaded.helpUrl || '';
+        if (dialog.open) render();
+      }
+    })
+    .catch(() => {
+      // Abaikan diam-diam bila offline; nilai cache lokal tetap ditampilkan
+    });
 }
 
 export function closeModalAdmin() {

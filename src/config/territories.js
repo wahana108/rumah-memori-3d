@@ -11,6 +11,7 @@
  */
 
 import { getRoomDefinition } from './rooms.js';
+import { ECOSYSTEM_LINKS } from './demo-data.js';
 
 export const BASE_SLOT_KEYS = Object.freeze(['rak-utama', 'meja-kerja', 'papan-taman']);
 
@@ -58,36 +59,76 @@ export const TERRITORIES = Object.freeze({
     name: 'Sekolah / Perpustakaan',
     direction: 'Timur',
     emoji: '📚',
-    description: 'Ilmu pengetahuan, CCL E-Book, dan CCL Playlist.',
-    gateTitle: 'GERBANG SEKOLAH & PERPUSTAKAAN',
-    gateSubtitle: 'Wilayah Timur • Ilmu Pengetahuan & CCL',
+    description: 'InsightTest (Tes & Sertifikasi), ilmu pengetahuan, dan CCL E-Book.',
+    gateTitle: 'GERBANG SEKOLAH & INSIGHTTEST',
+    gateSubtitle: 'Wilayah Timur • InsightTest (Tes & Sertifikasi)',
     accentHex: '#3b82f6',
     roofHex: '#1d4ed8',
     islandPos: { x: 13.5, z: -0.5 },
+    ecosystemLink: ECOSYSTEM_LINKS.insighttest,
     slots: {
       'rak-utama': {
         id: 'sekolah__rak-utama',
-        label: 'Rak E-Book',
-        shortLabel: 'Rak E-Book',
+        label: 'Rak InsightTest & Ilmu',
+        shortLabel: 'Rak InsightTest',
         location: 'Sekolah / Perpustakaan • Dinding Belakang',
         accentClass: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
-        description: 'Koleksi CCL E-Book, buku digital, dan referensi pembelajaran.',
+        description: 'Koleksi InsightTest (Tes & Sertifikasi), CCL E-Book, dan referensi belajar.',
       },
       'meja-kerja': {
         id: 'sekolah__meja-kerja',
-        label: 'Meja Riset',
+        label: 'Meja Ujian & Riset',
         shortLabel: 'Meja Riset',
         location: 'Sekolah / Perpustakaan • Sisi Kanan',
         accentClass: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30',
-        description: 'Meja studi untuk makalah, catatan riset, dan sumber ilmiah.',
+        description: 'Meja studi untuk latihan soal InsightTest, makalah, dan sumber ilmiah.',
       },
       'papan-taman': {
         id: 'sekolah__papan-taman',
-        label: 'Papan Playlist',
-        shortLabel: 'Papan Playlist',
+        label: 'Papan InsightTest & Playlist',
+        shortLabel: 'Papan Sekolah',
         location: 'Halaman Sekolah • Sisi Kiri Jalur',
         accentClass: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30',
-        description: 'Daftar CCL Playlist, video kuliah, dan audio pembelajaran.',
+        description: 'Akses cepat InsightTest (Tes & Sertifikasi) serta playlist pembelajaran.',
+      },
+    },
+  },
+  pasar: {
+    id: 'pasar',
+    name: 'Pasar Ekosistem',
+    direction: 'Tenggara',
+    emoji: '🏪',
+    description: 'The Mother Earth Project (Eksplorasi Pasar) & etalase komunitas.',
+    gateTitle: 'GERBANG PASAR EKOSISTEM',
+    gateSubtitle: 'Wilayah Tenggara • The Mother Earth Project',
+    accentHex: '#f97316',
+    roofHex: '#c2410c',
+    islandPos: { x: 9.6, z: 8.4 },
+    ecosystemLink: ECOSYSTEM_LINKS.motherEarthMarket,
+    slots: {
+      'rak-utama': {
+        id: 'pasar__rak-utama',
+        label: 'Kios Pasar Ekosistem',
+        shortLabel: 'Kios Pasar',
+        location: 'Pasar Ekosistem • Ruang Utama',
+        accentClass: 'bg-orange-500/15 text-orange-300 border-orange-500/30',
+        description: 'Etalase The Mother Earth Project (Eksplorasi Pasar) & karya komunitas.',
+      },
+      'meja-kerja': {
+        id: 'pasar__meja-kerja',
+        label: 'Meja Kurasi Pasar',
+        shortLabel: 'Meja Kurasi',
+        location: 'Pasar Ekosistem • Sisi Kanan',
+        accentClass: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+        description: 'Catatan inisiatif, katalog proyek, dan kolaborasi pasar ekosistem.',
+      },
+      'papan-taman': {
+        id: 'pasar__papan-taman',
+        label: 'Papan Eksplorasi Pasar',
+        shortLabel: 'Papan Pasar',
+        location: 'Halaman Pasar • Sisi Kiri Jalur',
+        accentClass: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
+        description: 'Tautan cepat menuju The Mother Earth Project (Eksplorasi Pasar).',
       },
     },
   },
@@ -172,6 +213,7 @@ export const TERRITORIES = Object.freeze({
 export const TERRITORY_LIST = Object.freeze([
   TERRITORIES.rumah,
   TERRITORIES.sekolah,
+  TERRITORIES.pasar,
   TERRITORIES.taman,
   TERRITORIES.bengkel,
 ]);

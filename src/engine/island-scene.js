@@ -513,7 +513,7 @@ function buildMiniSekolah(floatingSprites) {
   const labelSprite = createLabelSprite({
     emoji: cfg.emoji,
     title: cfg.name,
-    subtitle: `${cfg.direction} • Ilmu & CCL E-Book`,
+    subtitle: `${cfg.direction} • InsightTest (Tes & Sertifikasi)`,
     accentHex: cfg.accentHex,
   });
   labelSprite.position.set(0, 3.75, 0);
@@ -655,6 +655,88 @@ function buildMiniBengkel(floatingSprites) {
   labelSprite.position.set(0, 3.55, 0);
   labelSprite.userData.baseY = 3.55;
   labelSprite.userData.phase = 4.6;
+  group.add(labelSprite);
+  floatingSprites.push(labelSprite);
+
+  return registerBuildingGroup(group, cfg);
+}
+
+/**
+ * 5. Miniatur Pasar Ekosistem (Tenggara) — The Mother Earth Project (Fase v1.5a)
+ */
+function buildMiniPasar(floatingSprites) {
+  const cfg = TERRITORIES.pasar;
+  const group = new THREE.Group();
+  group.position.set(cfg.islandPos.x, GROUND_Y, cfg.islandPos.z);
+
+  const model = new THREE.Group();
+  model.scale.setScalar(0.72);
+  group.add(model);
+
+  const pad = new THREE.Mesh(
+    new THREE.CylinderGeometry(3.2, 3.4, 0.14, 12),
+    new THREE.MeshStandardMaterial({ color: 0xfed7aa, roughness: 0.85 })
+  );
+  pad.position.y = 0.07;
+  model.add(pad);
+
+  // Pendopo pasar utama dengan atap terakota hangat
+  const baseBody = new THREE.Mesh(
+    new THREE.BoxGeometry(3.3, 1.55, 2.5),
+    new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.72 })
+  );
+  baseBody.position.set(0, 0.88, -0.1);
+  model.add(baseBody);
+
+  const roof = new THREE.Mesh(
+    new THREE.ConeGeometry(2.85, 1.35, 4),
+    new THREE.MeshStandardMaterial({ color: cfg.roofHex, roughness: 0.68 })
+  );
+  roof.position.set(0, 2.38, -0.1);
+  roof.rotation.y = Math.PI / 4;
+  roof.scale.set(1.15, 1, 0.92);
+  model.add(roof);
+
+  // 2 Tenda kios depan warna hijau-oranye (nuansa Mother Earth Market)
+  const stallWoodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.78 });
+  [
+    [-1.15, 0x10b981],
+    [1.15, 0xf97316],
+  ].forEach(([sx, awningHex]) => {
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.56, 0.7), stallWoodMat.clone());
+    counter.position.set(sx, 0.42, 1.55);
+    model.add(counter);
+
+    const awning = new THREE.Mesh(
+      new THREE.BoxGeometry(1.25, 0.12, 0.92),
+      new THREE.MeshStandardMaterial({ color: awningHex, roughness: 0.55 })
+    );
+    awning.position.set(sx, 1.18, 1.55);
+    awning.rotation.x = 0.18;
+    model.add(awning);
+  });
+
+  // Lentera pasar hangat di puncak
+  const orb = new THREE.Mesh(
+    new THREE.SphereGeometry(0.26, 8, 6),
+    new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.85,
+    })
+  );
+  orb.position.set(0, 3.15, -0.1);
+  model.add(orb);
+
+  const labelSprite = createLabelSprite({
+    emoji: cfg.emoji,
+    title: cfg.name,
+    subtitle: `${cfg.direction} • Mother Earth Project`,
+    accentHex: cfg.accentHex,
+  });
+  labelSprite.position.set(0, 3.65, 0);
+  labelSprite.userData.baseY = 3.65;
+  labelSprite.userData.phase = 5.4;
   group.add(labelSprite);
   floatingSprites.push(labelSprite);
 
@@ -898,7 +980,7 @@ export function createIslandScene({
   [
     [-15.2, -10.8, 3.4, 0.55],
     [15.0, -10.4, 3.1, 0.48],
-    [14.2, 10.6, 2.8, 0.42],
+    [15.4, 11.4, 2.4, 0.4],
     [-14.6, 10.2, 3.0, 0.45],
   ].forEach(([hx, hz, hr, hh]) => {
     const hill = new THREE.Mesh(new THREE.CylinderGeometry(hr * 0.65, hr, hh, 10), hillMat);
@@ -956,6 +1038,12 @@ export function createIslandScene({
   const pathEW = new THREE.Mesh(new THREE.BoxGeometry(27.0, 0.08, 1.55), roadMat);
   pathEW.position.set(0, GROUND_Y + 0.03, -0.5);
   scene.add(pathEW);
+
+  // Jalan cabang diagonal menuju Pasar Ekosistem (Tenggara)
+  const pathPasar = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.07, 11.5), roadMat);
+  pathPasar.position.set(4.9, GROUND_Y + 0.025, 4.1);
+  pathPasar.rotation.y = -0.82;
+  scene.add(pathPasar);
 
   // Lampu jalan hangat di sepanjang persimpangan utama
   [
@@ -1024,7 +1112,7 @@ export function createIslandScene({
   const islandBannerSprite = createLabelSprite({
     emoji: ACTIVE_ISLAND_META.emoji,
     title: ACTIVE_ISLAND_META.name,
-    subtitle: `${ACTIVE_ISLAND_META.badge} • 4 Teritori Tetap`,
+    subtitle: `${ACTIVE_ISLAND_META.badge} • 5 Teritori Ekosistem`,
     accentHex: '#2dd4bf',
   });
   islandBannerSprite.position.set(0, GROUND_Y + 2.65, -0.5);
@@ -1037,10 +1125,11 @@ export function createIslandScene({
   const { group: rumahGroup, wallMat: rumahWallMat, labelSprite: rumahLabelSprite } =
     buildMiniRumah(floatingSprites);
   const sekolahGroup = buildMiniSekolah(floatingSprites);
+  const pasarGroup = buildMiniPasar(floatingSprites);
   const tamanGroup = buildMiniTaman(floatingSprites);
   const bengkelGroup = buildMiniBengkel(floatingSprites);
 
-  const buildingGroups = [rumahGroup, sekolahGroup, tamanGroup, bengkelGroup];
+  const buildingGroups = [rumahGroup, sekolahGroup, pasarGroup, tamanGroup, bengkelGroup];
   buildingGroups.forEach((g) => scene.add(g));
 
   // 4b. 2 Pulau Tetangga Terpotong di sisi Timur & Barat (memudar lembut ke kabut horizon)

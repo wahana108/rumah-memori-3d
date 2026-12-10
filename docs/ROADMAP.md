@@ -13,42 +13,36 @@ Dokumen ini mencatat tahapan pengembangan **Rumah Memori 3D** secara kronologis 
 - **v1.4 (`feat/v1.4-vertical-privacy` — Selesai):** Revisi `gua-basement` menjadi Lorong Gua Berpintu (4 pintu kamar + tangga naik + portal ujung lorong), Lantai 2 / Loteng dengan Panah Atas/Turun *smooth lerp*, akses dua arah `perahu-laut` ↔ `bawah-air`, serta sistem Kamar Publik vs Kamar Privat yang terpisah aman ke sub-koleksi `rumah_users/{slug}/private_rooms/{roomId}`.
 - **v1.4.5 (`feat/v1.4.5-multi-house-pins` — Selesai):** Perbaikan visual label Lantai 2, pondasi sistem Tier (`default`, `supporter`, `patron`, `admin`) & multi-rumah di menu **🏡 Rumah Saya**, Panel Parameter Admin awal (Preset Tier, Buat Rumah Cepat, Circuit Breaker), serta fitur **📌 Pin Memori Pribadi** lintas-rumah pada 1 dokumen tunggal `user_pins/{uid}`.
 - **v1.4.6 (`feat/v1.4.6-house-crud-user-tiers` — Selesai):** Edit Judul Rumah (`updateHouseName`, maks. 60 karakter, slug tetap utuh), Hapus Rumah aman (`deleteUserHouse` dengan konfirmasi ketik ulang `slug` + pembersihan sub-koleksi `private_rooms` + redirect otomatis), sinkronisasi profil hemat kuota `user_profiles/{uid}` (1x baca/sesi), Tab **👥 Kelola User** live di Panel Admin (maks. 20 user/muat), serta pembaruan utuh `firestore.rules`.
+- **v1.4.7 (`feat/v1.4.7-nusantara-spots-yt` — Selesai):** Peta Nusantara 2D SVG interaktif Kepulauan Indonesia dengan penamaan resmi **Pulau Bali (Pulau Aktif #1)**, **3 Spot Persinggahan 3D** berbiaya Rp 0 DB (`spot-dermaga`, `spot-kapal-selam`, `spot-airship`) yang terhubung lintas-scene dengan isolasi atmosfer penuh & **📌 Pin Pribadi**, serta pemutar video **YouTube Dalam Frame** (`youtube-nocookie.com`) + tombol YouTube asli.
 
 ---
 
-## Fase v1.4.7 (Sekarang — Peta Nusantara, 3 Spot Persinggahan + Pin Pribadi, & Pemutar YouTube Dalam Frame)
-**Branch:** `feat/v1.4.7-nusantara-spots-yt`  
-**Fokus:** Memperluas konteks geografis Method of Loci lewat **Peta Nusantara** (dengan **Pulau Bali** sebagai Pulau Aktif #1), menghadirkan **3 Spot Persinggahan 3D statis** berbiaya database **Rp 0** yang terhubung ke sistem **Pin Pribadi**, serta pemutar video YouTube dalam frame yang aman dan hemat baterai.
+## Fase v1.5 (Pra-Publikasi — Dibagi Menjadi 3 Tahap Terisolasi)
+**Fokus:** Menyiapkan integrasi ekosistem nyata, Rumah Demo yang dapat diedit Admin, gamifikasi kunjungan rutin, serta pengaman biaya otomatis skala publikasi sebelum dibuka lebih luas.
 
-1. **Peta Besar Kepulauan Indonesia ("Peta Nusantara") & Penamaan Pulau Bali:**
-   - Menetapkan nama resmi **Pulau Bali (Pulau Aktif #1)** pada Peta Pulau 3D saat ini.
-   - Modal **🗺 Peta Nusantara** (`src/ui/modal-nusantara.js`) bergaya `.hud-glass` dengan **peta 2D SVG interaktif ringan** Kepulauan Indonesia (0 beban FPS, 0 biaya DB):
-     - **Pulau Bali (Aktif #1 — Terbuka):** Menyala/aktif dengan tombol cepat ke **Peta 3D Pulau Bali**, **Selat Bali / Spot Dermaga**, **Spot Kapal Selam**, dan **Jalur Udara / Spot Airship**.
-     - **Pulau Lainnya (Sumatra, Jawa, Kalimantan, Sulawesi, Nusa Tenggara, Maluku, Papua):** Dapat diklik dengan kartu status **"Wilayah Belum Dipetakan — Segera Hadir"** (ekspansi dibuka setelah Pulau Bali penuh).
-2. **3 Spot Persinggahan Statis 3D (0 Biaya DB + Pin Pribadi):**
-   - Dapat diakses melalui URL `?spot=<id>` maupun portal 3D lintas-scene (`src/engine/spots.js`), dengan isolasi atmosfer penuh (`sky`, `fog`, pencahayaan, dan visibilitas grup):
-     - **`spot-dermaga` (Spot Dermaga — Selat Bali):** Dermaga kayu, mercusuar, siluet kapal, laut tenang; terhubung ke Rumah Perahu Laut, Spot Kapal Selam, Peta Bali, & Rumah Standar.
-     - **`spot-kapal-selam` (Spot Kapal Selam — Perairan Dalam):** Dek observasi kapal selam, siluet ikan/gelembung, bayangan lunas kapal; terhubung ke Tabung Bawah Air, Spot Dermaga, & Rumah Perahu Laut.
-     - **`spot-airship` (Spot Airship — Jalur Pegunungan):** Dek pesawat udara di atas lautan awan & puncak gunung; terhubung ke Rumah Balon Angkasa, Lorong Gua/Basement, & Peta Bali.
-   - Setiap Spot memiliki **Papan Informasi Publik** interaktif yang membuka tab **📌 Pin Pribadi Saya** memakai `houseSlug` virtual (`spot-dermaga`, `spot-kapal-selam`, `spot-airship`) dan `slotId: 'papan-spot'` pada `user_pins/{uid}` yang sudah ada **tanpa mengubah `firestore.rules`**.
-3. **Pemutar YouTube Dalam Frame + Tombol YouTube Asli:**
-   - Deteksi otomatis tautan YouTube (`watch?v=`, `youtu.be/`, `shorts/`, `live/`) pada tab **📚 Tautan Rumah** dan **📌 Pin Pribadi Saya** (`src/ui/modal-rak.js` & `src/ui/modal-youtube.js`).
-   - Menyediakan tombol **▶ Putar di Sini** (`youtube-nocookie.com/embed/<id>`, responsif 16:9, mengosongkan `iframe.src` saat ditutup agar audio/video langsung berhenti) dan **↗ Buka di YouTube** (tab/aplikasi YouTube asli yang lebih hemat baterai di HP).
+### Fase v1.5a (Sekarang — Ekosistem & Rumah Demo Editable)
+**Branch:** `feat/v1.5a-ecosystem-demo`
+1. **Integrasi Tautan Ekosistem Nyata & Wilayah Pasar Pulau Bali:**
+   - Memperbarui fallback Rumah Demo & landmark Pulau Bali agar terhubung langsung ke ekosistem nyata: **MindMapper Lite** (Papan/Rak Utama & Gerbang), **InsightTest** (Wilayah & Landmark Sekolah), dan **The Mother Earth Project** (Wilayah & Landmark Pasar Ekosistem).
+2. **Konfigurasi Global `system_config/featured` (1 Dokumen Tunggal, Maks. 1x Baca/Sesi):**
+   - Menyimpan `demoHouseSlug` (menunjuk rumah publik milik Admin sebagai *Default Landing House* pada `/`, fallback otomatis ke Demo statis jika kosong/gagal), `helpUrl` opsional (CCL E-Book Panduan), `winner` (pondasi pemenang siklus untuk v1.5b), dan `updatedAt`.
+3. **Pondasi Papan Hybrid & Kontrol Panel Admin:**
+   - **Slot #1 Permanen (`📘 Panduan & Tentang Platform`)** selalu berada di urutan teratas Papan/Rak Utama Rumah Demo (tidak tertimpa pemenang siklus).
+   - **Slot #2 Dinamis (`🏆 Juara Siklus Ini`)** tampil hanya jika `winner` aktif (`Date.now() < expiresAt`) dan otomatis kembali ke tampilan default saat kedaluwarsa tanpa operasi hapus ke DB.
+   - Seksi **Pengaturan Rumah Demo & Spotlight** di Panel Admin (pilih `demoHouseSlug`, atur `helpUrl`, simpan, serta tombol darurat **🔄 Reset Spotlight Pemenang**).
+   - Pembaruan utuh `firestore.rules` dengan aturan `system_config/featured`.
 
----
-
-## Fase v1.5 (Pra-Publikasi — Gamifikasi Harta Karun, Featured House, Jejak Publik, & Circuit Breaker 80%)
-**Fokus:** Menyiapkan daya tarik kunjungan rutin serta pengaman biaya otomatis skala publikasi sebelum dibuka lebih luas.
-
-1. **Harta Karun / Benda Misterius Deterministik (0 Biaya DB untuk Posisi):**
-   - Posisi kemunculan benda misterius dihitung secara deterministik harian di sisi klien berdasarkan tanggal + `slug` rumah/spot (~20–30% rumah publik + Spot Persinggahan setiap hari, 0 read/write tambahan).
+### Fase v1.5b (Berikutnya — Perburuan 3 Tahap & Siklus 27 Jam)
+1. **Mesin Perburuan Harta Karun 3 Tahap & Siklus 27 Jam (0 Biaya DB untuk Posisi):**
+   - Posisi kemunculan benda misterius dihitung secara deterministik per siklus 27 jam di sisi klien berdasarkan siklus + `slug` rumah/spot (~20–30% rumah publik + Spot Persinggahan, 0 read/write tambahan).
    - Batas klaim berpoin maksimal **3x per user per hari** (setelah tercapai tetap dapat diklik lokal dengan **0 Write ke Firestore**).
-2. **Pengganti Rumah Demo (`system_config/featured`):**
-   - Menggunakan **1 dokumen tunggal** `system_config/featured` yang menyimpan `topHouseSlug` sebagai destinasi beranda utama pengganti Rumah Demo statis.
-3. **Jejak Publik FIFO di Spot/Papan:**
-   - Catatan singkat pengunjung secara bergiliran (*First-In First-Out* berbatas ketat) pada Papan Informasi Spot/Rumah publik dengan proteksi cooldown anti-spam.
-4. **Global Circuit Breaker 80% & Kapasitas Dinamis Admin:**
+   - Pemenang siklus mengisi field `winner` pada `system_config/featured` dengan `expiresAt` otomatis agar tampil di Slot #2 Papan Hybrid.
+
+### Fase v1.5c (Lanjutan — Global Circuit Breaker 80% & Jejak Publik FIFO)
+1. **Global Circuit Breaker 80% & Kapasitas Dinamis Admin:**
    - Secara otomatis menghentikan aksi berkuota bagi non-admin saat pemakaian mendekati **80% batas harian**, dengan kapasitas baca/tulis harian yang dapat dinaikkan langsung oleh Admin melalui **Panel Admin** agar proyek Firebase Blaze Plan tetap aman terkendali.
+2. **Jejak Publik FIFO di Spot/Papan:**
+   - Catatan singkat pengunjung secara bergiliran (*First-In First-Out* berbatas ketat) pada Papan Informasi Spot/Rumah publik dengan proteksi cooldown anti-spam.
 
 ---
 

@@ -26,11 +26,13 @@ import {
   USER_TIERS,
   clearActiveUserProfile,
   getUserPrimaryEmail,
+  isAdminEmail,
   isReadOnlyEmergencyMode,
   normalizeCustomMaxHouses,
   resolveUserTier,
   setActiveUserProfile,
 } from './limits.js';
+import { ECOSYSTEM_LINKS, buildFallbackDemoSlots } from './demo-data.js';
 import {
   createDefaultRoomPrivacy,
   isRoomSlotId,
@@ -47,6 +49,8 @@ export const HOUSES_COLLECTION = 'rumah_users';
 export const PRIVATE_ROOMS_SUBCOLLECTION = 'private_rooms';
 export const USER_PINS_COLLECTION = 'user_pins';
 export const USER_PROFILES_COLLECTION = 'user_profiles';
+export const SYSTEM_CONFIG_COLLECTION = 'system_config';
+export const FEATURED_CONFIG_DOC_ID = 'featured';
 
 export const HORIZON_PORTAL_META = Object.freeze({
   'balon-portal': {
@@ -197,202 +201,10 @@ export function createDemoHouse(themeId = DEFAULT_THEME_ID) {
       warnaLangit: themeCfg.skyHex || '#93c5fd',
       emblemEmoji: themeCfg.emoji || '🏡',
     },
-    slots: {
-      'rak-utama': [
-        {
-          id: 'demo-rak-1',
-          title: 'CCL E-Book — Panduan Belajar Mandiri',
-          category: 'CCL E-Book',
-          description: 'Koleksi e-book interaktif ekosistem CCL (contoh tautan demo).',
-          url: 'https://example.com/ccl-ebook',
-        },
-        {
-          id: 'demo-rak-2',
-          title: 'MindMapper — Peta Konsep Utama',
-          category: 'MindMapper',
-          description: 'Peta pikiran terhubung untuk merangkai topik pembelajaran.',
-          url: 'https://example.com/mindmapper',
-        },
-        {
-          id: 'demo-rak-3',
-          title: 'Referensi Method of Loci (PDF)',
-          category: 'Dokumen PDF',
-          description: 'Ringkasan teknik Istana Memori untuk daya ingat spasial.',
-          url: 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf',
-        },
-        {
-          id: 'demo-rak-4',
-          title: 'CCL Playlist — Audio Fokus Belajar',
-          category: 'CCL Playlist',
-          description: 'Daftar putar audio tenang untuk sesi belajar mendalam.',
-          url: 'https://example.com/ccl-playlist',
-        },
-      ],
-      'meja-kerja': [
-        {
-          id: 'demo-meja-1',
-          title: 'Catatan Proyek Rumah Memori 3D',
-          category: 'MindMapper',
-          description: 'Sketsa alur pengembangan MVP v1.0 dan struktur modular.',
-          url: 'https://example.com/catatan-rumah-memori',
-        },
-        {
-          id: 'demo-meja-2',
-          title: 'Dokumentasi Resmi Three.js',
-          category: 'Referensi Web',
-          description: 'Panduan geometri, kamera, dan optimasi performa WebGL.',
-          url: 'https://threejs.org/docs/',
-        },
-        {
-          id: 'demo-meja-3',
-          title: 'Lembar Kerja Riset Harian (PDF)',
-          category: 'Dokumen PDF',
-          description: 'Contoh berkas PDF eksternal yang tersimpan di meja kerja.',
-          url: 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf',
-        },
-      ],
-      'papan-taman': [
-        {
-          id: 'demo-papan-1',
-          title: 'Panduan Singkat Pengunjung',
-          category: 'CCL E-Book',
-          description: 'Cara menjelajah ruangan 3D dan membuka rak penyimpanan.',
-          url: 'https://example.com/panduan-pengunjung',
-        },
-        {
-          id: 'demo-papan-2',
-          title: 'Direktori MindMapper Publik',
-          category: 'MindMapper',
-          description: 'Indeks tautan ruang belajar publik yang dapat diakses bebas.',
-          url: 'https://example.com/direktori-publik',
-        },
-        {
-          id: 'demo-papan-3',
-          title: 'Brosur Virtual Sanctuary (PDF)',
-          category: 'Dokumen PDF',
-          description: 'Ringkasan konsep Rumah Memori 3D berbasis Method of Loci.',
-          url: 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf',
-        },
-      ],
-      'sekolah__rak-utama': [
-        {
-          id: 'demo-sekolah-rak-1',
-          title: 'CCL E-Book — Katalog Ilmu Pengetahuan',
-          category: 'CCL E-Book',
-          description: 'Rak khusus buku digital dan bahan bacaan mendalam.',
-          url: 'https://example.com/ccl-ebook-sains',
-        },
-        {
-          id: 'demo-sekolah-rak-2',
-          title: 'Ensiklopedia Terbuka Referensi Belajar',
-          category: 'Referensi',
-          description: 'Tautan cepat menuju sumber belajar terbuka.',
-          url: 'https://id.wikipedia.org/',
-        },
-      ],
-      'sekolah__meja-kerja': [
-        {
-          id: 'demo-sekolah-meja-1',
-          title: 'Ringkasan Riset & Metodologi (PDF)',
-          category: 'Dokumen PDF',
-          description: 'Contoh catatan riset tersimpan di Meja Riset Sekolah.',
-          url: 'https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf',
-        },
-      ],
-      'sekolah__papan-taman': [
-        {
-          id: 'demo-sekolah-papan-1',
-          title: 'CCL Playlist — Seri Kuliah & Audio Belajar',
-          category: 'CCL Playlist',
-          description: 'Kumpulan daftar putar materi pembelajaran terkurasi.',
-          url: 'https://example.com/ccl-playlist-belajar',
-        },
-      ],
-      'taman__rak-utama': [
-        {
-          id: 'demo-taman-rak-1',
-          title: 'CCL Latihan — Panduan Peregangan & Fokus',
-          category: 'CCL Latihan',
-          description: 'Rutinitas latihan singkat untuk kebugaran tubuh dan pikiran.',
-          url: 'https://example.com/ccl-latihan',
-        },
-      ],
-      'taman__meja-kerja': [
-        {
-          id: 'demo-taman-meja-1',
-          title: 'Jurnal Kontemplasi & Pernapasan Tenang',
-          category: 'Kontemplasi',
-          description: 'Catatan refleksi harian di Bangku Refleksi Sanctuary.',
-          url: 'https://example.com/kontemplasi',
-        },
-      ],
-      'taman__papan-taman': [
-        {
-          id: 'demo-taman-papan-1',
-          title: 'Suara Alam & Relaksasi Harian',
-          category: 'Kesehatan',
-          description: 'Tautan audio suasana alam untuk jeda istirahat.',
-          url: 'https://example.com/suara-alam',
-        },
-      ],
-      'bengkel__rak-utama': [
-        {
-          id: 'demo-bengkel-rak-1',
-          title: 'Kumpulan Alat Produktivitas & Template',
-          category: 'Alat Kerja',
-          description: 'Daftar utilitas web untuk mempercepat eksekusi proyek.',
-          url: 'https://example.com/alat-kerja',
-        },
-      ],
-      'bengkel__meja-kerja': [
-        {
-          id: 'demo-bengkel-meja-1',
-          title: 'Papan Proyek Aktif & Repositori Kerja',
-          category: 'Proyek',
-          description: 'Tautan cepat ke dokumentasi proyek yang sedang dikerjakan.',
-          url: 'https://github.com/',
-        },
-      ],
-      'bengkel__papan-taman': [
-        {
-          id: 'demo-bengkel-papan-1',
-          title: 'Rencana Target & Catatan Finansial',
-          category: 'Finansial',
-          description: 'Tautan lembar perencanaan target kerja dan keuangan.',
-          url: 'https://example.com/target-finansial',
-        },
-      ],
-      'lantai2-publik': [
-        {
-          id: 'demo-lt2-1',
-          title: 'Catatan Loteng — Galeri Inspirasi Publik',
-          category: 'Lantai 2',
-          description: 'Contoh ruang arsip terbuka di Lantai 2 yang dapat dibaca semua pengunjung.',
-          url: 'https://example.com/inspirasi-loteng',
-        },
-      ],
-      'basement-kiri-1': [
-        {
-          id: 'demo-bsm-1',
-          title: 'Arsip Bawah Tanah — Koleksi Referensi Lama',
-          category: 'Basement',
-          description: 'Contoh tautan publik yang tersimpan di pintu kiri lorong basement.',
-          url: 'https://example.com/arsip-basement',
-        },
-      ],
-      'basement-kiri-2': [
-        {
-          id: 'demo-bsm-2',
-          title: 'Peta Sejarah & Dokumentasi Ekosistem',
-          category: 'Basement',
-          description: 'Tautan dokumentasi publik di kamar lorong dalam basement.',
-          url: 'https://example.com/dokumentasi-ekosistem',
-        },
-      ],
-    },
+    slots: buildFallbackDemoSlots(),
     roomPrivacy: createDefaultRoomPrivacy(),
     gerbang: {
-      mindmapperUrl: '',
+      mindmapperUrl: ECOSYSTEM_LINKS.mindmapper.url,
       mapsUrl: '',
     },
     portalLangit: {
@@ -2302,4 +2114,194 @@ export async function updateAdminUserProfileTier(targetUid, { tier, customMaxHou
     tier: normalizedTier,
     customMaxHouses: normalizedCustomLimit,
   };
+}
+
+// ============================================================================
+// KONFIGURASI GLOBAL FEATURED (`system_config/featured` — Maks. 1x Baca/Sesi)
+// ============================================================================
+
+function createDefaultFeaturedConfig() {
+  return {
+    demoHouseSlug: '',
+    helpUrl: '',
+    winner: null,
+    updatedAt: null,
+  };
+}
+
+let featuredConfigCache = {
+  loaded: false,
+  data: createDefaultFeaturedConfig(),
+};
+
+export function clearFeaturedConfigCache() {
+  featuredConfigCache = {
+    loaded: false,
+    data: createDefaultFeaturedConfig(),
+  };
+}
+
+export function getCachedFeaturedConfig() {
+  return {
+    ...featuredConfigCache.data,
+    winner: featuredConfigCache.data.winner ? { ...featuredConfigCache.data.winner } : null,
+  };
+}
+
+function normalizeFeaturedWinner(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const houseSlug = sanitizeSlug(raw.houseSlug || '');
+  if (!houseSlug || houseSlug.length < 3) return null;
+
+  const expiresAt = Number(raw.expiresAt);
+  if (!Number.isFinite(expiresAt) || expiresAt <= 0) return null;
+
+  const cycleId = String(raw.cycleId || '').trim().slice(0, 64) || 'cycle-default';
+  const houseName =
+    String(raw.houseName || '').trim().slice(0, LIMITS.maxHouseNameLength) || houseSlug;
+  const winnerUid = String(raw.winnerUid || '').trim().slice(0, 128) || 'unknown';
+  const winnerName = String(raw.winnerName || '').trim().slice(0, 80) || 'Pemenang';
+
+  return {
+    cycleId,
+    houseSlug,
+    houseName,
+    winnerUid,
+    winnerName,
+    expiresAt,
+  };
+}
+
+function normalizeFeaturedConfigDoc(raw = {}) {
+  const slug = sanitizeSlug(raw?.demoHouseSlug || '');
+  const helpCheck = validateHttpsUrl(raw?.helpUrl || '', { allowEmpty: true });
+  return {
+    demoHouseSlug: slug.length >= 3 ? slug : '',
+    helpUrl: helpCheck.ok ? helpCheck.value : '',
+    winner: normalizeFeaturedWinner(raw?.winner),
+    updatedAt: raw?.updatedAt || null,
+  };
+}
+
+/**
+ * Mengecek apakah data pemenang siklus pada `system_config/featured` masih aktif
+ * berdasarkan waktu klien (`Date.now() < expiresAt`) tanpa perlu operasi hapus ke DB.
+ */
+export function isActiveFeaturedWinner(featuredConfig) {
+  const winner = featuredConfig?.winner;
+  if (!winner || !winner.houseSlug) return false;
+  return typeof winner.expiresAt === 'number' && Date.now() < winner.expiresAt;
+}
+
+/**
+ * Memuat 1 dokumen tunggal `system_config/featured` maksimal 1x per sesi lalu menyimpannya di cache memori.
+ * Aman untuk pengunjung anonim (fallback halus ke config kosong bila dokumen belum ada / offline).
+ */
+export async function loadFeaturedConfigOnce({ forceRefresh = false } = {}) {
+  if (!forceRefresh && featuredConfigCache.loaded) {
+    return getCachedFeaturedConfig();
+  }
+
+  if (!isFirebaseConfigured() || !db) {
+    featuredConfigCache = { loaded: true, data: createDefaultFeaturedConfig() };
+    return getCachedFeaturedConfig();
+  }
+
+  try {
+    const ref = doc(db, SYSTEM_CONFIG_COLLECTION, FEATURED_CONFIG_DOC_ID);
+    trackRead(1);
+    const snap = await getDoc(ref);
+    const normalized = snap.exists()
+      ? normalizeFeaturedConfigDoc(snap.data())
+      : createDefaultFeaturedConfig();
+    featuredConfigCache = { loaded: true, data: normalized };
+    return getCachedFeaturedConfig();
+  } catch {
+    featuredConfigCache = { loaded: true, data: createDefaultFeaturedConfig() };
+    return getCachedFeaturedConfig();
+  }
+}
+
+/**
+ * Memperbarui dokumen tunggal `system_config/featured` (Khusus Admin terverifikasi).
+ * Mempertahankan field `winner` yang ada kecuali `resetWinner: true` atau `winner` diberikan eksplisit.
+ */
+export async function updateFeaturedConfig(
+  user,
+  { demoHouseSlug = '', helpUrl = '', winner = undefined, resetWinner = false } = {}
+) {
+  assertFirestoreReady();
+  assertWritesAllowed();
+
+  const email = getUserPrimaryEmail(user);
+  if (!user?.uid || !isAdminEmail(email)) {
+    throw new Error('Akses ditolak: hanya Admin terdaftar yang dapat mengubah pengaturan Demo.');
+  }
+
+  const rawSlugText = String(demoHouseSlug || '').trim();
+  let cleanSlug = '';
+  if (rawSlugText) {
+    cleanSlug = parseHorizonSlugInput(rawSlugText);
+    if (cleanSlug.length < 3) {
+      throw new Error('Slug Rumah Demo minimal 3 karakter (atau kosongkan untuk Demo Bawaan).');
+    }
+    const targetHouse = await fetchHouseBySlug(cleanSlug);
+    if (!targetHouse) {
+      throw new Error(`Rumah dengan slug "${cleanSlug}" tidak ditemukan di Firestore.`);
+    }
+    if (targetHouse.isPublic === false) {
+      throw new Error(`Rumah "${cleanSlug}" tidak berstatus publik sehingga tidak dapat dijadikan Rumah Demo.`);
+    }
+  }
+
+  const helpCheck = validateHttpsUrl(helpUrl, { allowEmpty: true });
+  if (!helpCheck.ok) {
+    throw new Error(`URL Panduan / CCL E-Book: ${helpCheck.error}`);
+  }
+
+  const current = featuredConfigCache.loaded
+    ? featuredConfigCache.data
+    : await loadFeaturedConfigOnce();
+
+  const nextWinner = resetWinner
+    ? null
+    : winner !== undefined
+      ? normalizeFeaturedWinner(winner)
+      : current.winner;
+
+  const payload = {
+    demoHouseSlug: cleanSlug,
+    helpUrl: helpCheck.value,
+    winner: nextWinner,
+    updatedAt: serverTimestamp(),
+  };
+
+  const ref = doc(db, SYSTEM_CONFIG_COLLECTION, FEATURED_CONFIG_DOC_ID);
+  await setDoc(ref, payload);
+  trackWrite(1);
+
+  const normalized = {
+    demoHouseSlug: cleanSlug,
+    helpUrl: helpCheck.value,
+    winner: nextWinner,
+    updatedAt: Date.now(),
+  };
+  featuredConfigCache = { loaded: true, data: normalized };
+  return getCachedFeaturedConfig();
+}
+
+/**
+ * Tombol darurat Admin untuk mengosongkan spotlight pemenang siklus (`winner: null`)
+ * tanpa mengubah `demoHouseSlug` maupun `helpUrl`.
+ */
+export async function resetFeaturedWinner(user) {
+  const current = featuredConfigCache.loaded
+    ? featuredConfigCache.data
+    : await loadFeaturedConfigOnce();
+
+  return updateFeaturedConfig(user, {
+    demoHouseSlug: current.demoHouseSlug,
+    helpUrl: current.helpUrl,
+    resetWinner: true,
+  });
 }

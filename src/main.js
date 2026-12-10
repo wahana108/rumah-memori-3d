@@ -51,7 +51,9 @@ import {
   ensureLegacyHousePublic,
   fetchHouseBySlug,
   fetchPrivateRoomLinks,
+  getCachedFeaturedConfig,
   getCachedUserPins,
+  loadFeaturedConfigOnce,
   loadUserPinsOnce,
   sanitizeSlug,
   updateHouseGerbang,
@@ -114,6 +116,7 @@ const ICON_FULLSCREEN_EXIT =
 // State aplikasi terpusat
 let currentUser = null;
 let currentHouse = createDemoHouse();
+let featuredConfig = getCachedFeaturedConfig();
 let activeStage = 'building'; // 'building' | 'island' | 'spot'
 let activeSpotId = ''; // '' | 'spot-dermaga' | 'spot-kapal-selam' | 'spot-airship'
 let activeTerritoryId = 'rumah'; // 'rumah' | 'sekolah' | 'taman' | 'bengkel'
@@ -151,6 +154,19 @@ const isCurrentUserOwner = () =>
       !currentHouse.isDemo &&
       currentUser.uid === currentHouse.ownerId
   );
+
+const isCurrentHouseFeaturedDemo = () =>
+  Boolean(
+    currentHouse?.isDemo ||
+      currentHouse?.isFeaturedDemo ||
+      (featuredConfig?.demoHouseSlug &&
+        currentHouse?.slug &&
+        sanitizeSlug(currentHouse.slug) === sanitizeSlug(featuredConfig.demoHouseSlug))
+  );
+
+const isHybridDemoSlot = (slotId) =>
+  isCurrentHouseFeaturedDemo() &&
+  (slotId === 'papan-taman' || slotId === 'rak-utama' || slotId === 'lantai2-publik');
 
 function showToast(message, tone = 'info') {
   if (!toastBannerEl || !message) return;
@@ -386,7 +402,7 @@ function syncStageUI() {
 
   if (controlsHintEl) {
     controlsHintEl.innerHTML = isIsland
-      ? '<p><strong class="text-white">Pulau Bali (Pulau Aktif #1):</strong> Drag untuk putar • Scroll / Cubit 2 jari / +/- untuk zoom</p><p><strong class="text-white">4 Teritori Tetap:</strong> Klik bangunan untuk masuk • Gunakan <strong>🗺️ Peta Nusantara</strong> untuk rute Spot 3D</p>'
+      ? '<p><strong class="text-white">Pulau Bali (Pulau Aktif #1):</strong> Drag untuk putar • Scroll / Cubit 2 jari / +/- untuk zoom</p><p><strong class="text-white">5 Teritori Ekosistem:</strong> Klik bangunan (Rumah, Sekolah, Pasar, Taman, Bengkel) • Gunakan <strong>🗺️ Peta Nusantara</strong> untuk rute Spot 3D</p>'
       : isSpot
         ? '<p><strong class="text-white">Spot Persinggahan 3D (0 DB):</strong> WASD / Panah • Drag menoleh • Tap lantai dek • Mode Atas</p><p><strong class="text-white">Objek Interaktif:</strong> Klik lanskap 3D untuk jelajahi tema terkait • Klik Papan Info untuk <strong>📌 Pin Pribadi</strong></p>'
         : '<p><strong class="text-white">PC:</strong> WASD / Panah • Drag menoleh • Scroll / +/- untuk zoom</p><p><strong class="text-white">HP / PC:</strong> Tap lantai (jejak panah) • Cubit 2 jari zoom • Masuk rumah klik rak</p>';
@@ -491,17 +507,21 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
       : '';
   const locLabel =
     activeStage === 'island'
-      ? `${ACTIVE_ISLAND_META.fullLabel} • 4 Teritori`
+      ? `${ACTIVE_ISLAND_META.fullLabel} • 5 Teritori`
       : `${territory.name}${themeTag}${floorTag}`;
 
   if (currentHouse.isDemo) {
     houseSubtitleEl.textContent = `${locLabel} • Demo (Baca)`;
     houseStatusDotEl.className = 'h-2 w-2 shrink-0 rounded-full bg-amber-400';
   } else if (ownerMode) {
-    houseSubtitleEl.textContent = `${locLabel} • Mode Edit`;
+    houseSubtitleEl.textContent = currentHouse.isFeaturedDemo
+      ? `${locLabel} • Rumah Demo • Mode Edit`
+      : `${locLabel} • Mode Edit`;
     houseStatusDotEl.className = 'h-2 w-2 shrink-0 rounded-full bg-emerald-400';
   } else {
-    houseSubtitleEl.textContent = `${locLabel} • Publik (${currentHouse.ownerName})`;
+    houseSubtitleEl.textContent = currentHouse.isFeaturedDemo
+      ? `${locLabel} • Rumah Demo Aktif (${currentHouse.ownerName})`
+      : `${locLabel} • Publik (${currentHouse.ownerName})`;
     houseStatusDotEl.className = 'h-2 w-2 shrink-0 rounded-full bg-sky-400';
   }
 
@@ -649,7 +669,27 @@ async function loadHouseFromUrl() {
   const slug = getSlugFromUrl();
   demoThemeOverride = getDemoTemaFromUrl();
 
+  // Muat 1 dokumen tunggal `system_config/featured` maks. 1x per sesi (cache memori)
+  featuredConfig = await loadFeaturedConfigOnce();
+
   if (!slug) {
+    // Jika berada di beranda default `/` (tanpa ?demoTema=) dan Admin menunjuk `demoHouseSlug`, muat rumah Admin tersebut
+    if (!demoThemeOverride && featuredConfig?.demoHouseSlug) {
+      syncHouseVisualsAndHUD('Memuat Rumah Demo...');
+      try {
+        const featuredHouse = await fetchHouseBySlug(featuredConfig.demoHouseSlug);
+        if (featuredHouse && featuredHouse.isPublic !== false) {
+          currentHouse = { ...featuredHouse, isFeaturedDemo: true };
+          syncHouseVisualsAndHUD();
+          authBar.refreshUI();
+          maybeUpgradeLegacyPublicFlag();
+          return;
+        }
+      } catch {
+        // Fallback otomatis ke Rumah Demo statis lokal bila gagal dimuat
+      }
+    }
+
     currentHouse = createDemoHouse(demoThemeOverride || DEFAULT_THEME_ID);
     syncHouseVisualsAndHUD();
     authBar.refreshUI();
@@ -661,7 +701,10 @@ async function loadHouseFromUrl() {
   try {
     const loaded = await fetchHouseBySlug(slug);
     if (loaded) {
-      currentHouse = loaded;
+      currentHouse =
+        featuredConfig?.demoHouseSlug && loaded.slug === featuredConfig.demoHouseSlug
+          ? { ...loaded, isFeaturedDemo: true }
+          : loaded;
       syncHouseVisualsAndHUD();
       authBar.refreshUI();
       maybeUpgradeLegacyPublicFlag();
@@ -894,6 +937,11 @@ const buildingRaycaster = setupRaycaster({
       slotId,
       house: currentHouse,
       isOwner: isCurrentUserOwner(),
+      featuredConfig,
+      isHybridDemoBoard: isHybridDemoSlot(slotId),
+      onVisitFeaturedHouse(slug) {
+        navigateToHouseSlug(slug, { pushReturnHistory: true });
+      },
       currentUser,
       initialPersonalPins: getCachedUserPins(currentUser?.uid),
       loadPersonalPins: () => loadUserPinsOnce(currentUser),
@@ -1000,6 +1048,11 @@ const buildingRaycaster = setupRaycaster({
       isOwner: ownerMode,
       isRoom: true,
       roomPrivacy: privacy,
+      featuredConfig,
+      isHybridDemoBoard: isHybridDemoSlot(roomId),
+      onVisitFeaturedHouse(slug) {
+        navigateToHouseSlug(slug, { pushReturnHistory: true });
+      },
       currentUser,
       initialPersonalPins: getCachedUserPins(currentUser?.uid),
       loadPersonalPins: () => loadUserPinsOnce(currentUser),
@@ -1203,6 +1256,18 @@ const authBar = initAuthBar({
     openModalAdmin({
       user: currentUser,
       userHouses: authBar.getUserHouses(),
+      featuredConfig,
+      onFeaturedConfigUpdated(updated) {
+        featuredConfig = updated;
+        if (
+          !getSlugFromUrl() &&
+          !getDemoTemaFromUrl() &&
+          !getSpotFromUrl() &&
+          activeStage !== 'spot'
+        ) {
+          loadHouseFromUrl();
+        }
+      },
       onHouseCreated(createdHouse) {
         authBar.addHouseToCache(createdHouse);
         currentHouse = createdHouse;

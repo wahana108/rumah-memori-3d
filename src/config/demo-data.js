@@ -1,0 +1,156 @@
+/**
+ * Data Ekosistem Nyata & Fallback Rumah Demo untuk Rumah Memori 3D (Fase v1.5a).
+ *
+ * Digunakan sebagai:
+ * 1. Konten bawaan Rumah Demo statis ketika `system_config/featured.demoHouseSlug`
+ *    belum diatur atau sedang offline/gagal dimuat.
+ * 2. Sumber data permanen untuk Slot #1 Papan Hybrid ("📘 Panduan & Tentang Platform")
+ *    serta tautan ekosistem resmi pada wilayah Pulau Bali (Rumah, Sekolah, Pasar).
+ */
+
+export const ECOSYSTEM_LINKS = Object.freeze({
+  mindmapper: Object.freeze({
+    id: 'eco-mindmapper-lite',
+    title: '🧠 MindMapper Lite (Jaringan Peta Memori)',
+    category: 'MindMapper',
+    description:
+      'Jaringan peta pikiran dan jangkar memori terhubung untuk merangkai materi lintas topik.',
+    url: 'https://mindmapper-with-auth-r5ts.vercel.app/logs/rkWGqTl4kDSWqxjGP2aw',
+  }),
+  insighttest: Object.freeze({
+    id: 'eco-insighttest',
+    title: '🎓 InsightTest (Tes & Sertifikasi)',
+    category: 'InsightTest',
+    description:
+      'Platform evaluasi pemahaman, latihan tes, dan sertifikasi belajar di ekosistem CCL.',
+    url: 'https://insighttest-gamma.vercel.app/',
+  }),
+  motherEarthMarket: Object.freeze({
+    id: 'eco-mother-earth-market',
+    title: '🌍 The Mother Earth Project (Eksplorasi Pasar)',
+    category: 'Pasar Ekosistem',
+    description:
+      'Eksplorasi pasar komunitas, karya, dan inisiatif hijau The Mother Earth Project.',
+    url: 'https://earth-protector-migration.vercel.app/explore',
+  }),
+});
+
+export const PLATFORM_HELP_SLOT = Object.freeze({
+  title: '📘 Panduan & Tentang Platform',
+  badge: 'Slot #1 • Permanen',
+  summary:
+    'Rumah Memori 3D adalah ruang jangkar memori (Method of Loci) ringan di browser untuk mengelompokkan tautan belajar, catatan, dan ekosistem digital ke dalam lokasi 3D.',
+  steps: Object.freeze([
+    'Jelajahi ruangan dengan WASD / Panah, drag untuk menoleh, atau tap lantai untuk meluncur (Tap-to-Go).',
+    'Klik Rak, Meja, Papan, atau Pintu Kamar untuk membuka tautan publik maupun menyimpan 📌 Pin Pribadi Anda.',
+    'Gunakan tombol 🏝️ Pulau Bali dan 🗺️ Peta Nusantara untuk berpindah antar wilayah (Rumah, Sekolah, Pasar, Taman, Bengkel) serta 3 Spot Persinggahan 3D.',
+    'Login Google (opsional) di pojok kanan atas untuk membuat rumah memori 3D milik Anda sendiri.',
+  ]),
+  ebookPendingNotice:
+    'Tautan resmi CCL E-Book Panduan Platform akan segera dipasang di slot ini oleh Admin.',
+});
+
+/**
+ * Membangun objek `slots` default untuk Rumah Demo fallback dengan tautan ekosistem nyata.
+ */
+export function buildFallbackDemoSlots() {
+  return {
+    'rak-utama': [
+      { ...ECOSYSTEM_LINKS.mindmapper, id: 'demo-rak-mindmapper' },
+      { ...ECOSYSTEM_LINKS.insighttest, id: 'demo-rak-insighttest' },
+      { ...ECOSYSTEM_LINKS.motherEarthMarket, id: 'demo-rak-market' },
+      {
+        id: 'demo-rak-threejs',
+        title: 'Dokumentasi Resmi Three.js',
+        category: 'Referensi Web',
+        description: 'Panduan geometri ringan, kamera, dan optimasi WebGL di browser.',
+        url: 'https://threejs.org/docs/',
+      },
+    ],
+    'meja-kerja': [
+      { ...ECOSYSTEM_LINKS.mindmapper, id: 'demo-meja-mindmapper' },
+      {
+        id: 'demo-meja-threejs',
+        title: 'Dokumentasi Resmi Three.js',
+        category: 'Referensi Web',
+        description: 'Panduan geometri, kamera, dan optimasi performa WebGL.',
+        url: 'https://threejs.org/docs/',
+      },
+      {
+        id: 'demo-meja-wiki',
+        title: 'Referensi Method of Loci (Wikipedia)',
+        category: 'Referensi',
+        description: 'Penjelasan ringkas teknik Istana Memori untuk daya ingat spasial.',
+        url: 'https://en.wikipedia.org/wiki/Method_of_loci',
+      },
+    ],
+    'papan-taman': [
+      { ...ECOSYSTEM_LINKS.mindmapper, id: 'demo-papan-mindmapper' },
+      { ...ECOSYSTEM_LINKS.insighttest, id: 'demo-papan-insighttest' },
+      { ...ECOSYSTEM_LINKS.motherEarthMarket, id: 'demo-papan-market' },
+    ],
+    'sekolah__rak-utama': [
+      { ...ECOSYSTEM_LINKS.insighttest, id: 'demo-sekolah-insighttest' },
+      { ...ECOSYSTEM_LINKS.mindmapper, id: 'demo-sekolah-mindmapper' },
+      {
+        id: 'demo-sekolah-wiki',
+        title: 'Ensiklopedia Terbuka Referensi Belajar',
+        category: 'Referensi',
+        description: 'Tautan cepat menuju sumber belajar terbuka lintas bidang.',
+        url: 'https://id.wikipedia.org/',
+      },
+    ],
+    'sekolah__meja-kerja': [
+      { ...ECOSYSTEM_LINKS.insighttest, id: 'demo-sekolah-meja-insighttest' },
+    ],
+    'sekolah__papan-taman': [
+      { ...ECOSYSTEM_LINKS.insighttest, id: 'demo-sekolah-papan-insighttest' },
+      { ...ECOSYSTEM_LINKS.mindmapper, id: 'demo-sekolah-papan-mindmapper' },
+    ],
+    'pasar__rak-utama': [
+      { ...ECOSYSTEM_LINKS.motherEarthMarket, id: 'demo-pasar-market' },
+      { ...ECOSYSTEM_LINKS.mindmapper, id: 'demo-pasar-mindmapper' },
+    ],
+    'pasar__meja-kerja': [
+      { ...ECOSYSTEM_LINKS.motherEarthMarket, id: 'demo-pasar-meja-market' },
+    ],
+    'pasar__papan-taman': [
+      { ...ECOSYSTEM_LINKS.motherEarthMarket, id: 'demo-pasar-papan-market' },
+      { ...ECOSYSTEM_LINKS.insighttest, id: 'demo-pasar-papan-insighttest' },
+    ],
+    'taman__rak-utama': [
+      { ...ECOSYSTEM_LINKS.motherEarthMarket, id: 'demo-taman-earth' },
+    ],
+    'taman__meja-kerja': [
+      { ...ECOSYSTEM_LINKS.mindmapper, id: 'demo-taman-mindmapper' },
+    ],
+    'taman__papan-taman': [
+      { ...ECOSYSTEM_LINKS.insighttest, id: 'demo-taman-insighttest' },
+    ],
+    'bengkel__rak-utama': [
+      { ...ECOSYSTEM_LINKS.motherEarthMarket, id: 'demo-bengkel-market' },
+    ],
+    'bengkel__meja-kerja': [
+      {
+        id: 'demo-bengkel-github',
+        title: 'GitHub — Repositori & Proyek Terbuka',
+        category: 'Proyek',
+        description: 'Tautan cepat ke repositori pengembangan dan dokumentasi proyek.',
+        url: 'https://github.com/',
+      },
+    ],
+    'bengkel__papan-taman': [
+      { ...ECOSYSTEM_LINKS.mindmapper, id: 'demo-bengkel-mindmapper' },
+    ],
+    'lantai2-publik': [
+      { ...ECOSYSTEM_LINKS.mindmapper, id: 'demo-lt2-mindmapper' },
+      { ...ECOSYSTEM_LINKS.insighttest, id: 'demo-lt2-insighttest' },
+    ],
+    'basement-kiri-1': [
+      { ...ECOSYSTEM_LINKS.mindmapper, id: 'demo-bsm-mindmapper' },
+    ],
+    'basement-kiri-2': [
+      { ...ECOSYSTEM_LINKS.motherEarthMarket, id: 'demo-bsm-market' },
+    ],
+  };
+}

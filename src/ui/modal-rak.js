@@ -12,13 +12,15 @@
  */
 
 import { LIMITS, resolveUserTier } from '../config/limits.js';
+import { PLATFORM_HELP_SLOT } from '../config/demo-data.js';
 import {
+  isActiveFeaturedWinner,
   sanitizeSlug,
   validateLinkInput,
   validatePersonalPinInput,
   verifyLinkWithServer,
 } from '../config/rumah-store.js';
-import { getSlotMetaById } from '../config/territories.js';
+import { getSlotMetaById, getTerritoryConfig } from '../config/territories.js';
 import { extractYouTubeVideoId, openModalYoutube } from './modal-youtube.js';
 
 const OPEN_CLICK_GUARD_MS = 350;
@@ -130,6 +132,9 @@ export function openModalRak({
   initialTab = 'house',
   slotMetaOverride = null,
   isSpotBoard = false,
+  featuredConfig = null,
+  isHybridDemoBoard = false,
+  onVisitFeaturedHouse = null,
   currentUser = null,
   initialPersonalPins = [],
   loadPrivateLinks = null,
@@ -149,6 +154,7 @@ export function openModalRak({
   let isLoadingPrivate = Boolean(isRoom && activePrivacy === 'private' && isOwner && loadPrivateLinks);
   let isLoadingPins = Boolean(currentUser && loadPersonalPins && allPersonalPins.length === 0);
   let isTogglingPrivacy = false;
+  let isHelpExpanded = false;
   let feedbackMsg = '';
   let feedbackTone = 'info';
 
@@ -567,25 +573,183 @@ export function openModalRak({
 
     let mainBodyMarkup = '';
     if (activeTab === 'house') {
+      // Papan Hybrid Rumah Demo (v1.5a): Slot #1 Permanen Panduan & Slot #2 Dinamis Juara Siklus
+      let hybridPinnedMarkup = '';
+      if (isHybridDemoBoard && !isSpotBoard) {
+        const safeHelpHref = getSafeHref(featuredConfig?.helpUrl);
+        const helpStepsList = PLATFORM_HELP_SLOT.steps
+          .map((step, i) => `<li class="flex gap-2"><span class="font-bold text-sky-300">${i + 1}.</span><span>${escapeHtml(step)}</span></li>`)
+          .join('');
+
+        const slot1HelpCard = `
+          <li class="rounded-xl border border-sky-400/45 bg-gradient-to-br from-sky-500/15 via-slate-800/80 to-slate-900/90 p-3.5 shadow-sm">
+            <div class="flex flex-wrap items-start justify-between gap-2.5">
+              <div class="min-w-0 flex-1 space-y-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="rounded-md border border-sky-300/45 bg-sky-500/20 px-2 py-0.5 text-[10px] font-bold text-sky-200">
+                    🔒 ${escapeHtml(PLATFORM_HELP_SLOT.badge)}
+                  </span>
+                  ${
+                    safeHelpHref
+                      ? '<span class="rounded-md border border-emerald-400/40 bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-200">CCL E-Book Aktif</span>'
+                      : '<span class="rounded-md border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-200">CCL E-Book Segera Hadir</span>'
+                  }
+                </div>
+                <div class="text-sm font-bold text-white">
+                  ${escapeHtml(PLATFORM_HELP_SLOT.title)}
+                </div>
+                <p class="text-xs leading-relaxed text-slate-300">
+                  ${escapeHtml(PLATFORM_HELP_SLOT.summary)}
+                </p>
+              </div>
+              <div class="flex shrink-0 flex-wrap items-center gap-1.5">
+                ${
+                  safeHelpHref
+                    ? `<a
+                        href="${escapeHtml(safeHelpHref)}"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="inline-flex items-center gap-1 rounded-lg bg-sky-400 px-3 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-sky-300 active:scale-95"
+                      >
+                        Buka Panduan ↗
+                      </a>`
+                    : ''
+                }
+                <button
+                  type="button"
+                  id="btn-toggle-platform-help"
+                  aria-expanded="${isHelpExpanded}"
+                  class="cursor-pointer rounded-lg border border-sky-400/45 bg-slate-900/75 px-3 py-1.5 text-xs font-semibold text-sky-100 transition hover:bg-sky-500/20 active:scale-95"
+                >
+                  ${isHelpExpanded ? 'Tutup Ringkasan' : '📖 Cara Pakai'}
+                </button>
+              </div>
+            </div>
+            ${
+              isHelpExpanded
+                ? `<div class="mt-3 space-y-2 border-t border-sky-400/25 pt-2.5 text-xs text-slate-200">
+                    <ul class="space-y-1.5 leading-relaxed">${helpStepsList}</ul>
+                    ${
+                      !safeHelpHref
+                        ? `<p class="rounded-lg border border-amber-400/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-200">
+                            ⏳ ${escapeHtml(PLATFORM_HELP_SLOT.ebookPendingNotice)}
+                          </p>`
+                        : ''
+                    }
+                  </div>`
+                : !safeHelpHref
+                  ? `<p class="mt-2 text-[11px] text-amber-200/90">
+                      ⏳ ${escapeHtml(PLATFORM_HELP_SLOT.ebookPendingNotice)}
+                    </p>`
+                  : ''
+            }
+          </li>`;
+
+        let slot2WinnerCard = '';
+        if (isActiveFeaturedWinner(featuredConfig)) {
+          const winner = featuredConfig.winner;
+          const remainingMs = Math.max(0, winner.expiresAt - Date.now());
+          const remainingHours = Math.max(1, Math.ceil(remainingMs / (1000 * 60 * 60)));
+          const winnerTitle = winner.houseName || winner.houseSlug;
+          slot2WinnerCard = `
+          <li class="rounded-xl border border-amber-400/55 bg-gradient-to-r from-amber-500/20 via-yellow-500/10 to-slate-900/90 p-3.5 shadow-sm">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="min-w-0 flex-1 space-y-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="rounded-md border border-amber-300/50 bg-amber-400/25 px-2 py-0.5 text-[10px] font-bold text-amber-200">
+                    🏆 Slot #2 • Juara Siklus Ini
+                  </span>
+                  <span class="rounded-md border border-white/15 bg-slate-950/60 px-2 py-0.5 text-[10px] text-slate-300">
+                    ±${remainingHours} jam tersisa
+                  </span>
+                </div>
+                <div class="truncate text-sm font-bold text-white">
+                  🏆 Juara Siklus Ini: ${escapeHtml(winnerTitle)}
+                </div>
+                <p class="truncate text-[11px] text-amber-100/85">
+                  ${winner.winnerName ? `Oleh ${escapeHtml(winner.winnerName)} • ` : ''}<span class="font-mono text-amber-200">/?rumah=${escapeHtml(winner.houseSlug)}</span>
+                </p>
+              </div>
+              <button
+                type="button"
+                data-visit-featured-winner="${escapeHtml(winner.houseSlug)}"
+                class="shrink-0 cursor-pointer rounded-lg bg-amber-400 px-3 py-2 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-amber-300 active:scale-95"
+              >
+                Kunjungi Juara ↗
+              </button>
+            </div>
+          </li>`;
+        }
+
+        hybridPinnedMarkup = `${slot1HelpCard}${slot2WinnerCard}`;
+      }
+
+      // Pintasan ekosistem otomatis untuk wilayah Sekolah (InsightTest) & Pasar (Mother Earth Project)
+      let territoryEcoMarkup = '';
+      if (!isSpotBoard && meta.territoryId) {
+        const territoryCfg = getTerritoryConfig(meta.territoryId);
+        const ecoLink = territoryCfg?.ecosystemLink;
+        const alreadyListed = Boolean(
+          ecoLink && visibleLinks.some((item) => item.url === ecoLink.url)
+        );
+        if (ecoLink && !alreadyListed) {
+          territoryEcoMarkup = `
+          <li>
+            <a
+              href="${escapeHtml(ecoLink.url)}"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="group flex items-center justify-between gap-3 rounded-xl border border-teal-400/40 bg-teal-500/10 p-3 transition hover:border-teal-300/75 hover:bg-teal-500/15"
+            >
+              <div class="min-w-0 flex-1 space-y-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="rounded-md border border-teal-400/40 bg-teal-500/20 px-2 py-0.5 text-[10px] font-bold text-teal-200">
+                    🌐 Tautan Ekosistem ${escapeHtml(territoryCfg.name)}
+                  </span>
+                </div>
+                <div class="truncate text-sm font-semibold text-white group-hover:text-teal-200">
+                  ${escapeHtml(ecoLink.title)}
+                </div>
+                <p class="text-xs leading-relaxed text-slate-300">${escapeHtml(ecoLink.description)}</p>
+              </div>
+              <span
+                aria-hidden="true"
+                class="shrink-0 rounded-lg bg-teal-400 px-2.5 py-1.5 text-xs font-bold text-slate-950 transition group-hover:bg-teal-300"
+              >
+                Buka ↗
+              </span>
+            </a>
+          </li>`;
+        }
+      }
+
       mainBodyMarkup = isLoadingPrivate
         ? `<div class="flex flex-col items-center justify-center gap-2 py-8 text-center text-xs text-amber-200">
             <span class="h-5 w-5 animate-spin rounded-full border-2 border-amber-400 border-t-transparent"></span>
             <span>Memuat brankas tautan privat khusus pemilik...</span>
           </div>`
         : `<ul class="space-y-2.5">
+            ${hybridPinnedMarkup}
+            ${territoryEcoMarkup}
             ${
               linksMarkup ||
-              `<li class="rounded-xl border border-dashed border-slate-700 p-4 text-center text-xs text-slate-400">
-                ${
-                  isOwner
-                    ? isPrivateMode
-                      ? 'Kamar privat ini masih kosong. Tautan yang ditambahkan akan tersimpan terpisah khusus untuk Anda.'
-                      : 'Rak/kamar ini masih kosong. Tambahkan tautan pertama Anda lewat formulir di bawah.'
-                    : isSpotBoard
-                      ? 'Spot Persinggahan ini bersifat publik (0 biaya DB). Beralih ke tab 📌 Pin Pribadi Saya untuk menyimpan catatan & tautan memori pribadi Anda di lokasi ini.'
-                      : 'Belum ada tautan yang disimpan di ruang ini.'
-                }
-              </li>`
+              (!hybridPinnedMarkup && !territoryEcoMarkup
+                ? `<li class="rounded-xl border border-dashed border-slate-700 p-4 text-center text-xs text-slate-400">
+                    ${
+                      isOwner
+                        ? isPrivateMode
+                          ? 'Kamar privat ini masih kosong. Tautan yang ditambahkan akan tersimpan terpisah khusus untuk Anda.'
+                          : 'Rak/kamar ini masih kosong. Tambahkan tautan pertama Anda lewat formulir di bawah.'
+                        : isSpotBoard
+                          ? 'Spot Persinggahan ini bersifat publik (0 biaya DB). Beralih ke tab 📌 Pin Pribadi Saya untuk menyimpan catatan & tautan memori pribadi Anda di lokasi ini.'
+                          : 'Belum ada tautan yang disimpan di ruang ini.'
+                    }
+                  </li>`
+                : isOwner
+                  ? `<li class="rounded-xl border border-dashed border-slate-700/80 p-3 text-center text-[11px] text-slate-400">
+                      Slot #3 dst. masih kosong. Tambahkan tautan rumah Anda lewat formulir di bawah.
+                    </li>`
+                  : '')
             }
           </ul>`;
     } else if (!currentUser) {
@@ -737,6 +901,22 @@ export function openModalRak({
         activeTab = nextTab;
         feedbackMsg = '';
         render();
+      });
+    });
+
+    dialog.querySelector('#btn-toggle-platform-help')?.addEventListener('click', () => {
+      isHelpExpanded = !isHelpExpanded;
+      render();
+    });
+
+    dialog.querySelectorAll('[data-visit-featured-winner]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const winnerSlug = btn.getAttribute('data-visit-featured-winner');
+        if (!winnerSlug) return;
+        dialog.close();
+        if (typeof onVisitFeaturedHouse === 'function') {
+          onVisitFeaturedHouse(winnerSlug);
+        }
       });
     });
 

@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ===============================================================
-// Assumed Data Model — Rumah Memori 3D (Fase v1.4.6)
+// Assumed Data Model — Rumah Memori 3D (Fase v1.5a)
 // ===============================================================
 //
 // 1. Collection: rumah_users/{houseId}
@@ -27,6 +27,22 @@ rules_version = '2';
 //      - tier: string (required, enum ['default', 'supporter', 'patron', 'admin']; saat create wajib 'default')
 //      - customMaxHouses: null | int (required, null atau int 1..100; saat create wajib null)
 //      - createdAt: timestamp (required, immutable, saat create == request.time)
+//      - updatedAt: timestamp (required, saat create & update == request.time)
+//
+// 4. Collection: system_config/{docId}
+//    - Konfigurasi global publik khusus dokumen tunggal `system_config/featured` (Fase v1.5a).
+//    - Akses: publik (termasuk pengunjung belum login) hanya boleh `get` dokumen `featured` (`list` ditolak).
+//      Hanya Admin terverifikasi yang dapat `create`, `update`, atau `delete` dokumen `featured`.
+//    - Fields (tepat 4 field, tanpa PII sensitif):
+//      - demoHouseSlug: string (required, '' atau 3..40 chars `^[a-z0-9-]+$`)
+//      - helpUrl: string (required, '' atau URL HTTPS valid <= 500 chars)
+//      - winner: null | map (required; jika map tepat 6 field:
+//          cycleId: string 1..64,
+//          houseSlug: string 3..40 `^[a-z0-9-]+$`,
+//          houseName: string 1..60,
+//          winnerUid: string 1..128,
+//          winnerName: string 1..80,
+//          expiresAt: int | float > 0)
 //      - updatedAt: timestamp (required, saat create & update == request.time)
 //
 // ===============================================================
@@ -331,7 +347,103 @@ service cloud.firestore {
     }
 
     // ===============================================================
-    // 4. Tolak semua akses ke koleksi lain secara default (Default Deny)
+    // 4. Koleksi Konfigurasi Global Sistem (system_config/{docId} — Fase v1.5a)
+    //    - Khusus dokumen tunggal `system_config/featured` (Rumah Demo, Link Bantuan, Pemenang Spotlight).
+    //    - Publik (termasuk pengunjung tanpa login) boleh `get` dokumen `featured`; `list` selalu ditolak.
+    //    - Hanya Admin terverifikasi yang boleh `create`, `update` (dengan validator ketat), dan `delete`.
+    // ===============================================================
+    match /system_config/{docId} {
+      function isValidFeaturedWinner(w) {
+        return w is map &&
+          w.keys().hasAll([
+            'cycleId',
+            'houseSlug',
+            'houseName',
+            'winnerUid',
+            'winnerName',
+            'expiresAt'
+          ]) &&
+          w.keys().hasOnly([
+            'cycleId',
+            'houseSlug',
+            'houseName',
+            'winnerUid',
+            'winnerName',
+            'expiresAt'
+          ]) &&
+          w.cycleId is string &&
+          w.cycleId.size() >= 1 &&
+          w.cycleId.size() <= 64 &&
+          w.houseSlug is string &&
+          w.houseSlug.size() >= 3 &&
+          w.houseSlug.size() <= 40 &&
+          w.houseSlug.matches('^[a-z0-9-]+$') &&
+          w.houseName is string &&
+          w.houseName.size() >= 1 &&
+          w.houseName.size() <= 60 &&
+          w.winnerUid is string &&
+          w.winnerUid.size() >= 1 &&
+          w.winnerUid.size() <= 128 &&
+          w.winnerName is string &&
+          w.winnerName.size() >= 1 &&
+          w.winnerName.size() <= 80 &&
+          (w.expiresAt is int || w.expiresAt is float) &&
+          w.expiresAt > 0;
+      }
+
+      // Domain Validator utama (WAJIB dipanggil di create maupun update)
+      function isValidFeaturedConfig(data) {
+        return data.keys().hasAll([
+            'demoHouseSlug',
+            'helpUrl',
+            'winner',
+            'updatedAt'
+          ]) &&
+          data.keys().hasOnly([
+            'demoHouseSlug',
+            'helpUrl',
+            'winner',
+            'updatedAt'
+          ]) &&
+          data.demoHouseSlug is string &&
+          (
+            data.demoHouseSlug == '' ||
+            (
+              data.demoHouseSlug.size() >= 3 &&
+              data.demoHouseSlug.size() <= 40 &&
+              data.demoHouseSlug.matches('^[a-z0-9-]+$')
+            )
+          ) &&
+          data.helpUrl is string &&
+          (
+            data.helpUrl == '' ||
+            (
+              data.helpUrl.size() <= 500 &&
+              data.helpUrl.matches('^https://[^\\s/]+(/.*)?$')
+            )
+          ) &&
+          (data.winner == null || isValidFeaturedWinner(data.winner)) &&
+          data.updatedAt is timestamp &&
+          data.updatedAt == request.time;
+      }
+
+      // Pengunjung publik (termasuk non-login) boleh membaca dokumen tunggal `featured`
+      allow get: if docId == 'featured';
+
+      // Dilarang mendaftar seluruh dokumen di koleksi system_config
+      allow list: if false;
+
+      // Hanya Admin terverifikasi yang dapat membuat atau memperbarui `featured` dengan skema ketat
+      allow create, update: if isVerifiedAdmin() &&
+        docId == 'featured' &&
+        isValidFeaturedConfig(request.resource.data);
+
+      // Hanya Admin terverifikasi yang dapat menghapus `featured`
+      allow delete: if isVerifiedAdmin() && docId == 'featured';
+    }
+
+    // ===============================================================
+    // 5. Tolak semua akses ke koleksi lain secara default (Default Deny)
     // ===============================================================
     match /{document=**} {
       allow read, write: if false;
