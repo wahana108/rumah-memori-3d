@@ -45,7 +45,9 @@ import { initAuthBar, isCreateHouseDialogOpen } from './ui/auth-bar.js';
 import {
   addLinkToHouseSlot,
   addLinkToPrivateRoom,
+  addPublicFootprint,
   addUserPersonalPin,
+  buildFootprintBoardId,
   claimCycleWinner,
   clearPrivateRoomsCache,
   clearUserPinsCache,
@@ -53,6 +55,7 @@ import {
   createDemoHouse,
   deleteLinkFromHouseSlot,
   deleteLinkFromPrivateRoom,
+  deletePublicFootprintEntry,
   deleteUserPersonalPin,
   ensureLegacyHousePublic,
   fetchHouseBySlug,
@@ -62,6 +65,8 @@ import {
   getCachedPublicHouses,
   getCachedUserPins,
   loadFeaturedConfigOnce,
+  loadPublicFootprintsOnce,
+  loadSystemLimitsOnce,
   loadUserPinsOnce,
   sanitizeSlug,
   updateHouseGerbang,
@@ -71,6 +76,11 @@ import {
   updateHouseRoomPrivacy,
   updateHouseTheme,
 } from './config/rumah-store.js';
+import {
+  CIRCUIT_BREAKER_MESSAGE,
+  getCircuitBreakerStatus,
+  setActiveAuthUser,
+} from './config/limits.js';
 import {
   getCurrentLocationKey,
   loadTreasureProgress,
@@ -85,6 +95,7 @@ const houseEmblemEl = document.getElementById('house-emblem');
 const houseTitleEl = document.getElementById('house-title');
 const houseSubtitleEl = document.getElementById('house-subtitle');
 const houseStatusDotEl = document.getElementById('house-status-dot');
+const circuitBreakerBannerEl = document.getElementById('circuit-breaker-banner');
 const toastBannerEl = document.getElementById('toast-banner');
 const hoverHint = document.getElementById('hover-hint');
 const controlsHintEl = document.getElementById('controls-hint');
@@ -188,6 +199,22 @@ const isCurrentHouseFeaturedDemo = () =>
 const isHybridDemoSlot = (slotId) =>
   isCurrentHouseFeaturedDemo() &&
   (slotId === 'papan-taman' || slotId === 'rak-utama' || slotId === 'lantai2-publik');
+
+function syncCircuitBreakerBanner() {
+  if (!circuitBreakerBannerEl) return;
+  const status = getCircuitBreakerStatus(currentUser);
+  if (!status.globalTripped) {
+    circuitBreakerBannerEl.classList.add('hidden');
+    circuitBreakerBannerEl.classList.remove('flex');
+    return;
+  }
+
+  circuitBreakerBannerEl.textContent = status.isAdmin
+    ? '🛡️ Circuit Breaker Global AKTIF (Non-Admin Ditahan • Akses Admin Tetap Penuh)'
+    : `🛡️ ${CIRCUIT_BREAKER_MESSAGE}`;
+  circuitBreakerBannerEl.classList.remove('hidden');
+  circuitBreakerBannerEl.classList.add('flex');
+}
 
 function showToast(message, tone = 'info') {
   if (!toastBannerEl || !message) return;
@@ -509,6 +536,12 @@ function openSpotPinBoardModal(spotId) {
     isSpotBoard: true,
     initialTab: 'pins',
     treasureStage1Card: buildStage1MapCardIfMatch('papan-spot', { spotId: spotCfg.id }),
+    footprintBoardId: buildFootprintBoardId({ spotId: spotCfg.id }),
+    loadFootprints: ({ forceRefresh = false } = {}) =>
+      loadPublicFootprintsOnce(buildFootprintBoardId({ spotId: spotCfg.id }), { forceRefresh }),
+    onAddFootprint: (boardId, message) => addPublicFootprint(currentUser, boardId, message),
+    onDeleteFootprint: (boardId, entryId) =>
+      deletePublicFootprintEntry(currentUser, boardId, entryId),
     slotMetaOverride: {
       name: spotCfg.boardTitle,
       location: spotCfg.boardLocation,
@@ -833,8 +866,13 @@ async function maybeUpgradeLegacyPublicFlag() {
 }
 
 async function loadHouseFromUrl() {
-  // Muat 1 dokumen tunggal `system_config/featured` maks. 1x per sesi (cache memori)
-  featuredConfig = await loadFeaturedConfigOnce();
+  // Muat 1 dokumen tunggal `system_config/featured` & `system_config/limits` maks. 1x per sesi
+  const [loadedFeatured] = await Promise.all([
+    loadFeaturedConfigOnce(),
+    loadSystemLimitsOnce(),
+  ]);
+  featuredConfig = loadedFeatured;
+  syncCircuitBreakerBanner();
 
   const spotId = getSpotFromUrl();
   if (spotId) {
@@ -1125,6 +1163,11 @@ const buildingRaycaster = setupRaycaster({
   obstacleObjects,
   isBlockedByUI: isBuildingInputBlocked,
   onSelectSlot(slotId) {
+    const houseFootprintBoardId =
+      slotId === 'papan-taman' && currentHouse && !currentHouse.isDemo && currentHouse.isPublic !== false
+        ? buildFootprintBoardId({ houseSlug: currentHouse.slug })
+        : '';
+
     openModalRak({
       slotId,
       house: currentHouse,
@@ -1132,6 +1175,17 @@ const buildingRaycaster = setupRaycaster({
       featuredConfig,
       isHybridDemoBoard: isHybridDemoSlot(slotId),
       treasureStage1Card: buildStage1MapCardIfMatch(slotId),
+      footprintBoardId: houseFootprintBoardId,
+      loadFootprints: houseFootprintBoardId
+        ? ({ forceRefresh = false } = {}) =>
+            loadPublicFootprintsOnce(houseFootprintBoardId, { forceRefresh })
+        : null,
+      onAddFootprint: houseFootprintBoardId
+        ? (boardId, message) => addPublicFootprint(currentUser, boardId, message)
+        : null,
+      onDeleteFootprint: houseFootprintBoardId
+        ? (boardId, entryId) => deletePublicFootprintEntry(currentUser, boardId, entryId)
+        : null,
       onVisitFeaturedHouse(slug) {
         navigateToHouseSlug(slug, { pushReturnHistory: true });
       },
@@ -1367,6 +1421,8 @@ const authBar = initAuthBar({
       clearUserPinsCache();
     }
     currentUser = user;
+    setActiveAuthUser(user);
+    syncCircuitBreakerBanner();
     if (user) {
       // Muat dokumen tunggal `user_pins/{uid}` maksimal 1x per sesi lalu simpan di cache memori
       loadUserPinsOnce(user).catch(() => {
@@ -1483,6 +1539,9 @@ const authBar = initAuthBar({
         ) {
           loadHouseFromUrl();
         }
+      },
+      onLimitsConfigUpdated() {
+        syncCircuitBreakerBanner();
       },
       onHouseCreated(createdHouse) {
         authBar.addHouseToCache(createdHouse);

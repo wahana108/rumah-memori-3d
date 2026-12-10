@@ -16,11 +16,12 @@ import {
   LIMITS,
   USER_TIERS,
   VALID_TIER_IDS,
+  getCircuitBreakerStatus,
+  getCurrentUtcDayId,
+  getGlobalLimitsConfig,
   getUserPrimaryEmail,
   isAdminEmail,
-  isReadOnlyEmergencyMode,
   resolveUserTier,
-  setReadOnlyEmergencyMode,
 } from '../config/limits.js';
 import {
   createUserHouse,
@@ -31,10 +32,12 @@ import {
   getSessionQuotaMetrics,
   isActiveFeaturedWinner,
   loadFeaturedConfigOnce,
+  loadSystemLimitsOnce,
   resetFeaturedWinner,
   sanitizeSlug,
   updateAdminUserProfileTier,
   updateFeaturedConfig,
+  updateSystemLimitsConfig,
 } from '../config/rumah-store.js';
 import {
   DEFAULT_THEME_ID,
@@ -97,6 +100,7 @@ export function openModalAdmin({
   onHouseCreated = () => {},
   onUserTierUpdated = () => {},
   onFeaturedConfigUpdated = () => {},
+  onLimitsConfigUpdated = () => {},
   onToast = () => {},
 }) {
   const email = getUserPrimaryEmail(user);
@@ -115,6 +119,22 @@ export function openModalAdmin({
   let draftHelpUrl = currentFeatured.helpUrl || '';
   let isSavingFeatured = false;
   let isResettingWinner = false;
+
+  // Draft parameter Global Circuit Breaker (`system_config/limits`)
+  const initLimits = getGlobalLimitsConfig();
+  const initUtcDay = getCurrentUtcDayId();
+  let draftReadBudget = String(initLimits.dailyReadBudget);
+  let draftWriteBudget = String(initLimits.dailyWriteBudget);
+  let draftTripPercent = String(initLimits.tripThresholdPercent);
+  let draftObsReads = String(
+    initLimits.observedDayId === initUtcDay ? initLimits.observedReadsToday : 0
+  );
+  let draftObsWrites = String(
+    initLimits.observedDayId === initUtcDay ? initLimits.observedWritesToday : 0
+  );
+  let draftManualEmergency = Boolean(initLimits.manualEmergencyReadOnly);
+  let isSavingLimits = false;
+
   let draftName = `Rumah Admin #${ownedHouses.length + 1}`.slice(0, LIMITS.maxHouseNameLength);
   let draftSlug = generateSuggestedSlug(`admin-${ownedHouses.length + 1}`);
   let draftThemeId = DEFAULT_THEME_ID;
@@ -182,11 +202,14 @@ export function openModalAdmin({
 
   function render() {
     const adminTier = resolveUserTier(user);
-    const emergencyOn = isReadOnlyEmergencyMode();
+    const breakerStatus = getCircuitBreakerStatus(user);
+    const emergencyOn = breakerStatus.globalTripped;
     const metrics = getSessionQuotaMetrics();
     const pinsCount = getCachedUserPins(user.uid).length;
     const canCreateMore = ownedHouses.length < adminTier.maxHouses;
     const selectedThemeCfg = getThemeConfig(draftThemeId);
+    const readBarWidth = Math.min(100, breakerStatus.readPercent);
+    const writeBarWidth = Math.min(100, breakerStatus.writePercent);
 
     const avatarHtml = user.photoURL
       ? `<img src="${escapeHtml(user.photoURL)}" alt="" referrerpolicy="no-referrer" class="h-11 w-11 shrink-0 rounded-xl border border-amber-400/50 object-cover" />`
@@ -300,7 +323,7 @@ export function openModalAdmin({
                 <select
                   id="select-tier-${escapeHtml(u.uid)}"
                   data-user-tier-uid="${escapeHtml(u.uid)}"
-                  ${isSavingRow || emergencyOn ? 'disabled' : ''}
+                  ${isSavingRow ? 'disabled' : ''}
                   class="w-full cursor-pointer rounded-lg border border-white/15 bg-slate-900 px-2.5 py-1.5 text-xs text-white focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/30 disabled:opacity-55"
                 >
                   ${tierOptions}
@@ -321,7 +344,7 @@ export function openModalAdmin({
                   data-user-limit-uid="${escapeHtml(u.uid)}"
                   value="${escapeHtml(draft.customMaxHouses)}"
                   placeholder="Default (${draftTierCfg.maxHouses})"
-                  ${isSavingRow || emergencyOn ? 'disabled' : ''}
+                  ${isSavingRow ? 'disabled' : ''}
                   class="w-full rounded-lg border border-white/15 bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/30 disabled:opacity-55"
                 />
               </div>
@@ -329,7 +352,7 @@ export function openModalAdmin({
               <button
                 type="button"
                 data-save-user-uid="${escapeHtml(u.uid)}"
-                ${isSavingRow || emergencyOn ? 'disabled' : ''}
+                ${isSavingRow ? 'disabled' : ''}
                 class="cursor-pointer rounded-lg bg-amber-400 px-3.5 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-amber-300 active:scale-95 disabled:cursor-not-allowed disabled:opacity-55"
               >
                 ${isSavingRow ? 'Menyimpan...' : 'Simpan'}
@@ -401,7 +424,7 @@ export function openModalAdmin({
                   </label>
                   <select
                     id="admin-featured-select"
-                    ${isSavingFeatured || isResettingWinner || emergencyOn ? 'disabled' : ''}
+                    ${isSavingFeatured || isResettingWinner ? 'disabled' : ''}
                     class="w-full cursor-pointer rounded-xl border border-white/15 bg-slate-950/85 px-3 py-2 text-xs text-white focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/30 disabled:opacity-55"
                   >
                     ${featuredHouseOptions}
@@ -419,7 +442,7 @@ export function openModalAdmin({
                     maxlength="40"
                     value="${escapeHtml(draftDemoSlug)}"
                     placeholder="Kosongkan untuk Demo Bawaan"
-                    ${isSavingFeatured || isResettingWinner || emergencyOn ? 'disabled' : ''}
+                    ${isSavingFeatured || isResettingWinner ? 'disabled' : ''}
                     class="w-full rounded-xl border border-white/15 bg-slate-950/75 px-3 py-2 font-mono text-xs text-sky-200 placeholder-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/30 disabled:opacity-55"
                   />
                 </div>
@@ -436,7 +459,7 @@ export function openModalAdmin({
                   maxlength="${LIMITS.maxUrlLength}"
                   value="${escapeHtml(draftHelpUrl)}"
                   placeholder="https://... (kosongkan untuk ringkasan panduan bawaan)"
-                  ${isSavingFeatured || isResettingWinner || emergencyOn ? 'disabled' : ''}
+                  ${isSavingFeatured || isResettingWinner ? 'disabled' : ''}
                   class="w-full rounded-xl border border-white/15 bg-slate-950/75 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/30 disabled:opacity-55"
                 />
               </div>
@@ -445,7 +468,7 @@ export function openModalAdmin({
                 <button
                   id="btn-reset-featured-winner"
                   type="button"
-                  ${isSavingFeatured || isResettingWinner || emergencyOn ? 'disabled' : ''}
+                  ${isSavingFeatured || isResettingWinner ? 'disabled' : ''}
                   class="cursor-pointer rounded-xl border border-amber-400/45 bg-amber-500/15 px-3 py-2 text-xs font-semibold text-amber-100 transition hover:bg-amber-500/25 active:scale-95 disabled:cursor-not-allowed disabled:opacity-55"
                 >
                   ${isResettingWinner ? 'Mereset...' : '🔄 Reset Spotlight Pemenang'}
@@ -454,7 +477,7 @@ export function openModalAdmin({
                 <button
                   id="btn-save-featured-config"
                   type="submit"
-                  ${isSavingFeatured || isResettingWinner || emergencyOn ? 'disabled' : ''}
+                  ${isSavingFeatured || isResettingWinner ? 'disabled' : ''}
                   class="cursor-pointer rounded-xl bg-sky-400 px-4 py-2 text-xs font-bold text-slate-950 transition hover:bg-sky-300 active:scale-95 disabled:cursor-not-allowed disabled:opacity-55"
                 >
                   ${isSavingFeatured ? 'Menyimpan...' : '💾 Simpan Pengaturan Demo'}
@@ -597,7 +620,7 @@ export function openModalAdmin({
                       <button
                         id="btn-admin-create-house"
                         type="submit"
-                        ${isCreating || emergencyOn ? 'disabled' : ''}
+                        ${isCreating ? 'disabled' : ''}
                         class="cursor-pointer rounded-xl bg-emerald-400 px-4 py-2 text-xs font-bold text-slate-950 transition hover:bg-emerald-300 active:scale-95 disabled:cursor-not-allowed disabled:opacity-55"
                       >
                         ${isCreating ? 'Membuat...' : '⚡ Buat Rumah Admin'}
@@ -610,59 +633,190 @@ export function openModalAdmin({
             }
           </section>
 
-          <!-- 4. Status Kuota & Mode Darurat (Circuit Breaker) -->
+          <!-- 4. Global Circuit Breaker 80% (system_config/limits — Fase v1.5c) -->
           <section class="space-y-3 rounded-2xl border ${
-            emergencyOn ? 'border-rose-400/45 bg-rose-950/25' : 'border-white/10 bg-slate-900/45'
+            emergencyOn ? 'border-rose-400/55 bg-rose-950/30' : 'border-emerald-400/25 bg-slate-900/50'
           } p-3.5">
-            <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <h3 class="text-xs font-bold uppercase tracking-wider text-amber-200">
-                  🛡️ Status Kuota &amp; Mode Darurat (Circuit Breaker)
+                  🛡️ Global Circuit Breaker 80% (<code class="text-sky-300">system_config/limits</code>)
                 </h3>
                 <p class="mt-0.5 text-[11px] text-slate-300/90">
-                  Pantau aktivitas sesi &amp; aktifkan Mode Darurat Read-Only untuk menahan seluruh Write sementara.
+                  Rem kuota global (server + client) untuk melindungi Firebase. Saat aktif, seluruh aksi tulis non-admin ditahan sementara <strong>Admin tetap bebas penuh</strong>.
                 </p>
               </div>
-              <button
-                id="btn-toggle-circuit-breaker"
-                type="button"
-                role="switch"
-                aria-checked="${emergencyOn}"
-                class="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold transition active:scale-95 ${
-                  emergencyOn
-                    ? 'border-rose-400 bg-rose-500 text-white hover:bg-rose-400'
-                    : 'border-emerald-400/50 bg-emerald-500/20 text-emerald-100 hover:bg-emerald-500/30'
-                }"
-              >
-                <span class="h-2.5 w-2.5 rounded-full ${emergencyOn ? 'bg-white' : 'bg-emerald-400'}"></span>
-                <span>${emergencyOn ? 'Read-Only: AKTIF' : 'Mode Aman: NORMAL'}</span>
-              </button>
+              <span class="inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold ${
+                emergencyOn
+                  ? 'border-rose-400 bg-rose-500/25 text-rose-100'
+                  : 'border-emerald-400/50 bg-emerald-500/20 text-emerald-100'
+              }">
+                <span>${emergencyOn ? '🔴 CIRCUIT BREAKER AKTIF (Non-Admin Ditahan)' : '🟢 NORMAL'}</span>
+              </span>
             </div>
 
-            <div class="grid grid-cols-2 gap-2 text-[11px] sm:grid-cols-4">
-              <div class="rounded-xl border border-white/10 bg-slate-950/55 px-3 py-2">
-                <div class="text-slate-400">Read Sesi (est.)</div>
-                <div class="mt-0.5 font-mono text-sm font-bold text-sky-200">${metrics.reads}</div>
+            <!-- Bar Persentase Pemakaian Terpantau vs Kapasitas Harian (UTC Day #${breakerStatus.todayUtc}) -->
+            <div class="grid gap-2.5 sm:grid-cols-2">
+              <div class="space-y-1.5 rounded-xl border border-white/10 bg-slate-950/60 p-2.5">
+                <div class="flex items-center justify-between text-[11px]">
+                  <span class="text-slate-300">Baca Hari Ini (UTC)</span>
+                  <span class="font-mono font-bold ${breakerStatus.readTripped ? 'text-rose-300' : 'text-sky-200'}">
+                    ${breakerStatus.observedReads.toLocaleString('id-ID')} / ${breakerStatus.config.dailyReadBudget.toLocaleString('id-ID')} (${breakerStatus.readPercent}%)
+                  </span>
+                </div>
+                <div class="relative h-2 overflow-hidden rounded-full bg-slate-800">
+                  <div
+                    class="h-full rounded-full transition-all ${breakerStatus.readTripped ? 'bg-rose-500' : 'bg-sky-400'}"
+                    style="width: ${readBarWidth}%"
+                  ></div>
+                </div>
               </div>
-              <div class="rounded-xl border border-white/10 bg-slate-950/55 px-3 py-2">
-                <div class="text-slate-400">Write Sesi (est.)</div>
-                <div class="mt-0.5 font-mono text-sm font-bold text-emerald-200">${metrics.writes}</div>
-              </div>
-              <div class="rounded-xl border border-white/10 bg-slate-950/55 px-3 py-2">
-                <div class="text-slate-400">Maks. Link / Slot</div>
-                <div class="mt-0.5 font-mono text-sm font-bold text-white">${LIMITS.maxLinksPerSlot}</div>
-              </div>
-              <div class="rounded-xl border border-white/10 bg-slate-950/55 px-3 py-2">
-                <div class="text-slate-400">Jelajah / Query</div>
-                <div class="mt-0.5 font-mono text-sm font-bold text-white">${LIMITS.maxPublicExploreItems}</div>
+
+              <div class="space-y-1.5 rounded-xl border border-white/10 bg-slate-950/60 p-2.5">
+                <div class="flex items-center justify-between text-[11px]">
+                  <span class="text-slate-300">Tulis Hari Ini (UTC)</span>
+                  <span class="font-mono font-bold ${breakerStatus.writeTripped ? 'text-rose-300' : 'text-emerald-200'}">
+                    ${breakerStatus.observedWrites.toLocaleString('id-ID')} / ${breakerStatus.config.dailyWriteBudget.toLocaleString('id-ID')} (${breakerStatus.writePercent}%)
+                  </span>
+                </div>
+                <div class="relative h-2 overflow-hidden rounded-full bg-slate-800">
+                  <div
+                    class="h-full rounded-full transition-all ${breakerStatus.writeTripped ? 'bg-rose-500' : 'bg-emerald-400'}"
+                    style="width: ${writeBarWidth}%"
+                  ></div>
+                </div>
               </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2 text-[10px] text-slate-400">
-              <span>• Kebijakan Zero-Upload: <strong class="text-emerald-300">Aktif</strong></span>
-              <span>• Cooldown Komentar (v1.5): <strong class="text-slate-200">${LIMITS.commentCooldownSeconds}d</strong></span>
-              <span>• Target Biaya Blaze Plan: <strong class="text-emerald-300">Rp 0</strong></span>
-            </div>
+            <!-- Formulir Parameter Dinamis Circuit Breaker -->
+            <form id="form-admin-system-limits" class="space-y-2.5" novalidate>
+              <div class="grid gap-2 sm:grid-cols-3">
+                <div class="space-y-1">
+                  <label for="limits-read-budget" class="block text-[10px] font-medium text-slate-300">
+                    Kapasitas Baca Harian
+                  </label>
+                  <input
+                    id="limits-read-budget"
+                    type="number"
+                    min="100"
+                    max="50000000"
+                    step="100"
+                    value="${escapeHtml(draftReadBudget)}"
+                    ${isSavingLimits ? 'disabled' : ''}
+                    class="w-full rounded-lg border border-white/15 bg-slate-950/80 px-2.5 py-1.5 font-mono text-xs text-sky-200 focus:border-sky-400 focus:outline-none"
+                  />
+                </div>
+                <div class="space-y-1">
+                  <label for="limits-write-budget" class="block text-[10px] font-medium text-slate-300">
+                    Kapasitas Tulis Harian
+                  </label>
+                  <input
+                    id="limits-write-budget"
+                    type="number"
+                    min="100"
+                    max="20000000"
+                    step="100"
+                    value="${escapeHtml(draftWriteBudget)}"
+                    ${isSavingLimits ? 'disabled' : ''}
+                    class="w-full rounded-lg border border-white/15 bg-slate-950/80 px-2.5 py-1.5 font-mono text-xs text-emerald-200 focus:border-emerald-400 focus:outline-none"
+                  />
+                </div>
+                <div class="space-y-1">
+                  <label for="limits-trip-percent" class="block text-[10px] font-medium text-slate-300">
+                    Ambang Batas Trip (%)
+                  </label>
+                  <input
+                    id="limits-trip-percent"
+                    type="number"
+                    min="50"
+                    max="100"
+                    step="1"
+                    value="${escapeHtml(draftTripPercent)}"
+                    ${isSavingLimits ? 'disabled' : ''}
+                    class="w-full rounded-lg border border-white/15 bg-slate-950/80 px-2.5 py-1.5 font-mono text-xs text-amber-200 focus:border-amber-400 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div class="grid items-end gap-2 sm:grid-cols-[1fr_1fr_auto]">
+                <div class="space-y-1">
+                  <label for="limits-obs-reads" class="block text-[10px] font-medium text-slate-300">
+                    Pemakaian Baca Terpantau Hari Ini
+                  </label>
+                  <input
+                    id="limits-obs-reads"
+                    type="number"
+                    min="0"
+                    max="50000000"
+                    step="1"
+                    value="${escapeHtml(draftObsReads)}"
+                    ${isSavingLimits ? 'disabled' : ''}
+                    class="w-full rounded-lg border border-white/15 bg-slate-950/80 px-2.5 py-1.5 font-mono text-xs text-white focus:border-sky-400 focus:outline-none"
+                  />
+                </div>
+                <div class="space-y-1">
+                  <label for="limits-obs-writes" class="block text-[10px] font-medium text-slate-300">
+                    Pemakaian Tulis Terpantau Hari Ini
+                  </label>
+                  <input
+                    id="limits-obs-writes"
+                    type="number"
+                    min="0"
+                    max="20000000"
+                    step="1"
+                    value="${escapeHtml(draftObsWrites)}"
+                    ${isSavingLimits ? 'disabled' : ''}
+                    class="w-full rounded-lg border border-white/15 bg-slate-950/80 px-2.5 py-1.5 font-mono text-xs text-white focus:border-emerald-400 focus:outline-none"
+                  />
+                </div>
+                <button
+                  id="btn-reset-observed-today"
+                  type="button"
+                  ${isSavingLimits ? 'disabled' : ''}
+                  class="cursor-pointer rounded-lg border border-white/15 bg-slate-800/80 px-3 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:bg-slate-700 active:scale-95 disabled:opacity-55"
+                >
+                  ↻ Reset Angka Hari Ini
+                </button>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-950/60 px-3 py-2.5">
+                <div class="space-y-0.5">
+                  <div class="text-xs font-bold text-rose-200">🚨 Kunci Darurat Global (Manual Read-Only)</div>
+                  <p class="text-[10px] text-slate-400">
+                    Aktifkan seketika untuk menahan semua tulis non-admin meski ambang % belum tercapai.
+                  </p>
+                </div>
+                <button
+                  id="btn-toggle-manual-emergency"
+                  type="button"
+                  role="switch"
+                  aria-checked="${draftManualEmergency}"
+                  ${isSavingLimits ? 'disabled' : ''}
+                  class="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-bold transition active:scale-95 ${
+                    draftManualEmergency
+                      ? 'border-rose-400 bg-rose-500 text-white hover:bg-rose-400'
+                      : 'border-slate-600 bg-slate-800 text-slate-200 hover:bg-slate-700'
+                  }"
+                >
+                  <span class="h-2.5 w-2.5 rounded-full ${draftManualEmergency ? 'bg-white' : 'bg-slate-400'}"></span>
+                  <span>${draftManualEmergency ? 'Manual Kunci: ON' : 'Manual Kunci: OFF'}</span>
+                </button>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                <span class="text-[10px] text-slate-400">
+                  Sesi: <strong class="text-sky-200">${metrics.reads}R</strong> / <strong class="text-emerald-200">${metrics.writes}W</strong> • Perangkat Hari Ini: <strong class="text-slate-200">${breakerStatus.localUsage.reads}/${LIMITS.maxLocalDailyReadsPerDevice}R</strong>, <strong class="text-slate-200">${breakerStatus.localUsage.writes}/${LIMITS.maxLocalDailyWritesPerDevice}W</strong>
+                </span>
+                <button
+                  id="btn-save-system-limits"
+                  type="submit"
+                  ${isSavingLimits ? 'disabled' : ''}
+                  class="cursor-pointer rounded-xl bg-amber-400 px-4 py-2 text-xs font-bold text-slate-950 transition hover:bg-amber-300 active:scale-95 disabled:opacity-55"
+                >
+                  ${isSavingLimits ? 'Menyimpan...' : '💾 Simpan Parameter Circuit Breaker'}
+                </button>
+              </div>
+            </form>
           </section>
     `;
 
@@ -712,8 +866,8 @@ export function openModalAdmin({
 
             ${
               emergencyOn
-                ? `<p class="rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-2 text-[11px] text-rose-200">
-                    Mode Darurat Read-Only sedang aktif. Nonaktifkan dulu di tab Ringkasan untuk menyimpan perubahan Tier user.
+                ? `<p class="rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-[11px] text-amber-200">
+                    🛡️ Global Circuit Breaker sedang aktif bagi non-admin. Anda login sebagai <strong>Admin</strong> sehingga tetap dapat mengelola Tier user secara penuh.
                   </p>`
                 : ''
             }
@@ -943,14 +1097,84 @@ export function openModalAdmin({
         }
       });
 
-      dialog.querySelector('#btn-toggle-circuit-breaker')?.addEventListener('click', () => {
-        const next = setReadOnlyEmergencyMode(!isReadOnlyEmergencyMode());
-        feedbackMsg = next
-          ? 'Mode Darurat Read-Only diaktifkan untuk sesi ini. Semua operasi tulis ditahan sementara.'
-          : 'Mode Darurat Read-Only dimatikan. Operasi baca/tulis kembali normal.';
-        feedbackTone = next ? 'error' : 'success';
-        onToast(feedbackMsg, next ? 'info' : 'success');
+      const readBudgetEl = dialog.querySelector('#limits-read-budget');
+      const writeBudgetEl = dialog.querySelector('#limits-write-budget');
+      const tripPercentEl = dialog.querySelector('#limits-trip-percent');
+      const obsReadsEl = dialog.querySelector('#limits-obs-reads');
+      const obsWritesEl = dialog.querySelector('#limits-obs-writes');
+
+      readBudgetEl?.addEventListener('input', () => {
+        draftReadBudget = readBudgetEl.value;
+      });
+      writeBudgetEl?.addEventListener('input', () => {
+        draftWriteBudget = writeBudgetEl.value;
+      });
+      tripPercentEl?.addEventListener('input', () => {
+        draftTripPercent = tripPercentEl.value;
+      });
+      obsReadsEl?.addEventListener('input', () => {
+        draftObsReads = obsReadsEl.value;
+      });
+      obsWritesEl?.addEventListener('input', () => {
+        draftObsWrites = obsWritesEl.value;
+      });
+
+      dialog.querySelector('#btn-reset-observed-today')?.addEventListener('click', () => {
+        draftObsReads = '0';
+        draftObsWrites = '0';
+        if (obsReadsEl) obsReadsEl.value = '0';
+        if (obsWritesEl) obsWritesEl.value = '0';
+        feedbackMsg =
+          'Angka pemakaian hari ini di form telah direset ke 0. Klik "Simpan Parameter Circuit Breaker" untuk menerapkan ke Firestore.';
+        feedbackTone = 'info';
         render();
+      });
+
+      dialog.querySelector('#btn-toggle-manual-emergency')?.addEventListener('click', () => {
+        draftManualEmergency = !draftManualEmergency;
+        render();
+      });
+
+      dialog.querySelector('#form-admin-system-limits')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (isSavingLimits) return;
+
+        isSavingLimits = true;
+        feedbackMsg = '';
+        render();
+
+        try {
+          const updated = await updateSystemLimitsConfig(user, {
+            dailyReadBudget: draftReadBudget,
+            dailyWriteBudget: draftWriteBudget,
+            tripThresholdPercent: draftTripPercent,
+            observedReadsToday: draftObsReads,
+            observedWritesToday: draftObsWrites,
+            observedDayId: getCurrentUtcDayId(),
+            manualEmergencyReadOnly: draftManualEmergency,
+          });
+          draftReadBudget = String(updated.dailyReadBudget);
+          draftWriteBudget = String(updated.dailyWriteBudget);
+          draftTripPercent = String(updated.tripThresholdPercent);
+          draftObsReads = String(updated.observedReadsToday);
+          draftObsWrites = String(updated.observedWritesToday);
+          draftManualEmergency = Boolean(updated.manualEmergencyReadOnly);
+
+          const nextStatus = getCircuitBreakerStatus(user);
+          feedbackMsg = nextStatus.globalTripped
+            ? '🔴 Parameter Circuit Breaker tersimpan — status saat ini AKTIF (aksi tulis non-admin ditahan).'
+            : '🟢 Parameter Circuit Breaker tersimpan — status saat ini NORMAL.';
+          feedbackTone = nextStatus.globalTripped ? 'error' : 'success';
+          onLimitsConfigUpdated(updated);
+          onToast(feedbackMsg, nextStatus.globalTripped ? 'info' : 'success');
+        } catch (err) {
+          feedbackMsg =
+            err?.message || 'Gagal menyimpan parameter Circuit Breaker ke system_config/limits.';
+          feedbackTone = 'error';
+        } finally {
+          isSavingLimits = false;
+          render();
+        }
       });
 
       const nameInput = dialog.querySelector('#admin-house-name');
@@ -1102,6 +1326,28 @@ export function openModalAdmin({
   if (!dialog.open) {
     dialog.showModal();
   }
+
+  // Pastikan konfigurasi `system_config/limits` tersinkronisasi (maks. 1x baca per sesi)
+  loadSystemLimitsOnce()
+    .then((loadedLimits) => {
+      if (!isSavingLimits) {
+        const utcNow = getCurrentUtcDayId();
+        draftReadBudget = String(loadedLimits.dailyReadBudget);
+        draftWriteBudget = String(loadedLimits.dailyWriteBudget);
+        draftTripPercent = String(loadedLimits.tripThresholdPercent);
+        draftObsReads = String(
+          loadedLimits.observedDayId === utcNow ? loadedLimits.observedReadsToday : 0
+        );
+        draftObsWrites = String(
+          loadedLimits.observedDayId === utcNow ? loadedLimits.observedWritesToday : 0
+        );
+        draftManualEmergency = Boolean(loadedLimits.manualEmergencyReadOnly);
+        if (dialog.open) render();
+      }
+    })
+    .catch(() => {
+      // Abaikan diam-diam bila offline
+    });
 
   // Pastikan konfigurasi `system_config/featured` tersinkronisasi (maks. 1x baca per sesi)
   loadFeaturedConfigOnce()

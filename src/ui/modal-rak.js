@@ -11,9 +11,16 @@
  * Mempertahankan proteksi jeda anti click-through (350ms) untuk layar sentuh HP.
  */
 
-import { LIMITS, resolveUserTier } from '../config/limits.js';
+import {
+  CIRCUIT_BREAKER_MESSAGE,
+  LIMITS,
+  getCircuitBreakerStatus,
+  resolveUserTier,
+} from '../config/limits.js';
 import { PLATFORM_HELP_SLOT } from '../config/demo-data.js';
 import {
+  getCachedPublicFootprints,
+  getDailyFootprintSendCount,
   isActiveFeaturedWinner,
   sanitizeSlug,
   validateLinkInput,
@@ -136,6 +143,10 @@ export function openModalRak({
   isHybridDemoBoard = false,
   onVisitFeaturedHouse = null,
   treasureStage1Card = null,
+  footprintBoardId = '',
+  loadFootprints = null,
+  onAddFootprint = null,
+  onDeleteFootprint = null,
   currentUser = null,
   initialPersonalPins = [],
   loadPrivateLinks = null,
@@ -147,17 +158,71 @@ export function openModalRak({
   onDeletePersonalPin = null,
 }) {
   const dialog = ensureDialog();
+  const showFootprintsTab = Boolean(footprintBoardId && loadFootprints);
   let activeHouse = house;
-  let activeTab = initialTab === 'pins' ? 'pins' : 'house'; // 'house' | 'pins'
+  let activeTab =
+    initialTab === 'pins'
+      ? 'pins'
+      : initialTab === 'footprints' && showFootprintsTab
+        ? 'footprints'
+        : 'house'; // 'house' | 'pins' | 'footprints'
   let activePrivacy = isRoom ? (roomPrivacy === 'private' ? 'private' : 'public') : 'public';
   let privateLinks = [];
   let allPersonalPins = Array.isArray(initialPersonalPins) ? initialPersonalPins : [];
+  const cachedFootprints = showFootprintsTab ? getCachedPublicFootprints(footprintBoardId) : null;
+  let footprintEntries = Array.isArray(cachedFootprints) ? cachedFootprints : [];
+  let hasLoadedFootprints = Array.isArray(cachedFootprints);
+  let isLoadingFootprints = false;
+  let footprintDraft = '';
   let isLoadingPrivate = Boolean(isRoom && activePrivacy === 'private' && isOwner && loadPrivateLinks);
   let isLoadingPins = Boolean(currentUser && loadPersonalPins && allPersonalPins.length === 0);
   let isTogglingPrivacy = false;
   let isHelpExpanded = false;
   let feedbackMsg = '';
   let feedbackTone = 'info';
+
+  function formatFootprintTime(ts) {
+    if (!ts || !Number.isFinite(ts)) return '';
+    try {
+      return new Intl.DateTimeFormat('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(new Date(ts));
+    } catch {
+      return '';
+    }
+  }
+
+  function triggerLazyLoadFootprints(forceRefresh = false) {
+    if (!showFootprintsTab || isLoadingFootprints) return;
+    if (!forceRefresh && hasLoadedFootprints) return;
+
+    isLoadingFootprints = true;
+    render();
+    Promise.resolve(loadFootprints({ forceRefresh }))
+      .then((res) => {
+        footprintEntries = Array.isArray(res?.entries)
+          ? res.entries
+          : Array.isArray(res)
+            ? res
+            : [];
+        hasLoadedFootprints = true;
+        if (res?.breakerActive) {
+          feedbackMsg = CIRCUIT_BREAKER_MESSAGE;
+          feedbackTone = 'info';
+        }
+      })
+      .catch((err) => {
+        feedbackMsg = err?.message || 'Gagal memuat Jejak Publik dari Firestore.';
+        feedbackTone = 'error';
+      })
+      .finally(() => {
+        isLoadingFootprints = false;
+        if (dialog.open) render();
+      });
+  }
 
   const houseSlugKey = sanitizeSlug(house?.slug || '') || 'demo';
   const userTier = resolveUserTier(currentUser);
@@ -187,6 +252,17 @@ export function openModalRak({
     const slotPins = getSlotPersonalPins();
     const totalPinsCount = allPersonalPins.length;
     const isPinQuotaFull = totalPinsCount >= userTier.maxPersonalPins;
+    const breakerStatus = getCircuitBreakerStatus(currentUser);
+    const isAdminUser = breakerStatus.isAdmin;
+    const writesBlocked = breakerStatus.writesBlockedForUser;
+    const dailyFpCount = currentUser ? getDailyFootprintSendCount(currentUser.uid) : 0;
+    const isDailyFpFull = !isAdminUser && dailyFpCount >= LIMITS.maxFootprintSendsPerDay;
+    const isConsecutiveFp = Boolean(
+      !isAdminUser &&
+        currentUser?.uid &&
+        footprintEntries.length > 0 &&
+        footprintEntries[footprintEntries.length - 1]?.uid === currentUser.uid
+    );
 
     const feedbackClass =
       feedbackTone === 'error'
@@ -519,8 +595,69 @@ export function openModalRak({
       </section>`
         : '';
 
+    const footprintFormMarkup =
+      activeTab === 'footprints' && showFootprintsTab && currentUser
+        ? `
+      <section class="border-t border-slate-800 bg-slate-950/45 px-5 py-4">
+        <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-teal-300">
+            👣 Tinggalkan Jejak Publik (FIFO Maks. ${LIMITS.maxFootprintsPerBoard})
+          </h3>
+          <span class="text-[11px] text-slate-400">
+            ${
+              isAdminUser
+                ? '<strong class="text-amber-300">Mode Admin (Bebas)</strong>'
+                : `Hari ini: <strong class="text-teal-200">${dailyFpCount} / ${LIMITS.maxFootprintSendsPerDay}</strong>`
+            }
+          </span>
+        </div>
+
+        ${
+          writesBlocked
+            ? `<p class="rounded-xl border border-amber-500/45 bg-amber-500/15 px-3 py-2 text-xs text-amber-200">
+                🛡️ ${escapeHtml(CIRCUIT_BREAKER_MESSAGE)}
+              </p>`
+            : isDailyFpFull
+              ? `<p class="rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs text-amber-200">
+                  Kuota kirim Jejak Publik harian Anda (${LIMITS.maxFootprintSendsPerDay}x/hari) sudah tercapai.
+                </p>`
+              : isConsecutiveFp
+                ? `<p class="rounded-xl border border-sky-500/40 bg-sky-500/15 px-3 py-2 text-xs text-sky-200">
+                    Anda baru saja meninggalkan jejak terakhir di papan ini. Tunggu pengunjung lain terlebih dahulu sebelum mengirim lagi.
+                  </p>`
+                : `<form id="form-add-footprint" class="space-y-2" novalidate>
+                    <textarea
+                      id="input-footprint-msg"
+                      name="message"
+                      rows="2"
+                      required
+                      maxlength="${LIMITS.maxFootprintMessageLength}"
+                      placeholder="Tulis salam atau kesan kunjungan singkat (teks polos, maks. ${LIMITS.maxFootprintMessageLength} karakter)..."
+                      class="w-full resize-none rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-teal-400 focus:outline-none focus:ring-2 focus:ring-teal-400/30"
+                    >${escapeHtml(footprintDraft)}</textarea>
+                    <div class="flex items-center justify-between gap-2">
+                      <span id="footprint-char-counter" class="font-mono text-[11px] text-slate-400">
+                        ${footprintDraft.length}/${LIMITS.maxFootprintMessageLength}
+                      </span>
+                      <button
+                        id="btn-submit-footprint"
+                        type="submit"
+                        class="cursor-pointer rounded-lg bg-teal-400 px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-teal-300 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        👣 Kirim Jejak
+                      </button>
+                    </div>
+                  </form>`
+        }
+      </section>`
+        : '';
+
     const footerNote =
-      activeTab === 'pins'
+      activeTab === 'footprints'
+        ? currentUser
+          ? `Jejak Publik FIFO (maks. ${LIMITS.maxFootprintsPerBoard} catatan) • Lazy Load Hemat Kuota`
+          : 'Login Google di pojok kanan atas untuk meninggalkan Jejak Publik'
+        : activeTab === 'pins'
         ? currentUser
           ? `Pin Pribadi tersimpan di 1 dokumen user_pins • Tier ${escapeHtml(userTier.label)}`
           : 'Login Google di pojok kanan atas untuk menyimpan Pin Pribadi lintas-rumah'
@@ -751,6 +888,72 @@ export function openModalRak({
                   : '')
             }
           </ul>`;
+    } else if (activeTab === 'footprints') {
+      const reversedEntries = [...footprintEntries].reverse();
+      const footprintsMarkup = reversedEntries
+        .map((entry) => {
+          const canDelete = Boolean(
+            currentUser && (isAdminUser || entry.uid === currentUser.uid) && !writesBlocked
+          );
+          const timeStr = formatFootprintTime(entry.createdAt);
+          return `
+            <li class="flex items-start justify-between gap-2.5 rounded-xl border border-teal-400/25 bg-teal-500/5 p-3">
+              <div class="min-w-0 flex-1 space-y-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="rounded-md border border-teal-400/35 bg-teal-500/15 px-1.5 py-0.5 text-[10px] font-bold text-teal-200">
+                    👣 ${escapeHtml(entry.authorName)}
+                  </span>
+                  ${
+                    currentUser?.uid && entry.uid === currentUser.uid
+                      ? '<span class="rounded-md border border-sky-400/35 bg-sky-500/15 px-1.5 py-0.5 text-[9px] font-semibold text-sky-200">Anda</span>'
+                      : ''
+                  }
+                  ${
+                    timeStr
+                      ? `<span class="text-[10px] text-slate-400">${escapeHtml(timeStr)}</span>`
+                      : ''
+                  }
+                </div>
+                <p class="break-words text-xs leading-relaxed text-slate-200">${escapeHtml(entry.message)}</p>
+              </div>
+              ${
+                canDelete
+                  ? `<button
+                      type="button"
+                      data-delete-footprint="${escapeHtml(entry.id)}"
+                      title="${isAdminUser ? 'Moderasi: Hapus jejak ini' : 'Hapus jejak saya'}"
+                      class="shrink-0 cursor-pointer rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1 text-[11px] font-semibold text-rose-300 transition hover:bg-rose-500/25 hover:text-rose-100 disabled:opacity-50"
+                    >
+                      🗑 Hapus
+                    </button>`
+                  : ''
+              }
+            </li>`;
+        })
+        .join('');
+
+      mainBodyMarkup = isLoadingFootprints
+        ? `<div class="flex flex-col items-center justify-center gap-2 py-8 text-center text-xs text-teal-200">
+            <span class="h-5 w-5 animate-spin rounded-full border-2 border-teal-400 border-t-transparent"></span>
+            <span>Memuat Jejak Publik papan ini...</span>
+          </div>`
+        : `<div class="space-y-2.5">
+            ${
+              !currentUser
+                ? `<div class="rounded-xl border border-teal-400/30 bg-teal-500/10 px-3.5 py-2.5 text-xs text-slate-200">
+                    Silakan <strong>Login Google</strong> di pojok kanan atas untuk ikut meninggalkan Jejak Publik singkat di papan ini.
+                  </div>`
+                : ''
+            }
+            <ul class="space-y-2">
+              ${
+                footprintsMarkup ||
+                `<li class="rounded-xl border border-dashed border-teal-400/30 bg-teal-500/5 p-4 text-center text-xs text-slate-300">
+                  Belum ada Jejak Publik di papan ini. Jadilah pengunjung pertama yang menyapa!
+                </li>`
+              }
+            </ul>
+          </div>`;
     } else if (!currentUser) {
       mainBodyMarkup = `
         <div class="space-y-2.5 rounded-2xl border border-violet-400/35 bg-violet-500/10 p-5 text-center">
@@ -817,25 +1020,25 @@ export function openModalRak({
           </button>
         </header>
 
-        <!-- Tab Switcher: Tautan Rumah vs Pin Pribadi Saya -->
+        <!-- Tab Switcher: Tautan Rumah vs Pin Pribadi Saya (+ Jejak Publik untuk Papan Spot & Papan Taman) -->
         <nav
           role="tablist"
           aria-label="Tipe konten slot"
-          class="grid grid-cols-2 gap-1.5 border-b border-slate-800 bg-slate-950/55 px-5 py-2.5"
+          class="grid ${showFootprintsTab ? 'grid-cols-3' : 'grid-cols-2'} gap-1.5 border-b border-slate-800 bg-slate-950/55 px-5 py-2.5"
         >
           <button
             type="button"
             role="tab"
             data-rak-tab="house"
             aria-selected="${activeTab === 'house'}"
-            class="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition active:scale-[0.99] ${
+            class="flex cursor-pointer items-center justify-center gap-1 rounded-xl border px-2.5 py-2 text-xs font-semibold transition active:scale-[0.99] ${
               activeTab === 'house'
                 ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-100 shadow-sm'
                 : 'border-white/10 bg-slate-900/45 text-slate-300 hover:border-white/25 hover:text-white'
             }"
           >
             <span aria-hidden="true">${isSpotBoard ? '🧭' : '📚'}</span>
-            <span>${isSpotBoard ? 'Info Spot' : 'Tautan Rumah'}</span>
+            <span class="truncate">${isSpotBoard ? 'Info Spot' : 'Tautan'}</span>
             <span class="rounded-full bg-slate-950/60 px-1.5 py-0.5 text-[10px]">${visibleLinks.length}</span>
           </button>
           <button
@@ -843,20 +1046,43 @@ export function openModalRak({
             role="tab"
             data-rak-tab="pins"
             aria-selected="${activeTab === 'pins'}"
-            class="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition active:scale-[0.99] ${
+            class="flex cursor-pointer items-center justify-center gap-1 rounded-xl border px-2.5 py-2 text-xs font-semibold transition active:scale-[0.99] ${
               activeTab === 'pins'
                 ? 'border-violet-400/55 bg-violet-500/20 text-violet-100 shadow-sm'
                 : 'border-white/10 bg-slate-900/45 text-slate-300 hover:border-white/25 hover:text-white'
             }"
           >
             <span aria-hidden="true">📌</span>
-            <span>Pin Pribadi Saya</span>
+            <span class="truncate">Pin Saya</span>
             ${
               currentUser
                 ? `<span class="rounded-full bg-slate-950/60 px-1.5 py-0.5 text-[10px]">${slotPins.length}</span>`
                 : ''
             }
           </button>
+          ${
+            showFootprintsTab
+              ? `<button
+                  type="button"
+                  role="tab"
+                  data-rak-tab="footprints"
+                  aria-selected="${activeTab === 'footprints'}"
+                  class="flex cursor-pointer items-center justify-center gap-1 rounded-xl border px-2.5 py-2 text-xs font-semibold transition active:scale-[0.99] ${
+                    activeTab === 'footprints'
+                      ? 'border-teal-400/55 bg-teal-500/20 text-teal-100 shadow-sm'
+                      : 'border-white/10 bg-slate-900/45 text-slate-300 hover:border-white/25 hover:text-white'
+                  }"
+                >
+                  <span aria-hidden="true">👣</span>
+                  <span class="truncate">Jejak Publik</span>
+                  ${
+                    hasLoadedFootprints
+                      ? `<span class="rounded-full bg-slate-950/60 px-1.5 py-0.5 text-[10px]">${footprintEntries.length}</span>`
+                      : ''
+                  }
+                </button>`
+              : ''
+          }
         </nav>
 
         ${privacyControlBar}
@@ -899,6 +1125,7 @@ export function openModalRak({
 
         ${ownerFormMarkup}
         ${pinFormMarkup}
+        ${footprintFormMarkup}
 
         <footer class="flex items-center justify-between gap-3 border-t border-slate-800 bg-slate-900/70 px-5 py-3.5">
           <span class="text-[11px] text-slate-400">${footerNote}</span>
@@ -919,11 +1146,20 @@ export function openModalRak({
 
     dialog.querySelectorAll('[data-rak-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const nextTab = btn.getAttribute('data-rak-tab') === 'pins' ? 'pins' : 'house';
+        const raw = btn.getAttribute('data-rak-tab');
+        const nextTab =
+          raw === 'pins'
+            ? 'pins'
+            : raw === 'footprints' && showFootprintsTab
+              ? 'footprints'
+              : 'house';
         if (nextTab === activeTab) return;
         activeTab = nextTab;
         feedbackMsg = '';
         render();
+        if (activeTab === 'footprints' && !hasLoadedFootprints) {
+          triggerLazyLoadFootprints(false);
+        }
       });
     });
 
@@ -1199,6 +1435,63 @@ export function openModalRak({
             render();
           } catch (err) {
             feedbackMsg = err?.message || 'Gagal menghapus Pin Pribadi.';
+            feedbackTone = 'error';
+            render();
+          }
+        });
+      });
+    }
+
+    if (activeTab === 'footprints' && showFootprintsTab && currentUser && onAddFootprint) {
+      const fpForm = dialog.querySelector('#form-add-footprint');
+      const fpInput = dialog.querySelector('#input-footprint-msg');
+      const fpCounter = dialog.querySelector('#footprint-char-counter');
+      const fpSubmitBtn = dialog.querySelector('#btn-submit-footprint');
+
+      fpInput?.addEventListener('input', () => {
+        footprintDraft = fpInput.value;
+        if (fpCounter) {
+          fpCounter.textContent = `${footprintDraft.length}/${LIMITS.maxFootprintMessageLength}`;
+        }
+      });
+
+      fpForm?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const msg = String(fpInput?.value || footprintDraft || '');
+        if (fpSubmitBtn) {
+          fpSubmitBtn.disabled = true;
+          fpSubmitBtn.textContent = 'Mengirim...';
+        }
+        try {
+          footprintEntries = await onAddFootprint(footprintBoardId, msg);
+          hasLoadedFootprints = true;
+          footprintDraft = '';
+          feedbackMsg = '👣 Jejak Publik Anda berhasil dicatat di papan ini!';
+          feedbackTone = 'success';
+          render();
+        } catch (err) {
+          feedbackMsg = err?.message || 'Gagal mengirim Jejak Publik.';
+          feedbackTone = 'error';
+          render();
+        }
+      });
+    }
+
+    if (activeTab === 'footprints' && showFootprintsTab && currentUser && onDeleteFootprint) {
+      dialog.querySelectorAll('[data-delete-footprint]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const entryId = btn.getAttribute('data-delete-footprint');
+          if (!entryId) return;
+          btn.disabled = true;
+          btn.textContent = '...';
+          try {
+            footprintEntries = await onDeleteFootprint(footprintBoardId, entryId);
+            hasLoadedFootprints = true;
+            feedbackMsg = 'Jejak Publik berhasil dihapus.';
+            feedbackTone = 'info';
+            render();
+          } catch (err) {
+            feedbackMsg = err?.message || 'Gagal menghapus Jejak Publik.';
             feedbackTone = 'error';
             render();
           }

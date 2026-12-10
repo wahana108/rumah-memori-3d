@@ -82,6 +82,7 @@ export function openModalJelajah({
 
   let isLoading = true;
   let fromCache = false;
+  let breakerActive = false;
   let searchMode = 'list';
   let activeQuery = '';
   let inputQuery = '';
@@ -305,6 +306,13 @@ export function openModalJelajah({
         </form>
 
         <div class="overflow-y-auto px-5 py-4">
+          ${
+            breakerActive
+              ? `<p class="mb-3 rounded-xl border border-amber-400/45 bg-amber-500/15 px-3 py-2 text-xs text-amber-200">
+                  🛡️ Mode Hemat Kuota sedang aktif sementara — menampilkan data dari cache lokal tanpa menambah pembacaan baru.
+                </p>`
+              : ''
+          }
           ${bodyContent}
         </div>
 
@@ -395,6 +403,7 @@ export function openModalJelajah({
       const result = await fetchPublicHouses({ forceRefresh });
       houses = result.houses;
       fromCache = result.fromCache;
+      breakerActive = Boolean(result.breakerActive);
     } catch (err) {
       errorMsg = err?.message || 'Tidak dapat mengambil daftar rumah publik dari Firestore.';
       houses = [];
@@ -422,6 +431,7 @@ export function openModalJelajah({
       const result = await searchPublicHouses(trimmed);
       houses = result.houses;
       fromCache = result.fromCache;
+      breakerActive = Boolean(result.breakerActive);
       searchMode = result.mode || 'prefix-firestore';
     } catch (err) {
       errorMsg = err?.message || 'Gagal menjalankan pencarian rumah publik.';

@@ -1,11 +1,12 @@
 rules_version = '2';
 
 // ===============================================================
-// Assumed Data Model — Rumah Memori 3D (Fase v1.5b)
+// Assumed Data Model — Rumah Memori 3D (Fase v1.5c)
 // ===============================================================
 //
 // 1. Collection: rumah_users/{houseId}
 //    - Dokumen rumah publik / pribadi milik pengguna (dipertahankan utuh).
+//    - Seluruh write non-admin dilindungi Global Circuit Breaker 80% (`isWriteAllowedByCircuitBreaker()`).
 //    - Sub-collection: rumah_users/{houseId}/private_rooms/{roomId}
 //      - ownerId: string (immutable, == request.auth.uid == parent house ownerId)
 //      - roomId: string (immutable, enum 6 kamar valid)
@@ -14,12 +15,14 @@ rules_version = '2';
 //
 // 2. Collection: user_pins/{userId}
 //    - Dokumen tunggal Pin Memori Pribadi lintas-rumah per UID (dipertahankan utuh).
+//    - Seluruh write non-admin dilindungi Global Circuit Breaker 80%.
 //    - uid: string (immutable, == userId == request.auth.uid)
 //    - pins: list (maks 200 item pin tervalidasi)
 //    - updatedAt: timestamp (== request.time)
 //
 // 3. Collection: user_profiles/{userId}
 //    - Profil akun & Manajemen Tier Live per UID (tepat 7 field, mengandung PII `email`).
+//    - Pembuatan profil baru (`create`) non-admin dilindungi Global Circuit Breaker 80%.
 //    - Fields:
 //      - uid: string (required, immutable, 1..128 chars, == userId; saat create == request.auth.uid)
 //      - email: string (required, immutable, lowercase, <= 254 chars; saat create cocok dgn token email)
@@ -30,22 +33,53 @@ rules_version = '2';
 //      - updatedAt: timestamp (required, saat create & update == request.time)
 //
 // 4. Collection: system_config/{docId}
-//    - Konfigurasi global publik khusus dokumen tunggal `system_config/featured` (Fase v1.5b).
-//    - Akses: publik (termasuk pengunjung belum login) hanya boleh `get` dokumen `featured` (`list` ditolak).
-//      - Admin terverifikasi dapat `create`, `update`, atau `delete` dokumen `featured`.
-//      - User login non-admin dapat melakukan `update` ketat pada `featured` HANYA untuk mengklaim
-//        spotlight pemenang siklus Treasure Hunt 27 jam (`winner` & `updatedAt` saja, anti back-to-back,
-//        validasi `cycleId` & `expiresAt` berbasis `request.time`, serta kepemilikan rumah publik).
-//    - Fields (tepat 4 field, tanpa PII sensitif):
-//      - demoHouseSlug: string (required, '' atau 3..40 chars `^[a-z0-9-]+$`)
-//      - helpUrl: string (required, '' atau URL HTTPS valid <= 500 chars)
-//      - winner: null | map (required; jika map tepat 6 field:
-//          cycleId: int > 0 (indeks siklus 27 jam: `int(request.time.toMillis() / 97200000)`),
-//          houseSlug: string 3..40 `^[a-z0-9-]+$`,
-//          houseName: string 1..60,
-//          winnerUid: string 1..128,
-//          winnerName: string 1..80,
-//          expiresAt: int > 0 (`(cycleId + 1) * 97200000`))
+//    - Konfigurasi global publik khusus dokumen tunggal `featured` dan `limits` (`list` selalu ditolak).
+//    - A. Dokumen `system_config/featured` (Fase v1.5b):
+//      - Publik (termasuk pengunjung belum login) hanya boleh `get`.
+//      - Admin terverifikasi dapat `create`, `update`, atau `delete`.
+//      - User login non-admin (saat Circuit Breaker tidak aktif) dapat `update` ketat HANYA untuk
+//        mengklaim spotlight pemenang siklus Treasure Hunt 27 jam (`winner` & `updatedAt` saja,
+//        anti back-to-back, validasi `cycleId` & `expiresAt` berbasis `request.time`, rumah publik milik sendiri).
+//      - Fields (tepat 4 field, tanpa PII sensitif):
+//        - demoHouseSlug: string (required, '' atau 3..40 chars `^[a-z0-9-]+$`)
+//        - helpUrl: string (required, '' atau URL HTTPS valid <= 500 chars)
+//        - winner: null | map (required; jika map tepat 6 field:
+//            cycleId: int > 0 (`int(request.time.toMillis() / 97200000)`),
+//            houseSlug: string 3..40 `^[a-z0-9-]+$`,
+//            houseName: string 1..60,
+//            winnerUid: string 1..128,
+//            winnerName: string 1..80,
+//            expiresAt: int > 0 (`(cycleId + 1) * 97200000`))
+//        - updatedAt: timestamp (required, saat create & update == request.time)
+//    - B. Dokumen `system_config/limits` (Fase v1.5c — Global Circuit Breaker 80%):
+//      - Publik (termasuk pengunjung belum login) boleh `get`; hanya Admin terverifikasi boleh `create`/`update`/`delete`.
+//      - Jika `manualEmergencyReadOnly == true` atau kuota harian UTC hari ini (`observedDayId == int(request.time.toMillis() / 86400000)`)
+//        mencapai >= `tripThresholdPercent`% dari `dailyReadBudget` / `dailyWriteBudget`, seluruh write non-admin diblokir.
+//      - Fields (tepat 8 field, tanpa PII):
+//        - dailyReadBudget: int (required, 100..50000000)
+//        - dailyWriteBudget: int (required, 100..20000000)
+//        - tripThresholdPercent: int (required, 50..100)
+//        - observedReadsToday: int (required, 0..50000000)
+//        - observedWritesToday: int (required, 0..20000000)
+//        - observedDayId: int (required, 0..1000000)
+//        - manualEmergencyReadOnly: bool (required)
+//        - updatedAt: timestamp (required, saat create & update == request.time)
+//
+// 5. Collection: public_footprints/{boardId} (Fase v1.5c — Papan Jejak Publik FIFO)
+//    - Dokumen papan jejak pengunjung per spot atau rumah (`boardId`: `^(spot-[a-z0-9-]+|house-[a-z0-9-]+)$`, <= 50 chars).
+//    - Publik boleh `get` dokumen dengan `boardId` valid (`list` ditolak).
+//    - Non-admin login (saat Circuit Breaker tidak aktif) boleh `create` (tepat 1 entri milik sendiri) atau
+//      `update` untuk FIFO append (maks 15 entri, anti-beruntun oleh UID sama, entri lama imutabel) atau
+//      menghapus tepat 1 entri miliknya sendiri.
+//    - Admin terverifikasi boleh `create`, `update`, dan `delete` untuk moderasi.
+//    - Fields (tepat 3 field, tanpa PII sensitif):
+//      - boardId: string (required, immutable, == document ID)
+//      - entries: list (required, maks 15 map; tiap entri tepat 5 field:
+//          id: string 1..64,
+//          uid: string 1..128,
+//          authorName: string 1..40,
+//          message: string 1..120,
+//          createdAt: int | float > 0)
 //      - updatedAt: timestamp (required, saat create & update == request.time)
 //
 // ===============================================================
@@ -81,6 +115,51 @@ service cloud.firestore {
         ];
     }
 
+    // Evaluasi status trip dari peta data `system_config/limits` (dipanggil setelah single `get()`).
+    function isLimitsConfigTripped(cfg) {
+      return cfg is map && (
+        ('manualEmergencyReadOnly' in cfg && cfg.manualEmergencyReadOnly == true) ||
+        (
+          'observedDayId' in cfg &&
+          cfg.observedDayId is int &&
+          cfg.observedDayId == int(request.time.toMillis() / 86400000) &&
+          'tripThresholdPercent' in cfg &&
+          cfg.tripThresholdPercent is int &&
+          (
+            (
+              'dailyReadBudget' in cfg &&
+              'observedReadsToday' in cfg &&
+              cfg.dailyReadBudget is int &&
+              cfg.observedReadsToday is int &&
+              cfg.dailyReadBudget > 0 &&
+              cfg.observedReadsToday * 100 >= cfg.dailyReadBudget * cfg.tripThresholdPercent
+            ) ||
+            (
+              'dailyWriteBudget' in cfg &&
+              'observedWritesToday' in cfg &&
+              cfg.dailyWriteBudget is int &&
+              cfg.observedWritesToday is int &&
+              cfg.dailyWriteBudget > 0 &&
+              cfg.observedWritesToday * 100 >= cfg.dailyWriteBudget * cfg.tripThresholdPercent
+            )
+          )
+        )
+      );
+    }
+
+    // Global Circuit Breaker 80% (Fase v1.5c):
+    // Mengembalikan `true` jika `system_config/limits` ada dan dalam mode read-only darurat
+    // atau kuota baca/tulis harian UTC hari ini telah mencapai ambang batas `tripThresholdPercent`%.
+    function isCircuitBreakerTripped() {
+      return exists(/databases/$(database)/documents/system_config/limits) &&
+        isLimitsConfigTripped(get(/databases/$(database)/documents/system_config/limits).data);
+    }
+
+    // Cek `isVerifiedAdmin()` lebih dulu untuk menghindari `get()` yang tidak perlu bagi Admin.
+    function isWriteAllowedByCircuitBreaker() {
+      return isVerifiedAdmin() || !isCircuitBreakerTripped();
+    }
+
     // ===============================================================
     // 1. Koleksi Utama Rumah
     // ===============================================================
@@ -90,13 +169,15 @@ service cloud.firestore {
                   || resource.data.isPublic == true
                   || (request.auth != null && request.auth.uid == resource.data.ownerId);
 
-      // Hanya user login yang boleh membuat rumah atas namanya sendiri
+      // Hanya user login yang boleh membuat rumah atas namanya sendiri (diblokir saat Circuit Breaker aktif, kecuali Admin)
       allow create: if request.auth != null
-                    && request.resource.data.ownerId == request.auth.uid;
+                    && request.resource.data.ownerId == request.auth.uid
+                    && isWriteAllowedByCircuitBreaker();
 
-      // Hanya pemilik asli yang boleh mengubah atau menghapus
+      // Hanya pemilik asli yang boleh mengubah atau menghapus (diblokir saat Circuit Breaker aktif, kecuali Admin)
       allow update, delete: if request.auth != null
-                            && resource.data.ownerId == request.auth.uid;
+                            && resource.data.ownerId == request.auth.uid
+                            && isWriteAllowedByCircuitBreaker();
 
       // Sub-koleksi Kamar Privat (Terkunci HANYA untuk pemilik rumah)
       match /private_rooms/{roomId} {
@@ -171,16 +252,19 @@ service cloud.firestore {
         allow read: if isParentHouseOwner();
 
         allow create: if isParentHouseOwner()
-          && isValidPrivateRoom(request.resource.data, roomId);
+          && isValidPrivateRoom(request.resource.data, roomId)
+          && isWriteAllowedByCircuitBreaker();
 
         allow update: if isParentHouseOwner()
           && resource.data.ownerId == request.auth.uid
           && request.resource.data.ownerId == resource.data.ownerId
           && request.resource.data.roomId == resource.data.roomId
-          && isValidPrivateRoom(request.resource.data, roomId);
+          && isValidPrivateRoom(request.resource.data, roomId)
+          && isWriteAllowedByCircuitBreaker();
 
         allow delete: if isParentHouseOwner()
-          && resource.data.ownerId == request.auth.uid;
+          && resource.data.ownerId == request.auth.uid
+          && isWriteAllowedByCircuitBreaker();
       }
     }
 
@@ -245,13 +329,16 @@ service cloud.firestore {
       allow list: if false;
 
       allow create: if isOwner(userId) &&
-        isValidUserPinsDoc(request.resource.data, userId);
+        isValidUserPinsDoc(request.resource.data, userId) &&
+        isWriteAllowedByCircuitBreaker();
 
       allow update: if isOwner(userId) &&
         uidNotModified() &&
-        isValidUserPinsDoc(request.resource.data, userId);
+        isValidUserPinsDoc(request.resource.data, userId) &&
+        isWriteAllowedByCircuitBreaker();
 
-      allow delete: if isOwner(userId);
+      allow delete: if isOwner(userId) &&
+        isWriteAllowedByCircuitBreaker();
     }
 
     // ===============================================================
@@ -330,7 +417,8 @@ service cloud.firestore {
         ) &&
         request.resource.data.tier == 'default' &&
         request.resource.data.customMaxHouses == null &&
-        request.resource.data.createdAt == request.time;
+        request.resource.data.createdAt == request.time &&
+        isWriteAllowedByCircuitBreaker();
 
       // Perubahan Tier & Custom Limit Rumah: HANYA Admin terverifikasi, field identitas wajib imutabel
       allow update: if isVerifiedAdmin() &&
@@ -350,12 +438,13 @@ service cloud.firestore {
     }
 
     // ===============================================================
-    // 4. Koleksi Konfigurasi Global Sistem (system_config/{docId} — Fase v1.5b)
-    //    - Khusus dokumen tunggal `system_config/featured` (Rumah Demo, Link Bantuan, Pemenang Spotlight 27 Jam).
-    //    - Publik (termasuk pengunjung tanpa login) boleh `get` dokumen `featured`; `list` selalu ditolak.
-    //    - Admin terverifikasi boleh `create`, `update` (dengan validator ketat), dan `delete`.
-    //    - User login non-admin boleh `update` terbatas pada `featured` HANYA untuk mengklaim
-    //      spotlight pemenang siklus 27 jam (`canClaimCycleWinner()`).
+    // 4. Koleksi Konfigurasi Global Sistem (system_config/{docId} — Fase v1.5c)
+    //    - Khusus dokumen tunggal `system_config/featured` (Rumah Demo, Link Bantuan, Spotlight 27 Jam)
+    //      dan `system_config/limits` (Global Circuit Breaker 80%).
+    //    - Publik (termasuk pengunjung tanpa login) boleh `get` dokumen `featured` atau `limits`; `list` selalu ditolak.
+    //    - Admin terverifikasi boleh `create`, `update` (dengan validator ketat), dan `delete` pada keduanya.
+    //    - User login non-admin (saat Circuit Breaker tidak aktif) boleh `update` terbatas pada `featured`
+    //      HANYA untuk mengklaim spotlight pemenang siklus 27 jam (`canClaimCycleWinner()`).
     // ===============================================================
     match /system_config/{docId} {
       function isValidFeaturedWinner(w) {
@@ -464,6 +553,51 @@ service cloud.firestore {
           get(/databases/$(database)/documents/rumah_users/$(houseSlug)).data.ownerId == request.auth.uid;
       }
 
+      // Domain Validator utama untuk `system_config/limits` (WAJIB dipanggil di create maupun update)
+      function isValidLimitsConfig(data) {
+        return data.keys().hasAll([
+            'dailyReadBudget',
+            'dailyWriteBudget',
+            'tripThresholdPercent',
+            'observedReadsToday',
+            'observedWritesToday',
+            'observedDayId',
+            'manualEmergencyReadOnly',
+            'updatedAt'
+          ]) &&
+          data.keys().hasOnly([
+            'dailyReadBudget',
+            'dailyWriteBudget',
+            'tripThresholdPercent',
+            'observedReadsToday',
+            'observedWritesToday',
+            'observedDayId',
+            'manualEmergencyReadOnly',
+            'updatedAt'
+          ]) &&
+          data.dailyReadBudget is int &&
+          data.dailyReadBudget >= 100 &&
+          data.dailyReadBudget <= 50000000 &&
+          data.dailyWriteBudget is int &&
+          data.dailyWriteBudget >= 100 &&
+          data.dailyWriteBudget <= 20000000 &&
+          data.tripThresholdPercent is int &&
+          data.tripThresholdPercent >= 50 &&
+          data.tripThresholdPercent <= 100 &&
+          data.observedReadsToday is int &&
+          data.observedReadsToday >= 0 &&
+          data.observedReadsToday <= 50000000 &&
+          data.observedWritesToday is int &&
+          data.observedWritesToday >= 0 &&
+          data.observedWritesToday <= 20000000 &&
+          data.observedDayId is int &&
+          data.observedDayId >= 0 &&
+          data.observedDayId <= 1000000 &&
+          data.manualEmergencyReadOnly is bool &&
+          data.updatedAt is timestamp &&
+          data.updatedAt == request.time;
+      }
+
       // Validasi klaim pemenang siklus Treasure Hunt 27 jam (97.200.000 ms) oleh user login non-admin
       function canClaimCycleWinner() {
         return isAuthenticated() &&
@@ -482,33 +616,175 @@ service cloud.firestore {
           // Siklus & waktu kedaluwarsa wajib cocok persis dengan waktu server (siklus 27 jam)
           request.resource.data.winner.cycleId == int(request.time.toMillis() / 97200000) &&
           request.resource.data.winner.expiresAt == (request.resource.data.winner.cycleId + 1) * 97200000 &&
+          // Wajib tidak sedang dalam status Global Circuit Breaker tripped
+          !isCircuitBreakerTripped() &&
           // Rumah yang diklaim wajib ada, berstatus publik, dan dimiliki oleh user yang sedang login
           isClaimableHouse(request.resource.data.winner.houseSlug);
       }
 
-      // Pengunjung publik (termasuk non-login) boleh membaca dokumen tunggal `featured`
-      allow get: if docId == 'featured';
+      // Pengunjung publik (termasuk non-login) boleh membaca dokumen tunggal `featured` atau `limits`
+      allow get: if docId == 'featured' || docId == 'limits';
 
       // Dilarang mendaftar seluruh dokumen di koleksi system_config
       allow list: if false;
 
-      // Hanya Admin terverifikasi yang dapat membuat dokumen `featured` dengan skema ketat
-      allow create: if isVerifiedAdmin() &&
+      // Hanya Admin terverifikasi yang dapat membuat dokumen `featured` atau `limits` dengan skema ketat
+      allow create: if (
         docId == 'featured' &&
-        isValidFeaturedConfig(request.resource.data);
-
-      // Admin terverifikasi boleh update penuh `featured`, atau user login non-admin mengklaim pemenang siklus
-      allow update: if docId == 'featured' && (
-        (isVerifiedAdmin() && isValidFeaturedConfig(request.resource.data)) ||
-        canClaimCycleWinner()
+        isVerifiedAdmin() &&
+        isValidFeaturedConfig(request.resource.data)
+      ) || (
+        docId == 'limits' &&
+        isVerifiedAdmin() &&
+        isValidLimitsConfig(request.resource.data)
       );
 
-      // Hanya Admin terverifikasi yang dapat menghapus `featured`
-      allow delete: if isVerifiedAdmin() && docId == 'featured';
+      // Admin terverifikasi boleh update penuh `featured`/`limits`, atau user login non-admin mengklaim pemenang siklus
+      allow update: if (
+        docId == 'featured' && (
+          (isVerifiedAdmin() && isValidFeaturedConfig(request.resource.data)) ||
+          canClaimCycleWinner()
+        )
+      ) || (
+        docId == 'limits' &&
+        isVerifiedAdmin() &&
+        isValidLimitsConfig(request.resource.data)
+      );
+
+      // Hanya Admin terverifikasi yang dapat menghapus `featured` atau `limits`
+      allow delete: if isVerifiedAdmin() && (docId == 'featured' || docId == 'limits');
     }
 
     // ===============================================================
-    // 5. Tolak semua akses ke koleksi lain secara default (Default Deny)
+    // 5. Koleksi Papan Jejak Publik FIFO (public_footprints/{boardId} — Fase v1.5c)
+    //    - 1 dokumen per spot (`spot-...`) atau rumah (`house-...`), maks 15 entri FIFO, tanpa PII sensitif.
+    //    - Publik boleh `get` dokumen dengan `boardId` valid; `list` selalu ditolak.
+    //    - User login non-admin (saat Circuit Breaker tidak aktif) boleh:
+    //      - `create`: tepat 1 entri milik sendiri (`entries[0].uid == request.auth.uid`).
+    //      - `update`: FIFO append 1 entri milik sendiri (maks 15, anti-beruntun UID sama,
+    //        entri lama tidak boleh diubah) ATAU menghapus tepat 1 entri miliknya sendiri.
+    //    - Admin terverifikasi boleh `create`, `update`, dan `delete` untuk moderasi.
+    // ===============================================================
+    match /public_footprints/{boardId} {
+      function isValidBoardId(id) {
+        return id is string &&
+          id.size() >= 1 &&
+          id.size() <= 50 &&
+          id.matches('^(spot-[a-z0-9-]+|house-[a-z0-9-]+)$');
+      }
+
+      function isValidFootprintEntry(e) {
+        return e is map &&
+          e.keys().hasAll(['id', 'uid', 'authorName', 'message', 'createdAt']) &&
+          e.keys().hasOnly(['id', 'uid', 'authorName', 'message', 'createdAt']) &&
+          e.id is string && e.id.size() >= 1 && e.id.size() <= 64 &&
+          e.uid is string && e.uid.size() >= 1 && e.uid.size() <= 128 &&
+          e.authorName is string && e.authorName.size() >= 1 && e.authorName.size() <= 40 &&
+          e.message is string && e.message.size() >= 1 && e.message.size() <= 120 &&
+          (e.createdAt is int || e.createdAt is float) && e.createdAt > 0;
+      }
+
+      function isValidAdminFootprintEntries(entries) {
+        return entries.size() == 0 || (
+          isValidFootprintEntry(entries[0]) &&
+          (entries.size() == 1 || isValidFootprintEntry(entries[entries.size() - 1]))
+        );
+      }
+
+      // Domain Validator utama (WAJIB dipanggil di create maupun update)
+      function isValidFootprintsDoc(data, id) {
+        return data.keys().hasAll(['boardId', 'entries', 'updatedAt']) &&
+          data.keys().hasOnly(['boardId', 'entries', 'updatedAt']) &&
+          data.boardId is string &&
+          data.boardId == id &&
+          data.entries is list &&
+          data.entries.size() <= 15 &&
+          data.updatedAt is timestamp &&
+          data.updatedAt == request.time;
+      }
+
+      // Case A: Non-admin FIFO append (tidak boleh ubah entri lama, maks 15, anti-beruntun oleh UID sama)
+      function isValidNonAdminFootprintAppend(oldList, newList) {
+        return oldList is list &&
+          newList is list &&
+          newList.size() >= 1 &&
+          newList.size() <= 15 &&
+          isValidFootprintEntry(newList[newList.size() - 1]) &&
+          newList[newList.size() - 1].uid == request.auth.uid &&
+          (
+            oldList.size() == 0 ||
+            !(oldList[oldList.size() - 1] is map) ||
+            !('uid' in oldList[oldList.size() - 1]) ||
+            oldList[oldList.size() - 1].uid != request.auth.uid
+          ) &&
+          (
+            (oldList.size() == 0 && newList.size() == 1) ||
+            (
+              oldList.size() > 0 &&
+              oldList.size() < 15 &&
+              newList.size() == oldList.size() + 1 &&
+              newList[0 : oldList.size()] == oldList
+            ) ||
+            (
+              oldList.size() == 15 &&
+              newList.size() == 15 &&
+              newList[0 : 14] == oldList[1 : 15]
+            )
+          );
+      }
+
+      function isValidOwnFootprintDiff(oldList, newList) {
+        let removed = oldList.removeAll(newList);
+        let added = newList.removeAll(oldList);
+        return removed.size() == 1 &&
+          added.size() == 0 &&
+          removed[0] is map &&
+          'uid' in removed[0] &&
+          removed[0].uid == request.auth.uid;
+      }
+
+      // Case B: Non-admin menghapus TEPAT 1 entri miliknya sendiri (tidak boleh tambah/ubah entri lain)
+      function isValidNonAdminOwnFootprintDelete(oldList, newList) {
+        return oldList is list &&
+          newList is list &&
+          oldList.size() >= 1 &&
+          newList.size() == oldList.size() - 1 &&
+          isValidOwnFootprintDiff(oldList, newList);
+      }
+
+      allow get: if isValidBoardId(boardId);
+      allow list: if false;
+
+      allow create: if isValidBoardId(boardId) &&
+        isValidFootprintsDoc(request.resource.data, boardId) && (
+          (isVerifiedAdmin() && isValidAdminFootprintEntries(request.resource.data.entries)) ||
+          (
+            isAuthenticated() &&
+            !isCircuitBreakerTripped() &&
+            request.resource.data.entries.size() == 1 &&
+            isValidFootprintEntry(request.resource.data.entries[0]) &&
+            request.resource.data.entries[0].uid == request.auth.uid
+          )
+        );
+
+      allow update: if isValidBoardId(boardId) &&
+        isValidFootprintsDoc(request.resource.data, boardId) && (
+          (isVerifiedAdmin() && isValidAdminFootprintEntries(request.resource.data.entries)) ||
+          (
+            isAuthenticated() &&
+            !isCircuitBreakerTripped() &&
+            'entries' in resource.data && (
+              isValidNonAdminFootprintAppend(resource.data.entries, request.resource.data.entries) ||
+              isValidNonAdminOwnFootprintDelete(resource.data.entries, request.resource.data.entries)
+            )
+          )
+        );
+
+      allow delete: if isVerifiedAdmin() && isValidBoardId(boardId);
+    }
+
+    // ===============================================================
+    // 6. Tolak semua akses ke koleksi lain secara default (Default Deny)
     // ===============================================================
     match /{document=**} {
       allow read, write: if false;

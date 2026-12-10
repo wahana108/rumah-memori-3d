@@ -66,13 +66,37 @@ export const DEFAULT_LIMITS = Object.freeze({
   allowDirectFileUpload: false,
   maxModelSizeMB: 3,
 
-  // Proteksi interaksi publik masa depan (Buku Tamu / Komentar)
+  // Proteksi interaksi publik (Jejak Publik FIFO — Fase v1.5c)
   commentCooldownSeconds: 60,
   maxCommentsPerHouse: 50,
   maxCommentsPerUserPerHouse: 3,
+  maxFootprintsPerBoard: 15,
+  maxFootprintAuthorLength: 40,
+  maxFootprintMessageLength: 120,
+  maxFootprintSendsPerDay: 2,
 
-  // Global Circuit Breaker (Mode Darurat Read-Only sisi klien / persiapan v1.5)
+  // Penjaga Runaway Lokal Per Browser (non-admin harian)
+  maxLocalDailyReadsPerDevice: 250,
+  maxLocalDailyWritesPerDevice: 40,
+
+  // Global Circuit Breaker (Mode Darurat Read-Only)
   readOnlyEmergencyMode: false,
+});
+
+export const UTC_DAY_MS = 86400000;
+
+export const CIRCUIT_BREAKER_MESSAGE =
+  'Mode Hemat Kuota sedang aktif sementara. Anda tetap dapat menjelajahi dunia 3D.';
+
+export const DEFAULT_SYSTEM_LIMITS = Object.freeze({
+  dailyReadBudget: 50000,
+  dailyWriteBudget: 20000,
+  tripThresholdPercent: 80,
+  observedReadsToday: 0,
+  observedWritesToday: 0,
+  observedDayId: 0,
+  manualEmergencyReadOnly: false,
+  updatedAt: null,
 });
 
 export const LIMITS = { ...DEFAULT_LIMITS };
@@ -235,15 +259,195 @@ export function resolveUserTier(user, profileOrTier = null) {
 }
 
 /**
- * Mengaktifkan atau mematikan Mode Darurat Read-Only (Circuit Breaker lokal sesi).
- * Saat aktif, seluruh operasi Write ke Firestore ditahan oleh `assertWritesAllowed()`.
+ * Mengaktifkan atau mematikan Mode Darurat Read-Only (Global Circuit Breaker).
  * @param {boolean} enabled
  */
 export function setReadOnlyEmergencyMode(enabled) {
   LIMITS.readOnlyEmergencyMode = Boolean(enabled);
+  activeGlobalLimits = {
+    ...activeGlobalLimits,
+    manualEmergencyReadOnly: Boolean(enabled),
+  };
   return LIMITS.readOnlyEmergencyMode;
 }
 
 export function isReadOnlyEmergencyMode() {
-  return Boolean(LIMITS.readOnlyEmergencyMode);
+  return isGlobalBreakerTripped();
+}
+
+// ============================================================================
+// GLOBAL CIRCUIT BREAKER 80% (`system_config/limits`) & PENJAGA RUNAWAY LOKAL
+// ============================================================================
+
+const LOCAL_DEVICE_QUOTA_KEY = 'rumah_memori_local_quota_v1';
+
+let activeAuthUser = null;
+let activeGlobalLimits = { ...DEFAULT_SYSTEM_LIMITS };
+
+export function getCurrentUtcDayId(nowMs = Date.now()) {
+  return Math.floor(nowMs / UTC_DAY_MS);
+}
+
+/**
+ * Menyimpan referensi user login aktif agar seluruh pengecekan Circuit Breaker
+ * otomatis memberi pengecualian penuh kepada Admin terdaftar.
+ */
+export function setActiveAuthUser(user) {
+  activeAuthUser = user || null;
+}
+
+export function getActiveAuthUser() {
+  return activeAuthUser;
+}
+
+export function isActiveUserAdmin(userOverride = null) {
+  const targetUser = userOverride !== null ? userOverride : activeAuthUser;
+  const email = getUserPrimaryEmail(targetUser);
+  return Boolean(email && isAdminEmail(email));
+}
+
+function clampInt(val, fallback, min, max) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return fallback;
+  const intVal = Math.trunc(num);
+  return Math.max(min, Math.min(max, intVal));
+}
+
+export function normalizeSystemLimitsConfig(raw = {}) {
+  return {
+    dailyReadBudget: clampInt(raw?.dailyReadBudget, DEFAULT_SYSTEM_LIMITS.dailyReadBudget, 100, 50000000),
+    dailyWriteBudget: clampInt(raw?.dailyWriteBudget, DEFAULT_SYSTEM_LIMITS.dailyWriteBudget, 100, 20000000),
+    tripThresholdPercent: clampInt(raw?.tripThresholdPercent, DEFAULT_SYSTEM_LIMITS.tripThresholdPercent, 50, 100),
+    observedReadsToday: clampInt(raw?.observedReadsToday, 0, 0, 50000000),
+    observedWritesToday: clampInt(raw?.observedWritesToday, 0, 0, 20000000),
+    observedDayId: clampInt(raw?.observedDayId, 0, 0, 1000000),
+    manualEmergencyReadOnly: Boolean(raw?.manualEmergencyReadOnly),
+    updatedAt: raw?.updatedAt || null,
+  };
+}
+
+export function setGlobalLimitsConfig(raw) {
+  activeGlobalLimits = normalizeSystemLimitsConfig(raw);
+  LIMITS.readOnlyEmergencyMode = isGlobalBreakerTripped(activeGlobalLimits);
+  return getGlobalLimitsConfig();
+}
+
+export function getGlobalLimitsConfig() {
+  return { ...activeGlobalLimits };
+}
+
+export function getEffectiveObservedUsage(cfg = activeGlobalLimits, nowMs = Date.now()) {
+  const todayUtc = getCurrentUtcDayId(nowMs);
+  const isToday = cfg.observedDayId === todayUtc;
+  return {
+    todayUtc,
+    isToday,
+    reads: isToday ? cfg.observedReadsToday : 0,
+    writes: isToday ? cfg.observedWritesToday : 0,
+  };
+}
+
+/**
+ * Mengecek apakah Global Circuit Breaker sedang aktif (manual ATAU >= ambang % budget harian UTC).
+ */
+export function isGlobalBreakerTripped(cfg = activeGlobalLimits, nowMs = Date.now()) {
+  if (!cfg) return false;
+  if (cfg.manualEmergencyReadOnly === true) return true;
+  const { isToday, reads, writes } = getEffectiveObservedUsage(cfg, nowMs);
+  if (!isToday) return false;
+
+  const readTripped =
+    cfg.dailyReadBudget > 0 && reads * 100 >= cfg.dailyReadBudget * cfg.tripThresholdPercent;
+  const writeTripped =
+    cfg.dailyWriteBudget > 0 && writes * 100 >= cfg.dailyWriteBudget * cfg.tripThresholdPercent;
+  return readTripped || writeTripped;
+}
+
+/**
+ * Penjaga Runaway Lokal Per Browser (`localStorage` harian UTC) untuk mencegah spam/loop klien tunggal.
+ */
+export function getLocalDeviceDailyUsage(nowMs = Date.now()) {
+  const dayId = getCurrentUtcDayId(nowMs);
+  const empty = { dayId, reads: 0, writes: 0 };
+  if (typeof window === 'undefined' || !window.localStorage) return empty;
+
+  try {
+    const raw = window.localStorage.getItem(LOCAL_DEVICE_QUOTA_KEY);
+    if (!raw) return empty;
+    const parsed = JSON.parse(raw);
+    if (!parsed || Number(parsed.dayId) !== dayId) {
+      window.localStorage.setItem(LOCAL_DEVICE_QUOTA_KEY, JSON.stringify(empty));
+      return empty;
+    }
+    return {
+      dayId,
+      reads: Math.max(0, Number.parseInt(parsed.reads, 10) || 0),
+      writes: Math.max(0, Number.parseInt(parsed.writes, 10) || 0),
+    };
+  } catch {
+    return empty;
+  }
+}
+
+export function recordLocalDeviceUsage({ reads = 0, writes = 0 } = {}, nowMs = Date.now()) {
+  const current = getLocalDeviceDailyUsage(nowMs);
+  const next = {
+    dayId: current.dayId,
+    reads: current.reads + Math.max(0, Math.trunc(Number(reads) || 0)),
+    writes: current.writes + Math.max(0, Math.trunc(Number(writes) || 0)),
+  };
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      window.localStorage.setItem(LOCAL_DEVICE_QUOTA_KEY, JSON.stringify(next));
+    } catch {
+      // Abaikan bila localStorage tidak tersedia
+    }
+  }
+  return next;
+}
+
+export function isLocalRunawayReadsTripped(nowMs = Date.now()) {
+  return getLocalDeviceDailyUsage(nowMs).reads >= LIMITS.maxLocalDailyReadsPerDevice;
+}
+
+export function isLocalRunawayWritesTripped(nowMs = Date.now()) {
+  return getLocalDeviceDailyUsage(nowMs).writes >= LIMITS.maxLocalDailyWritesPerDevice;
+}
+
+/**
+ * Mengembalikan ringkasan lengkap status Global Circuit Breaker + Runaway Guard untuk HUD, Store, & Panel Admin.
+ */
+export function getCircuitBreakerStatus(userOverride = null, nowMs = Date.now()) {
+  const cfg = activeGlobalLimits;
+  const isAdmin = isActiveUserAdmin(userOverride);
+  const { todayUtc, isToday, reads, writes } = getEffectiveObservedUsage(cfg, nowMs);
+
+  const readPercent = cfg.dailyReadBudget > 0 ? Math.min(999, Math.round((reads / cfg.dailyReadBudget) * 100)) : 0;
+  const writePercent = cfg.dailyWriteBudget > 0 ? Math.min(999, Math.round((writes / cfg.dailyWriteBudget) * 100)) : 0;
+  const readTripped = isToday && cfg.dailyReadBudget > 0 && reads * 100 >= cfg.dailyReadBudget * cfg.tripThresholdPercent;
+  const writeTripped = isToday && cfg.dailyWriteBudget > 0 && writes * 100 >= cfg.dailyWriteBudget * cfg.tripThresholdPercent;
+  const globalTripped = Boolean(cfg.manualEmergencyReadOnly || readTripped || writeTripped);
+
+  const localUsage = getLocalDeviceDailyUsage(nowMs);
+  const localReadsTripped = localUsage.reads >= LIMITS.maxLocalDailyReadsPerDevice;
+  const localWritesTripped = localUsage.writes >= LIMITS.maxLocalDailyWritesPerDevice;
+
+  return {
+    config: { ...cfg },
+    todayUtc,
+    isAdmin,
+    globalTripped,
+    manualEmergency: Boolean(cfg.manualEmergencyReadOnly),
+    readTripped,
+    writeTripped,
+    observedReads: reads,
+    observedWrites: writes,
+    readPercent,
+    writePercent,
+    localUsage,
+    localReadsTripped,
+    localWritesTripped,
+    writesBlockedForUser: !isAdmin && (globalTripped || localWritesTripped),
+    readsBlockedForUser: !isAdmin && (globalTripped || localReadsTripped),
+  };
 }

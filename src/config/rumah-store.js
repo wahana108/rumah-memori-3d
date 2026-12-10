@@ -22,15 +22,25 @@ import {
 } from 'firebase/firestore';
 import { db, isFirebaseConfigured } from './firebase.js';
 import {
+  CIRCUIT_BREAKER_MESSAGE,
+  DEFAULT_SYSTEM_LIMITS,
   LIMITS,
   USER_TIERS,
   clearActiveUserProfile,
+  getCurrentUtcDayId,
+  getGlobalLimitsConfig,
   getUserPrimaryEmail,
+  isActiveUserAdmin,
   isAdminEmail,
-  isReadOnlyEmergencyMode,
+  isGlobalBreakerTripped,
+  isLocalRunawayReadsTripped,
+  isLocalRunawayWritesTripped,
   normalizeCustomMaxHouses,
+  normalizeSystemLimitsConfig,
+  recordLocalDeviceUsage,
   resolveUserTier,
   setActiveUserProfile,
+  setGlobalLimitsConfig,
 } from './limits.js';
 import { ECOSYSTEM_LINKS, buildFallbackDemoSlots } from './demo-data.js';
 import {
@@ -51,6 +61,8 @@ export const USER_PINS_COLLECTION = 'user_pins';
 export const USER_PROFILES_COLLECTION = 'user_profiles';
 export const SYSTEM_CONFIG_COLLECTION = 'system_config';
 export const FEATURED_CONFIG_DOC_ID = 'featured';
+export const LIMITS_CONFIG_DOC_ID = 'limits';
+export const PUBLIC_FOOTPRINTS_COLLECTION = 'public_footprints';
 
 export const HORIZON_PORTAL_META = Object.freeze({
   'balon-portal': {
@@ -574,10 +586,17 @@ function assertFirestoreReady() {
   }
 }
 
-function assertWritesAllowed() {
-  if (isReadOnlyEmergencyMode()) {
+function assertWritesAllowed(userOverride = null) {
+  // Admin terdaftar selalu memiliki akses penuh (termasuk mematikan mode darurat / menaikkan kapasitas)
+  if (isActiveUserAdmin(userOverride)) {
+    return;
+  }
+  if (isGlobalBreakerTripped()) {
+    throw new Error(CIRCUIT_BREAKER_MESSAGE);
+  }
+  if (isLocalRunawayWritesTripped()) {
     throw new Error(
-      'Mode Darurat Read-Only (Circuit Breaker) sedang aktif. Operasi simpan/tulis ke Firestore ditahan sementara.'
+      `Batas aman aktivitas tulis harian perangkat Anda (${LIMITS.maxLocalDailyWritesPerDevice}/hari) telah tercapai. Anda tetap dapat menjelajahi dunia 3D.`
     );
   }
 }
@@ -590,10 +609,12 @@ const sessionQuotaMetrics = {
 
 function trackRead(count = 1) {
   sessionQuotaMetrics.reads += count;
+  recordLocalDeviceUsage({ reads: count });
 }
 
 function trackWrite(count = 1) {
   sessionQuotaMetrics.writes += count;
+  recordLocalDeviceUsage({ writes: count });
 }
 
 export function getSessionQuotaMetrics() {
@@ -715,7 +736,16 @@ export function getCachedPublicHousesByTheme(themeId) {
  */
 export async function fetchPublicHouses({ forceRefresh = false } = {}) {
   if (!forceRefresh && Array.isArray(publicHousesCache)) {
-    return { houses: publicHousesCache, fromCache: true };
+    return { houses: publicHousesCache, fromCache: true, breakerActive: false };
+  }
+
+  // Saat Global Circuit Breaker atau penjaga runaway lokal aktif pada non-admin, tahan query daftar berat
+  if (!isActiveUserAdmin() && (isGlobalBreakerTripped() || isLocalRunawayReadsTripped())) {
+    return {
+      houses: Array.isArray(publicHousesCache) ? publicHousesCache : [],
+      fromCache: true,
+      breakerActive: true,
+    };
   }
 
   assertFirestoreReady();
@@ -730,7 +760,7 @@ export async function fetchPublicHouses({ forceRefresh = false } = {}) {
   const houses = snap.docs.map((d) => normalizeHouseDoc(d.id, d.data()));
   publicHousesCache = houses;
 
-  return { houses, fromCache: false };
+  return { houses, fromCache: false, breakerActive: false };
 }
 
 /**
@@ -750,6 +780,22 @@ export async function searchPublicHouses(keyword) {
 
   if (publicSearchCache.has(cleanQ)) {
     return { houses: publicSearchCache.get(cleanQ), fromCache: true, mode: 'search-cache' };
+  }
+
+  // Saat Circuit Breaker aktif bagi non-admin, lakukan filter lokal dari cache tanpa query Firestore baru
+  if (!isActiveUserAdmin() && (isGlobalBreakerTripped() || isLocalRunawayReadsTripped())) {
+    const localHits = Array.isArray(publicHousesCache)
+      ? publicHousesCache.filter((h) => {
+          const haystack = `${h.nama || ''} ${h.slug || ''} ${h.ownerName || ''}`.toLowerCase();
+          return haystack.includes(cleanQ);
+        })
+      : [];
+    return {
+      houses: localHits.slice(0, LIMITS.maxPublicExploreItems),
+      fromCache: true,
+      mode: 'cache-fallback',
+      breakerActive: true,
+    };
   }
 
   // Pastikan daftar cache awal tersedia sebagai cadangan filter lokal untuk rumah lama
@@ -1958,8 +2004,8 @@ export async function syncUserProfileOnce(user, { forceRefresh = false } = {}) {
     return profile;
   }
 
-  // Jika Mode Darurat Read-Only aktif, kembalikan fallback lokal tanpa memaksa Write
-  if (isReadOnlyEmergencyMode()) {
+  // Jika Global Circuit Breaker / Runaway lokal aktif bagi non-admin, kembalikan fallback lokal tanpa Write
+  if (!isActiveUserAdmin(user) && (isGlobalBreakerTripped() || isLocalRunawayWritesTripped())) {
     const fallbackProfile = normalizeUserProfileDoc(user.uid, {
       uid: user.uid,
       email,
@@ -2408,4 +2454,390 @@ export async function claimCycleWinner(user, { cycleId, cycleEndMs, house }) {
     },
   };
   return getCachedFeaturedConfig();
+}
+
+// ============================================================================
+// GLOBAL CIRCUIT BREAKER 80% (`system_config/limits` — Maks. 1x Baca/Sesi)
+// ============================================================================
+
+let systemLimitsCache = {
+  loaded: false,
+  data: { ...DEFAULT_SYSTEM_LIMITS },
+};
+
+export function clearSystemLimitsCache() {
+  systemLimitsCache = { loaded: false, data: { ...DEFAULT_SYSTEM_LIMITS } };
+  setGlobalLimitsConfig(DEFAULT_SYSTEM_LIMITS);
+}
+
+/**
+ * Memuat 1 dokumen tunggal `system_config/limits` maksimal 1x per sesi lalu menyimpannya
+ * di cache memori dan menyinkronkannya ke `limits.js`.
+ */
+export async function loadSystemLimitsOnce({ forceRefresh = false } = {}) {
+  if (!forceRefresh && systemLimitsCache.loaded) {
+    return getGlobalLimitsConfig();
+  }
+
+  if (!isFirebaseConfigured() || !db) {
+    systemLimitsCache = { loaded: true, data: { ...DEFAULT_SYSTEM_LIMITS } };
+    return setGlobalLimitsConfig(DEFAULT_SYSTEM_LIMITS);
+  }
+
+  try {
+    const ref = doc(db, SYSTEM_CONFIG_COLLECTION, LIMITS_CONFIG_DOC_ID);
+    trackRead(1);
+    const snap = await getDoc(ref);
+    const normalized = snap.exists()
+      ? normalizeSystemLimitsConfig(snap.data())
+      : { ...DEFAULT_SYSTEM_LIMITS };
+    systemLimitsCache = { loaded: true, data: normalized };
+    return setGlobalLimitsConfig(normalized);
+  } catch {
+    systemLimitsCache = { loaded: true, data: { ...DEFAULT_SYSTEM_LIMITS } };
+    return setGlobalLimitsConfig(DEFAULT_SYSTEM_LIMITS);
+  }
+}
+
+/**
+ * Memperbarui dokumen global `system_config/limits` di Firestore (Khusus Admin terdaftar).
+ * Admin selalu bebas mengubah kapasitas budget, angka terpantau, atau sakelar darurat.
+ */
+export async function updateSystemLimitsConfig(user, rawPayload = {}) {
+  assertFirestoreReady();
+
+  const email = getUserPrimaryEmail(user);
+  if (!user?.uid || !isAdminEmail(email)) {
+    throw new Error('Akses ditolak: hanya Admin terdaftar yang dapat mengubah parameter Circuit Breaker.');
+  }
+
+  const dailyReadBudget = Number.parseInt(rawPayload.dailyReadBudget, 10);
+  const dailyWriteBudget = Number.parseInt(rawPayload.dailyWriteBudget, 10);
+  const tripThresholdPercent = Number.parseInt(rawPayload.tripThresholdPercent, 10);
+  const observedReadsToday = Number.parseInt(rawPayload.observedReadsToday ?? 0, 10);
+  const observedWritesToday = Number.parseInt(rawPayload.observedWritesToday ?? 0, 10);
+  const observedDayId = Number.isInteger(Number(rawPayload.observedDayId))
+    ? Math.trunc(Number(rawPayload.observedDayId))
+    : getCurrentUtcDayId();
+  const manualEmergencyReadOnly = Boolean(rawPayload.manualEmergencyReadOnly);
+
+  if (!Number.isInteger(dailyReadBudget) || dailyReadBudget < 100 || dailyReadBudget > 50000000) {
+    throw new Error('Kapasitas Baca Harian harus berupa bilangan bulat antara 100 hingga 50.000.000.');
+  }
+  if (!Number.isInteger(dailyWriteBudget) || dailyWriteBudget < 100 || dailyWriteBudget > 20000000) {
+    throw new Error('Kapasitas Tulis Harian harus berupa bilangan bulat antara 100 hingga 20.000.000.');
+  }
+  if (!Number.isInteger(tripThresholdPercent) || tripThresholdPercent < 50 || tripThresholdPercent > 100) {
+    throw new Error('Ambang Batas Trip (%) harus antara 50 hingga 100.');
+  }
+  if (!Number.isInteger(observedReadsToday) || observedReadsToday < 0 || observedReadsToday > 50000000) {
+    throw new Error('Pemakaian Baca Terpantau Hari Ini tidak valid (0..50.000.000).');
+  }
+  if (!Number.isInteger(observedWritesToday) || observedWritesToday < 0 || observedWritesToday > 20000000) {
+    throw new Error('Pemakaian Tulis Terpantau Hari Ini tidak valid (0..20.000.000).');
+  }
+
+  const payload = {
+    dailyReadBudget,
+    dailyWriteBudget,
+    tripThresholdPercent,
+    observedReadsToday,
+    observedWritesToday,
+    observedDayId,
+    manualEmergencyReadOnly,
+    updatedAt: serverTimestamp(),
+  };
+
+  const ref = doc(db, SYSTEM_CONFIG_COLLECTION, LIMITS_CONFIG_DOC_ID);
+  await setDoc(ref, payload);
+  trackWrite(1);
+
+  const normalized = normalizeSystemLimitsConfig({
+    ...payload,
+    updatedAt: Date.now(),
+  });
+  systemLimitsCache = { loaded: true, data: normalized };
+  return setGlobalLimitsConfig(normalized);
+}
+
+// ============================================================================
+// JEJAK PUBLIK FIFO (`public_footprints/{boardId}` — Lazy Load & Anti-Spam)
+// ============================================================================
+
+const FOOTPRINT_BOARD_REGEX = /^(spot-[a-z0-9-]+|house-[a-z0-9-]+)$/;
+const FOOTPRINT_DAILY_STORAGE_KEY = 'rumah_memori_footprint_daily_v1';
+
+const publicFootprintsCache = new Map(); // boardId -> entries[]
+
+export function clearPublicFootprintsCache() {
+  publicFootprintsCache.clear();
+}
+
+export function isValidFootprintBoardId(boardId) {
+  const clean = String(boardId || '').trim().toLowerCase();
+  return clean.length >= 6 && clean.length <= 50 && FOOTPRINT_BOARD_REGEX.test(clean);
+}
+
+export function buildFootprintBoardId({ spotId = '', houseSlug = '' } = {}) {
+  const cleanSpot = sanitizeSlug(spotId);
+  if (cleanSpot && cleanSpot.startsWith('spot-')) {
+    return isValidFootprintBoardId(cleanSpot) ? cleanSpot : '';
+  }
+  const cleanHouse = sanitizeSlug(houseSlug);
+  if (cleanHouse && cleanHouse !== 'demo') {
+    const id = `house-${cleanHouse}`;
+    return isValidFootprintBoardId(id) ? id : '';
+  }
+  return '';
+}
+
+export function getCachedPublicFootprints(boardId) {
+  if (!boardId || !publicFootprintsCache.has(boardId)) return null;
+  return publicFootprintsCache.get(boardId).map((item) => ({ ...item }));
+}
+
+function readDailyFootprintStore() {
+  const dayId = getCurrentUtcDayId();
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return { dayId, counts: {} };
+  }
+  try {
+    const raw = window.localStorage.getItem(FOOTPRINT_DAILY_STORAGE_KEY);
+    if (!raw) return { dayId, counts: {} };
+    const parsed = JSON.parse(raw);
+    if (!parsed || Number(parsed.dayId) !== dayId || typeof parsed.counts !== 'object') {
+      return { dayId, counts: {} };
+    }
+    return { dayId, counts: parsed.counts || {} };
+  } catch {
+    return { dayId, counts: {} };
+  }
+}
+
+export function getDailyFootprintSendCount(uid) {
+  if (!uid) return 0;
+  const store = readDailyFootprintStore();
+  return Math.max(0, Number.parseInt(store.counts?.[uid], 10) || 0);
+}
+
+function incrementDailyFootprintSendCount(uid) {
+  if (!uid || typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    const store = readDailyFootprintStore();
+    store.counts[uid] = (Number.parseInt(store.counts[uid], 10) || 0) + 1;
+    window.localStorage.setItem(FOOTPRINT_DAILY_STORAGE_KEY, JSON.stringify(store));
+  } catch {
+    // Abaikan jika localStorage dibatasi
+  }
+}
+
+function normalizeFootprintEntry(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const id = String(raw.id || '').trim().slice(0, 64);
+  const uid = String(raw.uid || '').trim().slice(0, 128);
+  const authorName = String(raw.authorName || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, LIMITS.maxFootprintAuthorLength);
+  const message = String(raw.message || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, LIMITS.maxFootprintMessageLength);
+  const createdAt = Number(raw.createdAt);
+  if (!id || !uid || !authorName || !message || !Number.isFinite(createdAt) || createdAt <= 0) {
+    return null;
+  }
+  return {
+    id,
+    uid,
+    authorName,
+    message,
+    createdAt: Math.trunc(createdAt),
+  };
+}
+
+/**
+ * Memuat 1 dokumen `public_footprints/{boardId}` secara LAZY (hanya dipanggil saat tab
+ * Jejak Publik dibuka) lalu menyimpannya di cache memori sesi (0 Read pada buka ulang).
+ */
+export async function loadPublicFootprintsOnce(boardId, { forceRefresh = false } = {}) {
+  const cleanBoardId = String(boardId || '').trim().toLowerCase();
+  if (!isValidFootprintBoardId(cleanBoardId)) {
+    return { entries: [], fromCache: true, breakerActive: false };
+  }
+
+  if (!forceRefresh && publicFootprintsCache.has(cleanBoardId)) {
+    return {
+      entries: getCachedPublicFootprints(cleanBoardId),
+      fromCache: true,
+      breakerActive: false,
+    };
+  }
+
+  if (!isActiveUserAdmin() && (isGlobalBreakerTripped() || isLocalRunawayReadsTripped())) {
+    return {
+      entries: getCachedPublicFootprints(cleanBoardId) || [],
+      fromCache: true,
+      breakerActive: true,
+    };
+  }
+
+  if (!isFirebaseConfigured() || !db) {
+    publicFootprintsCache.set(cleanBoardId, []);
+    return { entries: [], fromCache: true, breakerActive: false };
+  }
+
+  const ref = doc(db, PUBLIC_FOOTPRINTS_COLLECTION, cleanBoardId);
+  trackRead(1);
+  const snap = await getDoc(ref);
+  const rawList = snap.exists() && Array.isArray(snap.data()?.entries) ? snap.data().entries : [];
+  const entries = rawList
+    .map(normalizeFootprintEntry)
+    .filter(Boolean)
+    .slice(-LIMITS.maxFootprintsPerBoard);
+
+  publicFootprintsCache.set(cleanBoardId, entries);
+  return {
+    entries: entries.map((item) => ({ ...item })),
+    fromCache: false,
+    breakerActive: false,
+  };
+}
+
+/**
+ * Mengirim 1 catatan Jejak Publik FIFO (maks. 15 catatan; jika penuh geser 1 terlama).
+ * Menerapkan batas 2x/hari untuk non-admin & mencegah 2 pesan beruntun oleh UID sama di papan sama.
+ */
+export async function addPublicFootprint(user, boardId, rawMessage) {
+  assertFirestoreReady();
+  assertWritesAllowed(user);
+
+  if (!user?.uid) {
+    throw new Error('Silakan login dengan Google terlebih dahulu untuk meninggalkan Jejak Publik.');
+  }
+
+  const cleanBoardId = String(boardId || '').trim().toLowerCase();
+  if (!isValidFootprintBoardId(cleanBoardId)) {
+    throw new Error('ID papan Jejak Publik tidak valid.');
+  }
+
+  const isAdmin = isActiveUserAdmin(user);
+  if (!isAdmin && getDailyFootprintSendCount(user.uid) >= LIMITS.maxFootprintSendsPerDay) {
+    throw new Error(
+      `Batas kirim Jejak Publik harian Anda (${LIMITS.maxFootprintSendsPerDay}x/hari) telah tercapai. Silakan tinggalkan jejak lagi besok.`
+    );
+  }
+
+  const cleanMessage = String(rawMessage || '')
+    .replace(/[<>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleanMessage) {
+    throw new Error('Pesan Jejak Publik tidak boleh kosong.');
+  }
+  if (cleanMessage.length > LIMITS.maxFootprintMessageLength) {
+    throw new Error(`Pesan Jejak Publik maksimal ${LIMITS.maxFootprintMessageLength} karakter.`);
+  }
+
+  const cleanAuthor =
+    String(user.displayName || 'Penjelajah')
+      .replace(/[<>]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, LIMITS.maxFootprintAuthorLength) || 'Penjelajah';
+
+  // Ambil daftar terbaru di papan ini (dari cache atau 1x baca bila belum pernah dibuka)
+  const { entries: currentEntries } = await loadPublicFootprintsOnce(cleanBoardId, {
+    forceRefresh: false,
+  });
+
+  if (
+    !isAdmin &&
+    currentEntries.length > 0 &&
+    currentEntries[currentEntries.length - 1].uid === user.uid
+  ) {
+    throw new Error(
+      'Anda baru saja meninggalkan jejak terakhir di papan ini. Tunggu pengunjung lain terlebih dahulu sebelum mengirim lagi.'
+    );
+  }
+
+  const newEntry = {
+    id: `fp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    uid: user.uid,
+    authorName: cleanAuthor,
+    message: cleanMessage,
+    createdAt: Date.now(),
+  };
+
+  // FIFO maks 15 catatan: jika sudah 15, buang elemen terlama (index 0)
+  const kept =
+    currentEntries.length >= LIMITS.maxFootprintsPerBoard
+      ? currentEntries.slice(-(LIMITS.maxFootprintsPerBoard - 1))
+      : currentEntries;
+  const nextEntries = [...kept, newEntry];
+
+  const ref = doc(db, PUBLIC_FOOTPRINTS_COLLECTION, cleanBoardId);
+  try {
+    await setDoc(ref, {
+      boardId: cleanBoardId,
+      entries: nextEntries,
+      updatedAt: serverTimestamp(),
+    });
+    trackWrite(1);
+  } catch (err) {
+    if (err?.code === 'permission-denied') {
+      throw new Error(
+        'Pengiriman ditolak oleh aturan keamanan server (pastikan tidak mengirim 2x beruntun di papan yang sama dan Mode Hemat Kuota tidak aktif).'
+      );
+    }
+    throw err;
+  }
+
+  if (!isAdmin) {
+    incrementDailyFootprintSendCount(user.uid);
+  }
+  publicFootprintsCache.set(cleanBoardId, nextEntries);
+  return nextEntries.map((item) => ({ ...item }));
+}
+
+/**
+ * Menghapus 1 catatan Jejak Publik (moderasi Admin atau penghapusan catatan milik sendiri).
+ */
+export async function deletePublicFootprintEntry(user, boardId, entryId) {
+  assertFirestoreReady();
+  assertWritesAllowed(user);
+
+  if (!user?.uid) {
+    throw new Error('Silakan login terlebih dahulu.');
+  }
+
+  const cleanBoardId = String(boardId || '').trim().toLowerCase();
+  if (!isValidFootprintBoardId(cleanBoardId)) {
+    throw new Error('ID papan Jejak Publik tidak valid.');
+  }
+
+  const { entries: currentEntries } = await loadPublicFootprintsOnce(cleanBoardId, {
+    forceRefresh: false,
+  });
+  const target = currentEntries.find((item) => item.id === entryId);
+  if (!target) {
+    return currentEntries;
+  }
+
+  const isAdmin = isActiveUserAdmin(user);
+  if (!isAdmin && target.uid !== user.uid) {
+    throw new Error('Anda hanya dapat menghapus Jejak Publik milik Anda sendiri.');
+  }
+
+  const nextEntries = currentEntries.filter((item) => item.id !== entryId);
+  const ref = doc(db, PUBLIC_FOOTPRINTS_COLLECTION, cleanBoardId);
+  await setDoc(ref, {
+    boardId: cleanBoardId,
+    entries: nextEntries,
+    updatedAt: serverTimestamp(),
+  });
+  trackWrite(1);
+
+  publicFootprintsCache.set(cleanBoardId, nextEntries);
+  return nextEntries.map((item) => ({ ...item }));
 }
