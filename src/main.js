@@ -32,6 +32,11 @@ import { openModalAdmin, isModalAdminOpen } from './ui/modal-admin.js';
 import { openModalNusantara, isModalNusantaraOpen } from './ui/modal-nusantara.js';
 import { isModalYoutubeOpen } from './ui/modal-youtube.js';
 import {
+  openModalTreasureJournal,
+  openModalTreasureClaim,
+  isModalTreasureOpen,
+} from './ui/modal-treasure.js';
+import {
   openModalJelajah,
   openNeighborIslandModal,
   isModalJelajahOpen,
@@ -41,6 +46,7 @@ import {
   addLinkToHouseSlot,
   addLinkToPrivateRoom,
   addUserPersonalPin,
+  claimCycleWinner,
   clearPrivateRoomsCache,
   clearUserPinsCache,
   clearUserProfileCache,
@@ -51,7 +57,9 @@ import {
   ensureLegacyHousePublic,
   fetchHouseBySlug,
   fetchPrivateRoomLinks,
+  fetchPublicHouses,
   getCachedFeaturedConfig,
+  getCachedPublicHouses,
   getCachedUserPins,
   loadFeaturedConfigOnce,
   loadUserPinsOnce,
@@ -63,6 +71,13 @@ import {
   updateHouseRoomPrivacy,
   updateHouseTheme,
 } from './config/rumah-store.js';
+import {
+  getCurrentLocationKey,
+  loadTreasureProgress,
+  resetTreasureProgress,
+  resolveCycleHuntPlan,
+  saveTreasureProgress,
+} from './config/treasure-engine.js';
 
 const container = document.getElementById('scene-container');
 const authBarContainer = document.getElementById('auth-bar-container');
@@ -79,6 +94,8 @@ const toggleIslandIcon = document.getElementById('btn-toggle-island-icon');
 const toggleIslandLabel = document.getElementById('btn-toggle-island-label');
 const openNusantaraButton = document.getElementById('btn-open-nusantara');
 const openJelajahButton = document.getElementById('btn-open-jelajah');
+const openTreasureButton = document.getElementById('btn-open-treasure');
+const treasureBadgeEl = document.getElementById('btn-treasure-badge');
 const returnThemeButton = document.getElementById('btn-return-theme');
 const returnThemeLabel = document.getElementById('btn-return-theme-label');
 
@@ -117,6 +134,9 @@ const ICON_FULLSCREEN_EXIT =
 let currentUser = null;
 let currentHouse = createDemoHouse();
 let featuredConfig = getCachedFeaturedConfig();
+let treasureProgress = loadTreasureProgress();
+let currentHuntPlan = resolveCycleHuntPlan({ publicHouses: [], featuredConfig });
+let hasPreloadedPublicCache = false;
 let activeStage = 'building'; // 'building' | 'island' | 'spot'
 let activeSpotId = ''; // '' | 'spot-dermaga' | 'spot-kapal-selam' | 'spot-airship'
 let activeTerritoryId = 'rumah'; // 'rumah' | 'sekolah' | 'taman' | 'bengkel'
@@ -136,6 +156,7 @@ const isModalOpen = () =>
   isModalAdminOpen() ||
   isModalNusantaraOpen() ||
   isModalYoutubeOpen() ||
+  isModalTreasureOpen() ||
   isCreateHouseDialogOpen();
 
 const getActiveThemeId = () =>
@@ -224,12 +245,14 @@ const {
   updateRoomDoors,
   applyHouseTheme,
   resetThemeForIsland,
+  setTreasureDisplay: setBuildingTreasureDisplay,
   updateVisuals: updateBuildingVisuals,
 } = createHouseScene(container);
 
 function openJelajahModal() {
   openModalJelajah({
     currentSlug: currentHouse.isDemo ? '' : currentHouse.slug,
+    featuredConfig,
     onVisitHouse(slug) {
       navigateToHouseSlug(slug);
     },
@@ -299,6 +322,172 @@ const island = createIslandScene({
 // 2b. Inisialisasi Scene Terisolasi untuk 3 Spot Persinggahan 3D (0 Biaya DB, berbagi renderer)
 const spots = createSpotsScene();
 
+/**
+ * Memastikan daftar rumah publik di cache sesi terisi maksimal 1x per sesi agar
+ * penentuan target Tahap 2 & Tahap 3 tetap konsisten (0 read tambahan bila sudah ter-cache).
+ */
+async function ensurePublicHousesCachedOnce() {
+  if (hasPreloadedPublicCache) return;
+  hasPreloadedPublicCache = true;
+  try {
+    await fetchPublicHouses({ forceRefresh: false });
+    syncTreasureState();
+  } catch {
+    // Tetap berjalan lancar memakai fallback Rumah Demo + 3 Spot bila offline
+  }
+}
+
+function syncTreasureHUDAndProps() {
+  const stage = treasureProgress?.stage ?? 0;
+  if (treasureBadgeEl) {
+    treasureBadgeEl.textContent = stage >= 3 ? '✓' : `${stage}/3`;
+  }
+
+  setBuildingTreasureDisplay({ mode: 'none' });
+  spots.setTreasureDisplay({ mode: 'none' });
+
+  if (activeStage === 'island' || !currentHuntPlan) return;
+  if (activeStage === 'building' && activeTerritoryId !== 'rumah') return;
+
+  const locKey = getCurrentLocationKey({ activeStage, activeSpotId, currentHouse });
+  if (!locKey) return;
+
+  const targetSetter = activeStage === 'spot' ? spots.setTreasureDisplay : setBuildingTreasureDisplay;
+
+  // Tahap 2: Benda Anomali 3D hanya muncul jika stage === 1 & lokasi cocok target Tahap 2
+  if (stage === 1 && currentHuntPlan.stage2?.locationKey === locKey) {
+    const s2 = currentHuntPlan.stage2;
+    targetSetter({
+      mode: 'anomaly',
+      anomalyId: s2.item.id,
+      position: s2.anchor.position,
+      label: `${s2.item.emoji} ${s2.item.name} (Benda Anomali)`,
+    });
+    return;
+  }
+
+  // Tahap 3: Harta Karun 3D hanya muncul jika stage === 2 & lokasi cocok target Tahap 3
+  if (stage === 2 && currentHuntPlan.stage3?.locationKey === locKey) {
+    const s3 = currentHuntPlan.stage3;
+    targetSetter({
+      mode: 'chest',
+      position: s3.anchor.position,
+      label: '💎 Harta Karun Siklus',
+    });
+  }
+}
+
+function syncTreasureState() {
+  treasureProgress = loadTreasureProgress();
+  currentHuntPlan = resolveCycleHuntPlan({
+    publicHouses: getCachedPublicHouses(),
+    featuredConfig,
+  });
+  syncTreasureHUDAndProps();
+}
+
+function buildStage1MapCardIfMatch(slotId, { spotId = '' } = {}) {
+  syncTreasureState();
+  if (treasureProgress.stage !== 0) return null;
+
+  const s1 = currentHuntPlan?.stage1;
+  if (!s1 || s1.slotId !== slotId) return null;
+
+  const locKey = spotId
+    ? `spot:${spotId}`
+    : getCurrentLocationKey({ activeStage, activeSpotId, currentHouse });
+  if (!locKey || locKey !== s1.locationKey) return null;
+
+  return {
+    boardLabel: s1.boardLabel,
+    async onCollectMap() {
+      treasureProgress = saveTreasureProgress(1);
+      await ensurePublicHousesCachedOnce();
+      syncTreasureState();
+      showToast('🗺️ Gulungan Peta ditemukan! Petunjuk Tahap 2 kini terbuka.', 'success');
+      openModalTreasureJournal({
+        progress: treasureProgress,
+        huntPlan: currentHuntPlan,
+        featuredConfig,
+        discoveryBanner:
+          '🗺️ Gulungan Peta berhasil diambil! Ikuti petunjuk spasial di bawah untuk menemukan Benda Anomali Tahap 2.',
+        onVisitWinner(slug) {
+          navigateToHouseSlug(slug, { pushReturnHistory: true });
+        },
+      });
+    },
+  };
+}
+
+async function openTreasureJournalModal() {
+  await ensurePublicHousesCachedOnce();
+  syncTreasureState();
+  openModalTreasureJournal({
+    progress: treasureProgress,
+    huntPlan: currentHuntPlan,
+    featuredConfig,
+    onVisitWinner(slug) {
+      navigateToHouseSlug(slug, { pushReturnHistory: true });
+    },
+  });
+}
+
+function handleSelectTreasureObject(interactiveType) {
+  syncTreasureState();
+
+  if (interactiveType === 'treasure-stage2' && treasureProgress.stage === 1) {
+    const foundItem = currentHuntPlan?.stage2?.item;
+    treasureProgress = saveTreasureProgress(2);
+    syncTreasureState();
+    showToast(
+      `✨ ${foundItem?.emoji || '✨'} ${foundItem?.name || 'Benda Anomali'} ditemukan! Jejak Harta Karun terbuka.`,
+      'success'
+    );
+    openModalTreasureJournal({
+      progress: treasureProgress,
+      huntPlan: currentHuntPlan,
+      featuredConfig,
+      discoveryBanner: `✨ Anda menemukan ${foundItem?.emoji || '✨'} ${foundItem?.name || 'Benda Anomali'}! Petunjuk terakhir menuju Harta Karun Siklus kini terbuka.`,
+      onVisitWinner(slug) {
+        navigateToHouseSlug(slug, { pushReturnHistory: true });
+      },
+    });
+    return;
+  }
+
+  if (interactiveType === 'treasure-stage3' && treasureProgress.stage === 2) {
+    openModalTreasureClaim({
+      huntPlan: currentHuntPlan,
+      currentUser,
+      userHouses: authBar.getUserHouses(),
+      loadFreshFeatured: () => loadFeaturedConfigOnce({ forceRefresh: true }),
+      async onClaimWinner(chosenHouse) {
+        const updated = await claimCycleWinner(currentUser, {
+          cycleId: currentHuntPlan.cycleId,
+          cycleEndMs: currentHuntPlan.cycleEndMs,
+          house: chosenHouse,
+        });
+        featuredConfig = updated;
+        treasureProgress = saveTreasureProgress(3);
+        syncTreasureState();
+        showToast(
+          `🏆 Selamat! "${chosenHouse.nama || chosenHouse.name || chosenHouse.slug}" kini menjadi Juara Siklus!`,
+          'success'
+        );
+        return updated;
+      },
+      onCompleteWithoutWrite(fresh) {
+        if (fresh) featuredConfig = fresh;
+        treasureProgress = saveTreasureProgress(3);
+        syncTreasureState();
+      },
+      onVisitWinner(slug) {
+        navigateToHouseSlug(slug, { pushReturnHistory: true });
+      },
+    });
+  }
+}
+
 function openSpotPinBoardModal(spotId) {
   const spotCfg = getSpotConfig(spotId) || getSpotConfig(activeSpotId);
   if (!spotCfg) return;
@@ -319,6 +508,7 @@ function openSpotPinBoardModal(spotId) {
     isOwner: false,
     isSpotBoard: true,
     initialTab: 'pins',
+    treasureStage1Card: buildStage1MapCardIfMatch('papan-spot', { spotId: spotCfg.id }),
     slotMetaOverride: {
       name: spotCfg.boardTitle,
       location: spotCfg.boardLocation,
@@ -459,6 +649,7 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
 
     document.title = `${spotCfg.emoji} ${spotCfg.name} — Rumah Memori 3D`;
     syncStageUI();
+    syncTreasureState();
     return;
   }
 
@@ -538,6 +729,7 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
 
   document.title = `${identity.emblemEmoji} ${identity.nama} — Rumah Memori 3D`;
   syncStageUI();
+  syncTreasureState();
 }
 
 function setActiveStage(nextStage) {
@@ -641,6 +833,9 @@ async function maybeUpgradeLegacyPublicFlag() {
 }
 
 async function loadHouseFromUrl() {
+  // Muat 1 dokumen tunggal `system_config/featured` maks. 1x per sesi (cache memori)
+  featuredConfig = await loadFeaturedConfigOnce();
+
   const spotId = getSpotFromUrl();
   if (spotId) {
     const spotCfg = getSpotConfig(spotId);
@@ -668,9 +863,6 @@ async function loadHouseFromUrl() {
 
   const slug = getSlugFromUrl();
   demoThemeOverride = getDemoTemaFromUrl();
-
-  // Muat 1 dokumen tunggal `system_config/featured` maks. 1x per sesi (cache memori)
-  featuredConfig = await loadFeaturedConfigOnce();
 
   if (!slug) {
     // Jika berada di beranda default `/` (tanpa ?demoTema=) dan Admin menunjuk `demoHouseSlug`, muat rumah Admin tersebut
@@ -939,6 +1131,7 @@ const buildingRaycaster = setupRaycaster({
       isOwner: isCurrentUserOwner(),
       featuredConfig,
       isHybridDemoBoard: isHybridDemoSlot(slotId),
+      treasureStage1Card: buildStage1MapCardIfMatch(slotId),
       onVisitFeaturedHouse(slug) {
         navigateToHouseSlug(slug, { pushReturnHistory: true });
       },
@@ -995,6 +1188,7 @@ const buildingRaycaster = setupRaycaster({
       portalId,
       house: currentHouse,
       isOwner: isCurrentUserOwner(),
+      featuredConfig,
       async onSaveHorizon(targetPortalId, payload) {
         const updated = await updateHousePortalHorizon(currentHouse, targetPortalId, payload);
         currentHouse = updated;
@@ -1016,6 +1210,9 @@ const buildingRaycaster = setupRaycaster({
   },
   onSelectSpot(spotId) {
     navigateToSpot(spotId, { pushReturnHistory: true });
+  },
+  onSelectTreasure(interactiveType) {
+    handleSelectTreasureObject(interactiveType);
   },
   onSelectReturn() {
     navigateReturnFromTheme();
@@ -1050,6 +1247,7 @@ const buildingRaycaster = setupRaycaster({
       roomPrivacy: privacy,
       featuredConfig,
       isHybridDemoBoard: isHybridDemoSlot(roomId),
+      treasureStage1Card: buildStage1MapCardIfMatch(roomId),
       onVisitFeaturedHouse(slug) {
         navigateToHouseSlug(slug, { pushReturnHistory: true });
       },
@@ -1143,6 +1341,9 @@ const spotRaycaster = setupRaycaster({
   },
   onSelectSpotReturn() {
     navigateReturnFromTheme();
+  },
+  onSelectTreasure(interactiveType) {
+    handleSelectTreasureObject(interactiveType);
   },
   onTapFloor(point) {
     spotControls.moveTo(point);
@@ -1252,13 +1453,28 @@ const authBar = initAuthBar({
       },
     });
   },
-  onOpenAdminPanel() {
+  async onOpenAdminPanel() {
+    await ensurePublicHousesCachedOnce();
+    syncTreasureState();
     openModalAdmin({
       user: currentUser,
       userHouses: authBar.getUserHouses(),
       featuredConfig,
+      treasureDebug: {
+        progress: treasureProgress,
+        huntPlan: currentHuntPlan,
+        onResetProgress() {
+          treasureProgress = resetTreasureProgress();
+          syncTreasureState();
+          return {
+            progress: treasureProgress,
+            huntPlan: currentHuntPlan,
+          };
+        },
+      },
       onFeaturedConfigUpdated(updated) {
         featuredConfig = updated;
+        syncTreasureState();
         if (
           !getSlugFromUrl() &&
           !getDemoTemaFromUrl() &&
@@ -1456,6 +1672,10 @@ openJelajahButton?.addEventListener('click', () => {
   openJelajahModal();
 });
 
+openTreasureButton?.addEventListener('click', () => {
+  openTreasureJournalModal();
+});
+
 returnThemeButton?.addEventListener('click', () => {
   navigateReturnFromTheme();
 });
@@ -1514,8 +1734,10 @@ window.addEventListener('popstate', () => {
   loadHouseFromUrl();
 });
 
-// Muat rumah berdasarkan ?rumah=<slug> (tanpa mewajibkan login)
-loadHouseFromUrl();
+// Muat rumah berdasarkan ?rumah=<slug> (tanpa mewajibkan login) & sinkronkan cache perburuan
+loadHouseFromUrl().finally(() => {
+  ensurePublicHousesCachedOnce();
+});
 
 // 7. Render Loop Utama (1 WebGLRenderer merender scene aktif)
 const clock = new THREE.Clock();

@@ -9,7 +9,11 @@
  */
 
 import { LIMITS } from '../config/limits.js';
-import { fetchPublicHouses, searchPublicHouses } from '../config/rumah-store.js';
+import {
+  fetchPublicHouses,
+  isActiveFeaturedWinner,
+  searchPublicHouses,
+} from '../config/rumah-store.js';
 import { resolveHouseIdentity } from '../engine/identity.js';
 import { DEFAULT_THEME_ID, getThemeConfig } from '../engine/themes.js';
 
@@ -69,7 +73,11 @@ function ensureNeighborDialog() {
  * @param {string} [options.currentSlug]
  * @param {(slug: string) => void} options.onVisitHouse
  */
-export function openModalJelajah({ currentSlug = '', onVisitHouse }) {
+export function openModalJelajah({
+  currentSlug = '',
+  featuredConfig = null,
+  onVisitHouse,
+}) {
   const dialog = ensureDialog();
 
   let isLoading = true;
@@ -81,7 +89,67 @@ export function openModalJelajah({ currentSlug = '', onVisitHouse }) {
   let houses = [];
 
   function render() {
-    const cardsMarkup = houses
+    const activeWinner = !activeQuery && isActiveFeaturedWinner(featuredConfig)
+      ? featuredConfig.winner
+      : null;
+
+    let pinnedWinnerMarkup = '';
+    if (activeWinner) {
+      const matchedHouse = houses.find((h) => h.slug === activeWinner.houseSlug) || null;
+      const winnerTitle = matchedHouse
+        ? resolveHouseIdentity(matchedHouse).nama
+        : activeWinner.houseName || activeWinner.houseSlug;
+      const winnerEmoji = matchedHouse
+        ? resolveHouseIdentity(matchedHouse).emblemEmoji
+        : '🏆';
+      const winnerOwner = matchedHouse?.ownerName || activeWinner.winnerName || 'Juara Siklus';
+      const isCurrentWinner = Boolean(currentSlug && currentSlug === activeWinner.houseSlug);
+
+      pinnedWinnerMarkup = `
+        <li class="flex items-center justify-between gap-3 rounded-xl border border-amber-400/60 bg-gradient-to-r from-amber-500/20 via-yellow-500/10 to-slate-900/90 p-3 shadow-sm">
+          <div class="flex min-w-0 flex-1 items-center gap-3">
+            <div
+              class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-amber-300/60 bg-amber-500/20 text-2xl shadow-inner"
+              aria-hidden="true"
+            >
+              ${escapeHtml(winnerEmoji)}
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="shrink-0 rounded-full border border-amber-300/55 bg-amber-400/25 px-2 py-0.5 text-[10px] font-bold text-amber-200">
+                  🏆 Juara Siklus
+                </span>
+                <span class="truncate text-sm font-bold text-white">
+                  ${escapeHtml(winnerTitle)}
+                </span>
+              </div>
+              <p class="truncate text-[11px] text-amber-100/85">
+                ${escapeHtml(winnerOwner)} • <span class="font-mono text-amber-200">/?rumah=${escapeHtml(activeWinner.houseSlug)}</span>
+              </p>
+            </div>
+          </div>
+
+          ${
+            isCurrentWinner
+              ? `<span class="shrink-0 rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-3 py-1.5 text-[11px] font-semibold text-emerald-300">
+                  Aktif
+                </span>`
+              : `<button
+                  type="button"
+                  data-visit-slug="${escapeHtml(activeWinner.houseSlug)}"
+                  class="shrink-0 cursor-pointer rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-amber-300 active:scale-95"
+                >
+                  Kunjungi
+                </button>`
+          }
+        </li>`;
+    }
+
+    const filteredHouses = activeWinner
+      ? houses.filter((h) => h.slug !== activeWinner.houseSlug)
+      : houses;
+
+    const cardsMarkup = filteredHouses
       .map((house) => {
         const identity = resolveHouseIdentity(house);
         const envTheme = getThemeConfig(house.themeId);
@@ -148,7 +216,7 @@ export function openModalJelajah({ currentSlug = '', onVisitHouse }) {
           <p class="font-semibold">Gagal memuat daftar rumah publik.</p>
           <p class="text-rose-200/90">${escapeHtml(errorMsg)}</p>
         </div>`;
-    } else if (houses.length === 0) {
+    } else if (houses.length === 0 && !pinnedWinnerMarkup) {
       bodyContent = `
         <div class="rounded-xl border border-dashed border-slate-700 p-6 text-center text-xs text-slate-400">
           ${
@@ -158,7 +226,7 @@ export function openModalJelajah({ currentSlug = '', onVisitHouse }) {
           }
         </div>`;
     } else {
-      bodyContent = `<ul class="space-y-2.5">${cardsMarkup}</ul>`;
+      bodyContent = `<ul class="space-y-2.5">${pinnedWinnerMarkup}${cardsMarkup}</ul>`;
     }
 
     let statusBadge = '';

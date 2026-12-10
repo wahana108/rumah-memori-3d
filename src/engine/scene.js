@@ -23,6 +23,7 @@ import {
   getThemeConfig,
   updateRoomDoorVisual,
 } from './themes.js';
+import { createTreasurePropManager } from './treasure-props.js';
 
 export const WORLD_CONFIG = Object.freeze({
   startPosition: new THREE.Vector3(0, 1.65, 12.6),
@@ -2353,6 +2354,9 @@ export function createHouseScene(container) {
   scene.add(playerPion);
   const stepTrail = createStepTrailPool(scene, 12);
 
+  // Properti 3D Perburuan Harta Karun (Tahap 2 Benda Anomali & Tahap 3 Peti Harta Karun) khusus Scene Rumah
+  const treasureProps = createTreasurePropManager(scene, interactiveObjects, registerInteractiveGroup);
+
   function setPlayerPionPosition(x, z, isDroneView = false, floorY = 0) {
     playerPion.position.set(x, floorY, z);
     const ud = playerPion.userData;
@@ -2434,6 +2438,7 @@ export function createHouseScene(container) {
 
     // Animasi lingkungan tema khusus aktif (awan, ombak, lentera gua, gelembung & ikan)
     themeEnvironments.update(elapsedTime, delta);
+    treasureProps.update(elapsedTime);
 
     // Animasi Pion 3D melayang lembut di titik berdiri pengguna
     const pud = playerPion.userData;
@@ -2708,6 +2713,7 @@ export function createHouseScene(container) {
    */
   function resetThemeForIsland() {
     themeEnvironments.hideAll();
+    treasureProps.setDisplay({ mode: 'none' });
     standardEnvGroup.visible = true;
     horizonPortals.container.visible = false;
     house.visible = true;
@@ -2749,6 +2755,7 @@ export function createHouseScene(container) {
     updateRoomDoors,
     applyHouseTheme,
     resetThemeForIsland,
+    setTreasureDisplay: treasureProps.setDisplay,
     updateVisuals,
     dispose() {
       window.removeEventListener('resize', handleResize);
@@ -2769,6 +2776,7 @@ export function createHouseScene(container) {
       horizonPortals.dermagaSpotPortal?.userData?.labelSprite?.material?.map?.dispose();
       Object.values(floor2RoomDoors).forEach((d) => d.userData.labelSprite?.material?.map?.dispose());
       returnPortal.userData.labelSprite?.material?.map?.dispose();
+      treasureProps.dispose();
       themeEnvironments.dispose();
       stepTrail.dispose();
       renderer.dispose();

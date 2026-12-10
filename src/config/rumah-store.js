@@ -519,6 +519,14 @@ function normalizeHouseDoc(docId, data) {
     slug: sanitizeSlug(entry?.slug || ''),
   });
 
+  const rawCreated = data?.createdAt;
+  const createdAtMs =
+    typeof rawCreated?.toMillis === 'function'
+      ? rawCreated.toMillis()
+      : typeof rawCreated === 'number'
+        ? rawCreated
+        : 0;
+
   return {
     id: docId,
     slug: data?.slug || docId,
@@ -531,6 +539,7 @@ function normalizeHouseDoc(docId, data) {
     isPublic: hasIsPublicField ? data.isPublic : false,
     hasIsPublicField,
     hasNamaLowerField,
+    createdAtMs,
     themeId: resolvedThemeId,
     tema: {
       warnaTembok: isValidHexColor(rawTema.warnaTembok) ? rawTema.warnaTembok : '',
@@ -669,6 +678,13 @@ const publicSearchCache = new Map();
 export function clearPublicHousesCache() {
   publicHousesCache = null;
   publicSearchCache.clear();
+}
+
+/**
+ * Mengembalikan salinan daftar rumah publik yang sudah ada di cache sesi (0 read Firestore).
+ */
+export function getCachedPublicHouses() {
+  return Array.isArray(publicHousesCache) ? [...publicHousesCache] : [];
 }
 
 /**
@@ -2156,19 +2172,21 @@ function normalizeFeaturedWinner(raw) {
   const expiresAt = Number(raw.expiresAt);
   if (!Number.isFinite(expiresAt) || expiresAt <= 0) return null;
 
-  const cycleId = String(raw.cycleId || '').trim().slice(0, 64) || 'cycle-default';
+  const parsedCycleId = Number.parseInt(raw.cycleId, 10);
+  if (!Number.isInteger(parsedCycleId) || parsedCycleId <= 0) return null;
+
   const houseName =
     String(raw.houseName || '').trim().slice(0, LIMITS.maxHouseNameLength) || houseSlug;
   const winnerUid = String(raw.winnerUid || '').trim().slice(0, 128) || 'unknown';
   const winnerName = String(raw.winnerName || '').trim().slice(0, 80) || 'Pemenang';
 
   return {
-    cycleId,
+    cycleId: parsedCycleId,
     houseSlug,
     houseName,
     winnerUid,
     winnerName,
-    expiresAt,
+    expiresAt: Math.trunc(expiresAt),
   };
 }
 
@@ -2304,4 +2322,90 @@ export async function resetFeaturedWinner(user) {
     helpUrl: current.helpUrl,
     resetWinner: true,
   });
+}
+
+/**
+ * Mengklaim status Juara Siklus 27 Jam (tepat 1x Write ke `system_config/featured`)
+ * tanpa mengubah `demoHouseSlug` maupun `helpUrl`.
+ * Validasi penuh juga ditegakkan di sisi server oleh Firestore Security Rules.
+ */
+export async function claimCycleWinner(user, { cycleId, cycleEndMs, house }) {
+  assertFirestoreReady();
+  assertWritesAllowed();
+
+  if (!user?.uid) {
+    throw new Error('Silakan login dengan Google terlebih dahulu untuk mengklaim Juara Siklus.');
+  }
+
+  const houseSlug = sanitizeSlug(house?.slug || '');
+  if (!houseSlug || houseSlug.length < 3) {
+    throw new Error('Pilih rumah publik milik Anda yang valid untuk ditampilkan sebagai Juara Siklus.');
+  }
+  if (house.isPublic === false) {
+    throw new Error('Rumah yang dipilih tidak berstatus publik.');
+  }
+  if (house.ownerId && house.ownerId !== user.uid) {
+    throw new Error('Anda hanya dapat menautkan rumah publik milik akun Anda sendiri.');
+  }
+
+  const cleanCycleId = Number.parseInt(cycleId, 10);
+  const cleanExpiresAt = Math.trunc(Number(cycleEndMs));
+  if (!Number.isInteger(cleanCycleId) || cleanCycleId <= 0 || !Number.isFinite(cleanExpiresAt) || cleanExpiresAt <= 0) {
+    throw new Error('Data siklus perburuan tidak valid.');
+  }
+
+  const winnerPayload = {
+    cycleId: cleanCycleId,
+    houseSlug,
+    houseName: String(house.nama || house.name || houseSlug)
+      .trim()
+      .slice(0, LIMITS.maxHouseNameLength),
+    winnerUid: user.uid,
+    winnerName: String(user.displayName || 'Penjelajah').trim().slice(0, 80) || 'Penjelajah',
+    expiresAt: cleanExpiresAt,
+  };
+
+  const ref = doc(db, SYSTEM_CONFIG_COLLECTION, FEATURED_CONFIG_DOC_ID);
+  try {
+    await updateDoc(ref, {
+      winner: winnerPayload,
+      updatedAt: serverTimestamp(),
+    });
+    trackWrite(1);
+  } catch (err) {
+    // Jika dokumen `system_config/featured` belum dibuat dan yang klaim adalah Admin, buat sekali
+    const isAdmin = isAdminEmail(getUserPrimaryEmail(user));
+    if (err?.code === 'not-found' && isAdmin) {
+      await setDoc(ref, {
+        demoHouseSlug: '',
+        helpUrl: '',
+        winner: winnerPayload,
+        updatedAt: serverTimestamp(),
+      });
+      trackWrite(1);
+    } else if (err?.code === 'not-found') {
+      throw new Error(
+        'Dokumen konfigurasi system_config/featured belum diinisialisasi oleh Admin. Silakan hubungi Admin.'
+      );
+    } else if (err?.code === 'permission-denied') {
+      throw new Error(
+        'Klaim ditolak oleh aturan keamanan server (mungkin siklus ini sudah diklaim lebih dulu, sedang cooldown 1 siklus, atau jam perangkat tidak sinkron).'
+      );
+    } else {
+      throw err;
+    }
+  }
+
+  const prev = featuredConfigCache.loaded
+    ? featuredConfigCache.data
+    : createDefaultFeaturedConfig();
+  featuredConfigCache = {
+    loaded: true,
+    data: {
+      ...prev,
+      winner: winnerPayload,
+      updatedAt: Date.now(),
+    },
+  };
+  return getCachedFeaturedConfig();
 }

@@ -77,6 +77,7 @@ function getClosestVisibleHit(hits) {
  * @param {(id: string, data?: object) => void} [options.onSelectSpotTheme]
  * @param {(id: string, data?: object) => void} [options.onSelectSpotPin]
  * @param {(id: string, data?: object) => void} [options.onSelectSpotReturn]
+ * @param {(id: string, data?: object) => void} [options.onSelectTreasure]
  * @param {(point: THREE.Vector3) => void} options.onTapFloor
  * @param {(label: string | null) => void} [options.onHoverChange]
  * @param {(label: string) => void} [options.onInteriorBlocked]
@@ -99,6 +100,7 @@ export function setupRaycaster({
   onSelectSpotTheme = () => {},
   onSelectSpotPin = () => {},
   onSelectSpotReturn = () => {},
+  onSelectTreasure = () => {},
   onTapFloor,
   onHoverChange = () => {},
   onInteriorBlocked = () => {},
@@ -325,6 +327,8 @@ export function setupRaycaster({
         onSelectSpotPin(interactiveId, interactiveGroup.userData);
       } else if (interactiveType === 'spot-return') {
         onSelectSpotReturn(interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'treasure-stage2' || interactiveType === 'treasure-stage3') {
+        onSelectTreasure(interactiveType, interactiveGroup.userData);
       } else if (interactiveType === 'slot') {
         onSelectSlot(interactiveId);
       }

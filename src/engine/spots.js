@@ -14,6 +14,7 @@
  */
 
 import * as THREE from 'three';
+import { createTreasurePropManager } from './treasure-props.js';
 
 export const SPOT_CONFIGS = Object.freeze({
   'spot-dermaga': {
@@ -57,6 +58,12 @@ export const SPOT_CONFIGS = Object.freeze({
       droneBounds: { minX: -18, maxX: 18, minZ: -14, maxZ: 24 },
       colliders: [],
     },
+    treasureAnchors: [
+      { id: 'dermaga-ujung-kiri', position: [-4.6, 0.04, -10.2], areaLabel: 'sudut kiri anjungan ujung dermaga menghadap mercusuar' },
+      { id: 'dermaga-ujung-kanan', position: [4.8, 0.04, -9.8], areaLabel: 'sudut kanan ujung dermaga dekat kapal selam' },
+      { id: 'dermaga-tengah-kanan', position: [3.4, 0.04, 1.4], areaLabel: 'sisi kanan tengah papan dermaga' },
+      { id: 'dermaga-dekat-gerbang', position: [-3.2, 0.04, 8.2], areaLabel: 'sisi kiri dekat gerbang darat dermaga' },
+    ],
   },
   'spot-kapal-selam': {
     id: 'spot-kapal-selam',
@@ -99,6 +106,12 @@ export const SPOT_CONFIGS = Object.freeze({
       droneBounds: { minX: -16, maxX: 16, minZ: -12, maxZ: 22 },
       colliders: [],
     },
+    treasureAnchors: [
+      { id: 'sub-konsol-kiri', position: [-4.2, 0.04, -3.8], areaLabel: 'sudut kiri depan dekat jendela panorama kapal selam' },
+      { id: 'sub-konsol-kanan', position: [4.2, 0.04, -3.8], areaLabel: 'sudut kanan depan dekat lampu sorot kapal selam' },
+      { id: 'sub-belakang-kiri', position: [-4.0, 0.04, 5.2], areaLabel: 'sudut kiri belakang dek kapal selam' },
+      { id: 'sub-tengah-kanan', position: [4.1, 0.04, 0.6], areaLabel: 'sisi kanan tengah dek observasi kapal selam' },
+    ],
   },
   'spot-airship': {
     id: 'spot-airship',
@@ -141,6 +154,12 @@ export const SPOT_CONFIGS = Object.freeze({
       droneBounds: { minX: -20, maxX: 20, minZ: -16, maxZ: 28 },
       colliders: [],
     },
+    treasureAnchors: [
+      { id: 'airship-haluan-kiri', position: [-3.8, 0.04, -5.8], areaLabel: 'sisi kiri haluan dek airship dekat kemudi' },
+      { id: 'airship-haluan-kanan', position: [3.8, 0.04, -5.6], areaLabel: 'sisi kanan haluan airship menghadap pegunungan' },
+      { id: 'airship-buritan-kiri', position: [-3.9, 0.04, 6.0], areaLabel: 'sudut kiri buritan dek airship' },
+      { id: 'airship-buritan-kanan', position: [3.9, 0.04, 6.0], areaLabel: 'sudut kanan buritan dekat baling-baling airship' },
+    ],
   },
 });
 
@@ -2103,6 +2122,9 @@ export function createSpotsScene() {
   const playerPion = createSpotPlayerPion();
   scene.add(playerPion);
 
+  // Properti 3D Perburuan Harta Karun (Tahap 2 Benda Anomali & Tahap 3 Peti Harta Karun) khusus Scene Spot
+  const treasureProps = createTreasurePropManager(scene, interactiveObjects, registerSpotInteractive);
+
   let activeSpotId = 'spot-dermaga';
 
   function setPlayerPionPosition(x, z, isDroneView = false, floorY = 0) {
@@ -2163,6 +2185,7 @@ export function createSpotsScene() {
       entry.group.visible = false;
     }
     tapMarker.visible = false;
+    treasureProps.setDisplay({ mode: 'none' });
   }
 
   function update(elapsedTime, delta = 0.016) {
@@ -2170,6 +2193,8 @@ export function createSpotsScene() {
     if (active?.group.visible) {
       active.update(elapsedTime, delta);
     }
+
+    treasureProps.update(elapsedTime);
 
     if (tapMarker.visible) {
       const pulse = 1 + Math.sin(elapsedTime * 6) * 0.14;
@@ -2193,6 +2218,7 @@ export function createSpotsScene() {
     skyDomeMat.map?.dispose();
     skyDome.geometry.dispose();
     skyDomeMat.dispose();
+    treasureProps.dispose();
     Object.values(spotBuilders).forEach((entry) => entry.dispose?.());
   }
 
@@ -2205,6 +2231,7 @@ export function createSpotsScene() {
     tapMarker,
     setPlayerPionPosition,
     setActiveSpot,
+    setTreasureDisplay: treasureProps.setDisplay,
     hideAll,
     update,
     dispose,

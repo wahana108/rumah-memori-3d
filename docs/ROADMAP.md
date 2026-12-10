@@ -14,31 +14,27 @@ Dokumen ini mencatat tahapan pengembangan **Rumah Memori 3D** secara kronologis 
 - **v1.4.5 (`feat/v1.4.5-multi-house-pins` — Selesai):** Perbaikan visual label Lantai 2, pondasi sistem Tier (`default`, `supporter`, `patron`, `admin`) & multi-rumah di menu **🏡 Rumah Saya**, Panel Parameter Admin awal (Preset Tier, Buat Rumah Cepat, Circuit Breaker), serta fitur **📌 Pin Memori Pribadi** lintas-rumah pada 1 dokumen tunggal `user_pins/{uid}`.
 - **v1.4.6 (`feat/v1.4.6-house-crud-user-tiers` — Selesai):** Edit Judul Rumah (`updateHouseName`, maks. 60 karakter, slug tetap utuh), Hapus Rumah aman (`deleteUserHouse` dengan konfirmasi ketik ulang `slug` + pembersihan sub-koleksi `private_rooms` + redirect otomatis), sinkronisasi profil hemat kuota `user_profiles/{uid}` (1x baca/sesi), Tab **👥 Kelola User** live di Panel Admin (maks. 20 user/muat), serta pembaruan utuh `firestore.rules`.
 - **v1.4.7 (`feat/v1.4.7-nusantara-spots-yt` — Selesai):** Peta Nusantara 2D SVG interaktif Kepulauan Indonesia dengan penamaan resmi **Pulau Bali (Pulau Aktif #1)**, **3 Spot Persinggahan 3D** berbiaya Rp 0 DB (`spot-dermaga`, `spot-kapal-selam`, `spot-airship`) yang terhubung lintas-scene dengan isolasi atmosfer penuh & **📌 Pin Pribadi**, serta pemutar video **YouTube Dalam Frame** (`youtube-nocookie.com`) + tombol YouTube asli.
+- **v1.5a (`feat/v1.5a-ecosystem-demo` — Selesai):** Integrasi tautan ekosistem nyata (MindMapper Lite, InsightTest, The Mother Earth Project), penambahan wilayah & landmark 3D **Pasar Ekosistem** di Pulau Bali, koleksi tunggal `system_config/featured` (1x baca/sesi + cache memori), Rumah Demo Editable oleh Admin (`demoHouseSlug`, `helpUrl`), pondasi Papan Hybrid (Slot #1 Panduan Permanen & Slot #2 Spotlight Pemenang), kontrol Panel Admin, serta aturan `system_config/featured` pada `firestore.rules`.
 
 ---
 
-## Fase v1.5 (Pra-Publikasi — Dibagi Menjadi 3 Tahap Terisolasi)
-**Fokus:** Menyiapkan integrasi ekosistem nyata, Rumah Demo yang dapat diedit Admin, gamifikasi kunjungan rutin, serta pengaman biaya otomatis skala publikasi sebelum dibuka lebih luas.
+## Fase v1.5 (Pra-Publikasi — Tahap Berjalan)
+**Fokus:** Menyiapkan daya tarik kunjungan rutin melalui gamifikasi perburuan 3 tahap, serta pengaman biaya otomatis skala publikasi sebelum dibuka lebih luas.
 
-### Fase v1.5a (Sekarang — Ekosistem & Rumah Demo Editable)
-**Branch:** `feat/v1.5a-ecosystem-demo`
-1. **Integrasi Tautan Ekosistem Nyata & Wilayah Pasar Pulau Bali:**
-   - Memperbarui fallback Rumah Demo & landmark Pulau Bali agar terhubung langsung ke ekosistem nyata: **MindMapper Lite** (Papan/Rak Utama & Gerbang), **InsightTest** (Wilayah & Landmark Sekolah), dan **The Mother Earth Project** (Wilayah & Landmark Pasar Ekosistem).
-2. **Konfigurasi Global `system_config/featured` (1 Dokumen Tunggal, Maks. 1x Baca/Sesi):**
-   - Menyimpan `demoHouseSlug` (menunjuk rumah publik milik Admin sebagai *Default Landing House* pada `/`, fallback otomatis ke Demo statis jika kosong/gagal), `helpUrl` opsional (CCL E-Book Panduan), `winner` (pondasi pemenang siklus untuk v1.5b), dan `updatedAt`.
-3. **Pondasi Papan Hybrid & Kontrol Panel Admin:**
-   - **Slot #1 Permanen (`📘 Panduan & Tentang Platform`)** selalu berada di urutan teratas Papan/Rak Utama Rumah Demo (tidak tertimpa pemenang siklus).
-   - **Slot #2 Dinamis (`🏆 Juara Siklus Ini`)** tampil hanya jika `winner` aktif (`Date.now() < expiresAt`) dan otomatis kembali ke tampilan default saat kedaluwarsa tanpa operasi hapus ke DB.
-   - Seksi **Pengaturan Rumah Demo & Spotlight** di Panel Admin (pilih `demoHouseSlug`, atur `helpUrl`, simpan, serta tombol darurat **🔄 Reset Spotlight Pemenang**).
-   - Pembaruan utuh `firestore.rules` dengan aturan `system_config/featured`.
+### Fase v1.5b (Sekarang — Mesin Perburuan 3 Tahap & Siklus 27 Jam)
+**Branch:** `feat/v1.5b-treasure-27h`
+1. **Mesin Perburuan Deterministik 27 Jam (`src/config/treasure-engine.js` — 0 Cron, 0 Write saat eksplorasi):**
+   - Siklus 27 jam (`CYCLE_DURATION_MS = 97200000` ms) tanpa jam hitung mundur (*countdown*) di UI agar jadwal siklus tetap misterius.
+   - Pemilihan target dinamis anti-geser memakai *hash scoring* pada `(cycleId + ':' + locationId + ':' + stage)` terhadap kandidat 3 Spot + rumah publik dari cache sesi (plus fallback Rumah Demo), dengan progres lokal per `cycleId` di `localStorage`.
+2. **Standar `treasureAnchors` & Properti 3D Prosedural (`src/engine/treasure-props.js`):**
+   - Menyediakan 3–5 titik jangkar koordinat 3D pada setiap tema rumah (`standar`, `perahu-laut`, `balon-angkasa`, `gua-basement`, `bawah-air`) dan 3 Spot (`spot-dermaga`, `spot-kapal-selam`, `spot-airship`).
+   - 6 Benda Anomali Tersamar 3D (Tahap 2) dan 1 Peti/Relik Harta Karun Siklus (Tahap 3) dengan aturan visibilitas ketat berbasis progres lokal.
+3. **Alur Perburuan, Jurnal Petunjuk, Klaim 1x Write, & Dampak Spotlight:**
+   - Tahap 1: **🗺 Gulungan Peta** di papan/pintu publik Rumah Demo atau Spot; Tahap 2: menemukan Benda Anomali 3D; Tahap 3: menemukan Harta Karun 3D & klaim pemenang (1x baca segar + 1x write jika memenuhi syarat & belum ada pemenang).
+   - Pemenang aktif tampil di **Slot #2 Papan Hybrid**, disematkan di **posisi #1 Jelajah Publik** (badge **🏆 Juara Siklus**), dan menjadi sorotan utama **Portal Ujung Jalan**.
+   - Dilengkapi kotak **🧭 Debug Perburuan Siklus Ini** di Panel Admin & aturan klaim pemenang terverifikasi server pada `firestore.rules`.
 
-### Fase v1.5b (Berikutnya — Perburuan 3 Tahap & Siklus 27 Jam)
-1. **Mesin Perburuan Harta Karun 3 Tahap & Siklus 27 Jam (0 Biaya DB untuk Posisi):**
-   - Posisi kemunculan benda misterius dihitung secara deterministik per siklus 27 jam di sisi klien berdasarkan siklus + `slug` rumah/spot (~20–30% rumah publik + Spot Persinggahan, 0 read/write tambahan).
-   - Batas klaim berpoin maksimal **3x per user per hari** (setelah tercapai tetap dapat diklik lokal dengan **0 Write ke Firestore**).
-   - Pemenang siklus mengisi field `winner` pada `system_config/featured` dengan `expiresAt` otomatis agar tampil di Slot #2 Papan Hybrid.
-
-### Fase v1.5c (Lanjutan — Global Circuit Breaker 80% & Jejak Publik FIFO)
+### Fase v1.5c (Berikutnya — Global Circuit Breaker 80% & Jejak Publik FIFO)
 1. **Global Circuit Breaker 80% & Kapasitas Dinamis Admin:**
    - Secara otomatis menghentikan aksi berkuota bagi non-admin saat pemakaian mendekati **80% batas harian**, dengan kapasitas baca/tulis harian yang dapat dinaikkan langsung oleh Admin melalui **Panel Admin** agar proyek Firebase Blaze Plan tetap aman terkendali.
 2. **Jejak Publik FIFO di Spot/Papan:**

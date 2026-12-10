@@ -15,6 +15,7 @@ import {
   HORIZON_PORTAL_META,
   fetchPublicHouses,
   getCachedPublicHousesByTheme,
+  isActiveFeaturedWinner,
   parseHorizonSlugInput,
   pickRandomPublicHouse,
   pickRandomPublicHouseByTheme,
@@ -108,6 +109,7 @@ export function openModalHorizon({
   portalId,
   house,
   isOwner = false,
+  featuredConfig = null,
   onSaveHorizon = null,
   onVisitSlug = () => {},
   onVisitDemoTheme = () => {},
@@ -222,7 +224,55 @@ export function openModalHorizon({
           }
         </div>`;
     } else {
-      primarySection = `
+      const roadWinner =
+        portalId === 'ujung-jalan-portal' && isActiveFeaturedWinner(featuredConfig)
+          ? featuredConfig.winner
+          : null;
+
+      primarySection = roadWinner
+        ? `
+        <div class="space-y-3 rounded-2xl border border-amber-400/45 bg-gradient-to-br from-amber-500/15 via-slate-800/70 to-slate-900/80 p-4 text-center">
+          <div class="space-y-1">
+            <span class="inline-block rounded-full border border-amber-300/50 bg-amber-400/20 px-2.5 py-0.5 text-[10px] font-bold text-amber-200">
+              🏆 Sorotan Juara Siklus Ini
+            </span>
+            <div class="text-base font-bold text-white">
+              ${escapeHtml(roadWinner.houseName || roadWinner.houseSlug)}
+            </div>
+            <p class="truncate text-[11px] text-amber-100/85">
+              ${roadWinner.winnerName ? `Oleh ${escapeHtml(roadWinner.winnerName)} • ` : ''}<span class="font-mono">/?rumah=${escapeHtml(roadWinner.houseSlug)}</span>
+            </p>
+          </div>
+          <div class="flex flex-col gap-2">
+            <button
+              id="btn-horizon-visit-winner"
+              type="button"
+              data-winner-slug="${escapeHtml(roadWinner.houseSlug)}"
+              class="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-300 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-md transition hover:brightness-110 active:scale-[0.99]"
+            >
+              <span>🏆</span>
+              <span>Kunjungi Rumah Juara Siklus</span>
+            </button>
+            <button
+              id="btn-horizon-random-house"
+              type="button"
+              ${isPickingRandom ? 'disabled' : ''}
+              class="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-emerald-400/45 bg-emerald-500/15 px-4 py-2 text-xs font-semibold text-emerald-100 transition hover:bg-emerald-500/25 active:scale-95 disabled:opacity-60"
+            >
+              <span>🎲</span>
+              <span>${isPickingRandom ? 'Mencari Rumah Acak...' : 'Atau Kunjungi Rumah Publik Acak Lainnya'}</span>
+            </button>
+            <button
+              id="btn-horizon-open-jelajah"
+              type="button"
+              class="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-sky-400/50 bg-sky-500/15 px-4 py-2 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25 active:scale-95"
+            >
+              <span>🌐</span>
+              <span>Buka Daftar Jelajah Publik</span>
+            </button>
+          </div>
+        </div>`
+        : `
         <div class="space-y-3 rounded-2xl border border-slate-700/70 bg-slate-800/50 p-4 text-center">
           <p class="text-xs leading-relaxed text-slate-300">
             ${escapeHtml(meta.description)}
@@ -433,6 +483,13 @@ export function openModalHorizon({
       if (!cleanSlug) return;
       dialog.close();
       onVisitSlug(cleanSlug);
+    });
+
+    dialog.querySelector('#btn-horizon-visit-winner')?.addEventListener('click', (e) => {
+      const winnerSlug = e.currentTarget?.getAttribute('data-winner-slug');
+      if (!winnerSlug) return;
+      dialog.close();
+      onVisitSlug(winnerSlug);
     });
 
     dialog.querySelector('#btn-horizon-visit-demo')?.addEventListener('click', () => {

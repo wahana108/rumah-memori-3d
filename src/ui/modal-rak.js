@@ -135,6 +135,7 @@ export function openModalRak({
   featuredConfig = null,
   isHybridDemoBoard = false,
   onVisitFeaturedHouse = null,
+  treasureStage1Card = null,
   currentUser = null,
   initialPersonalPins = [],
   loadPrivateLinks = null,
@@ -648,8 +649,6 @@ export function openModalRak({
         let slot2WinnerCard = '';
         if (isActiveFeaturedWinner(featuredConfig)) {
           const winner = featuredConfig.winner;
-          const remainingMs = Math.max(0, winner.expiresAt - Date.now());
-          const remainingHours = Math.max(1, Math.ceil(remainingMs / (1000 * 60 * 60)));
           const winnerTitle = winner.houseName || winner.houseSlug;
           slot2WinnerCard = `
           <li class="rounded-xl border border-amber-400/55 bg-gradient-to-r from-amber-500/20 via-yellow-500/10 to-slate-900/90 p-3.5 shadow-sm">
@@ -659,8 +658,8 @@ export function openModalRak({
                   <span class="rounded-md border border-amber-300/50 bg-amber-400/25 px-2 py-0.5 text-[10px] font-bold text-amber-200">
                     🏆 Slot #2 • Juara Siklus Ini
                   </span>
-                  <span class="rounded-md border border-white/15 bg-slate-950/60 px-2 py-0.5 text-[10px] text-slate-300">
-                    ±${remainingHours} jam tersisa
+                  <span class="rounded-md border border-white/15 bg-slate-950/60 px-2 py-0.5 text-[10px] text-amber-100">
+                    ✨ Spotlight Aktif
                   </span>
                 </div>
                 <div class="truncate text-sm font-bold text-white">
@@ -867,6 +866,30 @@ export function openModalRak({
           class="overflow-y-auto px-5 py-4${performance.now() < guardUntil ? ' pointer-events-none' : ''}"
         >
           ${
+            treasureStage1Card
+              ? `<div class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/65 bg-gradient-to-r from-amber-500/20 via-yellow-500/10 to-slate-900/90 p-3.5 shadow-md">
+                  <div class="min-w-0 flex-1 space-y-1">
+                    <span class="inline-block rounded-full border border-amber-300/50 bg-amber-400/25 px-2 py-0.5 text-[10px] font-bold text-amber-200">
+                      🧭 Tahap 1 Perburuan Siklus
+                    </span>
+                    <div class="text-sm font-bold text-white">
+                      🗺️ Gulungan Peta Ditemukan!
+                    </div>
+                    <p class="text-xs leading-relaxed text-amber-100/90">
+                      Anda menemukan gulungan peta tersembunyi di balik papan ini. Ambil sekarang untuk membuka Petunjuk #1!
+                    </p>
+                  </div>
+                  <button
+                    id="btn-collect-stage1-map"
+                    type="button"
+                    class="shrink-0 cursor-pointer rounded-xl bg-amber-400 px-3.5 py-2 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-amber-300 active:scale-95"
+                  >
+                    🗺️ Ambil Peta
+                  </button>
+                </div>`
+              : ''
+          }
+          ${
             feedbackMsg
               ? `<p class="mb-3 rounded-xl border px-3 py-2 text-xs ${feedbackClass}" role="status">${escapeHtml(feedbackMsg)}</p>`
               : ''
@@ -918,6 +941,13 @@ export function openModalRak({
           onVisitFeaturedHouse(winnerSlug);
         }
       });
+    });
+
+    dialog.querySelector('#btn-collect-stage1-map')?.addEventListener('click', () => {
+      dialog.close();
+      if (typeof treasureStage1Card?.onCollectMap === 'function') {
+        treasureStage1Card.onCollectMap();
+      }
     });
 
     if (activeTab === 'house' && isRoom && isOwner && onTogglePrivacy) {

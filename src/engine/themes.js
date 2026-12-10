@@ -33,6 +33,13 @@ export const ENVIRONMENT_THEMES = Object.freeze([
     fogDensity: 0.014,
     forceNight: null,
     hideStandardYard: false,
+    treasureAnchors: [
+      { id: 'std-taman-kanan', position: [6.8, 0.04, 5.4], areaLabel: 'sisi kanan halaman dekat pepohonan depan' },
+      { id: 'std-belakang-papan', position: [-6.6, 0.04, 3.2], areaLabel: 'sudut kiri halaman dekat pagar samping' },
+      { id: 'std-sudut-ruang-tamu', position: [-4.4, 0.06, -3.2], areaLabel: 'sudut kiri ruang tamu Lantai 1' },
+      { id: 'std-jendela-belakang', position: [3.6, 0.06, -8.1], areaLabel: 'dekat jendela belakang ruang dalam Lantai 1' },
+      { id: 'std-loteng-kiri', position: [-3.8, 4.2, -6.4], areaLabel: 'sudut kiri loteng Lantai 2' },
+    ],
   },
   {
     id: 'balon-angkasa',
@@ -58,6 +65,12 @@ export const ENVIRONMENT_THEMES = Object.freeze([
       sunColor: 0xfff7ed,
       sunIntensity: 1.2,
     },
+    treasureAnchors: [
+      { id: 'balon-dek-kiri', position: [-7.8, 0.02, 6.2], areaLabel: 'tepi kiri dek melayang menghadap awan' },
+      { id: 'balon-dek-kanan', position: [8.2, 0.02, 1.8], areaLabel: 'tepi kanan dek balon dekat pagar kayu' },
+      { id: 'balon-ruang-dalam', position: [-4.2, 0.06, -3.4], areaLabel: 'sudut kiri dalam ruang kabin balon' },
+      { id: 'balon-loteng', position: [3.5, 4.2, -6.2], areaLabel: 'sudut kanan loteng Lantai 2' },
+    ],
   },
   {
     id: 'perahu-laut',
@@ -83,6 +96,12 @@ export const ENVIRONMENT_THEMES = Object.freeze([
       sunColor: 0xfffbeb,
       sunIntensity: 1.18,
     },
+    treasureAnchors: [
+      { id: 'perahu-haluan', position: [0.0, 0.04, 11.2], areaLabel: 'ujung haluan dek perahu menghadap laut' },
+      { id: 'perahu-sisi-kiri', position: [-7.4, 0.04, 1.8], areaLabel: 'tepi kiri dek dekat titik selam' },
+      { id: 'perahu-sisi-tiang', position: [7.6, 0.04, -7.2], areaLabel: 'dekat pangkal tiang layar di sisi kanan belakang' },
+      { id: 'perahu-dalam-kabin', position: [-4.1, 0.06, -3.5], areaLabel: 'sudut kiri dalam ruang kabin perahu' },
+    ],
   },
   {
     id: 'gua-basement',
@@ -109,6 +128,12 @@ export const ENVIRONMENT_THEMES = Object.freeze([
       sunColor: 0xfbbf24,
       sunIntensity: 0.48,
     },
+    treasureAnchors: [
+      { id: 'gua-dekat-tangga', position: [2.8, 0.02, 8.6], areaLabel: 'sudut kanan dekat pangkal tangga batu' },
+      { id: 'gua-tengah-kiri', position: [-3.1, 0.02, 0.9], areaLabel: 'pinggir kiri tengah lorong di bawah lentera' },
+      { id: 'gua-dalam-kanan', position: [3.0, 0.02, -6.8], areaLabel: 'sisi kanan bagian dalam lorong gua' },
+      { id: 'gua-depan-portal', position: [-2.4, 0.02, -9.2], areaLabel: 'sudut kiri dekat gerbang ujung lorong' },
+    ],
   },
   {
     id: 'bawah-air',
@@ -134,6 +159,12 @@ export const ENVIRONMENT_THEMES = Object.freeze([
       sunColor: 0x7dd3fc,
       sunIntensity: 0.72,
     },
+    treasureAnchors: [
+      { id: 'air-dek-kiri', position: [-7.4, 0.02, 6.2], areaLabel: 'sisi kiri dek observasi dekat dinding kaca kubah' },
+      { id: 'air-dek-kanan', position: [7.6, 0.02, 2.0], areaLabel: 'tepi kanan dek stasiun bawah air' },
+      { id: 'air-ruang-dalam', position: [-4.2, 0.06, -3.5], areaLabel: 'sudut kiri dalam ruangan kubah bawah air' },
+      { id: 'air-loteng', position: [3.4, 4.2, -6.0], areaLabel: 'sudut kanan loteng Lantai 2' },
+    ],
   },
 ]);
 
@@ -150,6 +181,14 @@ export function normalizeThemeId(raw) {
 
 export function getThemeConfig(themeId) {
   return THEME_BY_ID.get(normalizeThemeId(themeId)) || ENVIRONMENT_THEMES[0];
+}
+
+/**
+ * Mengembalikan daftar titik jangkar 3D (`treasureAnchors`) standar untuk tema rumah tertentu.
+ */
+export function getThemeTreasureAnchors(themeId) {
+  const cfg = getThemeConfig(themeId);
+  return Array.isArray(cfg?.treasureAnchors) ? cfg.treasureAnchors : [];
 }
 
 /**

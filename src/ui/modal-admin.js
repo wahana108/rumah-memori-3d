@@ -93,6 +93,7 @@ export function openModalAdmin({
   user,
   userHouses = [],
   featuredConfig = null,
+  treasureDebug = null,
   onHouseCreated = () => {},
   onUserTierUpdated = () => {},
   onFeaturedConfigUpdated = () => {},
@@ -109,6 +110,7 @@ export function openModalAdmin({
   let activeTab = 'overview'; // 'overview' | 'users'
   let ownedHouses = Array.isArray(userHouses) ? [...userHouses] : [];
   let currentFeatured = featuredConfig || getCachedFeaturedConfig();
+  let currentTreasureDebug = treasureDebug;
   let draftDemoSlug = currentFeatured.demoHouseSlug || '';
   let draftHelpUrl = currentFeatured.helpUrl || '';
   let isSavingFeatured = false;
@@ -460,6 +462,50 @@ export function openModalAdmin({
               </div>
             </form>
           </section>
+
+          ${
+            currentTreasureDebug?.huntPlan
+              ? `<!-- 1c. Alat Bantu Uji Perburuan Siklus Ini (Khusus Admin — Fase v1.5b) -->
+          <section class="space-y-2.5 rounded-2xl border border-amber-400/35 bg-amber-950/20 p-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="text-xs font-bold uppercase tracking-wider text-amber-200">
+                  🧭 Debug Perburuan Siklus Ini (Khusus Admin)
+                </h3>
+                <p class="mt-0.5 text-[11px] text-slate-300/90">
+                  Siklus <code class="font-mono text-amber-200">#${escapeHtml(String(currentTreasureDebug.huntPlan.cycleId))}</code> • Progres lokal Anda: <strong class="text-emerald-200">Tahap ${escapeHtml(String(currentTreasureDebug.progress?.stage ?? 0))}/3</strong>
+                </p>
+              </div>
+              <button
+                id="btn-admin-reset-local-hunt"
+                type="button"
+                class="cursor-pointer rounded-lg border border-amber-400/50 bg-amber-500/15 px-3 py-1.5 text-[11px] font-bold text-amber-100 transition hover:bg-amber-500/25 active:scale-95"
+              >
+                🔄 Reset Progres Lokal Saya
+              </button>
+            </div>
+            <div class="grid gap-1.5 rounded-xl border border-white/10 bg-slate-950/60 p-3 text-[11px] leading-relaxed text-slate-200">
+              <div>
+                <strong class="text-amber-200">Tahap 1 (🗺️ Peta):</strong>
+                ${escapeHtml(currentTreasureDebug.huntPlan.stage1?.locationTitle || '-')} —
+                <code class="text-sky-300">${escapeHtml(currentTreasureDebug.huntPlan.stage1?.boardLabel || currentTreasureDebug.huntPlan.stage1?.slotId || '-')}</code>
+              </div>
+              <div>
+                <strong class="text-sky-200">Tahap 2 (✨ Anomali):</strong>
+                ${escapeHtml(currentTreasureDebug.huntPlan.stage2?.item?.emoji || '')}
+                <strong>${escapeHtml(currentTreasureDebug.huntPlan.stage2?.item?.name || '-')}</strong>
+                di <strong>${escapeHtml(currentTreasureDebug.huntPlan.stage2?.title || '-')}</strong>
+                (${escapeHtml(currentTreasureDebug.huntPlan.stage2?.anchor?.areaLabel || '-')})
+              </div>
+              <div>
+                <strong class="text-emerald-200">Tahap 3 (💎 Harta Karun):</strong>
+                <strong>${escapeHtml(currentTreasureDebug.huntPlan.stage3?.title || '-')}</strong>
+                (${escapeHtml(currentTreasureDebug.huntPlan.stage3?.anchor?.areaLabel || '-')})
+              </div>
+            </div>
+          </section>`
+              : ''
+          }
 
           <!-- 2. Tabel Preset Tier (src/config/limits.js) -->
           <section class="space-y-2 rounded-2xl border border-white/10 bg-slate-900/45 p-3.5">
@@ -880,6 +926,19 @@ export function openModalAdmin({
           feedbackTone = 'error';
         } finally {
           isResettingWinner = false;
+          render();
+        }
+      });
+
+      dialog.querySelector('#btn-admin-reset-local-hunt')?.addEventListener('click', () => {
+        if (typeof currentTreasureDebug?.onResetProgress === 'function') {
+          const next = currentTreasureDebug.onResetProgress();
+          if (next) {
+            currentTreasureDebug = { ...currentTreasureDebug, ...next };
+          }
+          feedbackMsg = '🧭 Progres perburuan lokal Anda berhasil direset ke Tahap 0/3.';
+          feedbackTone = 'success';
+          onToast(feedbackMsg, 'info');
           render();
         }
       });
