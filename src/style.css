@@ -64,3 +64,55 @@ body.hud-hidden [data-hud-panel] {
     animation: none;
   }
 }
+
+/* Responsivitas ringkas untuk layar HP mendatar (landscape / tinggi layar <= 500px) */
+.modal-scroll-body {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-height: 500px) {
+  dialog#modal-horizon,
+  dialog#modal-rak,
+  dialog#modal-treasure {
+    width: calc(100% - 1rem);
+    max-height: 94dvh;
+    border-radius: 1rem;
+  }
+
+  .modal-landscape-shell {
+    max-height: 94dvh !important;
+  }
+
+  .modal-landscape-header {
+    padding: 0.625rem 0.95rem !important;
+    gap: 0.5rem !important;
+  }
+
+  .modal-landscape-header h2 {
+    font-size: 0.95rem !important;
+    line-height: 1.25 !important;
+  }
+
+  .modal-landscape-desc {
+    display: none;
+  }
+
+  .modal-landscape-tabs {
+    padding: 0.375rem 0.95rem !important;
+  }
+
+  .modal-landscape-tabs button[role='tab'] {
+    padding-top: 0.375rem !important;
+    padding-bottom: 0.375rem !important;
+    font-size: 0.7rem !important;
+  }
+
+  .modal-landscape-body {
+    padding: 0.65rem 0.95rem !important;
+  }
+
+  .modal-landscape-footer {
+    padding: 0.5rem 0.95rem !important;
+  }
+}

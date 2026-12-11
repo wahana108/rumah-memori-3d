@@ -133,6 +133,7 @@ export function openModalHorizon({
   let feedbackMsg = '';
   let feedbackTone = 'info';
   let isPickingRandom = false;
+  let isOwnerFormExpanded = false;
 
   function render() {
     const entry = activeHouse?.portalHorizon?.[portalId] || { label: '', slug: '' };
@@ -362,62 +363,78 @@ export function openModalHorizon({
 
     const ownerFormMarkup = isOwner
       ? `
-      <form id="form-portal-horizon" class="space-y-2.5 border-t border-slate-800 bg-slate-950/50 px-5 py-4" novalidate>
-        <div class="flex items-center justify-between gap-2">
-          <h3 class="text-xs font-bold uppercase tracking-wider text-sky-300">
-            Atur Tautan Portal
-          </h3>
-          <span class="text-[10px] text-slate-400">
-            ${
-              requiredTheme
-                ? `Wajib tema ${escapeHtml(requiredTheme.shortLabel)}`
-                : 'Fleksibel (semua tema)'
-            }
+      <section class="rounded-2xl border border-slate-700/80 bg-slate-950/60 overflow-hidden">
+        <button
+          id="btn-toggle-owner-portal-form"
+          type="button"
+          aria-expanded="${isOwnerFormExpanded}"
+          aria-controls="form-portal-horizon"
+          class="flex w-full cursor-pointer items-center justify-between gap-2 px-3.5 py-2.5 text-left transition hover:bg-slate-800/60"
+        >
+          <span class="flex items-center gap-2 text-xs font-bold text-sky-300">
+            <span aria-hidden="true">⚙</span>
+            <span>Atur Tautan Portal</span>
           </span>
-        </div>
-
-        <div class="space-y-2">
-          <input
-            name="label"
-            type="text"
-            maxlength="${LIMITS.maxHouseNameLength}"
-            value="${escapeHtml(cleanLabel)}"
-            placeholder="Label portal (opsional, otomatis dari nama rumah)"
-            class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/30"
-          />
-          <input
-            name="slug"
-            type="text"
-            maxlength="80"
-            value="${escapeHtml(cleanSlug)}"
-            placeholder="Slug rumah tujuan (contoh: rumah-awan-budi)"
-            class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-xs text-sky-200 placeholder-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/30"
-          />
-        </div>
-
-        <div class="flex items-center justify-between gap-2 pt-1">
-          <span class="text-[10px] text-slate-400">
-            ${
+          <span class="flex items-center gap-2 text-[10px] text-slate-400">
+            <span class="hidden sm:inline">${
               requiredTheme
-                ? 'Validasi kecocokan tema: 1x baca Firestore.'
-                : 'Kosongkan slug untuk melepas tautan.'
-            }
+                ? `Wajib ${escapeHtml(requiredTheme.shortLabel)}`
+                : 'Fleksibel'
+            }</span>
+            <span class="rounded-md border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-[11px] text-sky-200" aria-hidden="true">${
+              isOwnerFormExpanded ? '▴' : '▾'
+            }</span>
           </span>
-          <button
-            id="btn-save-portal-horizon"
-            type="submit"
-            class="shrink-0 cursor-pointer rounded-lg bg-sky-400 px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-sky-300 active:scale-95 disabled:opacity-60"
-          >
-            Simpan Portal
-          </button>
-        </div>
-      </form>`
+        </button>
+        ${
+          isOwnerFormExpanded
+            ? `<form id="form-portal-horizon" class="space-y-2.5 border-t border-slate-800 px-3.5 py-3" novalidate>
+                <div class="text-[10px] text-slate-400">
+                  ${
+                    requiredTheme
+                      ? `Wajib tema ${escapeHtml(requiredTheme.shortLabel)} • Validasi kecocokan tema: 1x baca Firestore.`
+                      : 'Fleksibel (semua tema) • Kosongkan slug untuk melepas tautan.'
+                  }
+                </div>
+
+                <div class="space-y-2">
+                  <input
+                    name="label"
+                    type="text"
+                    maxlength="${LIMITS.maxHouseNameLength}"
+                    value="${escapeHtml(cleanLabel)}"
+                    placeholder="Label portal (opsional, otomatis dari nama rumah)"
+                    class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/30"
+                  />
+                  <input
+                    name="slug"
+                    type="text"
+                    maxlength="80"
+                    value="${escapeHtml(cleanSlug)}"
+                    placeholder="Slug rumah tujuan (contoh: rumah-awan-budi)"
+                    class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 font-mono text-xs text-sky-200 placeholder-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/30"
+                  />
+                </div>
+
+                <div class="flex items-center justify-end gap-2 pt-0.5">
+                  <button
+                    id="btn-save-portal-horizon"
+                    type="submit"
+                    class="shrink-0 cursor-pointer rounded-lg bg-sky-400 px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-sky-300 active:scale-95 disabled:opacity-60"
+                  >
+                    Simpan Portal
+                  </button>
+                </div>
+              </form>`
+            : ''
+        }
+      </section>`
       : '';
 
     dialog.innerHTML = `
-      <div class="flex max-h-[88dvh] flex-col">
-        <header class="flex items-start justify-between gap-4 border-b border-slate-800 px-5 py-4">
-          <div class="space-y-1">
+      <div class="modal-landscape-shell flex max-h-[90dvh] flex-col">
+        <header class="modal-landscape-header flex shrink-0 items-start justify-between gap-4 border-b border-slate-800 px-5 py-4">
+          <div class="min-w-0 space-y-1">
             <div class="flex flex-wrap items-center gap-1.5">
               <span class="rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${meta.badgeClass}">
                 ${meta.emoji} Portal Horizon
@@ -430,7 +447,7 @@ export function openModalHorizon({
                   : '<span class="rounded-full border border-slate-700 bg-slate-800/80 px-2.5 py-0.5 text-[11px] text-slate-300">Fleksibel</span>'
               }
             </div>
-            <h2 id="modal-horizon-title" class="text-lg font-bold tracking-tight text-white">
+            <h2 id="modal-horizon-title" class="truncate text-lg font-bold tracking-tight text-white">
               ${escapeHtml(cleanLabel || meta.title)}
             </h2>
           </div>
@@ -438,7 +455,7 @@ export function openModalHorizon({
             type="button"
             data-close-horizon
             aria-label="Tutup portal horizon"
-            class="cursor-pointer rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-sm font-semibold text-slate-300 hover:bg-slate-700 hover:text-white"
+            class="shrink-0 cursor-pointer rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-sm font-semibold text-slate-300 hover:bg-slate-700 hover:text-white"
           >
             ✕
           </button>
@@ -446,7 +463,7 @@ export function openModalHorizon({
 
         <div
           data-horizon-body
-          class="space-y-3 overflow-y-auto px-5 py-4${performance.now() < guardUntil ? ' pointer-events-none' : ''}"
+          class="modal-landscape-body modal-scroll-body min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4${performance.now() < guardUntil ? ' pointer-events-none' : ''}"
         >
           ${primarySection}
           ${extraDiveSpotShortcut}
@@ -456,18 +473,17 @@ export function openModalHorizon({
               ? `<p class="rounded-xl border px-3 py-2 text-xs leading-relaxed ${feedbackClass}" role="status">${escapeHtml(feedbackMsg)}</p>`
               : ''
           }
+          ${ownerFormMarkup}
         </div>
 
-        ${ownerFormMarkup}
-
-        <footer class="flex items-center justify-between gap-3 border-t border-slate-800 bg-slate-900/70 px-5 py-3.5">
-          <span class="text-[11px] text-slate-400">
-            ${isOwner ? 'Mode Pemilik • Tersimpan di Firestore' : 'Eksplorasi Horizon v1.3'}
+        <footer class="modal-landscape-footer flex shrink-0 items-center justify-between gap-3 border-t border-slate-800 bg-slate-900/70 px-5 py-3.5">
+          <span class="truncate text-[11px] text-slate-400">
+            ${isOwner ? 'Mode Pemilik • Tersimpan di Firestore' : 'Eksplorasi Horizon'}
           </span>
           <button
             type="button"
             data-close-horizon
-            class="cursor-pointer rounded-lg bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-900 transition hover:bg-white active:scale-95"
+            class="shrink-0 cursor-pointer rounded-lg bg-slate-100 px-4 py-2 text-xs font-semibold text-slate-900 transition hover:bg-white active:scale-95"
           >
             Tutup
           </button>
@@ -571,7 +587,20 @@ export function openModalHorizon({
       }
     });
 
-    if (isOwner && onSaveHorizon) {
+    if (isOwner) {
+      dialog.querySelector('#btn-toggle-owner-portal-form')?.addEventListener('click', () => {
+        isOwnerFormExpanded = !isOwnerFormExpanded;
+        render();
+        if (isOwnerFormExpanded) {
+          const bodyWrap = dialog.querySelector('[data-horizon-body]');
+          if (bodyWrap) {
+            bodyWrap.scrollTop = bodyWrap.scrollHeight;
+          }
+        }
+      });
+    }
+
+    if (isOwner && onSaveHorizon && isOwnerFormExpanded) {
       const form = dialog.querySelector('#form-portal-horizon');
       const saveBtn = dialog.querySelector('#btn-save-portal-horizon');
 
@@ -767,9 +796,9 @@ export function openModalSpotTheme({
     }
 
     dialog.innerHTML = `
-      <div class="flex max-h-[88dvh] flex-col">
-        <header class="flex items-start justify-between gap-4 border-b border-slate-800 px-5 py-4">
-          <div class="space-y-1">
+      <div class="modal-landscape-shell flex max-h-[90dvh] flex-col">
+        <header class="modal-landscape-header flex shrink-0 items-start justify-between gap-4 border-b border-slate-800 px-5 py-4">
+          <div class="min-w-0 space-y-1">
             <div class="flex flex-wrap items-center gap-1.5">
               <span class="rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${themeCfg.badgeClass}">
                 ${escapeHtml(themeCfg.emoji)} Tema ${escapeHtml(themeCfg.shortLabel)}
@@ -778,10 +807,10 @@ export function openModalSpotTheme({
                 ${escapeHtml(spotEmoji)} ${escapeHtml(spotTitle)}
               </span>
             </div>
-            <h2 id="modal-horizon-title" class="text-lg font-bold tracking-tight text-white">
+            <h2 id="modal-horizon-title" class="truncate text-lg font-bold tracking-tight text-white">
               ${escapeHtml(originLabel || themeCfg.label)}
             </h2>
-            <p class="text-xs leading-relaxed text-slate-400">
+            <p class="modal-landscape-desc text-xs leading-relaxed text-slate-400">
               ${escapeHtml(themeCfg.description)}
             </p>
           </div>
@@ -789,7 +818,7 @@ export function openModalSpotTheme({
             type="button"
             data-close-horizon
             aria-label="Tutup pilihan tujuan"
-            class="cursor-pointer rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-sm font-semibold text-slate-300 hover:bg-slate-700 hover:text-white"
+            class="shrink-0 cursor-pointer rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-sm font-semibold text-slate-300 hover:bg-slate-700 hover:text-white"
           >
             ✕
           </button>
@@ -797,7 +826,7 @@ export function openModalSpotTheme({
 
         <div
           data-horizon-body
-          class="space-y-3.5 overflow-y-auto px-5 py-4${performance.now() < guardUntil ? ' pointer-events-none' : ''}"
+          class="modal-landscape-body modal-scroll-body min-h-0 flex-1 space-y-3.5 overflow-y-auto px-5 py-4${performance.now() < guardUntil ? ' pointer-events-none' : ''}"
         >
           <!-- Aksi Cepat: Demo Tema (0 DB) & Rumah Acak Bertema Sama -->
           <div class="space-y-2 rounded-2xl border border-slate-700/80 bg-slate-800/55 p-3.5">
@@ -834,7 +863,7 @@ export function openModalSpotTheme({
           }
         </div>
 
-        <footer class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-slate-900/70 px-5 py-3.5">
+        <footer class="modal-landscape-footer flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-slate-900/70 px-5 py-3.5">
           <button
             id="btn-spot-open-jelajah"
             type="button"

@@ -6,17 +6,19 @@
  * - Mode Atas / Drone (Bird's-Eye View): sudut pandang tinggi melihat keseluruhan
  *   rumah, halaman, dan gerbang; tetap bisa digeser/diputar dan meluncur halus
  *   saat beralih kembali ke Mode Jalan.
- * - Zoom FOV Halus (45° - 85°): scroll mouse (PC), pinch-to-zoom 2 jari (HP),
- *   dan tombol mini + / − agar ruangan terasa lega di layar HP.
+ * - Zoom FOV Halus (45° - 84° Wide FOV di Mode Jalan / Dalam Ruangan): scroll mouse (PC),
+ *   pinch-to-zoom 2 jari (HP), dan tombol mini + / − agar ruangan terasa lega tanpa
+ *   memundurkan kamera menembus dinding.
  */
 
 import * as THREE from 'three';
 import { WORLD_CONFIG } from './scene.js';
 
 const MIN_FOV = 45;
-const MAX_FOV = 85;
+const MAX_WALK_FOV = 84; // Lensa sudut lebar (ultra-wide) di Mode Jalan / dalam ruangan
+const MAX_DRONE_FOV = 76; // Batas nyaman untuk Mode Pandangan Atas
 const DEFAULT_FOV = 60;
-const FOV_STEP = 7;
+const FOV_STEP = 8; // 60 -> 68 -> 76 -> 84 (3 ketukan pas ke Wide FOV 84°)
 
 const WALL_COLLIDERS = [
   // Pagar depan kiri & kanan (bukaan gerbang di tengah x: -1.75..1.75)
@@ -117,6 +119,21 @@ export function setupControls({
 
   const forwardVec = new THREE.Vector3();
   const rightVec = new THREE.Vector3();
+
+  function getMaxFov() {
+    return viewMode === 'drone' ? MAX_DRONE_FOV : MAX_WALK_FOV;
+  }
+
+  function isCameraIndoors() {
+    if (customZoneConfig) return false;
+    if (navigationMode === 'basement' || floorLevel === 2) return true;
+    const { x, z } = camera.position;
+    return x > -6.1 && x < 6.1 && z > -9.5 && z < 0.25;
+  }
+
+  function clampFov(nextFov) {
+    return THREE.MathUtils.clamp(nextFov, MIN_FOV, getMaxFov());
+  }
 
   function getPitchLimits() {
     if (viewMode === 'drone') {
@@ -306,7 +323,7 @@ export function setupControls({
       const dist = getPinchDistance();
       if (dist !== null && prevPinchDist !== null) {
         const deltaDist = dist - prevPinchDist;
-        targetFov = THREE.MathUtils.clamp(targetFov - deltaDist * 0.14, MIN_FOV, MAX_FOV);
+        targetFov = clampFov(targetFov - deltaDist * 0.14);
       }
       prevPinchDist = dist;
       return;
@@ -353,7 +370,7 @@ export function setupControls({
   function onWheel(e) {
     if (isBlockedByUI()) return;
     e.preventDefault();
-    targetFov = THREE.MathUtils.clamp(targetFov + e.deltaY * 0.03, MIN_FOV, MAX_FOV);
+    targetFov = clampFov(targetFov + e.deltaY * 0.03);
   }
 
   window.addEventListener('keydown', onKeyDown);
@@ -369,11 +386,27 @@ export function setupControls({
   onUpdatePlayerPosition(camera.position.x, camera.position.z, false);
 
   function zoomIn() {
-    targetFov = THREE.MathUtils.clamp(targetFov - FOV_STEP, MIN_FOV, MAX_FOV);
+    targetFov = clampFov(targetFov - FOV_STEP);
+    return getFovState();
   }
 
   function zoomOut() {
-    targetFov = THREE.MathUtils.clamp(targetFov + FOV_STEP, MIN_FOV, MAX_FOV);
+    targetFov = clampFov(targetFov + FOV_STEP);
+    return getFovState();
+  }
+
+  function getFovState() {
+    const maxFov = getMaxFov();
+    return {
+      fov: Math.round(camera.fov),
+      targetFov: Math.round(targetFov),
+      minFov: MIN_FOV,
+      maxFov,
+      defaultFov: DEFAULT_FOV,
+      isWideAngle: targetFov >= 74,
+      isMaxWide: targetFov >= maxFov - 0.5,
+      isIndoor: isCameraIndoors(),
+    };
   }
 
   /**
@@ -477,6 +510,7 @@ export function setupControls({
       savedWalkPose.pitch = THREE.MathUtils.clamp(pitch, -Math.PI / 3, Math.PI / 3);
 
       viewMode = 'drone';
+      targetFov = Math.min(targetFov, MAX_DRONE_FOV);
       onUpdatePlayerPosition(
         savedWalkPose.position.x,
         savedWalkPose.position.z,
@@ -560,7 +594,11 @@ export function setupControls({
 
     const dt = Math.min(delta, 0.1);
 
-    // 0. Interpolasi Zoom FOV halus (45° - 85°)
+    // 0. Interpolasi Zoom FOV halus (45° - 84° Wide FOV Mode Jalan)
+    const activeMaxFov = getMaxFov();
+    if (targetFov > activeMaxFov) {
+      targetFov = activeMaxFov;
+    }
     if (Math.abs(targetFov - camera.fov) > 0.04) {
       const fovAlpha = 1 - Math.exp(-fovLerpStrength * dt);
       camera.fov += (targetFov - camera.fov) * fovAlpha;
@@ -670,6 +708,7 @@ export function setupControls({
     setZoneConfig,
     zoomIn,
     zoomOut,
+    getFovState,
     setViewMode,
     toggleViewMode,
     getViewMode,

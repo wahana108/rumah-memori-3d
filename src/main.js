@@ -83,6 +83,7 @@ import {
 } from './config/limits.js';
 import {
   getCurrentLocationKey,
+  getMountStyleLabel,
   loadTreasureProgress,
   resetTreasureProgress,
   resolveCycleHuntPlan,
@@ -381,12 +382,25 @@ function syncTreasureHUDAndProps() {
 
   const targetSetter = activeStage === 'spot' ? spots.setTreasureDisplay : setBuildingTreasureDisplay;
 
+  // Tahap 1: Gulungan Peta 3D Fisik muncul jika stage === 0 & lokasi cocok target Tahap 1
+  if (stage === 0 && currentHuntPlan.stage1?.locationKey === locKey && currentHuntPlan.stage1?.anchor) {
+    const s1 = currentHuntPlan.stage1;
+    targetSetter({
+      mode: 'map',
+      mountStyle: s1.anchor.mountStyle || 'ground',
+      position: s1.anchor.position,
+      label: '🗺️ Gulungan Peta Misterius (Tahap 1)',
+    });
+    return;
+  }
+
   // Tahap 2: Benda Anomali 3D hanya muncul jika stage === 1 & lokasi cocok target Tahap 2
   if (stage === 1 && currentHuntPlan.stage2?.locationKey === locKey) {
     const s2 = currentHuntPlan.stage2;
     targetSetter({
       mode: 'anomaly',
       anomalyId: s2.item.id,
+      mountStyle: s2.anchor.mountStyle || 'ground',
       position: s2.anchor.position,
       label: `${s2.item.emoji} ${s2.item.name} (Benda Anomali)`,
     });
@@ -398,6 +412,7 @@ function syncTreasureHUDAndProps() {
     const s3 = currentHuntPlan.stage3;
     targetSetter({
       mode: 'chest',
+      mountStyle: s3.anchor.mountStyle || 'ground',
       position: s3.anchor.position,
       label: '💎 Harta Karun Siklus',
     });
@@ -418,30 +433,23 @@ function buildStage1MapCardIfMatch(slotId, { spotId = '' } = {}) {
   if (treasureProgress.stage !== 0) return null;
 
   const s1 = currentHuntPlan?.stage1;
-  if (!s1 || s1.slotId !== slotId) return null;
+  if (!s1) return null;
 
-  const locKey = spotId
-    ? `spot:${spotId}`
-    : getCurrentLocationKey({ activeStage, activeSpotId, currentHouse });
-  if (!locKey || locKey !== s1.locationKey) return null;
+  const isEligibleSpotBoard = Boolean(spotId && slotId === 'papan-spot');
+  const isEligibleDemoBoard =
+    !spotId &&
+    isCurrentHouseFeaturedDemo() &&
+    (slotId === 'papan-taman' || slotId === 'rak-utama' || slotId === 'lantai2-publik');
 
+  if (!isEligibleSpotBoard && !isEligibleDemoBoard) return null;
+
+  const mountStyle = s1.anchor?.mountStyle || 'ground';
   return {
-    boardLabel: s1.boardLabel,
-    async onCollectMap() {
-      treasureProgress = saveTreasureProgress(1);
-      await ensurePublicHousesCachedOnce();
-      syncTreasureState();
-      showToast('🗺️ Gulungan Peta ditemukan! Petunjuk Tahap 2 kini terbuka.', 'success');
-      openModalTreasureJournal({
-        progress: treasureProgress,
-        huntPlan: currentHuntPlan,
-        featuredConfig,
-        discoveryBanner:
-          '🗺️ Gulungan Peta berhasil diambil! Ikuti petunjuk spasial di bawah untuk menemukan Benda Anomali Tahap 2.',
-        onVisitWinner(slug) {
-          navigateToHouseSlug(slug, { pushReturnHistory: true });
-        },
-      });
+    locationTitle: `${s1.emoji || '🗺️'} ${s1.locationTitle}`,
+    areaLabel: s1.anchor?.areaLabel || 'area sekitar lokasi',
+    mountLabel: mountStyle !== 'ground' ? getMountStyleLabel(mountStyle) : '',
+    onOpenJournal() {
+      openTreasureJournalModal();
     },
   };
 }
@@ -459,8 +467,26 @@ async function openTreasureJournalModal() {
   });
 }
 
-function handleSelectTreasureObject(interactiveType) {
+async function handleSelectTreasureObject(interactiveType) {
   syncTreasureState();
+
+  if (interactiveType === 'treasure-stage1' && treasureProgress.stage === 0) {
+    treasureProgress = saveTreasureProgress(1);
+    await ensurePublicHousesCachedOnce();
+    syncTreasureState();
+    showToast('🗺️ Gulungan Peta 3D ditemukan! Petunjuk Tahap 2 kini terbuka.', 'success');
+    openModalTreasureJournal({
+      progress: treasureProgress,
+      huntPlan: currentHuntPlan,
+      featuredConfig,
+      discoveryBanner:
+        '🗺️ Gulungan Peta 3D berhasil diambil! Ikuti petunjuk spasial & ilustrasi wujud benda di bawah untuk menemukan Benda Anomali Tahap 2.',
+      onVisitWinner(slug) {
+        navigateToHouseSlug(slug, { pushReturnHistory: true });
+      },
+    });
+    return;
+  }
 
   if (interactiveType === 'treasure-stage2' && treasureProgress.stage === 1) {
     const foundItem = currentHuntPlan?.stage2?.item;
@@ -1754,18 +1780,21 @@ floorDownButton?.addEventListener('click', () => {
 });
 
 buildingZoomInButton?.addEventListener('click', () => {
-  if (activeStage === 'spot') {
-    spotControls.zoomIn();
-  } else {
-    controls.zoomIn();
+  const fovState = activeStage === 'spot' ? spotControls.zoomIn() : controls.zoomIn();
+  if (fovState?.targetFov === fovState?.minFov) {
+    showToast(`🔍 Zoom In maksimal (${fovState.targetFov}°).`, 'info');
   }
 });
 
 buildingZoomOutButton?.addEventListener('click', () => {
-  if (activeStage === 'spot') {
-    spotControls.zoomOut();
-  } else {
-    controls.zoomOut();
+  const fovState = activeStage === 'spot' ? spotControls.zoomOut() : controls.zoomOut();
+  if (fovState?.isMaxWide) {
+    showToast(
+      fovState.isIndoor
+        ? `📷 Sudut Lebar Maksimal di Dalam Ruangan (Wide FOV ${fovState.targetFov}°).`
+        : `📷 Sudut Pandang Lebar Maksimal (Wide FOV ${fovState.targetFov}°).`,
+      'info'
+    );
   }
 });
 

@@ -59,12 +59,16 @@ export const ANOMALY_ITEMS = Object.freeze([
   },
 ]);
 
-export const STAGE1_BOARD_LABELS = Object.freeze({
-  'papan-taman': 'Papan Informasi Taman',
-  'rak-utama': 'Rak Buku Utama',
-  'lantai2-publik': 'Kamar Publik Lantai 2',
-  'papan-spot': 'Papan Informasi Spot',
+export const MOUNT_STYLE_LABELS = Object.freeze({
+  ground: '📍 Titik Area',
+  balloon: '🎈 Digantung Balon Mini',
+  boat: '🛶 Di Atas Perahu Kayu Mini',
+  cliff: '🪨 Tepi Tebing / Horizon',
 });
+
+export function getMountStyleLabel(mountStyle) {
+  return MOUNT_STYLE_LABELS[mountStyle] || MOUNT_STYLE_LABELS.ground;
+}
 
 /**
  * Menghitung info siklus 27 jam aktif berdasarkan waktu sekarang.
@@ -246,62 +250,55 @@ export function resolveCycleHuntPlan({
   const demoTitle = matchedDemoHouse?.nama || matchedDemoHouse?.name || 'Rumah Demo (Beranda)';
   const demoThemeId = normalizeThemeId(matchedDemoHouse?.themeId);
 
-  // 1. Kandidat Tahap 1 (Peta Misterius di papan/pintu publik Rumah Demo atau 3 Spot)
-  const stage1Candidates = [
+  // 1. Kandidat Tahap 1 (Gulungan Peta 3D Fisik di Rumah Demo atau salah satu dari 3 Spot Persinggahan)
+  const demoThemeCfg = getThemeConfig(demoThemeId);
+  const stage1LocationCandidates = [
     {
-      id: `house:${demoSlug}:papan-taman`,
       locationKey: `house:${demoSlug}`,
       kind: 'house',
       houseSlug: demoSlug,
       spotId: '',
-      slotId: 'papan-taman',
-      boardLabel: STAGE1_BOARD_LABELS['papan-taman'],
+      themeId: demoThemeCfg.id,
       locationTitle: demoTitle,
-      emoji: '🏡',
-    },
-    {
-      id: `house:${demoSlug}:rak-utama`,
-      locationKey: `house:${demoSlug}`,
-      kind: 'house',
-      houseSlug: demoSlug,
-      spotId: '',
-      slotId: 'rak-utama',
-      boardLabel: STAGE1_BOARD_LABELS['rak-utama'],
-      locationTitle: demoTitle,
-      emoji: '🏡',
-    },
-    {
-      id: `house:${demoSlug}:lantai2-publik`,
-      locationKey: `house:${demoSlug}`,
-      kind: 'house',
-      houseSlug: demoSlug,
-      spotId: '',
-      slotId: 'lantai2-publik',
-      boardLabel: STAGE1_BOARD_LABELS['lantai2-publik'],
-      locationTitle: demoTitle,
-      emoji: '🏡',
+      title: demoTitle,
+      emoji: demoThemeCfg.emoji || '🏡',
+      routeHint: `Beranda Rumah Demo (${demoThemeCfg.shortLabel}) — buka beranda utama`,
     },
     ...SPOT_LIST.map((spot) => ({
-      id: `spot:${spot.id}:papan-spot`,
       locationKey: `spot:${spot.id}`,
       kind: 'spot',
       houseSlug: '',
       spotId: spot.id,
-      slotId: 'papan-spot',
-      boardLabel: spot.boardTitle || STAGE1_BOARD_LABELS['papan-spot'],
+      themeId: '',
       locationTitle: spot.name,
+      title: spot.name,
       emoji: spot.emoji,
+      routeHint: `Spot Persinggahan (${spot.kind}) — dapat diakses lewat Peta Nusantara atau portal 3D`,
     })),
   ];
 
-  // Jika Rumah Demo memakai tema gua-basement (tidak punya papan-taman/rak-utama/lantai2-publik),
-  // tetap amankan agar kandidat Tahap 1 selalu bisa dijangkau
-  const reachableStage1 =
-    demoThemeId === 'gua-basement'
-      ? stage1Candidates.filter((c) => c.kind === 'spot')
-      : stage1Candidates;
+  const stage1Location =
+    pickHighestHashCandidate(
+      stage1LocationCandidates,
+      cycleId,
+      'stage1-loc',
+      (c) => c.locationKey
+    ) || stage1LocationCandidates[0];
 
-  const stage1Pick = pickHighestHashCandidate(reachableStage1, cycleId, 'stage1', (c) => c.id);
+  const stage1Anchors = getLocationAnchors(stage1Location);
+  const stage1Anchor =
+    pickHighestHashCandidate(stage1Anchors, cycleId, 'stage1-anchor', (a) => a.id) ||
+    stage1Anchors[0] || {
+      id: 'fallback-s1',
+      position: [4.2, 0.04, 4.2],
+      areaLabel: 'area depan lokasi',
+      mountStyle: 'ground',
+    };
+
+  const stage1Pick = {
+    ...stage1Location,
+    anchor: stage1Anchor,
+  };
 
   // 2. Bangun kolam kandidat lokasi Tahap 2 & Tahap 3 (3 Spot + Rumah Publik Cache + fallback Demo)
   const locationMap = new Map();

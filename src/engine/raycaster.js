@@ -327,7 +327,11 @@ export function setupRaycaster({
         onSelectSpotPin(interactiveId, interactiveGroup.userData);
       } else if (interactiveType === 'spot-return') {
         onSelectSpotReturn(interactiveId, interactiveGroup.userData);
-      } else if (interactiveType === 'treasure-stage2' || interactiveType === 'treasure-stage3') {
+      } else if (
+        interactiveType === 'treasure-stage1' ||
+        interactiveType === 'treasure-stage2' ||
+        interactiveType === 'treasure-stage3'
+      ) {
         onSelectTreasure(interactiveType, interactiveGroup.userData);
       } else if (interactiveType === 'slot') {
         onSelectSlot(interactiveId);

@@ -509,21 +509,36 @@ export function openModalAdmin({
             </div>
             <div class="grid gap-1.5 rounded-xl border border-white/10 bg-slate-950/60 p-3 text-[11px] leading-relaxed text-slate-200">
               <div>
-                <strong class="text-amber-200">Tahap 1 (🗺️ Peta):</strong>
-                ${escapeHtml(currentTreasureDebug.huntPlan.stage1?.locationTitle || '-')} —
-                <code class="text-sky-300">${escapeHtml(currentTreasureDebug.huntPlan.stage1?.boardLabel || currentTreasureDebug.huntPlan.stage1?.slotId || '-')}</code>
+                <strong class="text-amber-200">Tahap 1 (🗺️ Gulungan Peta 3D):</strong>
+                <strong>${escapeHtml(currentTreasureDebug.huntPlan.stage1?.locationTitle || '-')}</strong>
+                (${escapeHtml(currentTreasureDebug.huntPlan.stage1?.anchor?.areaLabel || '-')}${
+                  currentTreasureDebug.huntPlan.stage1?.anchor?.mountStyle &&
+                  currentTreasureDebug.huntPlan.stage1.anchor.mountStyle !== 'ground'
+                    ? ` • ${escapeHtml(currentTreasureDebug.huntPlan.stage1.anchor.mountStyle)}`
+                    : ''
+                })
               </div>
               <div>
                 <strong class="text-sky-200">Tahap 2 (✨ Anomali):</strong>
                 ${escapeHtml(currentTreasureDebug.huntPlan.stage2?.item?.emoji || '')}
                 <strong>${escapeHtml(currentTreasureDebug.huntPlan.stage2?.item?.name || '-')}</strong>
                 di <strong>${escapeHtml(currentTreasureDebug.huntPlan.stage2?.title || '-')}</strong>
-                (${escapeHtml(currentTreasureDebug.huntPlan.stage2?.anchor?.areaLabel || '-')})
+                (${escapeHtml(currentTreasureDebug.huntPlan.stage2?.anchor?.areaLabel || '-')}${
+                  currentTreasureDebug.huntPlan.stage2?.anchor?.mountStyle &&
+                  currentTreasureDebug.huntPlan.stage2.anchor.mountStyle !== 'ground'
+                    ? ` • ${escapeHtml(currentTreasureDebug.huntPlan.stage2.anchor.mountStyle)}`
+                    : ''
+                })
               </div>
               <div>
                 <strong class="text-emerald-200">Tahap 3 (💎 Harta Karun):</strong>
                 <strong>${escapeHtml(currentTreasureDebug.huntPlan.stage3?.title || '-')}</strong>
-                (${escapeHtml(currentTreasureDebug.huntPlan.stage3?.anchor?.areaLabel || '-')})
+                (${escapeHtml(currentTreasureDebug.huntPlan.stage3?.anchor?.areaLabel || '-')}${
+                  currentTreasureDebug.huntPlan.stage3?.anchor?.mountStyle &&
+                  currentTreasureDebug.huntPlan.stage3.anchor.mountStyle !== 'ground'
+                    ? ` • ${escapeHtml(currentTreasureDebug.huntPlan.stage3.anchor.mountStyle)}`
+                    : ''
+                })
               </div>
             </div>
           </section>`
