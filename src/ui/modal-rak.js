@@ -142,6 +142,8 @@ export function openModalRak({
   initialTab = 'house',
   slotMetaOverride = null,
   isSpotBoard = false,
+  isCollectionBoard = false,
+  footerNoteOverride = '',
   featuredConfig = null,
   isHybridDemoBoard = false,
   onVisitFeaturedHouse = null,
@@ -249,7 +251,8 @@ export function openModalRak({
     const isPrivateMode = isRoom && activePrivacy === 'private';
 
     const rawLinks = getActiveLinks();
-    const visibleLinks = rawLinks.slice(0, LIMITS.maxLinksPerSlot);
+    const maxVisibleLinks = isCollectionBoard ? 24 : LIMITS.maxLinksPerSlot;
+    const visibleLinks = rawLinks.slice(0, maxVisibleLinks);
     const isQuotaFull = visibleLinks.length >= LIMITS.maxLinksPerSlot;
 
     const slotPins = getSlotPersonalPins();
@@ -799,6 +802,8 @@ export function openModalRak({
         ? currentUser
           ? `Pin Pribadi tersimpan di 1 dokumen user_pins • Tier ${escapeHtml(userTier.label)}`
           : 'Login Google di pojok kanan atas untuk menyimpan Pin Pribadi lintas-rumah'
+        : footerNoteOverride
+          ? footerNoteOverride
         : isSpotBoard
           ? 'Spot Persinggahan Publik (0 Biaya DB) • Gunakan tab Pin Pribadi untuk catatan Anda'
           : activeHouse?.isDemo
@@ -914,8 +919,8 @@ export function openModalRak({
 
         const slot1HelpCard = `
           <li class="rounded-xl border border-sky-400/45 bg-gradient-to-br from-sky-500/15 via-slate-800/80 to-slate-900/90 p-3.5 shadow-sm">
-            <div class="flex flex-wrap items-start justify-between gap-2.5">
-              <div class="min-w-0 flex-1 space-y-1">
+            <div class="flex flex-col gap-3">
+              <div class="w-full space-y-1.5">
                 <div class="flex flex-wrap items-center gap-1.5">
                   <span class="rounded-md border border-sky-300/45 bg-sky-500/20 px-2 py-0.5 text-[10px] font-bold text-sky-200">
                     🔒 ${escapeHtml(PLATFORM_HELP_SLOT.badge)}
@@ -929,11 +934,11 @@ export function openModalRak({
                 <div class="text-sm font-bold text-white">
                   ${escapeHtml(PLATFORM_HELP_SLOT.title)}
                 </div>
-                <p class="text-xs leading-relaxed text-slate-300">
+                <p class="w-full text-xs leading-relaxed text-slate-300">
                   ${escapeHtml(PLATFORM_HELP_SLOT.summary)}
                 </p>
               </div>
-              <div class="flex shrink-0 flex-wrap items-center gap-1.5">
+              <div class="flex flex-wrap items-center gap-2">
                 ${helpActionButtons}
                 <button
                   type="button"
@@ -1177,7 +1182,9 @@ export function openModalRak({
                 ${
                   isSpotBoard
                     ? `📌 ${slotPins.length} pin di spot ini`
-                    : `${visibleLinks.length} / ${LIMITS.maxLinksPerSlot} tautan`
+                    : isCollectionBoard
+                      ? `📚 ${visibleLinks.length} koleksi • 📌 ${slotPins.length} pin`
+                      : `${visibleLinks.length} / ${LIMITS.maxLinksPerSlot} tautan`
                 }
               </span>
               ${privacyBadge}
@@ -1220,7 +1227,7 @@ export function openModalRak({
             }"
           >
             <span aria-hidden="true">${isSpotBoard ? '🧭' : '📚'}</span>
-            <span class="truncate">${isSpotBoard ? 'Info Spot' : 'Tautan'}</span>
+            <span class="truncate">${isSpotBoard ? 'Info Spot' : isCollectionBoard ? 'Koleksi' : 'Tautan'}</span>
             <span class="rounded-full bg-slate-950/60 px-1.5 py-0.5 text-[10px]">${visibleLinks.length}</span>
           </button>
           <button

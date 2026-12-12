@@ -198,6 +198,20 @@ function getLocationAnchors(location) {
   return getThemeTreasureAnchors(location.themeId);
 }
 
+function getSpotRouteHint(spot) {
+  if (!spot) return 'Spot Persinggahan — dapat diakses lewat Peta Nusantara atau portal 3D';
+  if (spot.id === 'spot-dermaga') {
+    return 'Spot Persinggahan Laut — dapat diakses lewat Pulau Jawa & Perairan (Peta Nusantara) atau objek perahu di Rumah Standar';
+  }
+  if (spot.id === 'spot-kapal-selam') {
+    return 'Spot Persinggahan Laut Dalam — dapat diakses lewat Pulau Jawa & Perairan (Peta Nusantara) atau titik menyelam Rumah Perahu Laut';
+  }
+  if (spot.id === 'spot-airship') {
+    return 'Spot Persinggahan Jalur Udara — dapat diakses lewat Pulau Kalimantan (Peta Nusantara) atau objek balon di Rumah Standar / Balon Angkasa';
+  }
+  return `Spot Persinggahan (${spot.kind}) — dapat diakses lewat Peta Nusantara atau portal 3D`;
+}
+
 function buildLocationDisplayInfo(location) {
   if (location.kind === 'spot') {
     return {
@@ -273,7 +287,7 @@ export function resolveCycleHuntPlan({
       locationTitle: spot.name,
       title: spot.name,
       emoji: spot.emoji,
-      routeHint: `Spot Persinggahan (${spot.kind}) — dapat diakses lewat Peta Nusantara atau portal 3D`,
+      routeHint: getSpotRouteHint(spot),
     })),
   ];
 
@@ -313,7 +327,7 @@ export function resolveCycleHuntPlan({
       themeId: '',
       title: spot.name,
       emoji: spot.emoji,
-      routeHint: `Spot Persinggahan (${spot.kind}) — dapat diakses lewat Peta Nusantara atau portal 3D`,
+      routeHint: getSpotRouteHint(spot),
     });
   }
 

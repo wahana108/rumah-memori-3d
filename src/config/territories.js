@@ -1,8 +1,11 @@
 /**
- * Definisi 4 Teritori Tetap (Fixed Territory) pada Peta Pulau 3D.
+ * Definisi Teritori Bangunan (Fixed Territory) pada Rumah Memori 3D.
  *
  * Koordinat & peran masing-masing bangunan bersifat permanen agar otak memiliki
  * jangkar spasial tetap (Method of Loci) dan posisi teritori tidak saling menggantikan.
+ * Pada Fase v1.6a, tampilan Peta Pulau 3D membaca registrasi modular `src/config/islands.js`
+ * (maks. 4 konsep/pulau), sementara seluruh kunci teritori lama (`rumah`, `sekolah`, `pasar`,
+ * `taman`, `bengkel`) tetap dipertahankan 100% demi kompatibilitas data slot tersimpan.
  *
  * Skema ID Slot (tetap 1 dokumen `rumah_users` demi hemat kuota Firestore):
  * - Wilayah `rumah` tetap memakai ID lama (`rak-utama`, `meja-kerja`, `papan-taman`)

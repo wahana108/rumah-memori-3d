@@ -1,147 +1,106 @@
 /**
- * Modal "🗺 Peta Nusantara" — Peta 2D SVG Interaktif Ringan Kepulauan Indonesia (Fase v1.4.7).
+ * Modal "🗺 Peta Nusantara" — Peta 2D SVG Interaktif Kepulauan Indonesia (Fase v1.6a).
  *
- * Prinsip efisiensi:
  * - 100% 2D SVG inline ringan: 0 beban FPS tambahan pada WebGLRenderer, 0 biaya read/write DB.
- * - Nama pulau asli Indonesia sebagai jangkar memori spasial (Method of Loci).
- * - Pulau Bali ditetapkan sebagai Pulau Aktif #1 (Terbuka) dengan akses cepat ke
- *   Peta 3D Pulau Bali, Rumah Standar, Balon Angkasa, serta pratinjau/placeholder
- *   3 rute persinggahan laut & udara (yang akan disambungkan pada Gelombang 2).
- * - 7 gugusan pulau lainnya tetap dapat diklik namun berstatus
- *   "Wilayah Belum Dipetakan — Segera Hadir" hingga Pulau Bali penuh.
- * - Mempertahankan proteksi jeda anti click-through (350ms) untuk perangkat layar sentuh.
+ * - Menampilkan 4 Pulau Aktif (Bali, Jawa & Perairan, Kalimantan, Sulawesi) yang menyala
+ *   interaktif (masing-masing maks. 4 konsep/landmark) serta 4 Pulau Cadangan
+ *   (Sumatra, Nusa Tenggara, Maluku, Papua) berstatus "Wilayah Belum Dipetakan — Cadangan Ekspansi".
+ * - Klik salah satu dari 4 pulau aktif menampilkan tombol utama "🏝 Masuk Peta 3D [Nama Pulau]"
+ *   dan 4 pintasan langsung ke 4 konsep di pulau tersebut.
  */
+
+import {
+  ACTIVE_ISLANDS_LIST,
+  ALL_ISLANDS_LIST,
+  DEFAULT_ISLAND_ID,
+  getIslandConfig,
+  normalizeActiveIslandId,
+} from '../config/islands.js';
 
 const OPEN_CLICK_GUARD_MS = 350;
 
-export const NUSANTARA_ISLANDS = Object.freeze([
-  {
-    id: 'bali',
-    name: 'Pulau Bali',
-    shortName: 'Bali',
-    regionTag: 'Pulau Aktif #1 — Terbuka',
-    emoji: '🏝️',
-    status: 'active',
-    description:
-      'Pulau perdana Rumah Memori 3D yang telah dipetakan penuh — menampung 4 Teritori Tetap (Rumah, Sekolah, Taman, Bengkel), Rumah Standar, Balon Angkasa, serta gerbang rute laut & udara.',
-    labelX: 346,
-    labelY: 274,
-  },
-  {
-    id: 'sumatra',
-    name: 'Pulau Sumatra',
-    shortName: 'Sumatra',
-    regionTag: 'Gugusan Barat Nusantara',
-    emoji: '🌋',
-    status: 'locked',
-    description:
-      'Bentang pegunungan Bukit Barisan dan danau vulkanik yang kelak disiapkan sebagai zona memori daratan barat.',
-    labelX: 108,
-    labelY: 136,
-  },
-  {
-    id: 'jawa',
-    name: 'Pulau Jawa',
-    shortName: 'Jawa',
-    regionTag: 'Poros Selatan Nusantara',
-    emoji: '🏛️',
-    status: 'locked',
-    description:
-      'Jalur kota pustaka dan peradaban selatan yang akan dipetakan sebagai ekspansi utama berikutnya.',
-    labelX: 252,
-    labelY: 266,
-  },
-  {
-    id: 'kalimantan',
-    name: 'Pulau Kalimantan',
-    shortName: 'Kalimantan',
-    regionTag: 'Jantung Hutan & Sungai',
-    emoji: '🌳',
-    status: 'locked',
-    description:
-      'Jaringan sungai besar dan rimba tropis luas untuk jangkar memori berbasis jalur air daratan.',
-    labelX: 316,
-    labelY: 126,
-  },
-  {
-    id: 'sulawesi',
-    name: 'Pulau Sulawesi',
-    shortName: 'Sulawesi',
-    regionTag: 'Kepulauan Tengah',
-    emoji: '🧭',
-    status: 'locked',
-    description:
-      'Empat semenanjung unik di jantung Nusantara yang ideal sebagai kompas percabangan memori lintas bidang.',
-    labelX: 454,
-    labelY: 152,
-  },
-  {
-    id: 'nusa-tenggara',
-    name: 'Nusa Tenggara',
-    shortName: 'Nusa Tenggara',
-    regionTag: 'Rantai Kepulauan Tenggara',
-    emoji: '⛵',
-    status: 'locked',
-    description:
-      'Rangkaian pulau tropis dari Lombok hingga Timor di sebelah timur Bali yang terhubung lewat jalur pelayaran.',
-    labelX: 452,
-    labelY: 286,
-  },
-  {
-    id: 'maluku',
-    name: 'Kepulauan Maluku',
-    shortName: 'Maluku',
-    regionTag: 'Kepulauan Rempah Timur',
-    emoji: '⚓',
-    status: 'locked',
-    description:
-      'Gugusan kepulauan bahari bersejarah di perairan timur Nusantara untuk arsip pelayaran dan sejarah.',
-    labelX: 566,
-    labelY: 170,
-  },
-  {
-    id: 'papua',
-    name: 'Pulau Papua',
-    shortName: 'Papua',
-    regionTag: 'Cakrawala Timur Nusantara',
-    emoji: '🏔️',
-    status: 'locked',
-    description:
-      'Bentang pegunungan tinggi dan lembah purba di ujung timur Indonesia sebagai puncak ekspansi kepulauan.',
-    labelX: 694,
-    labelY: 186,
-  },
-]);
+export const NUSANTARA_ISLANDS = ALL_ISLANDS_LIST;
 
-const ISLAND_BY_ID = new Map(NUSANTARA_ISLANDS.map((island) => [island.id, island]));
+const ISLAND_BY_ID = new Map(ALL_ISLANDS_LIST.map((island) => [island.id, island]));
 
-// 3 Rute Spot Persinggahan 3D dari Pulau Bali (Gelombang 2 — aktif & 0 Biaya DB)
-const BALI_ROUTE_SPOTS = Object.freeze([
-  {
-    id: 'spot-dermaga',
-    emoji: '⚓',
-    name: 'Selat Bali — Spot Dermaga',
-    kind: 'Rute Laut',
-    hint: 'Dermaga kayu & mercusuar menuju Rumah Perahu Laut',
-    accentClass: 'border-cyan-400/35 bg-cyan-500/10 text-cyan-200 hover:border-cyan-300/65 hover:bg-cyan-500/20',
+// Gaya warna SVG unik per pulau aktif agar tiap wilayah mudah dikenali secara spasial
+const ACTIVE_ISLAND_SVG_STYLE = Object.freeze({
+  bali: {
+    selected: 'fill-emerald-400 stroke-emerald-100 stroke-[2.2]',
+    idle: 'fill-emerald-400/85 stroke-teal-200 stroke-[1.6] hover:fill-emerald-300',
+    label: 'fill-emerald-200 font-bold',
+    ringStroke: '#34d399',
+    ringFill: '#10b981',
+    badgeBg: '#064e3b',
+    badgeStroke: '#34d399',
+    pinX: 346,
+    pinY: 247,
   },
-  {
-    id: 'spot-kapal-selam',
-    emoji: '🤿',
-    name: 'Perairan Dalam — Spot Kapal Selam',
-    kind: 'Rute Laut Dalam',
-    hint: 'Dek observasi laut dalam menuju Tabung Bawah Air',
-    accentClass: 'border-teal-400/35 bg-teal-500/10 text-teal-200 hover:border-teal-300/65 hover:bg-teal-500/20',
+  jawa: {
+    selected: 'fill-cyan-400 stroke-cyan-100 stroke-[2.2]',
+    idle: 'fill-cyan-500/75 stroke-cyan-200 stroke-[1.6] hover:fill-cyan-400/90',
+    label: 'fill-cyan-200 font-bold',
+    ringStroke: '#22d3ee',
+    ringFill: '#06b6d4',
+    badgeBg: '#164e63',
+    badgeStroke: '#22d3ee',
+    pinX: 256,
+    pinY: 236,
   },
-  {
-    id: 'spot-airship',
-    emoji: '🛩️',
-    name: 'Jalur Udara — Spot Airship',
-    kind: 'Rute Udara',
-    hint: 'Dek pesawat udara di atas awan menuju Balon Angkasa & Gua',
-    accentClass: 'border-sky-400/35 bg-sky-500/10 text-sky-200 hover:border-sky-300/65 hover:bg-sky-500/20',
+  kalimantan: {
+    selected: 'fill-violet-400 stroke-violet-100 stroke-[2.2]',
+    idle: 'fill-violet-500/75 stroke-violet-200 stroke-[1.6] hover:fill-violet-400/90',
+    label: 'fill-violet-200 font-bold',
+    ringStroke: '#a78bfa',
+    ringFill: '#8b5cf6',
+    badgeBg: '#2e1065',
+    badgeStroke: '#a78bfa',
+    pinX: 322,
+    pinY: 126,
   },
-]);
+  sulawesi: {
+    selected: 'fill-amber-400 stroke-amber-100 stroke-[2.2]',
+    idle: 'fill-amber-500/75 stroke-amber-200 stroke-[1.6] hover:fill-amber-400/90',
+    label: 'fill-amber-200 font-bold',
+    ringStroke: '#fbbf24',
+    ringFill: '#f59e0b',
+    badgeBg: '#451a03',
+    badgeStroke: '#fbbf24',
+    pinX: 444,
+    pinY: 146,
+  },
+});
+
+const ACTIVE_PILL_STYLE = Object.freeze({
+  bali: {
+    selected: 'border-emerald-300 bg-emerald-400/95 text-slate-950 font-bold shadow-sm',
+    idle: 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25',
+    cta: 'bg-emerald-400 text-slate-950 hover:bg-emerald-300',
+    cardBorder: 'border-emerald-400/35 bg-emerald-950/30',
+    badge: 'border-emerald-300/50 bg-emerald-400/20 text-emerald-200',
+  },
+  jawa: {
+    selected: 'border-cyan-300 bg-cyan-400/95 text-slate-950 font-bold shadow-sm',
+    idle: 'border-cyan-400/45 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25',
+    cta: 'bg-cyan-400 text-slate-950 hover:bg-cyan-300',
+    cardBorder: 'border-cyan-400/35 bg-cyan-950/30',
+    badge: 'border-cyan-300/50 bg-cyan-400/20 text-cyan-200',
+  },
+  kalimantan: {
+    selected: 'border-violet-300 bg-violet-400/95 text-slate-950 font-bold shadow-sm',
+    idle: 'border-violet-400/45 bg-violet-500/15 text-violet-200 hover:bg-violet-500/25',
+    cta: 'bg-violet-400 text-slate-950 hover:bg-violet-300',
+    cardBorder: 'border-violet-400/35 bg-violet-950/30',
+    badge: 'border-violet-300/50 bg-violet-400/20 text-violet-200',
+  },
+  sulawesi: {
+    selected: 'border-amber-300 bg-amber-400/95 text-slate-950 font-bold shadow-sm',
+    idle: 'border-amber-400/45 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25',
+    cta: 'bg-amber-400 text-slate-950 hover:bg-amber-300',
+    cardBorder: 'border-amber-400/35 bg-amber-950/30',
+    badge: 'border-amber-300/50 bg-amber-400/20 text-amber-200',
+  },
+});
 
 let dialogEl = null;
 let guardUntil = 0;
@@ -187,7 +146,7 @@ function ensureDialog() {
   dialogEl.id = 'modal-nusantara';
   dialogEl.setAttribute('aria-labelledby', 'modal-nusantara-title');
   dialogEl.className =
-    'hud-glass m-auto w-[calc(100%-1.5rem)] max-w-4xl rounded-2xl border border-teal-300/35 bg-slate-950/80 p-0 text-slate-100 shadow-2xl backdrop:bg-slate-950/75 backdrop:backdrop-blur-xs';
+    'hud-glass m-auto w-[calc(100%-1.5rem)] max-w-4xl rounded-2xl border border-teal-300/35 bg-slate-950/85 p-0 text-slate-100 shadow-2xl backdrop:bg-slate-950/75 backdrop:backdrop-blur-xs';
 
   dialogEl.addEventListener(
     'click',
@@ -213,44 +172,64 @@ function ensureDialog() {
 }
 
 /**
- * Menghasilkan peta 2D SVG interaktif Kepulauan Indonesia dengan penanda Pulau Bali menyala.
+ * Menghasilkan peta 2D SVG interaktif Kepulauan Indonesia dengan 4 pulau aktif menyala
+ * (Bali, Jawa, Kalimantan, Sulawesi) dan 4 pulau cadangan.
  */
 function buildNusantaraSvg(selectedId) {
-  const islandClass = (id, isActive = false) => {
+  const islandClass = (id) => {
+    const activeStyle = ACTIVE_ISLAND_SVG_STYLE[id];
     const isSelected = selectedId === id;
-    if (isActive) {
-      return isSelected
-        ? 'fill-emerald-400 stroke-emerald-100 stroke-[2.2]'
-        : 'fill-emerald-400/90 stroke-teal-200 stroke-[1.6]';
+    if (activeStyle) {
+      return isSelected ? activeStyle.selected : activeStyle.idle;
     }
     return isSelected
       ? 'fill-slate-600/95 stroke-amber-300 stroke-[2]'
-      : 'fill-slate-700/75 stroke-slate-400/65 stroke-[1.2] hover:fill-slate-600/85 hover:stroke-sky-300/80';
+      : 'fill-slate-700/70 stroke-slate-400/60 stroke-[1.2] hover:fill-slate-600/85 hover:stroke-sky-300/80';
   };
 
-  const labelClass = (id, isActive = false) => {
+  const labelClass = (id) => {
+    const activeStyle = ACTIVE_ISLAND_SVG_STYLE[id];
     const isSelected = selectedId === id;
-    if (isActive) {
-      return 'fill-emerald-200 font-bold';
+    if (activeStyle) {
+      return activeStyle.label;
     }
     return isSelected ? 'fill-amber-200 font-bold' : 'fill-slate-300/90 font-semibold';
+  };
+
+  const renderPulseIfSelected = (id) => {
+    const st = ACTIVE_ISLAND_SVG_STYLE[id];
+    if (!st) return '';
+    const isSel = selectedId === id;
+    return `
+      <circle
+        cx="${st.pinX}"
+        cy="${st.pinY}"
+        r="${isSel ? 20 : 12}"
+        fill="${st.ringFill}"
+        fill-opacity="${isSel ? 0.2 : 0.12}"
+        stroke="${st.ringStroke}"
+        stroke-width="${isSel ? 1.4 : 0.9}"
+        class="${isSel ? 'nusantara-bali-pulse' : ''}"
+      />
+      <circle cx="${st.pinX}" cy="${st.pinY}" r="3" fill="#f8fafc" />
+    `;
   };
 
   return `
   <svg
     viewBox="0 0 800 320"
     role="img"
-    aria-label="Peta 2D Interaktif Kepulauan Indonesia — Pulau Bali Aktif #1"
+    aria-label="Peta 2D Interaktif Kepulauan Indonesia — 4 Pulau Aktif (Bali, Jawa, Kalimantan, Sulawesi)"
     class="h-auto w-full select-none"
   >
     <defs>
-      <radialGradient id="nusantara-ocean-glow" cx="44%" cy="76%" r="58%">
+      <radialGradient id="nusantara-ocean-glow" cx="42%" cy="56%" r="60%">
         <stop offset="0%" stop-color="#0d9488" stop-opacity="0.28" />
         <stop offset="52%" stop-color="#0369a1" stop-opacity="0.16" />
         <stop offset="100%" stop-color="#020617" stop-opacity="0.08" />
       </radialGradient>
-      <filter id="bali-glow" x="-60%" y="-60%" width="220%" height="220%">
-        <feGaussianBlur stdDeviation="4" result="blur" />
+      <filter id="island-active-glow" x="-40%" y="-40%" width="180%" height="180%">
+        <feGaussianBlur stdDeviation="3" result="blur" />
         <feMerge>
           <feMergeNode in="blur" />
           <feMergeNode in="SourceGraphic" />
@@ -258,7 +237,7 @@ function buildNusantaraSvg(selectedId) {
       </filter>
     </defs>
 
-    <!-- Latar Perairan Nusantara + Garis Khatulistiwa -->
+    <!-- Latar Perairan Nusantara -->
     <rect x="0" y="0" width="800" height="320" rx="14" fill="url(#nusantara-ocean-glow)" />
 
     <!-- Garis koordinat maritim tipis -->
@@ -274,19 +253,20 @@ function buildNusantaraSvg(selectedId) {
       0° KHATULISTIWA
     </text>
 
-    <!-- Garis pratinjau jalur laut & udara dari Pulau Bali (Gelombang 2) -->
-    <g fill="none" stroke-linecap="round" stroke-dasharray="3 4" opacity="0.65">
-      <path d="M 336 248 Q 324 265 310 274" stroke="#22d3ee" stroke-width="1.5" />
-      <path d="M 346 254 Q 350 282 365 296" stroke="#2dd4bf" stroke-width="1.5" />
-      <path d="M 348 238 Q 368 206 392 198" stroke="#7dd3fc" stroke-width="1.5" />
+    <!-- Jalur penghubung pelayaran & udara antar 4 Pulau Aktif -->
+    <g fill="none" stroke-linecap="round" stroke-dasharray="4 4" opacity="0.65">
+      <path d="M 278 236 Q 312 224 338 244" stroke="#22d3ee" stroke-width="1.6" />
+      <path d="M 346 238 Q 336 190 326 156" stroke="#a78bfa" stroke-width="1.6" />
+      <path d="M 358 242 Q 410 212 436 168" stroke="#fbbf24" stroke-width="1.6" />
+      <path d="M 366 134 Q 402 126 426 140" stroke="#7dd3fc" stroke-width="1.4" />
     </g>
 
-    <!-- 1. SUMATRA -->
+    <!-- 1. SUMATRA (Cadangan Ekspansi) -->
     <g
       data-island-select="sumatra"
       role="button"
       tabindex="0"
-      aria-label="Pulau Sumatra — Belum dipetakan"
+      aria-label="Pulau Sumatra — Wilayah Belum Dipetakan"
       aria-pressed="${selectedId === 'sumatra'}"
       class="nusantara-island cursor-pointer focus:outline-none"
     >
@@ -300,96 +280,102 @@ function buildNusantaraSvg(selectedId) {
       </text>
     </g>
 
-    <!-- 2. JAWA -->
+    <!-- 2. JAWA & PERAIRAN (AKTIF #2) -->
     <g
       data-island-select="jawa"
       role="button"
       tabindex="0"
-      aria-label="Pulau Jawa — Belum dipetakan"
+      aria-label="Pulau Jawa & Perairan — Pulau Aktif"
       aria-pressed="${selectedId === 'jawa'}"
       class="nusantara-island cursor-pointer focus:outline-none"
     >
       <path
         d="M 188 220 L 218 219 L 254 226 L 288 230 L 318 234 L 328 242 L 320 250 L 288 249 L 248 246 L 210 241 L 188 234 Z"
+        filter="url(#island-active-glow)"
         class="transition-all duration-200 ${islandClass('jawa')}"
       />
       <path
         d="M 294 224 L 314 224 L 316 229 L 296 229 Z"
         class="transition-all duration-200 ${islandClass('jawa')}"
       />
-      <text x="256" y="268" text-anchor="middle" font-size="11.5" class="pointer-events-none ${labelClass('jawa')}">
-        Jawa
+      ${renderPulseIfSelected('jawa')}
+      <rect x="216" y="256" width="80" height="18" rx="9" fill="#164e63" fill-opacity="0.9" stroke="#22d3ee" stroke-width="1" />
+      <text x="256" y="268.5" text-anchor="middle" font-size="10" class="pointer-events-none ${labelClass('jawa')}">
+        ★ Jawa
       </text>
     </g>
 
-    <!-- 3. KALIMANTAN -->
+    <!-- 3. KALIMANTAN (AKTIF #3) -->
     <g
       data-island-select="kalimantan"
       role="button"
       tabindex="0"
-      aria-label="Pulau Kalimantan — Belum dipetakan"
+      aria-label="Pulau Kalimantan — Pulau Aktif"
       aria-pressed="${selectedId === 'kalimantan'}"
       class="nusantara-island cursor-pointer focus:outline-none"
     >
       <path
         d="M 262 104 L 296 84 L 336 62 L 364 60 L 386 78 L 392 104 L 380 128 L 386 154 L 368 176 L 340 182 L 306 178 L 274 174 L 256 154 L 248 128 Z"
+        filter="url(#island-active-glow)"
         class="transition-all duration-200 ${islandClass('kalimantan')}"
       />
-      <text x="320" y="132" text-anchor="middle" font-size="11.5" class="pointer-events-none ${labelClass('kalimantan')}">
-        Kalimantan
+      ${renderPulseIfSelected('kalimantan')}
+      <rect x="275" y="138" width="94" height="18" rx="9" fill="#2e1065" fill-opacity="0.9" stroke="#a78bfa" stroke-width="1" />
+      <text x="322" y="150.5" text-anchor="middle" font-size="10" class="pointer-events-none ${labelClass('kalimantan')}">
+        ★ Kalimantan
       </text>
     </g>
 
-    <!-- 4. SULAWESI -->
+    <!-- 4. SULAWESI (AKTIF #4) -->
     <g
       data-island-select="sulawesi"
       role="button"
       tabindex="0"
-      aria-label="Pulau Sulawesi — Belum dipetakan"
+      aria-label="Pulau Sulawesi — Pulau Aktif"
       aria-pressed="${selectedId === 'sulawesi'}"
       class="nusantara-island cursor-pointer focus:outline-none"
     >
       <path
         d="M 432 108 L 466 102 L 496 96 L 502 106 L 474 114 L 444 122 L 448 138 L 486 132 L 492 142 L 452 152 L 456 168 L 476 184 L 466 196 L 448 180 L 438 164 L 432 198 L 418 202 L 416 172 L 424 146 L 424 120 Z"
+        filter="url(#island-active-glow)"
         class="transition-all duration-200 ${islandClass('sulawesi')}"
       />
-      <text x="456" y="122" text-anchor="middle" font-size="11" class="pointer-events-none ${labelClass('sulawesi')}">
-        Sulawesi
+      ${renderPulseIfSelected('sulawesi')}
+      <rect x="415" y="72" width="84" height="18" rx="9" fill="#451a03" fill-opacity="0.92" stroke="#fbbf24" stroke-width="1" />
+      <text x="457" y="84.5" text-anchor="middle" font-size="10" class="pointer-events-none ${labelClass('sulawesi')}">
+        ★ Sulawesi
       </text>
     </g>
 
-    <!-- 5. NUSA TENGGARA -->
+    <!-- 5. NUSA TENGGARA (Cadangan Ekspansi) -->
     <g
       data-island-select="nusa-tenggara"
       role="button"
       tabindex="0"
-      aria-label="Nusa Tenggara — Belum dipetakan"
+      aria-label="Nusa Tenggara — Wilayah Belum Dipetakan"
       aria-pressed="${selectedId === 'nusa-tenggara'}"
       class="nusantara-island cursor-pointer focus:outline-none"
     >
-      <!-- Lombok, Sumbawa, Flores, Sumba, Timor -->
       <path d="M 366 244 L 378 242 L 380 253 L 368 254 Z" class="transition-all duration-200 ${islandClass('nusa-tenggara')}" />
       <path d="M 384 244 L 414 242 L 418 253 L 386 254 Z" class="transition-all duration-200 ${islandClass('nusa-tenggara')}" />
       <path d="M 424 243 L 472 242 L 474 252 L 426 253 Z" class="transition-all duration-200 ${islandClass('nusa-tenggara')}" />
       <path d="M 424 261 L 450 262 L 448 273 L 422 270 Z" class="transition-all duration-200 ${islandClass('nusa-tenggara')}" />
       <path d="M 476 264 L 516 253 L 520 264 L 480 276 Z" class="transition-all duration-200 ${islandClass('nusa-tenggara')}" />
-      <!-- Area klik transparan agar rangkaian pulau kecil mudah di-tap -->
       <rect x="364" y="236" width="160" height="45" fill="transparent" />
       <text x="456" y="294" text-anchor="middle" font-size="11" class="pointer-events-none ${labelClass('nusa-tenggara')}">
         Nusa Tenggara
       </text>
     </g>
 
-    <!-- 6. MALUKU -->
+    <!-- 6. MALUKU (Cadangan Ekspansi) -->
     <g
       data-island-select="maluku"
       role="button"
       tabindex="0"
-      aria-label="Kepulauan Maluku — Belum dipetakan"
+      aria-label="Kepulauan Maluku — Wilayah Belum Dipetakan"
       aria-pressed="${selectedId === 'maluku'}"
       class="nusantara-island cursor-pointer focus:outline-none"
     >
-      <!-- Halmahera, Buru, Seram, Kepulauan selatan -->
       <path d="M 544 104 L 560 96 L 566 112 L 578 108 L 572 126 L 560 132 L 558 148 L 548 146 L 550 124 L 540 116 Z" class="transition-all duration-200 ${islandClass('maluku')}" />
       <path d="M 534 166 L 550 165 L 552 176 L 534 176 Z" class="transition-all duration-200 ${islandClass('maluku')}" />
       <path d="M 558 164 L 598 166 L 596 178 L 558 176 Z" class="transition-all duration-200 ${islandClass('maluku')}" />
@@ -401,12 +387,12 @@ function buildNusantaraSvg(selectedId) {
       </text>
     </g>
 
-    <!-- 7. PAPUA -->
+    <!-- 7. PAPUA (Cadangan Ekspansi) -->
     <g
       data-island-select="papua"
       role="button"
       tabindex="0"
-      aria-label="Pulau Papua — Belum dipetakan"
+      aria-label="Pulau Papua — Wilayah Belum Dipetakan"
       aria-pressed="${selectedId === 'papua'}"
       class="nusantara-island cursor-pointer focus:outline-none"
     >
@@ -419,33 +405,25 @@ function buildNusantaraSvg(selectedId) {
       </text>
     </g>
 
-    <!-- 8. PULAU BALI (AKTIF #1 — TERBUKA & MENYALA) -->
+    <!-- 8. PULAU BALI (AKTIF #1) -->
     <g
       data-island-select="bali"
       role="button"
       tabindex="0"
-      aria-label="Pulau Bali — Pulau Aktif #1 (Terbuka)"
+      aria-label="Pulau Bali — Pulau Aktif"
       aria-pressed="${selectedId === 'bali'}"
       class="nusantara-island cursor-pointer focus:outline-none"
     >
-      <!-- Cincin radar aktif menyala -->
-      <circle cx="346" cy="247" r="19" fill="#10b981" fill-opacity="0.16" stroke="#34d399" stroke-width="1.2" class="nusantara-bali-pulse" />
-      <circle cx="346" cy="247" r="12" fill="#10b981" fill-opacity="0.26" />
-      <!-- Siluet Pulau Bali (diperjelas sedikit agar nyaman di-tap di HP & PC) -->
+      ${renderPulseIfSelected('bali')}
       <path
         d="M 334 245 L 344 239 L 357 244 L 355 253 L 343 255 L 335 251 Z"
-        filter="url(#bali-glow)"
-        class="transition-all duration-200 ${islandClass('bali', true)}"
+        filter="url(#island-active-glow)"
+        class="transition-all duration-200 ${islandClass('bali')}"
       />
-      <!-- Pin indikator di atas Bali -->
-      <circle cx="346" cy="247" r="2.6" fill="#ecfdf5" />
-      <!-- Hit target luas untuk jari di HP -->
-      <circle cx="346" cy="247" r="24" fill="transparent" />
-
-      <!-- Label badge Bali -->
-      <rect x="307" y="207" width="78" height="20" rx="10" fill="#064e3b" fill-opacity="0.92" stroke="#34d399" stroke-width="1.2" />
-      <text x="346" y="220.5" text-anchor="middle" font-size="10.5" class="pointer-events-none ${labelClass('bali', true)}">
-        ★ Bali (#1)
+      <circle cx="346" cy="247" r="22" fill="transparent" />
+      <rect x="313" y="207" width="66" height="18" rx="9" fill="#064e3b" fill-opacity="0.92" stroke="#34d399" stroke-width="1.1" />
+      <text x="346" y="219.5" text-anchor="middle" font-size="10" class="pointer-events-none ${labelClass('bali')}">
+        ★ Bali
       </text>
     </g>
 
@@ -457,12 +435,12 @@ function buildNusantaraSvg(selectedId) {
     </g>
 
     <!-- Legenda mini pojok kanan atas -->
-    <g transform="translate(612, 18)">
-      <rect x="0" y="0" width="174" height="44" rx="10" fill="#0f172a" fill-opacity="0.6" stroke="#334155" stroke-width="1" />
+    <g transform="translate(602, 16)">
+      <rect x="0" y="0" width="184" height="44" rx="10" fill="#0f172a" fill-opacity="0.65" stroke="#334155" stroke-width="1" />
       <circle cx="15" cy="15" r="4.5" fill="#34d399" />
-      <text x="26" y="18.5" font-size="10" fill="#d1fae5" font-weight="600">Pulau Aktif (Terbuka)</text>
+      <text x="26" y="18.5" font-size="10" fill="#d1fae5" font-weight="600">4 Pulau Aktif (Terbuka)</text>
       <circle cx="15" cy="31" r="4.5" fill="#475569" stroke="#94a3b8" stroke-width="1" />
-      <text x="26" y="34.5" font-size="10" fill="#cbd5e1">Belum Dipetakan</text>
+      <text x="26" y="34.5" font-size="10" fill="#cbd5e1">Cadangan Ekspansi</text>
     </g>
   </svg>`;
 }
@@ -471,36 +449,38 @@ function buildNusantaraSvg(selectedId) {
  * Membuka Modal 🗺 Peta Nusantara.
  * @param {object} options
  * @param {boolean} [options.isOnIslandStage]
+ * @param {string} [options.activeIslandId]
  * @param {string} [options.activeThemeId]
  * @param {string} [options.activeSpotId]
- * @param {() => void} [options.onEnterBaliIsland]
- * @param {() => void} [options.onEnterStandardHouse]
- * @param {() => void} [options.onEnterBalonAngkasa]
- * @param {(spotId: string) => void} [options.onEnterSpot]
+ * @param {(islandId: string) => void} [options.onEnterIsland]
+ * @param {(landmark: object, islandCfg: object) => void} [options.onSelectIslandLandmark]
  */
 export function openModalNusantara({
   isOnIslandStage = false,
+  activeIslandId = DEFAULT_ISLAND_ID,
   activeThemeId = 'standar',
   activeSpotId = '',
-  onEnterBaliIsland = () => {},
-  onEnterStandardHouse = () => {},
-  onEnterBalonAngkasa = () => {},
-  onEnterSpot = null,
+  onEnterIsland = () => {},
+  onSelectIslandLandmark = () => {},
 } = {}) {
   const dialog = ensureDialog();
-  let selectedIslandId = 'bali';
+  const normalizedCurrentIsland = normalizeActiveIslandId(activeIslandId);
+  let selectedIslandId = normalizedCurrentIsland;
 
   function render() {
-    const selected = ISLAND_BY_ID.get(selectedIslandId) || ISLAND_BY_ID.get('bali');
-    const isBali = selected.status === 'active';
+    const selected = ISLAND_BY_ID.get(selectedIslandId) || getIslandConfig(DEFAULT_ISLAND_ID);
+    const isActiveIsland = selected.status === 'active';
+    const styleSet = ACTIVE_PILL_STYLE[selected.id] || ACTIVE_PILL_STYLE.bali;
+    const isCurrent3DIsland = isOnIslandStage && normalizedCurrentIsland === selected.id;
 
-    const pillsMarkup = NUSANTARA_ISLANDS.map((island) => {
+    const pillsMarkup = ALL_ISLANDS_LIST.map((island) => {
       const isSelected = island.id === selected.id;
       const isActive = island.status === 'active';
+      const pillStyle = ACTIVE_PILL_STYLE[island.id];
       const btnClass = isActive
         ? isSelected
-          ? 'border-emerald-300 bg-emerald-400/95 text-slate-950 font-bold shadow-sm'
-          : 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+          ? pillStyle.selected
+          : pillStyle.idle
         : isSelected
           ? 'border-amber-300/70 bg-amber-500/20 text-amber-100 font-semibold'
           : 'border-white/10 bg-slate-900/55 text-slate-300 hover:border-white/25 hover:text-white';
@@ -516,18 +496,18 @@ export function openModalNusantara({
         </button>`;
     }).join('');
 
-    const infoCardMarkup = isBali
+    const infoCardMarkup = isActiveIsland
       ? `
-        <section class="space-y-3 rounded-2xl border border-emerald-400/35 bg-emerald-950/30 p-4">
-          <div class="flex flex-wrap items-start justify-between gap-2">
-            <div class="space-y-1">
+        <section class="space-y-3 rounded-2xl border p-4 ${styleSet.cardBorder}">
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div class="min-w-0 flex-1 space-y-1">
               <div class="flex flex-wrap items-center gap-1.5">
-                <span class="rounded-full border border-emerald-300/50 bg-emerald-400/20 px-2.5 py-0.5 text-[11px] font-bold text-emerald-200">
-                  ✨ ${escapeHtml(selected.regionTag)}
+                <span class="rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${styleSet.badge}">
+                  ✨ ${escapeHtml(selected.badge)}
                 </span>
                 ${
-                  isOnIslandStage
-                    ? '<span class="rounded-full border border-teal-300/40 bg-teal-500/15 px-2 py-0.5 text-[10px] font-semibold text-teal-200">Posisi Anda Saat Ini</span>'
+                  isCurrent3DIsland
+                    ? '<span class="rounded-full border border-teal-300/40 bg-teal-500/15 px-2 py-0.5 text-[10px] font-semibold text-teal-200">Posisi 3D Anda Saat Ini</span>'
                     : ''
                 }
               </div>
@@ -538,137 +518,138 @@ export function openModalNusantara({
                 ${escapeHtml(selected.description)}
               </p>
             </div>
-          </div>
 
-          <!-- Tombol Akses Cepat Pulau Bali -->
-          <div class="grid gap-2 sm:grid-cols-3">
             <button
-              id="btn-nusantara-bali-3d"
+              id="btn-nusantara-enter-3d"
               type="button"
-              class="flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-emerald-400 px-3.5 py-2.5 text-xs font-bold text-slate-950 shadow-md transition hover:bg-emerald-300 active:scale-[0.98]"
+              data-enter-island-3d="${escapeHtml(selected.id)}"
+              class="inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold shadow-md transition active:scale-[0.98] ${styleSet.cta}"
             >
               <span aria-hidden="true">🏝️</span>
-              <span>${isOnIslandStage ? 'Fokus Peta 3D Bali' : 'Masuk Peta 3D Pulau Bali'}</span>
-            </button>
-
-            <button
-              id="btn-nusantara-rumah-standar"
-              type="button"
-              class="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-emerald-300/40 bg-slate-900/65 px-3.5 py-2.5 text-xs font-semibold text-emerald-100 transition hover:border-emerald-300/80 hover:bg-slate-900/90 active:scale-[0.98]"
-            >
-              <span aria-hidden="true">🏡</span>
-              <span>Rumah Standar</span>
-            </button>
-
-            <button
-              id="btn-nusantara-balon"
-              type="button"
-              class="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-sky-300/40 bg-slate-900/65 px-3.5 py-2.5 text-xs font-semibold text-sky-100 transition hover:border-sky-300/80 hover:bg-slate-900/90 active:scale-[0.98]"
-            >
-              <span aria-hidden="true">🎈</span>
-              <span>${activeThemeId === 'balon-angkasa' ? 'Balon Angkasa (Aktif)' : 'Balon Angkasa'}</span>
+              <span>${isCurrent3DIsland ? `Fokus Peta 3D ${escapeHtml(selected.shortName)}` : `Masuk Peta 3D ${escapeHtml(selected.name)}`}</span>
             </button>
           </div>
 
-          <!-- Rute Laut & Udara Pulau Bali: 3 Spot Persinggahan 3D Aktif -->
-          <div class="space-y-2 border-t border-emerald-400/20 pt-3">
+          <!-- 4 Pintasan Langsung ke 4 Konsep di Pulau Terpilih -->
+          <div class="space-y-2 border-t border-white/10 pt-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-[11px] font-bold uppercase tracking-wider text-teal-200">
-                🧭 Rute Laut &amp; Udara Pulau Bali (Spot Persinggahan 3D)
+              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-200">
+                🧭 4 Konsep &amp; Landmark di ${escapeHtml(selected.name)}
               </span>
-              <span class="rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-200">
-                3 Spot Aktif • Rp 0 DB
+              <span class="rounded-full border border-white/15 bg-slate-950/60 px-2 py-0.5 text-[10px] text-slate-300">
+                Maks. 4 Konsep/Pulau • 0 Biaya DB
               </span>
             </div>
 
-            <div class="grid gap-2 sm:grid-cols-3">
-              ${BALI_ROUTE_SPOTS.map((spot) => {
-                const isCurrentSpot = activeSpotId === spot.id;
-                return `
-                <button
-                  type="button"
-                  data-spot-enter="${escapeHtml(spot.id)}"
-                  class="flex cursor-pointer flex-col items-start gap-1 rounded-xl border p-2.5 text-left transition active:scale-[0.98] ${spot.accentClass}${
-                    isCurrentSpot ? ' ring-2 ring-emerald-300/75' : ''
-                  }"
-                >
-                  <div class="flex w-full items-center justify-between gap-1.5">
-                    <span class="text-xs font-bold text-white">${escapeHtml(spot.emoji)} ${escapeHtml(spot.kind)}</span>
-                    <span class="rounded-md px-1.5 py-0.5 text-[9px] font-bold ${
-                      isCurrentSpot
-                        ? 'bg-emerald-400 text-slate-950'
-                        : 'bg-slate-950/65 text-teal-200'
-                    }">
-                      ${isCurrentSpot ? 'Aktif' : 'Masuk 3D'}
-                    </span>
-                  </div>
-                  <span class="text-[11px] font-semibold">${escapeHtml(spot.name)}</span>
-                  <span class="text-[10px] leading-snug text-slate-300/90">${escapeHtml(spot.hint)}</span>
-                </button>`;
-              }).join('')}
+            <div class="grid gap-2 sm:grid-cols-2">
+              ${selected.landmarks
+                .map((landmark) => {
+                  const isSpotActive =
+                    landmark.action?.type === 'spot' && activeSpotId === landmark.action.spotId;
+                  const isThemeActive =
+                    landmark.action?.type === 'theme-picker' &&
+                    !activeSpotId &&
+                    !isOnIslandStage &&
+                    activeThemeId === landmark.action.themeId;
+                  const isHighlighted = isSpotActive || isThemeActive;
+                  const actionHint =
+                    landmark.action?.type === 'spot'
+                      ? 'Masuk Spot 3D'
+                      : landmark.action?.type === 'theme-picker'
+                        ? 'Pilih Rumah / Demo'
+                        : landmark.action?.type === 'collection-board'
+                          ? 'Buka Koleksi'
+                          : landmark.action?.type === 'nusantara-port'
+                            ? 'Ke Spot Dermaga'
+                            : 'Masuk Wilayah';
+
+                  return `
+                    <button
+                      type="button"
+                      data-landmark-shortcut="${escapeHtml(landmark.id)}"
+                      class="flex cursor-pointer items-center justify-between gap-2.5 rounded-xl border border-white/15 bg-slate-950/60 px-3 py-2.5 text-left transition hover:border-white/35 hover:bg-slate-900/85 active:scale-[0.99]${
+                        isHighlighted ? ' ring-2 ring-emerald-300/75' : ''
+                      }"
+                    >
+                      <div class="flex min-w-0 items-center gap-2.5">
+                        <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-slate-900 text-base" aria-hidden="true">
+                          ${escapeHtml(landmark.emoji)}
+                        </span>
+                        <div class="min-w-0">
+                          <div class="truncate text-xs font-bold text-white">${escapeHtml(landmark.name)}</div>
+                          <div class="truncate text-[10px] text-slate-300/90">${escapeHtml(landmark.subtitle)}</div>
+                        </div>
+                      </div>
+                      <span class="shrink-0 rounded-md border border-white/15 bg-slate-900/80 px-2 py-0.5 text-[10px] font-semibold text-sky-200">
+                        ${isHighlighted ? 'Aktif' : actionHint}
+                      </span>
+                    </button>`;
+                })
+                .join('')}
             </div>
           </div>
         </section>`
       : `
         <section class="space-y-3 rounded-2xl border border-amber-400/30 bg-slate-900/70 p-4">
-          <div class="flex flex-wrap items-start justify-between gap-3">
-            <div class="space-y-1">
-              <div class="flex flex-wrap items-center gap-1.5">
-                <span class="rounded-full border border-amber-400/45 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-200">
-                  🚧 Wilayah Belum Dipetakan — Segera Hadir
-                </span>
-                <span class="rounded-full border border-white/15 bg-slate-800/80 px-2 py-0.5 text-[10px] text-slate-300">
-                  ${escapeHtml(selected.regionTag)}
-                </span>
-              </div>
-              <h3 class="text-base font-bold text-white">
-                ${escapeHtml(selected.emoji)} ${escapeHtml(selected.name)}
-              </h3>
-              <p class="text-xs leading-relaxed text-slate-300">
-                ${escapeHtml(selected.description)}
-              </p>
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="rounded-full border border-amber-400/45 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-200">
+                🚧 Wilayah Belum Dipetakan — Cadangan Ekspansi
+              </span>
+              <span class="rounded-full border border-white/15 bg-slate-800/80 px-2 py-0.5 text-[10px] text-slate-300">
+                ${escapeHtml(selected.regionTag)}
+              </span>
             </div>
+            <h3 class="text-base font-bold text-white">
+              ${escapeHtml(selected.emoji)} ${escapeHtml(selected.name)}
+            </h3>
+            <p class="text-xs leading-relaxed text-slate-300">
+              ${escapeHtml(selected.description)}
+            </p>
           </div>
 
           <div class="rounded-xl border border-slate-700/80 bg-slate-950/55 px-3.5 py-2.5 text-xs leading-relaxed text-slate-300">
-            <strong class="text-amber-200">Ekspansi Bertahap:</strong> Pemetaan 3D untuk <strong>${escapeHtml(selected.name)}</strong> belum dibuka (tanpa pratinjau 3D). Pulau baru di Peta Nusantara akan dibuka secara bertahap setelah kapasitas komunitas di <strong>Pulau Bali (Pulau Aktif #1)</strong> penuh.
+            <strong class="text-amber-200">Cadangan Ekspansi Nusantara:</strong> Pemetaan 3D untuk <strong>${escapeHtml(selected.name)}</strong> belum dibuka. Sementara itu, jelajahi <strong>4 Pulau Aktif</strong> yang sudah terbuka penuh (<strong>Bali</strong>, <strong>Jawa &amp; Perairan</strong>, <strong>Kalimantan</strong>, dan <strong>Sulawesi</strong>).
           </div>
 
-          <div class="flex justify-end">
-            <button
-              type="button"
-              data-island-select="bali"
-              class="cursor-pointer rounded-xl border border-emerald-400/45 bg-emerald-500/15 px-3.5 py-2 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25 active:scale-95"
-            >
-              ↩ Kembali ke Pulau Bali (Aktif #1)
-            </button>
+          <div class="flex flex-wrap justify-end gap-1.5">
+            ${ACTIVE_ISLANDS_LIST.map(
+              (isl) => `
+                <button
+                  type="button"
+                  data-island-select="${escapeHtml(isl.id)}"
+                  class="cursor-pointer rounded-lg border border-white/15 bg-slate-800/80 px-2.5 py-1.5 text-[11px] font-semibold text-slate-100 transition hover:border-teal-300/60 hover:bg-slate-800 active:scale-95"
+                >
+                  ${escapeHtml(isl.emoji)} ${escapeHtml(isl.shortName)}
+                </button>`
+            ).join('')}
           </div>
         </section>`;
 
     dialog.innerHTML = `
-      <div class="flex max-h-[90dvh] flex-col bg-slate-950/45">
-        <header class="flex items-start justify-between gap-4 border-b border-white/10 px-5 py-4">
+      <div class="modal-landscape-shell flex max-h-[90dvh] flex-col bg-slate-950/45">
+        <header class="modal-landscape-header flex shrink-0 items-start justify-between gap-4 border-b border-white/10 px-5 py-4">
           <div class="space-y-1">
             <div class="flex flex-wrap items-center gap-1.5">
               <span class="rounded-full border border-teal-300/40 bg-teal-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-teal-200">
                 Kepulauan Indonesia • 2D SVG Ringan
               </span>
               <span class="rounded-full border border-emerald-300/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-200">
-                Aktif #1: Pulau Bali
+                4 Pulau Aktif • Maks. 4 Konsep/Pulau
               </span>
             </div>
             <h2 id="modal-nusantara-title" class="text-lg font-bold tracking-tight text-white">
               🗺️ Peta Nusantara
             </h2>
-            <p class="text-xs text-slate-300">
-              Pilih pulau di peta Kepulauan Indonesia sebagai jangkar memori geografis Anda.
+            <p class="modal-landscape-desc text-xs text-slate-300">
+              Pilih salah satu dari 4 Pulau Aktif (Bali, Jawa, Kalimantan, Sulawesi) untuk masuk Peta Pulau 3D atau langsung menuju konsepnya.
             </p>
           </div>
           <button
             type="button"
             data-close-nusantara
             aria-label="Tutup Peta Nusantara"
-            class="cursor-pointer rounded-lg border border-white/15 bg-slate-900/70 px-2.5 py-1.5 text-sm font-semibold text-slate-200 transition hover:bg-slate-800 hover:text-white"
+            class="shrink-0 cursor-pointer rounded-lg border border-white/15 bg-slate-900/70 px-2.5 py-1.5 text-sm font-semibold text-slate-200 transition hover:bg-slate-800 hover:text-white"
           >
             ✕
           </button>
@@ -676,14 +657,14 @@ export function openModalNusantara({
 
         <div
           data-nusantara-body
-          class="space-y-3.5 overflow-y-auto px-4 py-4 sm:px-5${performance.now() < guardUntil ? ' pointer-events-none' : ''}"
+          class="modal-landscape-body modal-scroll-body min-h-0 flex-1 space-y-3.5 overflow-y-auto px-4 py-4 sm:px-5${performance.now() < guardUntil ? ' pointer-events-none' : ''}"
         >
           <!-- Kanvas Peta 2D SVG Interaktif -->
           <div class="overflow-hidden rounded-2xl border border-teal-400/25 bg-slate-950/65 p-2 shadow-inner sm:p-3">
             ${buildNusantaraSvg(selected.id)}
           </div>
 
-          <!-- Pintasan Nama Pulau (Memudahkan tap di layar HP kecil) -->
+          <!-- Pintasan Nama Pulau -->
           <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Pilih Pulau Nusantara">
             ${pillsMarkup}
           </div>
@@ -692,7 +673,7 @@ export function openModalNusantara({
           ${infoCardMarkup}
         </div>
 
-        <footer class="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-slate-950/55 px-5 py-3">
+        <footer class="modal-landscape-footer flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-white/10 bg-slate-950/55 px-5 py-3">
           <span class="text-[11px] text-slate-300/90">
             0 beban FPS 3D • 0 biaya baca/tulis database
           </span>
@@ -728,29 +709,20 @@ export function openModalNusantara({
       });
     });
 
-    dialog.querySelector('#btn-nusantara-bali-3d')?.addEventListener('click', () => {
+    dialog.querySelector('[data-enter-island-3d]')?.addEventListener('click', (e) => {
+      const targetIslandId = e.currentTarget.getAttribute('data-enter-island-3d');
+      if (!targetIslandId) return;
       dialog.close();
-      onEnterBaliIsland();
+      onEnterIsland(targetIslandId);
     });
 
-    dialog.querySelector('#btn-nusantara-rumah-standar')?.addEventListener('click', () => {
-      dialog.close();
-      onEnterStandardHouse();
-    });
-
-    dialog.querySelector('#btn-nusantara-balon')?.addEventListener('click', () => {
-      dialog.close();
-      onEnterBalonAngkasa();
-    });
-
-    dialog.querySelectorAll('[data-spot-enter]').forEach((btn) => {
+    dialog.querySelectorAll('[data-landmark-shortcut]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        const spotId = btn.getAttribute('data-spot-enter');
-        if (!spotId) return;
+        const landmarkId = btn.getAttribute('data-landmark-shortcut');
+        const landmark = selected.landmarks.find((lm) => lm.id === landmarkId);
+        if (!landmark) return;
         dialog.close();
-        if (typeof onEnterSpot === 'function') {
-          onEnterSpot(spotId);
-        }
+        onSelectIslandLandmark(landmark, selected);
       });
     });
   }

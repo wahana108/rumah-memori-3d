@@ -75,7 +75,8 @@ body.hud-hidden [data-hud-panel] {
   dialog#modal-horizon,
   dialog#modal-rak,
   dialog#modal-treasure,
-  dialog#modal-panel-admin {
+  dialog#modal-panel-admin,
+  dialog#modal-nusantara {
     width: calc(100% - 1rem);
     max-height: 94dvh;
     border-radius: 1rem;

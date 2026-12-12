@@ -1,0 +1,621 @@
+/**
+ * Registrasi Modular Pulau Nusantara — Maks. 4 Konsep/Landmark per Pulau Aktif (Fase v1.6a).
+ *
+ * Prinsip desain:
+ * - Menambah pulau baru di masa depan cukup menambah entri pada `ISLANDS_CONFIG`.
+ * - Setiap pulau aktif dibatasi maksimal 4 konsep/landmark di 4 kuadran merata agar
+ *   tampilan Peta Pulau 3D tetap lega, ringan, dan nyaman di desktop maupun HP.
+ * - 4 Pulau Aktif: `bali`, `jawa`, `kalimantan`, `sulawesi`.
+ * - 4 Pulau Cadangan: `sumatra`, `nusa-tenggara`, `maluku`, `papua`.
+ * - Landmark koleksi (`balai-latihan`, `cinema`, `taman-lentera`, `hanggar-arcade`, `bengkel`)
+ *   otomatis membaca cache Katalog CCL Admin (`getCachedCclCatalog()`, 0 Read tambahan)
+ *   dan mendukung 📌 Pin Pribadi Saya (`houseSlug: 'pulau-<id>'`, `slotId: '<landmarkId>'`)
+ *   tanpa mengubah `firestore.rules`.
+ */
+
+import { getCachedCclCatalog } from './rumah-store.js';
+
+export const DEFAULT_ISLAND_ID = 'bali';
+export const MAX_LANDMARKS_PER_ISLAND = 4;
+
+// 4 Kuadran simetris & lega di sekitar Plaza Kompas pusat pulau
+const QUADRANTS = Object.freeze({
+  SW: Object.freeze({ x: -10.2, z: 9.2, direction: 'Barat Daya' }),
+  SE: Object.freeze({ x: 10.2, z: 9.2, direction: 'Tenggara' }),
+  NE: Object.freeze({ x: 10.2, z: -9.2, direction: 'Timur Laut' }),
+  NW: Object.freeze({ x: -10.2, z: -9.2, direction: 'Barat Laut' }),
+});
+
+export const ISLANDS_CONFIG = Object.freeze({
+  bali: Object.freeze({
+    id: 'bali',
+    name: 'Pulau Bali',
+    shortName: 'Bali',
+    emoji: '🏝️',
+    status: 'active',
+    badge: 'Pulau Aktif #1 • Fondasi & Keseharian',
+    regionTag: 'Fondasi & Keseharian',
+    description:
+      'Pulau fondasi keseharian untuk Rumah Utama, Sekolah & InsightTest, Balai Latihan & Meditasi CCL, serta Pasar Ekosistem The Mother Earth Project.',
+    accentHex: '#10b981',
+    accentClass: 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200',
+    contourRotation: 0,
+    contourScale: Object.freeze({ x: 1.0, z: 1.0 }),
+    decorStyle: 'tropical-bali',
+    palette: Object.freeze({
+      skyHex: 0x93c5fd,
+      fogHex: 0xbfdbfe,
+      hemiSkyHex: 0xe0f2fe,
+      hemiGroundHex: 0x166534,
+      sunHex: 0xfffbeb,
+      oceanHex: 0x0284c7,
+      lagoonHex: 0x38bdf8,
+      beachHex: 0xebd1a0,
+      landHex: 0x5ea352,
+      hillHex: 0x4d8f44,
+      roadHex: 0xcbd5e1,
+      treePrimaryHex: 0x2f855a,
+      treeSecondaryHex: 0x48bb78,
+      crystalHex: 0x38bdf8,
+      accentHex: '#2dd4bf',
+    }),
+    landmarks: Object.freeze([
+      Object.freeze({
+        id: 'rumah-utama',
+        name: 'Rumah Utama',
+        shortName: 'Rumah Utama',
+        emoji: '🏡',
+        direction: QUADRANTS.SW.direction,
+        subtitle: 'Rumah Standar / Demo Utama',
+        description: 'Masuk ke ruang Rumah Standar / Demo Utama untuk catatan personal & MindMapper.',
+        accentHex: '#10b981',
+        roofHex: '#b45309',
+        modelKind: 'rumah',
+        quadrantPos: QUADRANTS.SW,
+        action: Object.freeze({ type: 'territory', territoryId: 'rumah' }),
+      }),
+      Object.freeze({
+        id: 'sekolah',
+        name: 'Bangunan Sekolah',
+        shortName: 'Sekolah',
+        emoji: '📚',
+        direction: QUADRANTS.NE.direction,
+        subtitle: 'Wilayah Sekolah & InsightTest',
+        description: 'Ruang belajar, perpustakaan, serta akses cepat InsightTest (Tes & Sertifikasi).',
+        accentHex: '#3b82f6',
+        roofHex: '#1d4ed8',
+        modelKind: 'sekolah',
+        quadrantPos: QUADRANTS.NE,
+        action: Object.freeze({ type: 'territory', territoryId: 'sekolah' }),
+      }),
+      Object.freeze({
+        id: 'balai-latihan',
+        name: 'Balai Latihan & Meditasi',
+        shortName: 'Balai Latihan',
+        emoji: '🧘',
+        direction: QUADRANTS.NW.direction,
+        subtitle: 'Koleksi CCL Latihan & Fokus',
+        description: 'Papan koleksi modul CCL Latihan, kebugaran, dan refleksi + Pin Pribadi Anda.',
+        accentHex: '#14b8a6',
+        roofHex: '#15803d',
+        modelKind: 'balai',
+        quadrantPos: QUADRANTS.NW,
+        action: Object.freeze({ type: 'collection-board', boardId: 'balai-latihan' }),
+        boardAccentClass: 'bg-teal-500/15 text-teal-200 border-teal-400/35',
+        cclCategories: Object.freeze(['Latihan', 'E-Book']),
+        fallbackLinks: Object.freeze([
+          Object.freeze({
+            id: 'fallback-bali-latihan',
+            title: 'CCL Latihan — Modul Latihan Harian',
+            category: 'Latihan',
+            description: 'Latihan terstruktur untuk fokus, refleksi, dan kebiasaan belajar harian.',
+            url: 'https://ccl-gaming-v2.vercel.app/games/ccl-latihan',
+          }),
+          Object.freeze({
+            id: 'fallback-bali-ebook',
+            title: 'E-Book Visi Neural Map (Panduan Ekosistem)',
+            category: 'E-Book',
+            description: 'Panduan interaktif Visi Neural Map untuk memahami peta memori ekosistem.',
+            url: 'https://ccl-gaming-v2.vercel.app/games/ccl-ebook?paket=visi-neural-map',
+          }),
+        ]),
+      }),
+      Object.freeze({
+        id: 'pasar',
+        name: 'Pasar Ekosistem',
+        shortName: 'Pasar Ekosistem',
+        emoji: '🏪',
+        direction: QUADRANTS.SE.direction,
+        subtitle: 'The Mother Earth Project',
+        description: 'Etalase wilayah Pasar Ekosistem & The Mother Earth Project.',
+        accentHex: '#f97316',
+        roofHex: '#c2410c',
+        modelKind: 'pasar',
+        quadrantPos: QUADRANTS.SE,
+        action: Object.freeze({ type: 'territory', territoryId: 'pasar' }),
+      }),
+    ]),
+  }),
+
+  jawa: Object.freeze({
+    id: 'jawa',
+    name: 'Pulau Jawa & Perairan',
+    shortName: 'Jawa',
+    emoji: '🌊',
+    status: 'active',
+    badge: 'Pulau Aktif #2 • Samudra & Kedalaman',
+    regionTag: 'Samudra & Kedalaman',
+    description:
+      'Poros maritim selatan yang menghimpun Rumah Perahu Laut, Tabung Bawah Air, Spot Dermaga, dan Spot Kapal Selam dalam satu wilayah laut.',
+    accentHex: '#06b6d4',
+    accentClass: 'border-cyan-400/45 bg-cyan-500/15 text-cyan-200',
+    contourRotation: 0.24,
+    contourScale: Object.freeze({ x: 1.12, z: 0.88 }),
+    decorStyle: 'coastal-jawa',
+    palette: Object.freeze({
+      skyHex: 0x7dd3fc,
+      fogHex: 0xbae6fd,
+      hemiSkyHex: 0xe0f2fe,
+      hemiGroundHex: 0x0f766e,
+      sunHex: 0xfefce8,
+      oceanHex: 0x0369a1,
+      lagoonHex: 0x22d3ee,
+      beachHex: 0xf3dca8,
+      landHex: 0x4f9a78,
+      hillHex: 0x3b7f64,
+      roadHex: 0xdbeafe,
+      treePrimaryHex: 0x0f766e,
+      treeSecondaryHex: 0x14b8a6,
+      crystalHex: 0x22d3ee,
+      accentHex: '#22d3ee',
+    }),
+    landmarks: Object.freeze([
+      Object.freeze({
+        id: 'perahu-laut',
+        name: 'Rumah Perahu Laut',
+        shortName: 'Perahu Laut',
+        emoji: '⛵',
+        direction: QUADRANTS.SW.direction,
+        subtitle: 'Tema Perahu Laut (Demo / Publik)',
+        description: 'Masuk Rumah Demo Perahu Laut atau jelajahi rumah komunitas bertema Perahu Laut.',
+        accentHex: '#06b6d4',
+        roofHex: '#0e7490',
+        modelKind: 'perahu',
+        quadrantPos: QUADRANTS.SW,
+        action: Object.freeze({ type: 'theme-picker', themeId: 'perahu-laut' }),
+      }),
+      Object.freeze({
+        id: 'bawah-air',
+        name: 'Tabung Bawah Air',
+        shortName: 'Bawah Air',
+        emoji: '🫧',
+        direction: QUADRANTS.NW.direction,
+        subtitle: 'Tema Tabung Bawah Air',
+        description: 'Menyelam menuju Rumah Demo Tabung Bawah Air atau pilihan rumah publik bertema serupa.',
+        accentHex: '#14b8a6',
+        roofHex: '#0f766e',
+        modelKind: 'bawah-air',
+        quadrantPos: QUADRANTS.NW,
+        action: Object.freeze({ type: 'theme-picker', themeId: 'bawah-air' }),
+      }),
+      Object.freeze({
+        id: 'spot-dermaga',
+        name: 'Spot Dermaga',
+        shortName: 'Spot Dermaga',
+        emoji: '⚓',
+        direction: QUADRANTS.SE.direction,
+        subtitle: 'Spot Persinggahan Laut (0 DB)',
+        description: 'Dermaga kayu & mercusuar pelayaran lintas rumah bertema laut.',
+        accentHex: '#38bdf8',
+        roofHex: '#0284c7',
+        modelKind: 'dermaga',
+        quadrantPos: QUADRANTS.SE,
+        action: Object.freeze({ type: 'spot', spotId: 'spot-dermaga' }),
+      }),
+      Object.freeze({
+        id: 'spot-kapal-selam',
+        name: 'Spot Kapal Selam',
+        shortName: 'Spot Kapal Selam',
+        emoji: '🤿',
+        direction: QUADRANTS.NE.direction,
+        subtitle: 'Spot Observasi Laut Dalam (0 DB)',
+        description: 'Dek observasi perairan dalam untuk persinggahan & Pin Pribadi.',
+        accentHex: '#2dd4bf',
+        roofHex: '#115e59',
+        modelKind: 'kapal-selam',
+        quadrantPos: QUADRANTS.NE,
+        action: Object.freeze({ type: 'spot', spotId: 'spot-kapal-selam' }),
+      }),
+    ]),
+  }),
+
+  kalimantan: Object.freeze({
+    id: 'kalimantan',
+    name: 'Pulau Kalimantan',
+    shortName: 'Kalimantan',
+    emoji: '🏔️',
+    status: 'active',
+    badge: 'Pulau Aktif #3 • Langit, Pegunungan & Bioskop',
+    regionTag: 'Langit, Pegunungan & Bioskop',
+    description:
+      'Dataran tinggi rimba dan cakrawala untuk Rumah Balon Angkasa, Lorong Gua / Basement, Gedung Cinema / Teater, serta Spot Airship.',
+    accentHex: '#8b5cf6',
+    accentClass: 'border-violet-400/45 bg-violet-500/15 text-violet-200',
+    contourRotation: -0.35,
+    contourScale: Object.freeze({ x: 1.04, z: 1.08 }),
+    decorStyle: 'highland-kalimantan',
+    palette: Object.freeze({
+      skyHex: 0xa5b4fc,
+      fogHex: 0xc7d2fe,
+      hemiSkyHex: 0xe0e7ff,
+      hemiGroundHex: 0x1e3a2f,
+      sunHex: 0xfef3c7,
+      oceanHex: 0x0c4a6e,
+      lagoonHex: 0x38bdf8,
+      beachHex: 0xd8c39e,
+      landHex: 0x3d7d4d,
+      hillHex: 0x2f6840,
+      roadHex: 0xcbd5e1,
+      treePrimaryHex: 0x166534,
+      treeSecondaryHex: 0x15803d,
+      crystalHex: 0xa78bfa,
+      accentHex: '#a78bfa',
+    }),
+    landmarks: Object.freeze([
+      Object.freeze({
+        id: 'balon-angkasa',
+        name: 'Rumah Balon Angkasa',
+        shortName: 'Balon Angkasa',
+        emoji: '🎈',
+        direction: QUADRANTS.NW.direction,
+        subtitle: 'Tema Balon Angkasa',
+        description: 'Terbang ke Rumah Demo Balon Angkasa atau jelajahi rumah komunitas bertema langit.',
+        accentHex: '#38bdf8',
+        roofHex: '#0284c7',
+        modelKind: 'balon',
+        quadrantPos: QUADRANTS.NW,
+        action: Object.freeze({ type: 'theme-picker', themeId: 'balon-angkasa' }),
+      }),
+      Object.freeze({
+        id: 'gua-basement',
+        name: 'Lorong Gua / Basement',
+        shortName: 'Gua / Basement',
+        emoji: '🪨',
+        direction: QUADRANTS.SW.direction,
+        subtitle: 'Tema Lorong Gua Berpintu',
+        description: 'Masuk ke Lorong Gua / Basement bertema kamar publik & brankas privat.',
+        accentHex: '#f59e0b',
+        roofHex: '#92400e',
+        modelKind: 'gua',
+        quadrantPos: QUADRANTS.SW,
+        action: Object.freeze({ type: 'theme-picker', themeId: 'gua-basement' }),
+      }),
+      Object.freeze({
+        id: 'cinema',
+        name: 'Gedung Cinema / Teater',
+        shortName: 'Gedung Cinema',
+        emoji: '🎬',
+        direction: QUADRANTS.SE.direction,
+        subtitle: 'Koleksi CCL Video & YouTube',
+        description: 'Papan kurasi CCL Video, Playlist, & YouTube (putar langsung dalam frame) + Pin Pribadi.',
+        accentHex: '#f43f5e',
+        roofHex: '#be123c',
+        modelKind: 'cinema',
+        quadrantPos: QUADRANTS.SE,
+        action: Object.freeze({ type: 'collection-board', boardId: 'cinema' }),
+        boardAccentClass: 'bg-rose-500/15 text-rose-200 border-rose-400/35',
+        cclCategories: Object.freeze(['Video', 'Playlist']),
+        fallbackLinks: Object.freeze([
+          Object.freeze({
+            id: 'fallback-kalimantan-video',
+            title: 'CCL Video — Galeri Pembelajaran Visual',
+            category: 'Video',
+            description: 'Kumpulan tayangan visual dan materi ringkas ekosistem CCL.',
+            url: 'https://ccl-gaming-v2.vercel.app/games/ccl-video',
+          }),
+          Object.freeze({
+            id: 'fallback-kalimantan-playlist',
+            title: 'CCL Playlist — Kurasi Audio & Materi',
+            category: 'Playlist',
+            description: 'Daftar putar terkurasi untuk belajar sambil menyimak.',
+            url: 'https://ccl-gaming-v2.vercel.app/games/ccl-playlist',
+          }),
+        ]),
+      }),
+      Object.freeze({
+        id: 'spot-airship',
+        name: 'Spot Airship',
+        shortName: 'Spot Airship',
+        emoji: '🛩️',
+        direction: QUADRANTS.NE.direction,
+        subtitle: 'Spot Jalur Udara (0 DB)',
+        description: 'Dek pesawat udara di atas awan menuju jaringan Balon Angkasa & Gua.',
+        accentHex: '#818cf8',
+        roofHex: '#4f46e5',
+        modelKind: 'airship',
+        quadrantPos: QUADRANTS.NE,
+        action: Object.freeze({ type: 'spot', spotId: 'spot-airship' }),
+      }),
+    ]),
+  }),
+
+  sulawesi: Object.freeze({
+    id: 'sulawesi',
+    name: 'Pulau Sulawesi',
+    shortName: 'Sulawesi',
+    emoji: '🎡',
+    status: 'active',
+    badge: 'Pulau Aktif #4 • Arena Bermain & Bengkel',
+    regionTag: 'Arena Bermain & Bengkel',
+    description:
+      'Pusat kreativitas & permainan di jantung Nusantara untuk Taman Lentera, Hanggar Arcade Angkasa, Bengkel & Garasi, serta Pelabuhan Nusantara.',
+    accentHex: '#f59e0b',
+    accentClass: 'border-amber-400/45 bg-amber-500/15 text-amber-200',
+    contourRotation: 0.62,
+    contourScale: Object.freeze({ x: 0.96, z: 1.06 }),
+    decorStyle: 'arcade-sulawesi',
+    palette: Object.freeze({
+      skyHex: 0xfde68a,
+      fogHex: 0xfef3c7,
+      hemiSkyHex: 0xfef9c3,
+      hemiGroundHex: 0x3f6212,
+      sunHex: 0xfff7ed,
+      oceanHex: 0x0284c7,
+      lagoonHex: 0x38bdf8,
+      beachHex: 0xf5d69b,
+      landHex: 0x6b9e49,
+      hillHex: 0x57833b,
+      roadHex: 0xe2e8f0,
+      treePrimaryHex: 0x4d7c0f,
+      treeSecondaryHex: 0x65a30d,
+      crystalHex: 0xfbbf24,
+      accentHex: '#fbbf24',
+    }),
+    landmarks: Object.freeze([
+      Object.freeze({
+        id: 'taman-lentera',
+        name: 'Taman Lentera / Bermain',
+        shortName: 'Taman Lentera',
+        emoji: '🏮',
+        direction: QUADRANTS.NW.direction,
+        subtitle: 'Koleksi CCL Lantern & Bermain',
+        description: 'Papan koleksi aktivitas interaktif CCL Lantern & taman bermain memori + Pin Pribadi.',
+        accentHex: '#f59e0b',
+        roofHex: '#d97706',
+        modelKind: 'lentera',
+        quadrantPos: QUADRANTS.NW,
+        action: Object.freeze({ type: 'collection-board', boardId: 'taman-lentera' }),
+        boardAccentClass: 'bg-amber-500/15 text-amber-200 border-amber-400/35',
+        cclCategories: Object.freeze(['Lantern']),
+        fallbackLinks: Object.freeze([
+          Object.freeze({
+            id: 'fallback-sulawesi-lantern',
+            title: 'CCL Lantern — Lentera Refleksi & Fokus',
+            category: 'Lantern',
+            description: 'Aktivitas reflektif & permainan cahaya ringan di ekosistem CCL.',
+            url: 'https://ccl-gaming-v2.vercel.app/games/ccl-lantern',
+          }),
+        ]),
+      }),
+      Object.freeze({
+        id: 'hanggar-arcade',
+        name: 'Hanggar Arcade Angkasa',
+        shortName: 'Hanggar Arcade',
+        emoji: '🕹️',
+        direction: QUADRANTS.NE.direction,
+        subtitle: 'Koleksi Game Mandiri CCL',
+        description: 'Papan koleksi mini-game CCL Gaming, Karang, & Konsep Baru (buka langsung di iframe) + Pin Pribadi.',
+        accentHex: '#a855f7',
+        roofHex: '#7e22ce',
+        modelKind: 'arcade',
+        quadrantPos: QUADRANTS.NE,
+        action: Object.freeze({ type: 'collection-board', boardId: 'hanggar-arcade' }),
+        boardAccentClass: 'bg-purple-500/15 text-purple-200 border-purple-400/35',
+        cclCategories: Object.freeze(['Game', 'Karang', 'Konsep Baru']),
+        fallbackLinks: Object.freeze([
+          Object.freeze({
+            id: 'fallback-sulawesi-arcade',
+            title: 'CCL Gaming Hub — Kumpulan Mini-Game Edukasi',
+            category: 'Game',
+            description: 'Portal mini-game interaktif CCL Gaming v2 yang dapat dimainkan langsung dalam frame.',
+            url: 'https://ccl-gaming-v2.vercel.app/',
+          }),
+          Object.freeze({
+            id: 'fallback-sulawesi-karang',
+            title: 'CCL Karang — Ekosistem Terumbu & Ketahanan',
+            category: 'Karang',
+            description: 'Mini-game edukasi bertema terumbu karang dan ekosistem laut.',
+            url: 'https://ccl-gaming-v2.vercel.app/games/ccl-karang',
+          }),
+        ]),
+      }),
+      Object.freeze({
+        id: 'bengkel',
+        name: 'Bengkel & Garasi',
+        shortName: 'Bengkel & Garasi',
+        emoji: '🛠️',
+        direction: QUADRANTS.SW.direction,
+        subtitle: 'Referensi Rambu & Otomotif',
+        description: 'Papan koleksi rambu lalu lintas, otomotif, & proyek teknis + Pin Pribadi Anda.',
+        accentHex: '#f97316',
+        roofHex: '#9a3412',
+        modelKind: 'bengkel',
+        quadrantPos: QUADRANTS.SW,
+        action: Object.freeze({ type: 'collection-board', boardId: 'bengkel' }),
+        boardAccentClass: 'bg-orange-500/15 text-orange-200 border-orange-400/35',
+        cclCategories: Object.freeze(['Konsep Baru']),
+        cclKeywords: Object.freeze(['bengkel', 'garasi', 'rambu', 'otomotif', 'mobil', 'motor', 'teknik']),
+        fallbackLinks: Object.freeze([
+          Object.freeze({
+            id: 'fallback-sulawesi-bengkel-rambu',
+            title: 'Referensi Rambu Lalu Lintas Indonesia (Wikipedia)',
+            category: 'Referensi',
+            description: 'Panduan cepat arti rambu peringatan, larangan, perintah, dan petunjuk jalan.',
+            url: 'https://id.wikipedia.org/wiki/Rambu_lalu_lintas',
+          }),
+          Object.freeze({
+            id: 'fallback-sulawesi-bengkel-ccl',
+            title: 'CCL Konsep Baru — Eksperimen & Modul Teknis',
+            category: 'Konsep Baru',
+            description: 'Ruang eksperimen & modul terbaru dari portal CCL.',
+            url: 'https://ccl-gaming-v2.vercel.app/games',
+          }),
+        ]),
+      }),
+      Object.freeze({
+        id: 'pelabuhan-sulawesi',
+        name: 'Pelabuhan Nusantara',
+        shortName: 'Pelabuhan Nusantara',
+        emoji: '⚓',
+        direction: QUADRANTS.SE.direction,
+        subtitle: 'Lintas Pulau & Spot Dermaga',
+        description: 'Gerbang pelayaran untuk membuka Peta Nusantara atau berlayar langsung ke Spot Dermaga.',
+        accentHex: '#0ea5e9',
+        roofHex: '#0369a1',
+        modelKind: 'pelabuhan',
+        quadrantPos: QUADRANTS.SE,
+        action: Object.freeze({ type: 'nusantara-port', fallbackSpotId: 'spot-dermaga' }),
+      }),
+    ]),
+  }),
+
+  // 4 Pulau Cadangan (Belum Dipetakan — Cadangan Ekspansi)
+  sumatra: Object.freeze({
+    id: 'sumatra',
+    name: 'Pulau Sumatra',
+    shortName: 'Sumatra',
+    emoji: '🌋',
+    status: 'locked',
+    badge: 'Wilayah Belum Dipetakan — Cadangan Ekspansi',
+    regionTag: 'Gugusan Barat Nusantara',
+    description:
+      'Bentang pegunungan Bukit Barisan dan danau vulkanik yang disiapkan sebagai cadangan ekspansi memori wilayah barat.',
+    accentHex: '#94a3b8',
+    landmarks: Object.freeze([]),
+  }),
+  'nusa-tenggara': Object.freeze({
+    id: 'nusa-tenggara',
+    name: 'Nusa Tenggara',
+    shortName: 'Nusa Tenggara',
+    emoji: '⛵',
+    status: 'locked',
+    badge: 'Wilayah Belum Dipetakan — Cadangan Ekspansi',
+    regionTag: 'Rantai Kepulauan Tenggara',
+    description:
+      'Rangkaian pulau tropis dari Lombok hingga Timor di sebelah timur Bali sebagai cadangan ekspansi jalur pelayaran.',
+    accentHex: '#94a3b8',
+    landmarks: Object.freeze([]),
+  }),
+  maluku: Object.freeze({
+    id: 'maluku',
+    name: 'Kepulauan Maluku',
+    shortName: 'Maluku',
+    emoji: '🧭',
+    status: 'locked',
+    badge: 'Wilayah Belum Dipetakan — Cadangan Ekspansi',
+    regionTag: 'Kepulauan Rempah Timur',
+    description:
+      'Gugusan kepulauan bahari bersejarah di perairan timur Nusantara sebagai cadangan ekspansi arsip sejarah & pelayaran.',
+    accentHex: '#94a3b8',
+    landmarks: Object.freeze([]),
+  }),
+  papua: Object.freeze({
+    id: 'papua',
+    name: 'Pulau Papua',
+    shortName: 'Papua',
+    emoji: '🗻',
+    status: 'locked',
+    badge: 'Wilayah Belum Dipetakan — Cadangan Ekspansi',
+    regionTag: 'Cakrawala Timur Nusantara',
+    description:
+      'Bentang pegunungan tinggi dan lembah purba di ujung timur Indonesia sebagai cadangan ekspansi puncak kepulauan.',
+    accentHex: '#94a3b8',
+    landmarks: Object.freeze([]),
+  }),
+});
+
+export const ALL_ISLANDS_LIST = Object.freeze([
+  ISLANDS_CONFIG.bali,
+  ISLANDS_CONFIG.jawa,
+  ISLANDS_CONFIG.kalimantan,
+  ISLANDS_CONFIG.sulawesi,
+  ISLANDS_CONFIG.sumatra,
+  ISLANDS_CONFIG['nusa-tenggara'],
+  ISLANDS_CONFIG.maluku,
+  ISLANDS_CONFIG.papua,
+]);
+
+export const ACTIVE_ISLANDS_LIST = Object.freeze(
+  ALL_ISLANDS_LIST.filter((island) => island.status === 'active')
+);
+
+export const ACTIVE_ISLAND_IDS = Object.freeze(ACTIVE_ISLANDS_LIST.map((island) => island.id));
+
+export function isValidActiveIslandId(rawId) {
+  const clean = String(rawId || '').trim().toLowerCase();
+  return Boolean(clean && ISLANDS_CONFIG[clean]?.status === 'active');
+}
+
+export function normalizeActiveIslandId(rawId) {
+  const clean = String(rawId || '').trim().toLowerCase();
+  return isValidActiveIslandId(clean) ? clean : DEFAULT_ISLAND_ID;
+}
+
+export function getIslandConfig(rawId) {
+  const clean = String(rawId || '').trim().toLowerCase();
+  return ISLANDS_CONFIG[clean] || ISLANDS_CONFIG[DEFAULT_ISLAND_ID];
+}
+
+export function getActiveIslandConfig(rawId) {
+  return ISLANDS_CONFIG[normalizeActiveIslandId(rawId)];
+}
+
+/**
+ * Mengambil tautan koleksi untuk landmark papan/rak pulau secara dinamis dari cache
+ * Katalog CCL Admin (`getCachedCclCatalog()`, 0 Read tambahan), dengan fallback ringan
+ * apabila Katalog CCL belum berisi item yang cocok.
+ */
+export function resolveLandmarkCollectionLinks(landmark) {
+  if (!landmark) return [];
+
+  const catalogItems = getCachedCclCatalog()?.items || [];
+  const allowedCats = Array.isArray(landmark.cclCategories) ? landmark.cclCategories : [];
+  const keywords = Array.isArray(landmark.cclKeywords) ? landmark.cclKeywords : [];
+
+  const matchedFromCatalog = [];
+  const seenUrls = new Set();
+
+  if (catalogItems.length > 0 && (allowedCats.length > 0 || keywords.length > 0)) {
+    for (const item of catalogItems) {
+      const catMatch = allowedCats.includes(item.category);
+      const kwMatch =
+        keywords.length > 0 &&
+        keywords.some((kw) =>
+          `${item.title || ''} ${item.note || ''} ${item.url || ''}`
+            .toLowerCase()
+            .includes(String(kw).toLowerCase())
+        );
+
+      if (keywords.length > 0 ? kwMatch || catMatch : catMatch) {
+        if (!seenUrls.has(item.url)) {
+          seenUrls.add(item.url);
+          matchedFromCatalog.push({
+            id: item.id,
+            title: item.title,
+            category: item.category,
+            description: item.note || '',
+            url: item.url,
+          });
+        }
+      }
+    }
+  }
+
+  if (matchedFromCatalog.length > 0) {
+    return matchedFromCatalog;
+  }
+
+  return Array.isArray(landmark.fallbackLinks)
+    ? landmark.fallbackLinks.map((item) => ({ ...item }))
+    : [];
+}
