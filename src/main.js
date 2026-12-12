@@ -31,6 +31,7 @@ import {
 import { openModalAdmin, isModalAdminOpen } from './ui/modal-admin.js';
 import { openModalNusantara, isModalNusantaraOpen } from './ui/modal-nusantara.js';
 import { isModalYoutubeOpen } from './ui/modal-youtube.js';
+import { isModalCclEmbedOpen } from './ui/modal-ccl-embed.js';
 import {
   openModalTreasureJournal,
   openModalTreasureClaim,
@@ -64,6 +65,7 @@ import {
   getCachedFeaturedConfig,
   getCachedPublicHouses,
   getCachedUserPins,
+  loadCclCatalogOnce,
   loadFeaturedConfigOnce,
   loadPublicFootprintsOnce,
   loadSystemLimitsOnce,
@@ -168,6 +170,7 @@ const isModalOpen = () =>
   isModalAdminOpen() ||
   isModalNusantaraOpen() ||
   isModalYoutubeOpen() ||
+  isModalCclEmbedOpen() ||
   isModalTreasureOpen() ||
   isCreateHouseDialogOpen();
 
@@ -561,6 +564,10 @@ function openSpotPinBoardModal(spotId) {
     isOwner: false,
     isSpotBoard: true,
     initialTab: 'pins',
+    featuredConfig,
+    onVisitFeaturedHouse(slug) {
+      navigateToHouseSlug(slug, { pushReturnHistory: true });
+    },
     treasureStage1Card: buildStage1MapCardIfMatch('papan-spot', { spotId: spotCfg.id }),
     footprintBoardId: buildFootprintBoardId({ spotId: spotCfg.id }),
     loadFootprints: ({ forceRefresh = false } = {}) =>
@@ -892,10 +899,11 @@ async function maybeUpgradeLegacyPublicFlag() {
 }
 
 async function loadHouseFromUrl() {
-  // Muat 1 dokumen tunggal `system_config/featured` & `system_config/limits` maks. 1x per sesi
+  // Muat 1 dokumen tunggal `system_config/featured`, `system_config/limits`, & `system_config/ccl_catalog` maks. 1x per sesi
   const [loadedFeatured] = await Promise.all([
     loadFeaturedConfigOnce(),
     loadSystemLimitsOnce(),
+    loadCclCatalogOnce(),
   ]);
   featuredConfig = loadedFeatured;
   syncCircuitBreakerBanner();

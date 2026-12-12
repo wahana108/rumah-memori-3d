@@ -74,10 +74,30 @@ body.hud-hidden [data-hud-panel] {
 @media (max-height: 500px) {
   dialog#modal-horizon,
   dialog#modal-rak,
-  dialog#modal-treasure {
+  dialog#modal-treasure,
+  dialog#modal-panel-admin {
     width: calc(100% - 1rem);
     max-height: 94dvh;
     border-radius: 1rem;
+  }
+
+  dialog#modal-ccl-embed {
+    width: calc(100% - 0.5rem);
+    height: 96dvh;
+    border-radius: 0.75rem;
+  }
+
+  .ccl-embed-header {
+    padding: 0.35rem 0.65rem !important;
+  }
+
+  .ccl-embed-source {
+    display: none !important;
+  }
+
+  .modal-landscape-winner-strip {
+    padding: 0.35rem 0.65rem !important;
+    margin-bottom: 0.45rem !important;
   }
 
   .modal-landscape-shell {

@@ -27,6 +27,7 @@ import {
   LIMITS,
   USER_TIERS,
   clearActiveUserProfile,
+  getActiveAuthUser,
   getCurrentUtcDayId,
   getGlobalLimitsConfig,
   getUserPrimaryEmail,
@@ -42,7 +43,11 @@ import {
   setActiveUserProfile,
   setGlobalLimitsConfig,
 } from './limits.js';
-import { ECOSYSTEM_LINKS, buildFallbackDemoSlots } from './demo-data.js';
+import {
+  DEFAULT_PLATFORM_HELP_URL,
+  ECOSYSTEM_LINKS,
+  buildFallbackDemoSlots,
+} from './demo-data.js';
 import {
   createDefaultRoomPrivacy,
   isRoomSlotId,
@@ -62,6 +67,7 @@ export const USER_PROFILES_COLLECTION = 'user_profiles';
 export const SYSTEM_CONFIG_COLLECTION = 'system_config';
 export const FEATURED_CONFIG_DOC_ID = 'featured';
 export const LIMITS_CONFIG_DOC_ID = 'limits';
+export const CCL_CATALOG_DOC_ID = 'ccl_catalog';
 export const PUBLIC_FOOTPRINTS_COLLECTION = 'public_footprints';
 
 export const HORIZON_PORTAL_META = Object.freeze({
@@ -2840,4 +2846,396 @@ export async function deletePublicFootprintEntry(user, boardId, entryId) {
 
   publicFootprintsCache.set(cleanBoardId, nextEntries);
   return nextEntries.map((item) => ({ ...item }));
+}
+
+// ============================================================================
+// KATALOG & DOMAIN EMBED CCL DINAMIS (`system_config/ccl_catalog` — 1x Baca/Sesi)
+// ============================================================================
+
+export const DEFAULT_CCL_ALLOWED_ORIGINS = Object.freeze([
+  'https://ccl-gaming-v2.vercel.app',
+]);
+
+export const CCL_CATALOG_CATEGORIES = Object.freeze([
+  'E-Book',
+  'Latihan',
+  'Playlist',
+  'Video',
+  'Lantern',
+  'Karang',
+  'Game',
+  'Konsep Baru',
+]);
+
+export const MAX_CCL_ALLOWED_ORIGINS = 10;
+export const MAX_CCL_CATALOG_ITEMS = 120;
+export const MAX_CCL_ITEM_TITLE_LENGTH = 100;
+export const MAX_CCL_ITEM_NOTE_LENGTH = 120;
+
+const CCL_CATEGORY_SET = new Set(CCL_CATALOG_CATEGORIES);
+
+function createDefaultCclCatalogConfig() {
+  return {
+    allowedEmbedOrigins: [...DEFAULT_CCL_ALLOWED_ORIGINS],
+    items: [],
+    updatedAt: null,
+  };
+}
+
+let cclCatalogCache = {
+  loaded: false,
+  existsInDb: false,
+  data: createDefaultCclCatalogConfig(),
+};
+
+export function clearCclCatalogCache() {
+  cclCatalogCache = {
+    loaded: false,
+    existsInDb: false,
+    data: createDefaultCclCatalogConfig(),
+  };
+}
+
+/**
+ * Menormalkan string URL/origin menjadi origin HTTPS bersih (mis. `https://ccl-gaming-v2.vercel.app`).
+ * Menolak skema non-HTTPS dan alamat lokal.
+ */
+export function normalizeCclOrigin(rawOrigin) {
+  const check = validateHttpsUrl(rawOrigin, { allowEmpty: false, maxLength: 200 });
+  if (!check.ok) {
+    return { ok: false, error: check.error };
+  }
+  try {
+    const parsed = new URL(check.value);
+    if (parsed.protocol !== 'https:' || !parsed.origin) {
+      return { ok: false, error: 'Origin domain wajib berformat https://domain-anda.com.' };
+    }
+    return { ok: true, value: parsed.origin };
+  } catch {
+    return { ok: false, error: 'Format origin domain tidak valid.' };
+  }
+}
+
+function normalizeCclCatalogItem(raw, fallbackIdx = 0) {
+  if (!raw || typeof raw !== 'object') return null;
+
+  const rawId = String(raw.id || '').trim().slice(0, 64);
+  const id = rawId || `ccl-${Date.now()}-${fallbackIdx}`;
+  const title = String(raw.title || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_CCL_ITEM_TITLE_LENGTH);
+  const urlCheck = validateHttpsUrl(raw.url, { allowEmpty: false, maxLength: LIMITS.maxUrlLength });
+  if (!title || !urlCheck.ok) return null;
+
+  const rawCategory = String(raw.category || '').trim();
+  const category = CCL_CATEGORY_SET.has(rawCategory) ? rawCategory : 'Konsep Baru';
+  const note = String(raw.note || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_CCL_ITEM_NOTE_LENGTH);
+
+  return {
+    id,
+    title,
+    url: urlCheck.value,
+    category,
+    note,
+  };
+}
+
+function normalizeCclCatalogDoc(raw = {}) {
+  const rawOrigins = Array.isArray(raw?.allowedEmbedOrigins) ? raw.allowedEmbedOrigins : null;
+  let origins;
+  if (rawOrigins === null) {
+    origins = [...DEFAULT_CCL_ALLOWED_ORIGINS];
+  } else {
+    const seen = new Set();
+    origins = [];
+    for (const entry of rawOrigins) {
+      const check = normalizeCclOrigin(entry);
+      if (check.ok && !seen.has(check.value)) {
+        seen.add(check.value);
+        origins.push(check.value);
+        if (origins.length >= MAX_CCL_ALLOWED_ORIGINS) break;
+      }
+    }
+  }
+
+  const rawItems = Array.isArray(raw?.items) ? raw.items : [];
+  const items = [];
+  const seenIds = new Set();
+  for (let i = 0; i < rawItems.length && items.length < MAX_CCL_CATALOG_ITEMS; i += 1) {
+    const item = normalizeCclCatalogItem(rawItems[i], i);
+    if (!item) continue;
+    let uniqueId = item.id;
+    if (seenIds.has(uniqueId)) {
+      uniqueId = `${item.id.slice(0, 56)}-${i}`;
+    }
+    seenIds.add(uniqueId);
+    items.push({ ...item, id: uniqueId });
+  }
+
+  return {
+    allowedEmbedOrigins: origins,
+    items,
+    updatedAt: raw?.updatedAt || null,
+  };
+}
+
+/**
+ * Mengembalikan salinan cache memori `system_config/ccl_catalog` (0 Read Firestore).
+ */
+export function getCachedCclCatalog() {
+  return {
+    allowedEmbedOrigins: [...cclCatalogCache.data.allowedEmbedOrigins],
+    items: cclCatalogCache.data.items.map((item) => ({ ...item })),
+    updatedAt: cclCatalogCache.data.updatedAt || null,
+    loaded: cclCatalogCache.loaded,
+    existsInDb: cclCatalogCache.existsInDb,
+  };
+}
+
+/**
+ * Paket contoh awal ringkas (termasuk E-Book Visi Neural Map & perwakilan tiap kategori CCL)
+ * khusus untuk tombol "📥 Muat Paket Awal" di Panel Admin ketika katalog masih kosong.
+ * Tidak pernah mengunci atau menimpa data yang sudah diedit/dihapus Admin.
+ */
+export function getDefaultCclStarterItems() {
+  return [
+    {
+      id: 'ccl-starter-ebook-visi-neural-map',
+      title: 'E-Book Visi Neural Map (Panduan Ekosistem)',
+      url: DEFAULT_PLATFORM_HELP_URL,
+      category: 'E-Book',
+      note: 'Panduan interaktif Visi Neural Map & pengenalan ekosistem CCL.',
+    },
+    {
+      id: 'ccl-starter-latihan-fokus',
+      title: 'CCL Latihan — Modul Latihan Harian',
+      url: 'https://ccl-gaming-v2.vercel.app/games/ccl-latihan',
+      category: 'Latihan',
+      note: 'Latihan terstruktur untuk penguatan fokus & konsistensi belajar.',
+    },
+    {
+      id: 'ccl-starter-playlist-utama',
+      title: 'CCL Playlist — Kurasi Audio & Materi',
+      url: 'https://ccl-gaming-v2.vercel.app/games/ccl-playlist',
+      category: 'Playlist',
+      note: 'Daftar putar materi dan sesi belajar lintas topik.',
+    },
+    {
+      id: 'ccl-starter-video-hub',
+      title: 'CCL Video — Galeri Pembelajaran Visual',
+      url: 'https://ccl-gaming-v2.vercel.app/games/ccl-video',
+      category: 'Video',
+      note: 'Kumpulan video panduan singkat dan presentasi konsep.',
+    },
+    {
+      id: 'ccl-starter-lantern',
+      title: 'CCL Lantern — Lentera Refleksi & Fokus',
+      url: 'https://ccl-gaming-v2.vercel.app/games/ccl-lantern',
+      category: 'Lantern',
+      note: 'Aktivitas reflektif ringan bertema cahaya & kesadaran.',
+    },
+    {
+      id: 'ccl-starter-karang',
+      title: 'CCL Karang — Ekosistem Terumbu & Ketahanan',
+      url: 'https://ccl-gaming-v2.vercel.app/games/ccl-karang',
+      category: 'Karang',
+      note: 'Eksplorasi interaktif bertema ekosistem laut & konservasi.',
+    },
+    {
+      id: 'ccl-starter-game-arcade',
+      title: 'CCL Gaming Hub — Kumpulan Mini-Game Edukasi',
+      url: 'https://ccl-gaming-v2.vercel.app/',
+      category: 'Game',
+      note: 'Beranda portal mini-game interaktif CCL Gaming v2.',
+    },
+    {
+      id: 'ccl-starter-konsep-baru',
+      title: 'CCL Konsep Baru — Eksperimen & Rilis Terbaru',
+      url: 'https://ccl-gaming-v2.vercel.app/games',
+      category: 'Konsep Baru',
+      note: 'Slot terbuka untuk modul eksperimen atau rilis CCL terbaru.',
+    },
+  ];
+}
+
+/**
+ * Memuat 1 dokumen tunggal `system_config/ccl_catalog` maksimal 1x per sesi
+ * lalu menyimpannya di cache memori (0 Write untuk non-admin, aman bila dokumen belum ada).
+ */
+export async function loadCclCatalogOnce({ forceRefresh = false } = {}) {
+  if (!forceRefresh && cclCatalogCache.loaded) {
+    return getCachedCclCatalog();
+  }
+
+  if (!isFirebaseConfigured() || !db) {
+    cclCatalogCache = {
+      loaded: true,
+      existsInDb: false,
+      data: createDefaultCclCatalogConfig(),
+    };
+    return getCachedCclCatalog();
+  }
+
+  try {
+    const ref = doc(db, SYSTEM_CONFIG_COLLECTION, CCL_CATALOG_DOC_ID);
+    trackRead(1);
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      const normalized = normalizeCclCatalogDoc(snap.data());
+      cclCatalogCache = { loaded: true, existsInDb: true, data: normalized };
+    } else {
+      cclCatalogCache = {
+        loaded: true,
+        existsInDb: false,
+        data: createDefaultCclCatalogConfig(),
+      };
+    }
+    return getCachedCclCatalog();
+  } catch {
+    cclCatalogCache = {
+      loaded: true,
+      existsInDb: false,
+      data: createDefaultCclCatalogConfig(),
+    };
+    return getCachedCclCatalog();
+  }
+}
+
+/**
+ * Memperbarui dokumen global `system_config/ccl_catalog` (Khusus Admin terdaftar).
+ * Admin tetap bebas menulis walau Global Circuit Breaker sedang aktif.
+ *
+ * Mendukung pemanggilan:
+ * - `updateCclCatalogConfig({ allowedEmbedOrigins, items })` (memakai user aktif)
+ * - `updateCclCatalogConfig(user, { allowedEmbedOrigins, items })`
+ */
+export async function updateCclCatalogConfig(userOrPayload = {}, maybePayload = undefined) {
+  assertFirestoreReady();
+
+  const hasExplicitUser =
+    maybePayload !== undefined &&
+    userOrPayload &&
+    typeof userOrPayload === 'object' &&
+    'uid' in userOrPayload;
+  const user = hasExplicitUser
+    ? userOrPayload
+    : userOrPayload?.user || getActiveAuthUser();
+  const rawPayload = hasExplicitUser ? maybePayload || {} : userOrPayload || {};
+
+  const email = getUserPrimaryEmail(user);
+  if (!user?.uid || !isAdminEmail(email)) {
+    throw new Error(
+      'Akses ditolak: hanya Admin terdaftar yang dapat mengubah Katalog & Domain Embed CCL.'
+    );
+  }
+
+  const rawOrigins = Array.isArray(rawPayload.allowedEmbedOrigins)
+    ? rawPayload.allowedEmbedOrigins
+    : cclCatalogCache.data.allowedEmbedOrigins;
+
+  if (rawOrigins.length > MAX_CCL_ALLOWED_ORIGINS) {
+    throw new Error(`Maksimal ${MAX_CCL_ALLOWED_ORIGINS} origin domain embed yang diizinkan.`);
+  }
+
+  const normalizedOrigins = [];
+  const seenOrigins = new Set();
+  for (const entry of rawOrigins) {
+    const check = normalizeCclOrigin(entry);
+    if (!check.ok) {
+      throw new Error(`Domain Embed tidak valid ("${entry}"): ${check.error}`);
+    }
+    if (!seenOrigins.has(check.value)) {
+      seenOrigins.add(check.value);
+      normalizedOrigins.push(check.value);
+    }
+  }
+
+  const rawItems = Array.isArray(rawPayload.items)
+    ? rawPayload.items
+    : cclCatalogCache.data.items;
+
+  if (rawItems.length > MAX_CCL_CATALOG_ITEMS) {
+    throw new Error(`Katalog CCL maksimal memuat ${MAX_CCL_CATALOG_ITEMS} item.`);
+  }
+
+  const normalizedItems = [];
+  const seenIds = new Set();
+  for (let i = 0; i < rawItems.length; i += 1) {
+    const entry = rawItems[i];
+    const cleanTitle = String(entry?.title || '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!cleanTitle) {
+      throw new Error(`Item katalog #${i + 1}: judul wajib diisi.`);
+    }
+    if (cleanTitle.length > MAX_CCL_ITEM_TITLE_LENGTH) {
+      throw new Error(
+        `Item "${cleanTitle.slice(0, 24)}...": judul maksimal ${MAX_CCL_ITEM_TITLE_LENGTH} karakter.`
+      );
+    }
+
+    const urlCheck = validateHttpsUrl(entry?.url, {
+      allowEmpty: false,
+      maxLength: LIMITS.maxUrlLength,
+    });
+    if (!urlCheck.ok) {
+      throw new Error(`Item "${cleanTitle}": ${urlCheck.error}`);
+    }
+
+    const category = String(entry?.category || '').trim();
+    if (!CCL_CATEGORY_SET.has(category)) {
+      throw new Error(`Item "${cleanTitle}": kategori "${category}" tidak valid.`);
+    }
+
+    const note = String(entry?.note || '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (note.length > MAX_CCL_ITEM_NOTE_LENGTH) {
+      throw new Error(
+        `Item "${cleanTitle}": catatan maksimal ${MAX_CCL_ITEM_NOTE_LENGTH} karakter.`
+      );
+    }
+
+    let cleanId = String(entry?.id || '').trim().slice(0, 64);
+    if (!cleanId) {
+      cleanId = `ccl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}-${i}`;
+    }
+    if (seenIds.has(cleanId)) {
+      cleanId = `${cleanId.slice(0, 56)}-${i}`;
+    }
+    seenIds.add(cleanId);
+
+    normalizedItems.push({
+      id: cleanId,
+      title: cleanTitle,
+      url: urlCheck.value,
+      category,
+      note,
+    });
+  }
+
+  const payload = {
+    allowedEmbedOrigins: normalizedOrigins,
+    items: normalizedItems,
+    updatedAt: serverTimestamp(),
+  };
+
+  const ref = doc(db, SYSTEM_CONFIG_COLLECTION, CCL_CATALOG_DOC_ID);
+  await setDoc(ref, payload);
+  trackWrite(1);
+
+  cclCatalogCache = {
+    loaded: true,
+    existsInDb: true,
+    data: {
+      allowedEmbedOrigins: normalizedOrigins,
+      items: normalizedItems,
+      updatedAt: Date.now(),
+    },
+  };
+  return getCachedCclCatalog();
 }

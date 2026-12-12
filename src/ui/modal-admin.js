@@ -24,21 +24,33 @@ import {
   resolveUserTier,
 } from '../config/limits.js';
 import {
+  CCL_CATALOG_CATEGORIES,
+  MAX_CCL_ALLOWED_ORIGINS,
+  MAX_CCL_CATALOG_ITEMS,
+  MAX_CCL_ITEM_NOTE_LENGTH,
+  MAX_CCL_ITEM_TITLE_LENGTH,
   createUserHouse,
   fetchAdminUserProfiles,
   generateSuggestedSlug,
+  getCachedCclCatalog,
   getCachedFeaturedConfig,
   getCachedUserPins,
+  getDefaultCclStarterItems,
   getSessionQuotaMetrics,
   isActiveFeaturedWinner,
+  loadCclCatalogOnce,
   loadFeaturedConfigOnce,
   loadSystemLimitsOnce,
+  normalizeCclOrigin,
   resetFeaturedWinner,
   sanitizeSlug,
   updateAdminUserProfileTier,
+  updateCclCatalogConfig,
   updateFeaturedConfig,
   updateSystemLimitsConfig,
+  validateHttpsUrl,
 } from '../config/rumah-store.js';
+import { DEFAULT_PLATFORM_HELP_URL } from '../config/demo-data.js';
 import {
   DEFAULT_THEME_ID,
   ENVIRONMENT_THEMES,
@@ -101,6 +113,7 @@ export function openModalAdmin({
   onUserTierUpdated = () => {},
   onFeaturedConfigUpdated = () => {},
   onLimitsConfigUpdated = () => {},
+  onCclCatalogUpdated = () => {},
   onToast = () => {},
 }) {
   const email = getUserPrimaryEmail(user);
@@ -111,7 +124,7 @@ export function openModalAdmin({
 
   const dialog = ensureDialog();
 
-  let activeTab = 'overview'; // 'overview' | 'users'
+  let activeTab = 'overview'; // 'overview' | 'users' | 'ccl'
   let ownedHouses = Array.isArray(userHouses) ? [...userHouses] : [];
   let currentFeatured = featuredConfig || getCachedFeaturedConfig();
   let currentTreasureDebug = treasureDebug;
@@ -119,6 +132,22 @@ export function openModalAdmin({
   let draftHelpUrl = currentFeatured.helpUrl || '';
   let isSavingFeatured = false;
   let isResettingWinner = false;
+
+  // State khusus Tab "🎮 Katalog & Embed CCL" (`system_config/ccl_catalog`)
+  const initCclCatalog = getCachedCclCatalog();
+  let draftCclOrigins = [...initCclCatalog.allowedEmbedOrigins];
+  let draftCclItems = initCclCatalog.items.map((item) => ({ ...item }));
+  let cclCatalogDirty = false;
+  let isSavingCclCatalog = false;
+  let cclFilterCategory = '';
+  let cclSearchDraft = '';
+  let cclNewTitle = '';
+  let cclNewUrl = '';
+  let cclNewCategory = CCL_CATALOG_CATEGORIES[0];
+  let cclNewNote = '';
+  let cclNewOriginDraft = '';
+  let editingCclItemId = '';
+  let editingCclDraft = null;
 
   // Draft parameter Global Circuit Breaker (`system_config/limits`)
   const initLimits = getGlobalLimitsConfig();
@@ -458,7 +487,7 @@ export function openModalAdmin({
                   type="url"
                   maxlength="${LIMITS.maxUrlLength}"
                   value="${escapeHtml(draftHelpUrl)}"
-                  placeholder="https://... (kosongkan untuk ringkasan panduan bawaan)"
+                  placeholder="Kosongkan untuk fallback default: ${escapeHtml(DEFAULT_PLATFORM_HELP_URL)}"
                   ${isSavingFeatured || isResettingWinner ? 'disabled' : ''}
                   class="w-full rounded-xl border border-white/15 bg-slate-950/75 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/30 disabled:opacity-55"
                 />
@@ -916,9 +945,363 @@ export function openModalAdmin({
           </section>
     `;
 
+    const buildFilteredCclItemsMarkup = () => {
+      const q = String(cclSearchDraft || '').trim().toLowerCase();
+      const filtered = draftCclItems.filter((item) => {
+        if (cclFilterCategory && item.category !== cclFilterCategory) return false;
+        if (!q) return true;
+        return `${item.title} ${item.url} ${item.category} ${item.note || ''}`
+          .toLowerCase()
+          .includes(q);
+      });
+
+      const listHtml = filtered.length
+        ? filtered
+            .map((item) => {
+              const isEditing = editingCclItemId === item.id && editingCclDraft;
+              if (isEditing) {
+                const editCatOpts = CCL_CATALOG_CATEGORIES.map(
+                  (cat) =>
+                    `<option value="${escapeHtml(cat)}" ${editingCclDraft.category === cat ? 'selected' : ''}>${escapeHtml(cat)}</option>`
+                ).join('');
+                return `
+                  <li class="space-y-2 rounded-xl border border-sky-400/55 bg-sky-950/35 p-3">
+                    <div class="grid gap-2 sm:grid-cols-2">
+                      <input
+                        type="text"
+                        data-ccl-edit-field="title"
+                        maxlength="${MAX_CCL_ITEM_TITLE_LENGTH}"
+                        value="${escapeHtml(editingCclDraft.title)}"
+                        placeholder="Judul tautan CCL"
+                        class="w-full rounded-lg border border-white/15 bg-slate-950 px-2.5 py-1.5 text-xs text-white focus:border-sky-400 focus:outline-none"
+                      />
+                      <select
+                        data-ccl-edit-field="category"
+                        class="w-full cursor-pointer rounded-lg border border-white/15 bg-slate-950 px-2.5 py-1.5 text-xs text-white focus:border-sky-400 focus:outline-none"
+                      >
+                        ${editCatOpts}
+                      </select>
+                    </div>
+                    <input
+                      type="url"
+                      data-ccl-edit-field="url"
+                      maxlength="${LIMITS.maxUrlLength}"
+                      value="${escapeHtml(editingCclDraft.url)}"
+                      placeholder="https://..."
+                      class="w-full rounded-lg border border-white/15 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-sky-200 focus:border-sky-400 focus:outline-none"
+                    />
+                    <input
+                      type="text"
+                      data-ccl-edit-field="note"
+                      maxlength="${MAX_CCL_ITEM_NOTE_LENGTH}"
+                      value="${escapeHtml(editingCclDraft.note || '')}"
+                      placeholder="Catatan singkat (opsional, maks. ${MAX_CCL_ITEM_NOTE_LENGTH} kar)"
+                      class="w-full rounded-lg border border-white/15 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 focus:border-sky-400 focus:outline-none"
+                    />
+                    <div class="flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        data-ccl-cancel-edit
+                        class="cursor-pointer rounded-lg border border-white/15 bg-slate-800 px-3 py-1.5 text-[11px] font-semibold text-slate-200 hover:bg-slate-700"
+                      >
+                        Batal
+                      </button>
+                      <button
+                        type="button"
+                        data-ccl-apply-edit="${escapeHtml(item.id)}"
+                        class="cursor-pointer rounded-lg bg-sky-400 px-3 py-1.5 text-[11px] font-bold text-slate-950 hover:bg-sky-300"
+                      >
+                        ✓ Terapkan
+                      </button>
+                    </div>
+                  </li>`;
+              }
+
+              return `
+                <li class="flex flex-wrap items-start justify-between gap-2.5 rounded-xl border border-white/10 bg-slate-950/65 p-3">
+                  <div class="min-w-0 flex-1 space-y-1">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span class="rounded-md border border-sky-400/40 bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-bold text-sky-200">
+                        ${escapeHtml(item.category)}
+                      </span>
+                      <span class="truncate text-xs font-bold text-white">${escapeHtml(item.title)}</span>
+                    </div>
+                    <p class="truncate font-mono text-[11px] text-sky-300/90">${escapeHtml(item.url)}</p>
+                    ${
+                      item.note
+                        ? `<p class="text-[11px] leading-snug text-slate-300">${escapeHtml(item.note)}</p>`
+                        : ''
+                    }
+                  </div>
+                  <div class="flex shrink-0 items-center gap-1.5">
+                    <a
+                      href="${escapeHtml(item.url)}"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="Buka di Tab Baru"
+                      class="rounded-lg border border-white/15 bg-slate-900 px-2 py-1 text-[11px] font-semibold text-slate-200 hover:border-sky-300/60 hover:text-white"
+                    >
+                      ↗
+                    </a>
+                    <button
+                      type="button"
+                      data-ccl-edit-id="${escapeHtml(item.id)}"
+                      ${isSavingCclCatalog ? 'disabled' : ''}
+                      class="cursor-pointer rounded-lg border border-sky-400/40 bg-sky-500/15 px-2.5 py-1 text-[11px] font-semibold text-sky-100 transition hover:bg-sky-500/25 disabled:opacity-50"
+                    >
+                      ✏ Edit
+                    </button>
+                    <button
+                      type="button"
+                      data-ccl-delete-id="${escapeHtml(item.id)}"
+                      ${isSavingCclCatalog ? 'disabled' : ''}
+                      class="cursor-pointer rounded-lg border border-rose-500/40 bg-rose-500/15 px-2.5 py-1 text-[11px] font-semibold text-rose-200 transition hover:bg-rose-500/25 disabled:opacity-50"
+                    >
+                      🗑 Hapus
+                    </button>
+                  </div>
+                </li>`;
+            })
+            .join('')
+        : `<li class="rounded-xl border border-dashed border-slate-700 px-4 py-6 text-center text-xs text-slate-400">
+            ${
+              draftCclItems.length === 0
+                ? 'Katalog CCL masih kosong. Klik <strong>📥 Muat Paket Awal CCL</strong> atau tambah tautan baru di atas.'
+                : 'Tidak ada item katalog yang cocok dengan filter / kata kunci saat ini.'
+            }
+          </li>`;
+
+      return { filteredCount: filtered.length, listHtml };
+    };
+
+    const { filteredCount: cclFilteredCount, listHtml: cclItemsListHtml } =
+      buildFilteredCclItemsMarkup();
+
+    const cclCategoryFilterOpts = [
+      '<option value="">Semua Kategori</option>',
+      ...CCL_CATALOG_CATEGORIES.map(
+        (cat) =>
+          `<option value="${escapeHtml(cat)}" ${cclFilterCategory === cat ? 'selected' : ''}>${escapeHtml(cat)}</option>`
+      ),
+    ].join('');
+
+    const cclNewCategoryOpts = CCL_CATALOG_CATEGORIES.map(
+      (cat) =>
+        `<option value="${escapeHtml(cat)}" ${cclNewCategory === cat ? 'selected' : ''}>${escapeHtml(cat)}</option>`
+    ).join('');
+
+    const cclOriginsListHtml = draftCclOrigins.length
+      ? draftCclOrigins
+          .map(
+            (origin) => `
+              <li class="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-950/65 px-3 py-2">
+                <span class="truncate font-mono text-xs text-emerald-200">${escapeHtml(origin)}</span>
+                <button
+                  type="button"
+                  data-ccl-remove-origin="${escapeHtml(origin)}"
+                  ${isSavingCclCatalog ? 'disabled' : ''}
+                  class="shrink-0 cursor-pointer rounded-lg border border-rose-500/40 bg-rose-500/15 px-2.5 py-1 text-[11px] font-semibold text-rose-200 transition hover:bg-rose-500/25 disabled:opacity-50"
+                >
+                  🗑 Hapus
+                </button>
+              </li>`
+          )
+          .join('')
+      : `<li class="rounded-xl border border-dashed border-slate-700 px-3 py-3 text-center text-[11px] text-slate-400">
+          Belum ada domain iframe yang diizinkan. Tambahkan <code class="text-sky-300">https://ccl-gaming-v2.vercel.app</code> atau domain HTTPS lain di bawah.
+        </li>`;
+
+    const cclTabContent = `
+          <!-- 1. Kelola Tautan CCL (CRUD penuh — system_config/ccl_catalog) -->
+          <section class="space-y-3 rounded-2xl border border-sky-400/30 bg-slate-900/50 p-3.5">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 class="text-xs font-bold uppercase tracking-wider text-sky-200">
+                  🎮 Kelola Katalog Tautan CCL (<code class="text-sky-300">system_config/ccl_catalog</code>)
+                </h3>
+                <p class="mt-0.5 text-[11px] text-slate-300/90">
+                  Tambah, edit/ganti, atau hapus tautan CCL yang muncul di pemilih <strong>📚 Ambil dari Katalog CCL</strong> pada Rak &amp; Pin. Dibaca maks. 1× per sesi.
+                </p>
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5 text-[10px]">
+                <span class="rounded-full border border-white/15 bg-slate-950/60 px-2.5 py-0.5 font-semibold text-slate-200">
+                  ${draftCclItems.length} / ${MAX_CCL_CATALOG_ITEMS} item
+                </span>
+                ${
+                  cclCatalogDirty
+                    ? '<span class="rounded-full border border-amber-400/50 bg-amber-500/20 px-2.5 py-0.5 font-bold text-amber-200">• Belum Disimpan</span>'
+                    : '<span class="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-0.5 font-semibold text-emerald-200">✓ Tersinkron</span>'
+                }
+              </div>
+            </div>
+
+            <!-- Bar Aksi Cepat Katalog -->
+            <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-950/55 px-3 py-2">
+              <div class="flex flex-wrap items-center gap-1.5">
+                ${
+                  draftCclItems.length === 0
+                    ? `<button
+                        id="btn-ccl-load-starter"
+                        type="button"
+                        ${isSavingCclCatalog ? 'disabled' : ''}
+                        class="cursor-pointer rounded-lg border border-sky-400/50 bg-sky-500/20 px-3 py-1.5 text-xs font-bold text-sky-100 transition hover:bg-sky-500/30 active:scale-95 disabled:opacity-55"
+                      >
+                        📥 Muat Paket Awal CCL
+                      </button>`
+                    : `<span id="ccl-admin-filter-count" class="text-[11px] text-slate-300">
+                        Menampilkan <strong class="text-white">${cclFilteredCount}</strong> dari ${draftCclItems.length} tautan
+                      </span>`
+                }
+              </div>
+              <button
+                type="button"
+                data-ccl-save-catalog
+                ${isSavingCclCatalog ? 'disabled' : ''}
+                class="cursor-pointer rounded-xl bg-sky-400 px-3.5 py-1.5 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-sky-300 active:scale-95 disabled:cursor-not-allowed disabled:opacity-55"
+              >
+                ${isSavingCclCatalog ? 'Menyimpan...' : '💾 Simpan Perubahan Katalog'}
+              </button>
+            </div>
+
+            <!-- Form + Tambah Tautan CCL Baru -->
+            <form id="form-ccl-add-item" class="space-y-2 rounded-xl border border-emerald-400/25 bg-slate-950/55 p-3" novalidate>
+              <div class="flex items-center justify-between gap-2">
+                <h4 class="text-[11px] font-bold uppercase tracking-wider text-emerald-200">
+                  + Tambah Tautan CCL Baru
+                </h4>
+                <span class="text-[10px] text-slate-400">Wajib <code class="text-sky-300">https://</code></span>
+              </div>
+              <div class="grid gap-2 sm:grid-cols-[1fr_140px]">
+                <input
+                  id="ccl-new-title"
+                  type="text"
+                  maxlength="${MAX_CCL_ITEM_TITLE_LENGTH}"
+                  value="${escapeHtml(cclNewTitle)}"
+                  placeholder="Judul tautan (maks. ${MAX_CCL_ITEM_TITLE_LENGTH} karakter)"
+                  ${isSavingCclCatalog ? 'disabled' : ''}
+                  class="w-full rounded-lg border border-white/15 bg-slate-900 px-2.5 py-1.5 text-xs text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none"
+                />
+                <select
+                  id="ccl-new-category"
+                  ${isSavingCclCatalog ? 'disabled' : ''}
+                  class="w-full cursor-pointer rounded-lg border border-white/15 bg-slate-900 px-2.5 py-1.5 text-xs text-white focus:border-emerald-400 focus:outline-none"
+                >
+                  ${cclNewCategoryOpts}
+                </select>
+              </div>
+              <div class="grid gap-2 sm:grid-cols-2">
+                <input
+                  id="ccl-new-url"
+                  type="url"
+                  maxlength="${LIMITS.maxUrlLength}"
+                  value="${escapeHtml(cclNewUrl)}"
+                  placeholder="https://ccl-gaming-v2.vercel.app/..."
+                  ${isSavingCclCatalog ? 'disabled' : ''}
+                  class="w-full rounded-lg border border-white/15 bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-sky-200 placeholder-slate-500 focus:border-emerald-400 focus:outline-none"
+                />
+                <input
+                  id="ccl-new-note"
+                  type="text"
+                  maxlength="${MAX_CCL_ITEM_NOTE_LENGTH}"
+                  value="${escapeHtml(cclNewNote)}"
+                  placeholder="Catatan singkat opsional (maks. ${MAX_CCL_ITEM_NOTE_LENGTH} kar)"
+                  ${isSavingCclCatalog ? 'disabled' : ''}
+                  class="w-full rounded-lg border border-white/15 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:border-emerald-400 focus:outline-none"
+                />
+              </div>
+              <div class="flex items-center justify-end">
+                <button
+                  type="submit"
+                  ${isSavingCclCatalog || draftCclItems.length >= MAX_CCL_CATALOG_ITEMS ? 'disabled' : ''}
+                  class="cursor-pointer rounded-lg bg-emerald-400 px-3.5 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-emerald-300 active:scale-95 disabled:opacity-55"
+                >
+                  + Tambah ke Daftar
+                </button>
+              </div>
+            </form>
+
+            <!-- Filter Kategori & Pencarian Judul -->
+            <div class="grid gap-2 sm:grid-cols-[160px_1fr]">
+              <select
+                id="ccl-filter-category"
+                aria-label="Filter kategori katalog CCL"
+                class="w-full cursor-pointer rounded-xl border border-white/15 bg-slate-950/80 px-3 py-1.5 text-xs text-white focus:border-sky-400 focus:outline-none"
+              >
+                ${cclCategoryFilterOpts}
+              </select>
+              <input
+                id="ccl-filter-search"
+                type="search"
+                value="${escapeHtml(cclSearchDraft)}"
+                placeholder="Cari judul, URL, atau catatan di katalog..."
+                class="w-full rounded-xl border border-white/15 bg-slate-950/80 px-3 py-1.5 text-xs text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none"
+              />
+            </div>
+
+            <!-- Daftar Tautan Katalog -->
+            <ul id="ccl-admin-items-list" class="max-h-72 space-y-2 overflow-y-auto pr-0.5">
+              ${cclItemsListHtml}
+            </ul>
+          </section>
+
+          <!-- 2. Kelola Domain Iframe CCL (allowedEmbedOrigins) -->
+          <section class="space-y-3 rounded-2xl border border-emerald-400/25 bg-slate-900/50 p-3.5">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-200">
+                  🌐 Domain Iframe CCL Terizinkan (<code class="text-sky-300">allowedEmbedOrigins</code>)
+                </h3>
+                <p class="mt-0.5 text-[11px] text-slate-300/90">
+                  Hanya tautan HTTPS yang berasal dari origin di daftar ini yang menampilkan tombol <strong>▶ Buka di Sini</strong> (Iframe CCL + Layar Penuh).
+                </p>
+              </div>
+              <span class="rounded-full border border-white/15 bg-slate-950/60 px-2.5 py-0.5 text-[10px] font-semibold text-slate-200">
+                ${draftCclOrigins.length} / ${MAX_CCL_ALLOWED_ORIGINS} domain
+              </span>
+            </div>
+
+            <ul class="space-y-1.5">
+              ${cclOriginsListHtml}
+            </ul>
+
+            <form id="form-ccl-add-origin" class="flex flex-col gap-2 sm:flex-row" novalidate>
+              <input
+                id="ccl-new-origin"
+                type="url"
+                maxlength="200"
+                value="${escapeHtml(cclNewOriginDraft)}"
+                placeholder="https://domain-baru.vercel.app"
+                ${isSavingCclCatalog || draftCclOrigins.length >= MAX_CCL_ALLOWED_ORIGINS ? 'disabled' : ''}
+                class="min-w-0 flex-1 rounded-xl border border-white/15 bg-slate-950/80 px-3 py-1.5 font-mono text-xs text-emerald-200 placeholder-slate-500 focus:border-emerald-400 focus:outline-none disabled:opacity-55"
+              />
+              <button
+                type="submit"
+                ${isSavingCclCatalog || draftCclOrigins.length >= MAX_CCL_ALLOWED_ORIGINS ? 'disabled' : ''}
+                class="shrink-0 cursor-pointer rounded-xl border border-emerald-400/45 bg-emerald-500/20 px-3.5 py-1.5 text-xs font-bold text-emerald-100 transition hover:bg-emerald-500/30 active:scale-95 disabled:opacity-55"
+              >
+                + Tambah Domain
+              </button>
+            </form>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2.5">
+              <span class="text-[10px] text-slate-400">
+                Admin bebas menyimpan katalog &amp; domain walau Circuit Breaker aktif (1× Write).
+              </span>
+              <button
+                type="button"
+                data-ccl-save-catalog
+                ${isSavingCclCatalog ? 'disabled' : ''}
+                class="cursor-pointer rounded-xl bg-sky-400 px-4 py-2 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-sky-300 active:scale-95 disabled:cursor-not-allowed disabled:opacity-55"
+              >
+                ${isSavingCclCatalog ? 'Menyimpan...' : '💾 Simpan Perubahan Katalog'}
+              </button>
+            </div>
+          </section>
+    `;
+
     dialog.innerHTML = `
-      <div class="flex max-h-[90dvh] flex-col">
-        <header class="flex items-start justify-between gap-4 border-b border-white/10 bg-slate-950/45 px-5 py-4">
+      <div class="modal-landscape-shell flex max-h-[90dvh] flex-col">
+        <header class="modal-landscape-header flex shrink-0 items-start justify-between gap-4 border-b border-white/10 bg-slate-950/45 px-5 py-4">
           <div class="space-y-1">
             <div class="flex flex-wrap items-center gap-1.5">
               <span class="rounded-full border border-amber-400/50 bg-amber-500/20 px-2.5 py-0.5 text-[11px] font-bold text-amber-200">
@@ -935,8 +1318,8 @@ export function openModalAdmin({
             <h2 id="modal-admin-title" class="text-lg font-bold tracking-tight text-white">
               ⚙ Panel Parameter Admin
             </h2>
-            <p class="text-xs text-slate-300/90">
-              Pemantauan preset Tier, kelola Tier &amp; limit user live, pembuatan rumah cepat, serta kontrol Circuit Breaker.
+            <p class="modal-landscape-desc text-xs text-slate-300/90">
+              Pemantauan preset Tier, kelola Tier &amp; limit user live, katalog &amp; iframe CCL, pembuatan rumah cepat, serta kontrol Circuit Breaker.
             </p>
           </div>
           <button
@@ -950,7 +1333,7 @@ export function openModalAdmin({
         </header>
 
         <!-- Navigasi Tab Panel Admin -->
-        <div role="tablist" aria-label="Bagian Panel Admin" class="flex gap-1.5 border-b border-white/10 bg-slate-950/35 px-5 py-2.5">
+        <div role="tablist" aria-label="Bagian Panel Admin" class="modal-landscape-tabs flex shrink-0 flex-wrap gap-1.5 border-b border-white/10 bg-slate-950/35 px-5 py-2.5">
           <button
             id="tab-admin-overview"
             type="button"
@@ -981,10 +1364,31 @@ export function openModalAdmin({
           >
             👥 Kelola User
           </button>
+          <button
+            id="tab-admin-ccl"
+            type="button"
+            role="tab"
+            aria-selected="${activeTab === 'ccl'}"
+            aria-controls="panel-admin-content"
+            data-admin-tab="ccl"
+            class="cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+              activeTab === 'ccl'
+                ? 'border border-sky-400/55 bg-sky-500/20 text-sky-100'
+                : 'border border-transparent bg-slate-900/50 text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+            }"
+          >
+            🎮 Katalog &amp; Embed CCL
+          </button>
         </div>
 
-        <div id="panel-admin-content" role="tabpanel" class="space-y-4 overflow-y-auto px-5 py-4">
-          ${activeTab === 'overview' ? overviewTabContent : usersTabContent}
+        <div id="panel-admin-content" role="tabpanel" class="modal-landscape-body modal-scroll-body min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+          ${
+            activeTab === 'overview'
+              ? overviewTabContent
+              : activeTab === 'users'
+                ? usersTabContent
+                : cclTabContent
+          }
 
           ${
             feedbackMsg
@@ -993,7 +1397,7 @@ export function openModalAdmin({
           }
         </div>
 
-        <footer class="flex items-center justify-between gap-3 border-t border-white/10 bg-slate-950/55 px-5 py-3.5">
+        <footer class="modal-landscape-footer flex shrink-0 items-center justify-between gap-3 border-t border-white/10 bg-slate-950/55 px-5 py-3.5">
           <span class="text-[11px] text-slate-400">
             Diverifikasi melalui <code class="text-amber-300">VITE_ADMIN_EMAILS</code>
           </span>
@@ -1242,7 +1646,7 @@ export function openModalAdmin({
           render();
         }
       });
-    } else {
+    } else if (activeTab === 'users') {
       const searchInput = dialog.querySelector('#input-admin-user-search');
       searchInput?.addEventListener('input', () => {
         userSearchDraft = searchInput.value;
@@ -1333,6 +1737,297 @@ export function openModalAdmin({
           }
         });
       });
+    } else if (activeTab === 'ccl') {
+      const newTitleEl = dialog.querySelector('#ccl-new-title');
+      const newUrlEl = dialog.querySelector('#ccl-new-url');
+      const newCatEl = dialog.querySelector('#ccl-new-category');
+      const newNoteEl = dialog.querySelector('#ccl-new-note');
+      const filterCatEl = dialog.querySelector('#ccl-filter-category');
+      const filterSearchEl = dialog.querySelector('#ccl-filter-search');
+      const itemsListEl = dialog.querySelector('#ccl-admin-items-list');
+      const filterCountEl = dialog.querySelector('#ccl-admin-filter-count');
+      const newOriginEl = dialog.querySelector('#ccl-new-origin');
+
+      newTitleEl?.addEventListener('input', () => {
+        cclNewTitle = newTitleEl.value;
+      });
+      newUrlEl?.addEventListener('input', () => {
+        cclNewUrl = newUrlEl.value;
+      });
+      newCatEl?.addEventListener('change', () => {
+        cclNewCategory = newCatEl.value;
+      });
+      newNoteEl?.addEventListener('input', () => {
+        cclNewNote = newNoteEl.value;
+      });
+      newOriginEl?.addEventListener('input', () => {
+        cclNewOriginDraft = newOriginEl.value;
+      });
+
+      const bindCclListRowEvents = () => {
+        if (!itemsListEl) return;
+
+        itemsListEl.querySelectorAll('[data-ccl-edit-id]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const targetId = btn.getAttribute('data-ccl-edit-id');
+            const targetItem = draftCclItems.find((item) => item.id === targetId);
+            if (!targetItem) return;
+            editingCclItemId = targetItem.id;
+            editingCclDraft = {
+              title: targetItem.title,
+              url: targetItem.url,
+              category: targetItem.category,
+              note: targetItem.note || '',
+            };
+            feedbackMsg = '';
+            render();
+          });
+        });
+
+        itemsListEl.querySelectorAll('[data-ccl-edit-field]').forEach((fieldEl) => {
+          const eventName = fieldEl.tagName === 'SELECT' ? 'change' : 'input';
+          fieldEl.addEventListener(eventName, () => {
+            if (!editingCclDraft) return;
+            const key = fieldEl.getAttribute('data-ccl-edit-field');
+            if (key) {
+              editingCclDraft[key] = fieldEl.value;
+            }
+          });
+        });
+
+        itemsListEl.querySelector('[data-ccl-cancel-edit]')?.addEventListener('click', () => {
+          editingCclItemId = '';
+          editingCclDraft = null;
+          render();
+        });
+
+        itemsListEl.querySelector('[data-ccl-apply-edit]')?.addEventListener('click', () => {
+          if (!editingCclItemId || !editingCclDraft) return;
+          const cleanTitle = String(editingCclDraft.title || '').replace(/\s+/g, ' ').trim();
+          if (!cleanTitle) {
+            feedbackMsg = 'Judul tautan CCL tidak boleh kosong.';
+            feedbackTone = 'error';
+            render();
+            return;
+          }
+          if (cleanTitle.length > MAX_CCL_ITEM_TITLE_LENGTH) {
+            feedbackMsg = `Judul maksimal ${MAX_CCL_ITEM_TITLE_LENGTH} karakter.`;
+            feedbackTone = 'error';
+            render();
+            return;
+          }
+          const urlCheck = validateHttpsUrl(editingCclDraft.url, { allowEmpty: false });
+          if (!urlCheck.ok) {
+            feedbackMsg = `URL tidak valid: ${urlCheck.error}`;
+            feedbackTone = 'error';
+            render();
+            return;
+          }
+          const cleanNote = String(editingCclDraft.note || '')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .slice(0, MAX_CCL_ITEM_NOTE_LENGTH);
+          const nextCategory = CCL_CATALOG_CATEGORIES.includes(editingCclDraft.category)
+            ? editingCclDraft.category
+            : 'Konsep Baru';
+
+          draftCclItems = draftCclItems.map((item) =>
+            item.id === editingCclItemId
+              ? {
+                  ...item,
+                  title: cleanTitle,
+                  url: urlCheck.value,
+                  category: nextCategory,
+                  note: cleanNote,
+                }
+              : item
+          );
+          editingCclItemId = '';
+          editingCclDraft = null;
+          cclCatalogDirty = true;
+          feedbackMsg =
+            'Perubahan item diterapkan ke draft. Klik "💾 Simpan Perubahan Katalog" untuk menyimpan ke Firestore.';
+          feedbackTone = 'info';
+          render();
+        });
+
+        itemsListEl.querySelectorAll('[data-ccl-delete-id]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const targetId = btn.getAttribute('data-ccl-delete-id');
+            if (!targetId) return;
+            draftCclItems = draftCclItems.filter((item) => item.id !== targetId);
+            if (editingCclItemId === targetId) {
+              editingCclItemId = '';
+              editingCclDraft = null;
+            }
+            cclCatalogDirty = true;
+            feedbackMsg =
+              'Tautan dihapus dari draft. Klik "💾 Simpan Perubahan Katalog" untuk menyimpan ke Firestore.';
+            feedbackTone = 'info';
+            render();
+          });
+        });
+      };
+
+      bindCclListRowEvents();
+
+      const refreshFilteredListOnly = () => {
+        if (!itemsListEl) return;
+        const { filteredCount, listHtml } = buildFilteredCclItemsMarkup();
+        itemsListEl.innerHTML = listHtml;
+        if (filterCountEl) {
+          filterCountEl.innerHTML = `Menampilkan <strong class="text-white">${filteredCount}</strong> dari ${draftCclItems.length} tautan`;
+        }
+        bindCclListRowEvents();
+      };
+
+      filterCatEl?.addEventListener('change', () => {
+        cclFilterCategory = filterCatEl.value;
+        refreshFilteredListOnly();
+      });
+
+      filterSearchEl?.addEventListener('input', () => {
+        cclSearchDraft = filterSearchEl.value;
+        refreshFilteredListOnly();
+      });
+
+      dialog.querySelector('#btn-ccl-load-starter')?.addEventListener('click', () => {
+        if (draftCclItems.length > 0) return;
+        draftCclItems = getDefaultCclStarterItems();
+        cclCatalogDirty = true;
+        feedbackMsg =
+          '📥 Paket Awal CCL (8 item contoh) dimuat ke draft. Anda bebas mengedit/menghapusnya lalu klik "💾 Simpan Perubahan Katalog".';
+        feedbackTone = 'info';
+        render();
+      });
+
+      dialog.querySelector('#form-ccl-add-item')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (draftCclItems.length >= MAX_CCL_CATALOG_ITEMS) {
+          feedbackMsg = `Katalog sudah penuh (maksimal ${MAX_CCL_CATALOG_ITEMS} item).`;
+          feedbackTone = 'error';
+          render();
+          return;
+        }
+        const cleanTitle = String(cclNewTitle || '').replace(/\s+/g, ' ').trim();
+        if (!cleanTitle) {
+          feedbackMsg = 'Judul tautan CCL wajib diisi.';
+          feedbackTone = 'error';
+          render();
+          return;
+        }
+        if (cleanTitle.length > MAX_CCL_ITEM_TITLE_LENGTH) {
+          feedbackMsg = `Judul maksimal ${MAX_CCL_ITEM_TITLE_LENGTH} karakter.`;
+          feedbackTone = 'error';
+          render();
+          return;
+        }
+        const urlCheck = validateHttpsUrl(cclNewUrl, { allowEmpty: false });
+        if (!urlCheck.ok) {
+          feedbackMsg = `URL CCL tidak valid: ${urlCheck.error}`;
+          feedbackTone = 'error';
+          render();
+          return;
+        }
+        const cleanNote = String(cclNewNote || '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, MAX_CCL_ITEM_NOTE_LENGTH);
+        const category = CCL_CATALOG_CATEGORIES.includes(cclNewCategory)
+          ? cclNewCategory
+          : 'Konsep Baru';
+
+        const newItem = {
+          id: `ccl-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          title: cleanTitle,
+          url: urlCheck.value,
+          category,
+          note: cleanNote,
+        };
+        draftCclItems = [newItem, ...draftCclItems];
+        cclNewTitle = '';
+        cclNewUrl = '';
+        cclNewNote = '';
+        cclCatalogDirty = true;
+        feedbackMsg = `Tautan "${cleanTitle}" ditambahkan ke draft. Klik "💾 Simpan Perubahan Katalog" untuk menyimpan ke Firestore.`;
+        feedbackTone = 'success';
+        render();
+      });
+
+      dialog.querySelectorAll('[data-ccl-remove-origin]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const targetOrigin = btn.getAttribute('data-ccl-remove-origin');
+          if (!targetOrigin) return;
+          draftCclOrigins = draftCclOrigins.filter((origin) => origin !== targetOrigin);
+          cclCatalogDirty = true;
+          feedbackMsg = `Domain "${targetOrigin}" dihapus dari draft. Klik "💾 Simpan Perubahan Katalog" untuk menerapkan.`;
+          feedbackTone = 'info';
+          render();
+        });
+      });
+
+      dialog.querySelector('#form-ccl-add-origin')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (draftCclOrigins.length >= MAX_CCL_ALLOWED_ORIGINS) {
+          feedbackMsg = `Maksimal ${MAX_CCL_ALLOWED_ORIGINS} domain iframe yang diizinkan.`;
+          feedbackTone = 'error';
+          render();
+          return;
+        }
+        const check = normalizeCclOrigin(cclNewOriginDraft);
+        if (!check.ok) {
+          feedbackMsg = `Domain tidak valid: ${check.error}`;
+          feedbackTone = 'error';
+          render();
+          return;
+        }
+        if (draftCclOrigins.includes(check.value)) {
+          feedbackMsg = `Domain "${check.value}" sudah ada di daftar.`;
+          feedbackTone = 'info';
+          render();
+          return;
+        }
+        draftCclOrigins = [...draftCclOrigins, check.value];
+        cclNewOriginDraft = '';
+        cclCatalogDirty = true;
+        feedbackMsg = `Domain "${check.value}" ditambahkan ke draft. Klik "💾 Simpan Perubahan Katalog" untuk menyimpan.`;
+        feedbackTone = 'success';
+        render();
+      });
+
+      dialog.querySelectorAll('[data-ccl-save-catalog]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          if (isSavingCclCatalog) return;
+          isSavingCclCatalog = true;
+          feedbackMsg = '';
+          render();
+
+          try {
+            const saved = await updateCclCatalogConfig(user, {
+              allowedEmbedOrigins: draftCclOrigins,
+              items: draftCclItems,
+            });
+            draftCclOrigins = [...saved.allowedEmbedOrigins];
+            draftCclItems = saved.items.map((item) => ({ ...item }));
+            cclCatalogDirty = false;
+            editingCclItemId = '';
+            editingCclDraft = null;
+            feedbackMsg = `💾 Katalog CCL tersimpan (${saved.items.length} item, ${saved.allowedEmbedOrigins.length} domain embed)!`;
+            feedbackTone = 'success';
+            onCclCatalogUpdated(saved);
+            onToast(feedbackMsg, 'success');
+          } catch (err) {
+            feedbackMsg =
+              err?.code === 'permission-denied'
+                ? 'Akses simpan ditolak oleh Firestore Rules. Pastikan firestore.rules terbaru (system_config/ccl_catalog) sudah dipasang.'
+                : err?.message || 'Gagal menyimpan Katalog CCL ke system_config/ccl_catalog.';
+            feedbackTone = 'error';
+          } finally {
+            isSavingCclCatalog = false;
+            render();
+          }
+        });
+      });
     }
   }
 
@@ -1357,6 +2052,19 @@ export function openModalAdmin({
           loadedLimits.observedDayId === utcNow ? loadedLimits.observedWritesToday : 0
         );
         draftManualEmergency = Boolean(loadedLimits.manualEmergencyReadOnly);
+        if (dialog.open) render();
+      }
+    })
+    .catch(() => {
+      // Abaikan diam-diam bila offline
+    });
+
+  // Pastikan konfigurasi `system_config/ccl_catalog` tersinkronisasi (maks. 1x baca per sesi)
+  loadCclCatalogOnce()
+    .then((loadedCatalog) => {
+      if (!cclCatalogDirty && !isSavingCclCatalog) {
+        draftCclOrigins = [...loadedCatalog.allowedEmbedOrigins];
+        draftCclItems = loadedCatalog.items.map((item) => ({ ...item }));
         if (dialog.open) render();
       }
     })

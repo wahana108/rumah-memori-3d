@@ -35,9 +35,14 @@ export const ECOSYSTEM_LINKS = Object.freeze({
   }),
 });
 
+export const DEFAULT_PLATFORM_HELP_URL =
+  'https://ccl-gaming-v2.vercel.app/games/ccl-ebook?paket=visi-neural-map';
+
 export const PLATFORM_HELP_SLOT = Object.freeze({
   title: '📘 Panduan & Tentang Platform',
   badge: 'Slot #1 • Permanen',
+  defaultHelpUrl: DEFAULT_PLATFORM_HELP_URL,
+  defaultHelpTitle: '📘 E-Book Visi Neural Map (Panduan Platform)',
   summary:
     'Rumah Memori 3D adalah ruang jangkar memori (Method of Loci) ringan di browser untuk mengelompokkan tautan belajar, catatan, dan ekosistem digital ke dalam lokasi 3D.',
   steps: Object.freeze([
@@ -47,7 +52,7 @@ export const PLATFORM_HELP_SLOT = Object.freeze({
     'Login Google (opsional) di pojok kanan atas untuk membuat rumah memori 3D milik Anda sendiri.',
   ]),
   ebookPendingNotice:
-    'Tautan resmi CCL E-Book Panduan Platform akan segera dipasang di slot ini oleh Admin.',
+    'Tautan resmi CCL E-Book Panduan Platform dapat diatur atau diganti kapan saja oleh Admin lewat Panel Admin.',
 });
 
 /**

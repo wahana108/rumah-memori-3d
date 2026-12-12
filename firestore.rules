@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ===============================================================
-// Assumed Data Model — Rumah Memori 3D (Fase v1.5c)
+// Assumed Data Model — Rumah Memori 3D (Fase v1.5.2)
 // ===============================================================
 //
 // 1. Collection: rumah_users/{houseId}
@@ -33,7 +33,7 @@ rules_version = '2';
 //      - updatedAt: timestamp (required, saat create & update == request.time)
 //
 // 4. Collection: system_config/{docId}
-//    - Konfigurasi global publik khusus dokumen tunggal `featured` dan `limits` (`list` selalu ditolak).
+//    - Konfigurasi global publik khusus dokumen tunggal `featured`, `limits`, dan `ccl_catalog` (`list` selalu ditolak).
 //    - A. Dokumen `system_config/featured` (Fase v1.5b):
 //      - Publik (termasuk pengunjung belum login) hanya boleh `get`.
 //      - Admin terverifikasi dapat `create`, `update`, atau `delete`.
@@ -63,6 +63,18 @@ rules_version = '2';
 //        - observedWritesToday: int (required, 0..20000000)
 //        - observedDayId: int (required, 0..1000000)
 //        - manualEmergencyReadOnly: bool (required)
+//        - updatedAt: timestamp (required, saat create & update == request.time)
+//    - C. Dokumen `system_config/ccl_catalog` (Fase v1.5.2 — Katalog & Domain Embed CCL Dinamis):
+//      - Publik (termasuk pengunjung belum login) boleh `get`; hanya Admin terverifikasi boleh `create`/`update`/`delete`
+//        (tidak diblokir oleh Global Circuit Breaker agar Admin tetap dapat mengelola katalog darurat).
+//      - Fields (tepat 3 field, tanpa PII):
+//        - allowedEmbedOrigins: list (required, maks 10 string origin HTTPS `^https://[^\s/]+$`, 1..200 chars, semua elemen divalidasi)
+//        - items: list (required, maks 120 map; elemen batas divalidasi tepat 5 field:
+//            id: string 1..64,
+//            title: string 1..100,
+//            url: string <= 500 `^https://[^\s/]+(/.*)?$`,
+//            category: string enum ['E-Book', 'Latihan', 'Playlist', 'Video', 'Lantern', 'Karang', 'Game', 'Konsep Baru'],
+//            note: string <= 120)
 //        - updatedAt: timestamp (required, saat create & update == request.time)
 //
 // 5. Collection: public_footprints/{boardId} (Fase v1.5c — Papan Jejak Publik FIFO)
@@ -438,11 +450,12 @@ service cloud.firestore {
     }
 
     // ===============================================================
-    // 4. Koleksi Konfigurasi Global Sistem (system_config/{docId} — Fase v1.5c)
-    //    - Khusus dokumen tunggal `system_config/featured` (Rumah Demo, Link Bantuan, Spotlight 27 Jam)
-    //      dan `system_config/limits` (Global Circuit Breaker 80%).
-    //    - Publik (termasuk pengunjung tanpa login) boleh `get` dokumen `featured` atau `limits`; `list` selalu ditolak.
-    //    - Admin terverifikasi boleh `create`, `update` (dengan validator ketat), dan `delete` pada keduanya.
+    // 4. Koleksi Konfigurasi Global Sistem (system_config/{docId} — Fase v1.5.2)
+    //    - Khusus dokumen tunggal `system_config/featured` (Rumah Demo, Link Bantuan, Spotlight 27 Jam),
+    //      `system_config/limits` (Global Circuit Breaker 80%), dan
+    //      `system_config/ccl_catalog` (Katalog & Domain Embed CCL Dinamis).
+    //    - Publik (termasuk pengunjung tanpa login) boleh `get` dokumen `featured`, `limits`, atau `ccl_catalog`; `list` selalu ditolak.
+    //    - Admin terverifikasi boleh `create`, `update` (dengan validator ketat), dan `delete` pada ketiganya (bebas dari Circuit Breaker).
     //    - User login non-admin (saat Circuit Breaker tidak aktif) boleh `update` terbatas pada `featured`
     //      HANYA untuk mengklaim spotlight pemenang siklus 27 jam (`canClaimCycleWinner()`).
     // ===============================================================
@@ -598,6 +611,94 @@ service cloud.firestore {
           data.updatedAt == request.time;
       }
 
+      function isValidCclOrigin(origin) {
+        return origin is string &&
+          origin.size() >= 1 &&
+          origin.size() <= 200 &&
+          origin.matches('^https://[^\\s/]+$');
+      }
+
+      function isValidCclAllowedOrigins(origins) {
+        return origins is list &&
+          origins.size() <= 10 &&
+          (origins.size() < 1 || isValidCclOrigin(origins[0])) &&
+          (origins.size() < 2 || isValidCclOrigin(origins[1])) &&
+          (origins.size() < 3 || isValidCclOrigin(origins[2])) &&
+          (origins.size() < 4 || isValidCclOrigin(origins[3])) &&
+          (origins.size() < 5 || isValidCclOrigin(origins[4])) &&
+          (origins.size() < 6 || isValidCclOrigin(origins[5])) &&
+          (origins.size() < 7 || isValidCclOrigin(origins[6])) &&
+          (origins.size() < 8 || isValidCclOrigin(origins[7])) &&
+          (origins.size() < 9 || isValidCclOrigin(origins[8])) &&
+          (origins.size() < 10 || isValidCclOrigin(origins[9]));
+      }
+
+      function isValidCclCatalogItem(item) {
+        return item is map &&
+          item.keys().hasAll([
+            'id',
+            'title',
+            'url',
+            'category',
+            'note'
+          ]) &&
+          item.keys().hasOnly([
+            'id',
+            'title',
+            'url',
+            'category',
+            'note'
+          ]) &&
+          item.id is string &&
+          item.id.size() >= 1 &&
+          item.id.size() <= 64 &&
+          item.title is string &&
+          item.title.size() >= 1 &&
+          item.title.size() <= 100 &&
+          item.url is string &&
+          item.url.size() <= 500 &&
+          item.url.matches('^https://[^\\s/]+(/.*)?$') &&
+          item.category is string &&
+          item.category in [
+            'E-Book',
+            'Latihan',
+            'Playlist',
+            'Video',
+            'Lantern',
+            'Karang',
+            'Game',
+            'Konsep Baru'
+          ] &&
+          item.note is string &&
+          item.note.size() <= 120;
+      }
+
+      // Domain Validator utama untuk `system_config/ccl_catalog` (WAJIB dipanggil di create maupun update)
+      function isValidCclCatalogData(data) {
+        return data.keys().hasAll([
+            'allowedEmbedOrigins',
+            'items',
+            'updatedAt'
+          ]) &&
+          data.keys().hasOnly([
+            'allowedEmbedOrigins',
+            'items',
+            'updatedAt'
+          ]) &&
+          isValidCclAllowedOrigins(data.allowedEmbedOrigins) &&
+          data.items is list &&
+          data.items.size() <= 120 &&
+          (
+            data.items.size() == 0 ||
+            (
+              isValidCclCatalogItem(data.items[0]) &&
+              (data.items.size() == 1 || isValidCclCatalogItem(data.items[data.items.size() - 1]))
+            )
+          ) &&
+          data.updatedAt is timestamp &&
+          data.updatedAt == request.time;
+      }
+
       // Validasi klaim pemenang siklus Treasure Hunt 27 jam (97.200.000 ms) oleh user login non-admin
       function canClaimCycleWinner() {
         return isAuthenticated() &&
@@ -622,13 +723,13 @@ service cloud.firestore {
           isClaimableHouse(request.resource.data.winner.houseSlug);
       }
 
-      // Pengunjung publik (termasuk non-login) boleh membaca dokumen tunggal `featured` atau `limits`
-      allow get: if docId == 'featured' || docId == 'limits';
+      // Pengunjung publik (termasuk non-login) boleh membaca dokumen tunggal `featured`, `limits`, atau `ccl_catalog`
+      allow get: if docId == 'featured' || docId == 'limits' || docId == 'ccl_catalog';
 
       // Dilarang mendaftar seluruh dokumen di koleksi system_config
       allow list: if false;
 
-      // Hanya Admin terverifikasi yang dapat membuat dokumen `featured` atau `limits` dengan skema ketat
+      // Hanya Admin terverifikasi yang dapat membuat dokumen `featured`, `limits`, atau `ccl_catalog` dengan skema ketat
       allow create: if (
         docId == 'featured' &&
         isVerifiedAdmin() &&
@@ -637,9 +738,13 @@ service cloud.firestore {
         docId == 'limits' &&
         isVerifiedAdmin() &&
         isValidLimitsConfig(request.resource.data)
+      ) || (
+        docId == 'ccl_catalog' &&
+        isVerifiedAdmin() &&
+        isValidCclCatalogData(request.resource.data)
       );
 
-      // Admin terverifikasi boleh update penuh `featured`/`limits`, atau user login non-admin mengklaim pemenang siklus
+      // Admin terverifikasi boleh update penuh `featured`/`limits`/`ccl_catalog`, atau user login non-admin mengklaim pemenang siklus
       allow update: if (
         docId == 'featured' && (
           (isVerifiedAdmin() && isValidFeaturedConfig(request.resource.data)) ||
@@ -649,10 +754,18 @@ service cloud.firestore {
         docId == 'limits' &&
         isVerifiedAdmin() &&
         isValidLimitsConfig(request.resource.data)
+      ) || (
+        docId == 'ccl_catalog' &&
+        isVerifiedAdmin() &&
+        isValidCclCatalogData(request.resource.data)
       );
 
-      // Hanya Admin terverifikasi yang dapat menghapus `featured` atau `limits`
-      allow delete: if isVerifiedAdmin() && (docId == 'featured' || docId == 'limits');
+      // Hanya Admin terverifikasi yang dapat menghapus `featured`, `limits`, atau `ccl_catalog`
+      allow delete: if isVerifiedAdmin() && (
+        docId == 'featured' ||
+        docId == 'limits' ||
+        docId == 'ccl_catalog'
+      );
     }
 
     // ===============================================================

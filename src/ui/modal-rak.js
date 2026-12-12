@@ -19,6 +19,8 @@ import {
 } from '../config/limits.js';
 import { PLATFORM_HELP_SLOT } from '../config/demo-data.js';
 import {
+  getCachedCclCatalog,
+  getCachedFeaturedConfig,
   getCachedPublicFootprints,
   getDailyFootprintSendCount,
   isActiveFeaturedWinner,
@@ -29,6 +31,7 @@ import {
 } from '../config/rumah-store.js';
 import { getSlotMetaById, getTerritoryConfig } from '../config/territories.js';
 import { extractYouTubeVideoId, openModalYoutube } from './modal-youtube.js';
+import { isAllowedCclEmbedUrl, openModalCclEmbed } from './modal-ccl-embed.js';
 
 const OPEN_CLICK_GUARD_MS = 350;
 
@@ -271,16 +274,81 @@ export function openModalRak({
           ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
           : 'border-slate-700 bg-slate-800/80 text-slate-200';
 
+    const effectiveFeatured = featuredConfig || getCachedFeaturedConfig();
+    const cclCatalogItems = getCachedCclCatalog()?.items || [];
+    const showGlobalWinnerStrip =
+      isActiveFeaturedWinner(effectiveFeatured) && !(isHybridDemoBoard && !isSpotBoard);
+    const globalWinnerStripMarkup = showGlobalWinnerStrip
+      ? `<div class="modal-landscape-winner-strip mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-amber-400/45 bg-gradient-to-r from-amber-500/20 via-yellow-500/10 to-slate-900/85 px-3 py-1.5 shadow-sm">
+          <div class="flex min-w-0 flex-1 items-center gap-1.5 text-xs">
+            <span class="shrink-0" aria-hidden="true">🏆</span>
+            <span class="truncate font-semibold text-amber-100">
+              Juara Siklus Ini: <strong class="text-white">${escapeHtml(effectiveFeatured.winner.houseName || effectiveFeatured.winner.houseSlug)}</strong>
+            </span>
+          </div>
+          <button
+            type="button"
+            data-visit-featured-winner="${escapeHtml(effectiveFeatured.winner.houseSlug)}"
+            class="shrink-0 cursor-pointer rounded-lg bg-amber-400 px-2.5 py-1 text-[11px] font-bold text-slate-950 transition hover:bg-amber-300 active:scale-95"
+          >
+            Kunjungi →
+          </button>
+        </div>`
+      : '';
+
+    const buildCatalogPickerMarkup = (prefix) => {
+      if (!cclCatalogItems.length) return '';
+      const categories = Array.from(new Set(cclCatalogItems.map((c) => c.category).filter(Boolean)));
+      const catOpts = [
+        '<option value="">Semua Kategori</option>',
+        ...categories.map((cat) => `<option value="${escapeHtml(cat)}">${escapeHtml(cat)}</option>`),
+      ].join('');
+      return `
+        <div class="rounded-xl border border-sky-400/30 bg-slate-900/75" data-ccl-picker="${prefix}">
+          <button
+            type="button"
+            data-ccl-picker-toggle="${prefix}"
+            aria-expanded="false"
+            class="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-1.5 text-left text-[11px] font-semibold text-sky-200 transition hover:bg-sky-500/10"
+          >
+            <span>📚 Ambil dari Katalog CCL <span class="font-normal text-sky-300/80">(${cclCatalogItems.length})</span></span>
+            <span data-ccl-picker-chevron="${prefix}" aria-hidden="true">▾</span>
+          </button>
+          <div data-ccl-picker-panel="${prefix}" class="hidden space-y-2 border-t border-white/10 p-2.5">
+            <div class="grid gap-1.5 sm:grid-cols-2">
+              <select
+                data-ccl-picker-cat="${prefix}"
+                aria-label="Filter kategori Katalog CCL"
+                class="w-full cursor-pointer rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-slate-100 focus:border-sky-400 focus:outline-none"
+              >
+                ${catOpts}
+              </select>
+              <input
+                type="search"
+                data-ccl-picker-search="${prefix}"
+                placeholder="Cari judul di katalog..."
+                class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none"
+              />
+            </div>
+            <ul data-ccl-picker-list="${prefix}" class="max-h-32 space-y-1 overflow-y-auto pr-0.5"></ul>
+          </div>
+        </div>`;
+    };
+
     const linksMarkup = visibleLinks
       .map((item, idx) => {
         const safeHref = getSafeHref(item.url) || '#';
         const safeThumb = getSafeImageUrl(item.imageUrl);
         const ytVideoId = safeHref !== '#' ? extractYouTubeVideoId(safeHref) : null;
+        const isCclLink = Boolean(safeHref !== '#' && !ytVideoId && isAllowedCclEmbedUrl(safeHref));
         const categoryBadge = item.category
           ? `<span class="inline-block rounded-md border border-slate-600/80 bg-slate-900/80 px-2 py-0.5 text-[11px] font-medium text-emerald-300">${escapeHtml(item.category)}</span>`
           : '';
         const ytBadge = ytVideoId
           ? '<span class="inline-block rounded-md border border-rose-400/45 bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">▶ YouTube</span>'
+          : '';
+        const cclBadge = isCclLink
+          ? '<span class="inline-block rounded-md border border-sky-400/45 bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-bold text-sky-200">🎮 CCL</span>'
           : '';
         const descMarkup = item.description
           ? `<p class="text-xs leading-relaxed text-slate-300">${escapeHtml(item.description)}</p>`
@@ -354,6 +422,49 @@ export function openModalRak({
         </li>`;
         }
 
+        if (isCclLink) {
+          return `
+        <li class="flex items-stretch gap-2">
+          <div class="flex min-w-0 flex-1 flex-col gap-2.5 rounded-xl border border-sky-400/35 bg-slate-800/75 p-3 transition hover:border-sky-400/65">
+            <div class="flex items-center gap-3">
+              ${thumbMarkup}
+              <div class="min-w-0 flex-1 space-y-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  ${cclBadge}
+                  ${categoryBadge}
+                  <span class="truncate text-sm font-semibold text-white">
+                    ${escapeHtml(item.title)}
+                  </span>
+                </div>
+                ${descMarkup}
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-open-ccl-url="${escapeHtml(safeHref)}"
+                data-open-ccl-title="${escapeHtml(item.title)}"
+                data-open-ccl-source="Tautan Rumah"
+                class="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-sky-400 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-sky-300 active:scale-95 focus:outline-none focus:ring-2 focus:ring-sky-300"
+              >
+                <span aria-hidden="true">▶</span>
+                <span>Buka di Sini</span>
+              </button>
+              <a
+                href="${escapeHtml(safeHref)}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-slate-600/80 bg-slate-900/75 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-sky-300/60 hover:bg-slate-900 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-sky-300"
+              >
+                <span aria-hidden="true">↗</span>
+                <span>Tab Baru</span>
+              </a>
+            </div>
+          </div>
+          ${deleteBtnMarkup}
+        </li>`;
+        }
+
         return `
         <li class="flex items-stretch gap-2">
           <a
@@ -388,6 +499,7 @@ export function openModalRak({
       .map((pin) => {
         const safeHref = getSafeHref(pin.url);
         const ytVideoId = safeHref ? extractYouTubeVideoId(safeHref) : null;
+        const isCclPin = Boolean(safeHref && !ytVideoId && isAllowedCclEmbedUrl(safeHref));
         return `
         <li class="flex items-stretch gap-2">
           <div class="flex min-w-0 flex-1 flex-col gap-2.5 rounded-xl border border-violet-400/35 bg-violet-500/10 p-3">
@@ -400,7 +512,9 @@ export function openModalRak({
                   ${
                     ytVideoId
                       ? '<span class="rounded-md border border-rose-400/45 bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">▶ YouTube</span>'
-                      : ''
+                      : isCclPin
+                        ? '<span class="rounded-md border border-sky-400/45 bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-bold text-sky-200">🎮 CCL</span>'
+                        : ''
                   }
                   <span class="truncate text-sm font-semibold text-white">
                     ${escapeHtml(pin.title)}
@@ -418,7 +532,7 @@ export function openModalRak({
                 }
               </div>
               ${
-                safeHref && !ytVideoId
+                safeHref && !ytVideoId && !isCclPin
                   ? `<a
                       href="${escapeHtml(safeHref)}"
                       target="_blank"
@@ -454,7 +568,29 @@ export function openModalRak({
                       <span>Buka di YouTube</span>
                     </a>
                   </div>`
-                : ''
+                : isCclPin
+                  ? `<div class="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        data-open-ccl-url="${escapeHtml(safeHref)}"
+                        data-open-ccl-title="${escapeHtml(pin.title)}"
+                        data-open-ccl-source="Pin Pribadi Saya"
+                        class="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-sky-400 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-sky-300 active:scale-95 focus:outline-none focus:ring-2 focus:ring-sky-300"
+                      >
+                        <span aria-hidden="true">▶</span>
+                        <span>Buka di Sini</span>
+                      </button>
+                      <a
+                        href="${escapeHtml(safeHref)}"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-violet-300/40 bg-slate-900/75 px-3 py-1.5 text-xs font-semibold text-violet-100 transition hover:border-sky-300/60 hover:bg-slate-900 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-violet-300"
+                      >
+                        <span aria-hidden="true">↗</span>
+                        <span>Tab Baru</span>
+                      </a>
+                    </div>`
+                  : ''
             }
           </div>
           <button
@@ -488,6 +624,7 @@ export function openModalRak({
                 Kuota rak ini sudah mencapai batas maksimal (${LIMITS.maxLinksPerSlot} tautan). Hapus tautan lama untuk menambah yang baru.
               </p>`
             : `<form id="form-add-link" class="space-y-2.5" novalidate>
+                ${buildCatalogPickerMarkup('link')}
                 <div class="grid gap-2 sm:grid-cols-2">
                   <input
                     id="input-link-title"
@@ -551,6 +688,7 @@ export function openModalRak({
                 Kuota Pin Pribadi Tier ${escapeHtml(userTier.label)} (${userTier.maxPersonalPins} pin) sudah penuh. Hapus pin lama untuk menambah yang baru.
               </p>`
             : `<form id="form-add-pin" class="space-y-2" novalidate>
+                ${buildCatalogPickerMarkup('pin')}
                 <div class="grid gap-2 sm:grid-cols-2">
                   <input
                     id="input-pin-title"
@@ -714,10 +852,65 @@ export function openModalRak({
       // Papan Hybrid Rumah Demo (v1.5a): Slot #1 Permanen Panduan & Slot #2 Dinamis Juara Siklus
       let hybridPinnedMarkup = '';
       if (isHybridDemoBoard && !isSpotBoard) {
-        const safeHelpHref = getSafeHref(featuredConfig?.helpUrl);
+        const safeHelpHref =
+          getSafeHref(effectiveFeatured?.helpUrl) || getSafeHref(PLATFORM_HELP_SLOT.defaultHelpUrl);
+        const helpYtId = safeHelpHref ? extractYouTubeVideoId(safeHelpHref) : null;
+        const isHelpCcl = Boolean(safeHelpHref && !helpYtId && isAllowedCclEmbedUrl(safeHelpHref));
+        const helpEmbedTitle =
+          !effectiveFeatured?.helpUrl && PLATFORM_HELP_SLOT.defaultHelpTitle
+            ? PLATFORM_HELP_SLOT.defaultHelpTitle
+            : PLATFORM_HELP_SLOT.title;
         const helpStepsList = PLATFORM_HELP_SLOT.steps
           .map((step, i) => `<li class="flex gap-2"><span class="font-bold text-sky-300">${i + 1}.</span><span>${escapeHtml(step)}</span></li>`)
           .join('');
+
+        const helpActionButtons = helpYtId
+          ? `<button
+              type="button"
+              data-play-yt-id="${escapeHtml(helpYtId)}"
+              data-play-yt-title="${escapeHtml(helpEmbedTitle)}"
+              data-play-yt-url="${escapeHtml(safeHelpHref)}"
+              data-play-yt-source="Panduan Platform"
+              class="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-rose-500 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-rose-400 active:scale-95"
+            >
+              ▶ Putar di Sini
+            </button>
+            <a
+              href="${escapeHtml(safeHelpHref)}"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1 rounded-lg border border-rose-400/45 bg-slate-900/75 px-3 py-1.5 text-xs font-semibold text-rose-100 transition hover:bg-rose-500/20 active:scale-95"
+            >
+              ↗ Buka di YouTube
+            </a>`
+          : isHelpCcl
+            ? `<button
+                type="button"
+                data-open-ccl-url="${escapeHtml(safeHelpHref)}"
+                data-open-ccl-title="${escapeHtml(helpEmbedTitle)}"
+                data-open-ccl-source="Slot #1 Panduan Platform"
+                class="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-sky-400 px-3 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-sky-300 active:scale-95"
+              >
+                ▶ Buka di Sini
+              </button>
+              <a
+                href="${escapeHtml(safeHelpHref)}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-flex items-center gap-1 rounded-lg border border-sky-400/45 bg-slate-900/75 px-3 py-1.5 text-xs font-semibold text-sky-100 transition hover:bg-sky-500/20 active:scale-95"
+              >
+                ↗ Tab Baru
+              </a>`
+            : safeHelpHref
+              ? `<a
+                  href="${escapeHtml(safeHelpHref)}"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="inline-flex items-center gap-1 rounded-lg bg-sky-400 px-3 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-sky-300 active:scale-95"
+                >
+                  Buka Panduan ↗
+                </a>`
+              : '';
 
         const slot1HelpCard = `
           <li class="rounded-xl border border-sky-400/45 bg-gradient-to-br from-sky-500/15 via-slate-800/80 to-slate-900/90 p-3.5 shadow-sm">
@@ -741,18 +934,7 @@ export function openModalRak({
                 </p>
               </div>
               <div class="flex shrink-0 flex-wrap items-center gap-1.5">
-                ${
-                  safeHelpHref
-                    ? `<a
-                        href="${escapeHtml(safeHelpHref)}"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        class="inline-flex items-center gap-1 rounded-lg bg-sky-400 px-3 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-sky-300 active:scale-95"
-                      >
-                        Buka Panduan ↗
-                      </a>`
-                    : ''
-                }
+                ${helpActionButtons}
                 <button
                   type="button"
                   id="btn-toggle-platform-help"
@@ -784,8 +966,8 @@ export function openModalRak({
           </li>`;
 
         let slot2WinnerCard = '';
-        if (isActiveFeaturedWinner(featuredConfig)) {
-          const winner = featuredConfig.winner;
+        if (isActiveFeaturedWinner(effectiveFeatured)) {
+          const winner = effectiveFeatured.winner;
           const winnerTitle = winner.houseName || winner.houseSlug;
           slot2WinnerCard = `
           <li class="rounded-xl border border-amber-400/55 bg-gradient-to-r from-amber-500/20 via-yellow-500/10 to-slate-900/90 p-3.5 shadow-sm">
@@ -1091,6 +1273,7 @@ export function openModalRak({
           data-rak-links-wrap
           class="modal-landscape-body modal-scroll-body min-h-0 flex-1 overflow-y-auto px-5 py-4${performance.now() < guardUntil ? ' pointer-events-none' : ''}"
         >
+          ${globalWinnerStripMarkup}
           ${
             treasureStage1Card
               ? `<div class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-400/60 bg-gradient-to-r from-amber-500/20 via-yellow-500/10 to-slate-900/90 p-3.5 shadow-md">
@@ -1178,6 +1361,8 @@ export function openModalRak({
         dialog.close();
         if (typeof onVisitFeaturedHouse === 'function') {
           onVisitFeaturedHouse(winnerSlug);
+        } else {
+          window.location.assign(`/?rumah=${encodeURIComponent(winnerSlug)}`);
         }
       });
     });
@@ -1218,7 +1403,7 @@ export function openModalRak({
       });
     }
 
-    // Tombol pemutar YouTube dalam frame ("▶ Putar di Sini") pada Tautan Rumah & Pin Pribadi
+    // Tombol pemutar YouTube dalam frame ("▶ Putar di Sini") pada Slot #1, Tautan Rumah & Pin Pribadi
     dialog.querySelectorAll('[data-play-yt-id]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const videoId = btn.getAttribute('data-play-yt-id') || '';
@@ -1228,6 +1413,115 @@ export function openModalRak({
         if (!videoId) return;
         openModalYoutube({ videoId, title, url, sourceLabel });
       });
+    });
+
+    // Tombol pemutar Iframe CCL ("▶ Buka di Sini") pada Slot #1, Tautan Rumah & Pin Pribadi
+    dialog.querySelectorAll('[data-open-ccl-url]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const url = btn.getAttribute('data-open-ccl-url') || '';
+        const title = btn.getAttribute('data-open-ccl-title') || 'Aplikasi CCL';
+        const sourceLabel = btn.getAttribute('data-open-ccl-source') || 'Tautan CCL';
+        if (!url) return;
+        openModalCclEmbed({ url, title, sourceLabel });
+      });
+    });
+
+    // Pemilih terlipat "📚 Ambil dari Katalog CCL" pada form Tambah Tautan & Tambah Pin Pribadi
+    const bindCatalogPicker = (prefix, { titleInputId, urlInputId, noteInputId = '' }) => {
+      const root = dialog.querySelector(`[data-ccl-picker="${prefix}"]`);
+      if (!root || !cclCatalogItems.length) return;
+      const toggleBtn = root.querySelector(`[data-ccl-picker-toggle="${prefix}"]`);
+      const chevron = root.querySelector(`[data-ccl-picker-chevron="${prefix}"]`);
+      const panel = root.querySelector(`[data-ccl-picker-panel="${prefix}"]`);
+      const catSelect = root.querySelector(`[data-ccl-picker-cat="${prefix}"]`);
+      const searchInput = root.querySelector(`[data-ccl-picker-search="${prefix}"]`);
+      const listEl = root.querySelector(`[data-ccl-picker-list="${prefix}"]`);
+
+      const renderPickerItems = () => {
+        if (!listEl) return;
+        const selectedCat = catSelect?.value || '';
+        const q = String(searchInput?.value || '').trim().toLowerCase();
+        const filtered = cclCatalogItems.filter((item) => {
+          if (selectedCat && item.category !== selectedCat) return false;
+          if (!q) return true;
+          return `${item.title} ${item.category} ${item.note || ''} ${item.url}`
+            .toLowerCase()
+            .includes(q);
+        });
+
+        if (!filtered.length) {
+          listEl.innerHTML =
+            '<li class="rounded-lg border border-dashed border-slate-700 px-2.5 py-2 text-center text-[11px] text-slate-400">Tidak ada item katalog yang cocok.</li>';
+          return;
+        }
+
+        listEl.innerHTML = filtered
+          .map(
+            (item) => `
+              <li>
+                <button
+                  type="button"
+                  data-pick-ccl-id="${escapeHtml(item.id)}"
+                  class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-white/10 bg-slate-950/80 px-2.5 py-1.5 text-left transition hover:border-sky-400/55 hover:bg-sky-500/15"
+                >
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-1.5">
+                      <span class="shrink-0 rounded bg-sky-500/20 px-1.5 py-0.5 text-[9px] font-bold text-sky-200">${escapeHtml(item.category)}</span>
+                      <span class="truncate text-[11px] font-semibold text-white">${escapeHtml(item.title)}</span>
+                    </div>
+                    ${
+                      item.note
+                        ? `<p class="truncate text-[10px] text-slate-400">${escapeHtml(item.note)}</p>`
+                        : ''
+                    }
+                  </div>
+                  <span class="shrink-0 text-[10px] font-bold text-sky-300">Pilih</span>
+                </button>
+              </li>`
+          )
+          .join('');
+
+        listEl.querySelectorAll('[data-pick-ccl-id]').forEach((pickBtn) => {
+          pickBtn.addEventListener('click', () => {
+            const pickedId = pickBtn.getAttribute('data-pick-ccl-id');
+            const item = cclCatalogItems.find((c) => c.id === pickedId);
+            if (!item) return;
+            const titleEl = dialog.querySelector(`#${titleInputId}`);
+            const urlEl = dialog.querySelector(`#${urlInputId}`);
+            const noteEl = noteInputId ? dialog.querySelector(`#${noteInputId}`) : null;
+            if (titleEl) titleEl.value = String(item.title || '').slice(0, LIMITS.maxTitleLength);
+            if (urlEl) urlEl.value = item.url || '';
+            if (noteEl && item.note && !noteEl.value.trim()) {
+              noteEl.value = String(item.note).slice(0, LIMITS.maxPinNoteLength);
+            }
+            if (panel) panel.classList.add('hidden');
+            if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'false');
+            if (chevron) chevron.textContent = '▾';
+            titleEl?.focus();
+          });
+        });
+      };
+
+      toggleBtn?.addEventListener('click', () => {
+        const isHidden = panel?.classList.contains('hidden');
+        panel?.classList.toggle('hidden', !isHidden);
+        toggleBtn.setAttribute('aria-expanded', String(Boolean(isHidden)));
+        if (chevron) chevron.textContent = isHidden ? '▴' : '▾';
+        if (isHidden) renderPickerItems();
+      });
+
+      catSelect?.addEventListener('change', renderPickerItems);
+      searchInput?.addEventListener('input', renderPickerItems);
+    };
+
+    bindCatalogPicker('link', {
+      titleInputId: 'input-link-title',
+      urlInputId: 'input-link-url',
+    });
+    bindCatalogPicker('pin', {
+      titleInputId: 'input-pin-title',
+      urlInputId: 'input-pin-url',
+      noteInputId: 'input-pin-note',
     });
 
     // Fallback rapi bila URL gambar eksternal gagal dimuat
