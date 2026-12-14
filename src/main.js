@@ -18,7 +18,9 @@ import { createSpotsScene, getSpotConfig, isValidSpotId } from './engine/spots.j
 import {
   createInteriorsScene,
   getCinemaVariantConfig,
+  getInteriorTemplateForTheme,
   INTERIOR_TEMPLATES,
+  isRoomInteriorTemplate,
 } from './engine/interiors.js';
 import { setupControls } from './engine/controls.js';
 import { setupRaycaster } from './engine/raycaster.js';
@@ -175,6 +177,20 @@ let demoThemeOverride = ''; // Terisi bila URL memakai ?demoTema=<themeId>
 let returnRouteStack = [];
 let isHudHidden = false;
 let toastTimer = null;
+
+// State Smart Eco Render Loop (dideklarasikan di atas agar aman dipanggil kapan pun dari syncHouseVisualsAndHUD)
+const ECO_IDLE_TIMEOUT_MS = 6000; // Turun ke mode hemat setelah 6 detik tanpa interaksi & kamera diam
+const ECO_IDLE_INTERVAL_MS = 110; // ~9 FPS saat idle (cukup halus untuk awan/air/kilau)
+const MODAL_POLL_MS = 220;
+const clock = new THREE.Clock();
+let rafId = 0;
+let modalResumeTimer = 0;
+let lastInteractionMs = performance.now();
+let lastRenderMs = 0;
+let forceNextFrame = true;
+let wasModalPaused = false;
+let lastCamSignature = '';
+let isRenderLoopReady = false;
 
 const isModalOpen = () =>
   isModalRakOpen() ||
@@ -795,13 +811,16 @@ function syncStageUI() {
 
   if (controlsHintEl) {
     const landmarkNames = islandCfg.landmarks.map((lm) => lm.shortName).join(', ');
-    const isRoomInterior =
-      isInterior && activeInteriorContext?.templateId === 'interior-kamar';
+    const activeInteriorTpl =
+      isInterior && activeInteriorContext?.templateId
+        ? INTERIOR_TEMPLATES[activeInteriorContext.templateId]
+        : null;
+    const isRoomInterior = isInterior && isRoomInteriorTemplate(activeInteriorContext?.templateId);
     controlsHintEl.innerHTML = isIsland
       ? `<p><strong class="text-white">${islandCfg.name} (${islandCfg.regionTag}):</strong> Drag untuk putar • Scroll / Cubit 2 jari / +/- untuk zoom</p><p><strong class="text-white">4 Konsep Pulau:</strong> Klik landmark (${landmarkNames}) • Gunakan <strong>🗺️ Peta Nusantara</strong> untuk pindah pulau</p>`
       : isInterior
         ? isRoomInterior
-          ? '<p><strong class="text-white">Interior Kamar 3D:</strong> WASD / Panah • Drag menoleh • Zoom −/+ (Wide FOV 84°) • Mode Atas</p><p><strong class="text-white">Interaksi:</strong> Klik <strong>Meja Belajar</strong> (Tautan Kamar) • <strong>Lemari Memori</strong> (Pin Saya) • <strong>Pintu Keluar</strong></p>'
+          ? `<p><strong class="text-white">${activeInteriorTpl?.name || 'Interior Kamar 3D'}:</strong> WASD / Panah • Drag menoleh • Zoom −/+ (Wide FOV 84°) • Mode Atas</p><p><strong class="text-white">Interaksi:</strong> Klik <strong>${activeInteriorTpl?.primaryHint || 'Meja Belajar'}</strong> (Tautan) • <strong>${activeInteriorTpl?.pinHint || 'Lemari Memori'}</strong> (Pin Saya) • <strong>${activeInteriorTpl?.exitHint || 'Pintu Keluar'}</strong></p>`
           : '<p><strong class="text-white">Interior Modular 3D (0 DB):</strong> WASD / Panah • Drag menoleh • Zoom −/+ (Wide FOV 84°) • Mode Atas</p><p><strong class="text-white">Interaksi:</strong> Klik <strong>Layar / Konsol Utama</strong> (Koleksi CCL) • <strong>Papan Pin Samping</strong> • <strong>Pintu Keluar</strong></p>'
         : isSpot
           ? '<p><strong class="text-white">Spot Persinggahan 3D (0 DB):</strong> WASD / Panah • Drag menoleh • Tap lantai dek • Mode Atas</p><p><strong class="text-white">Objek Interaktif:</strong> Klik lanskap 3D untuk jelajahi tema terkait • Klik Papan Info untuk <strong>📌 Pin Pribadi</strong></p>'
@@ -833,10 +852,13 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
     spots.hideAll();
     resetThemeForIsland();
 
-    if (activeInteriorContext.templateId === 'interior-kamar') {
+    if (isRoomInteriorTemplate(activeInteriorContext.templateId)) {
       const roomDef = getRoomDefinition(activeInteriorContext.roomId);
       const privacy = getEffectiveRoomPrivacy(currentHouse, activeInteriorContext.roomId);
       const isPrivate = privacy === 'private';
+      const tplCfg =
+        INTERIOR_TEMPLATES[activeInteriorContext.templateId] ||
+        INTERIOR_TEMPLATES['interior-kamar'];
 
       // Guard keamanan: jika pemilik logout saat sedang berada di dalam Kamar Privat, keluarkan ke Rumah
       if (isPrivate && !ownerMode) {
@@ -845,20 +867,20 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
         activeStage = 'building';
         showToast('🔒 Anda keluar dari Kamar Privat karena sesi pemilik berakhir.', 'info');
       } else {
-        const roomLabel = roomDef?.name || 'Kamar Tidur';
+        const roomLabel = roomDef?.name || tplCfg.name;
 
         interiors.setActiveInterior({
-          templateId: 'interior-kamar',
+          templateId: tplCfg.id,
           roomLabel,
           privacy,
           houseName: identity.nama,
         });
 
         if (houseEmblemEl) {
-          houseEmblemEl.textContent = isPrivate ? '🔒' : '🛏️';
+          houseEmblemEl.textContent = isPrivate ? '🔒' : tplCfg.emoji;
         }
         houseTitleEl.textContent = roomLabel;
-        houseSubtitleEl.textContent = `${identity.nama} • ${isPrivate ? 'Kamar Privat (Pemilik)' : 'Kamar Publik'}`;
+        houseSubtitleEl.textContent = `${identity.nama} • ${tplCfg.name} • ${isPrivate ? 'Privat (Pemilik)' : 'Publik'}`;
         houseStatusDotEl.className = isPrivate
           ? 'h-2 w-2 shrink-0 rounded-full bg-amber-400'
           : 'h-2 w-2 shrink-0 rounded-full bg-emerald-400';
@@ -870,7 +892,7 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
             returnThemeLabel.textContent = 'Kembali';
           }
         }
-        document.title = `${isPrivate ? '🔒' : '🛏️'} ${roomLabel} — ${identity.nama}`;
+        document.title = `${isPrivate ? '🔒' : tplCfg.emoji} ${roomLabel} — ${identity.nama}`;
 
         if (floorDownButton) {
           floorDownButton.classList.add('hidden');
@@ -879,6 +901,7 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
         syncViewModeUI(interiorControls.getViewMode());
         syncStageUI();
         syncTreasureState();
+        wakeRenderer({ forceRender: true });
         return;
       }
     } else {
@@ -916,6 +939,7 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
       syncViewModeUI(interiorControls.getViewMode());
       syncStageUI();
       syncTreasureState();
+      wakeRenderer({ forceRender: true });
       return;
     }
   }
@@ -955,6 +979,7 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
     document.title = `${spotCfg.emoji} ${spotCfg.name} — Rumah Memori 3D`;
     syncStageUI();
     syncTreasureState();
+    wakeRenderer({ forceRender: true });
     return;
   }
 
@@ -1040,6 +1065,7 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
       : `${identity.emblemEmoji} ${identity.nama} — Rumah Memori 3D`;
   syncStageUI();
   syncTreasureState();
+  wakeRenderer({ forceRender: true });
 }
 
 function setActiveStage(nextStage) {
@@ -1447,7 +1473,7 @@ function openRoomRakModal(roomId, { initialTab = 'house' } = {}) {
       );
       currentHouse = result.house;
       updateRoomDoors(currentHouse.roomPrivacy, isCurrentUserOwner());
-      if (activeStage === 'interior' && activeInteriorContext?.templateId === 'interior-kamar') {
+      if (activeStage === 'interior' && isRoomInteriorTemplate(activeInteriorContext?.templateId)) {
         syncHouseVisualsAndHUD();
       }
       showToast(
@@ -1480,12 +1506,19 @@ function enterRoomInterior(rawRoomId) {
     return;
   }
 
+  const activeThemeId = getActiveThemeId();
+  const resolvedTemplateId = roomId.startsWith('basement-')
+    ? 'interior-bunker'
+    : getInteriorTemplateForTheme(activeThemeId);
+  const tplCfg =
+    INTERIOR_TEMPLATES[resolvedTemplateId] || INTERIOR_TEMPLATES['interior-kamar'];
   const roomDef = getRoomDefinition(roomId);
+
   activeInteriorContext = {
-    templateId: 'interior-kamar',
+    templateId: tplCfg.id,
     roomId,
     returnStage: 'building',
-    returnFloor: currentFloorLevel,
+    returnFloor: roomId.startsWith('basement-') ? 1 : currentFloorLevel,
   };
   activeStage = 'interior';
   setHoverHintText(null);
@@ -1494,11 +1527,11 @@ function enterRoomInterior(rawRoomId) {
   spotRaycaster.clearHover();
   interiorRaycaster.clearHover();
 
-  interiorControls.setZoneConfig(INTERIOR_TEMPLATES['interior-kamar'].camera);
+  interiorControls.setZoneConfig(tplCfg.camera);
   interiorControls.resetPosition();
   syncHouseVisualsAndHUD();
   showToast(
-    `Memasuki ${privacy === 'private' ? '🔒' : '🛏️'} ${roomDef?.name || 'Kamar Tidur'} — klik Meja Belajar atau Lemari Memori.`,
+    `Memasuki ${privacy === 'private' ? '🔒' : tplCfg.emoji} ${roomDef?.name || tplCfg.name} — klik ${tplCfg.primaryHint} atau ${tplCfg.pinHint}.`,
     'info'
   );
 }
@@ -1820,11 +1853,8 @@ const buildingRaycaster = setupRaycaster({
     }
   },
   onSelectRoom(roomId) {
-    if (roomId === 'lantai2-publik' || roomId === 'lantai2-privat' || roomId === 'kamar-privat') {
-      enterRoomInterior(roomId);
-      return;
-    }
-    openRoomRakModal(roomId);
+    // Seluruh pintu ruang publik/privat di ke-5 tema (Lantai 2 + Lorong Basement) masuk ke interior tematiknya
+    enterRoomInterior(roomId);
   },
   onTapFloor(point) {
     controls.moveTo(point);
@@ -1891,7 +1921,7 @@ const interiorRaycaster = setupRaycaster({
   isBlockedByUI: isInteriorInputBlocked,
   onSelectInteriorPrimary() {
     if (!activeInteriorContext) return;
-    if (activeInteriorContext.templateId === 'interior-kamar') {
+    if (isRoomInteriorTemplate(activeInteriorContext.templateId)) {
       openRoomRakModal(activeInteriorContext.roomId, { initialTab: 'house' });
     } else if (activeInteriorContext.templateId === 'interior-cinema') {
       openIslandCollectionBoardModal(
@@ -1903,7 +1933,7 @@ const interiorRaycaster = setupRaycaster({
   },
   onSelectInteriorPin() {
     if (!activeInteriorContext) return;
-    if (activeInteriorContext.templateId === 'interior-kamar') {
+    if (isRoomInteriorTemplate(activeInteriorContext.templateId)) {
       openRoomRakModal(activeInteriorContext.roomId, { initialTab: 'pins' });
     } else if (activeInteriorContext.templateId === 'interior-cinema') {
       openIslandCollectionBoardModal(
@@ -2340,19 +2370,28 @@ window.addEventListener('popstate', () => {
   loadHouseFromUrl();
 });
 
-// Muat rumah berdasarkan ?rumah=<slug> (tanpa mewajibkan login) & sinkronkan cache perburuan
-loadHouseFromUrl().finally(() => {
-  ensurePublicHousesCachedOnce();
-});
+// 7. Smart Eco Render Loop (Hemat GPU & Baterai HP tanpa mengorbankan kelancaran 60 FPS saat aktif)
+function getActiveStageCamera() {
+  if (activeStage === 'island') return island.camera;
+  if (activeStage === 'interior') return interiors.camera;
+  if (activeStage === 'spot') return spots.camera;
+  return buildingCamera;
+}
 
-// 7. Render Loop Utama (1 WebGLRenderer merender scene aktif)
-const clock = new THREE.Clock();
+function getCameraPoseSignature(cam) {
+  if (!cam) return '';
+  return `${cam.position.x.toFixed(3)},${cam.position.y.toFixed(3)},${cam.position.z.toFixed(3)},${cam.quaternion.x.toFixed(4)},${cam.quaternion.y.toFixed(4)},${cam.quaternion.z.toFixed(4)},${cam.quaternion.w.toFixed(4)},${cam.fov.toFixed(2)}`;
+}
 
-function animate() {
-  requestAnimationFrame(animate);
-  const delta = clock.getDelta();
-  const elapsed = clock.elapsedTime;
+function isAnyCameraMoving() {
+  if (activeStage === 'building' && controls.isMoving()) return true;
+  if (activeStage === 'spot' && spotControls.isMoving()) return true;
+  if (activeStage === 'interior' && interiorControls.isMoving()) return true;
+  const sig = getCameraPoseSignature(getActiveStageCamera());
+  return sig !== lastCamSignature;
+}
 
+function renderActiveSceneOnce(delta, elapsed) {
   if (activeStage === 'island') {
     island.update(elapsed, delta);
     renderer.render(island.scene, island.camera);
@@ -2369,6 +2408,132 @@ function animate() {
     updateBuildingVisuals(elapsed, delta);
     renderer.render(buildingScene, buildingCamera);
   }
+  lastCamSignature = getCameraPoseSignature(getActiveStageCamera());
 }
 
-animate();
+function scheduleModalResumeCheck() {
+  if (modalResumeTimer || document.hidden) return;
+  modalResumeTimer = window.setTimeout(() => {
+    modalResumeTimer = 0;
+    if (document.hidden) return;
+    if (isModalOpen()) {
+      scheduleModalResumeCheck();
+    } else {
+      wakeRenderer({ forceRender: true });
+    }
+  }, MODAL_POLL_MS);
+}
+
+function wakeRenderer({ forceRender = false } = {}) {
+  lastInteractionMs = performance.now();
+  if (forceRender) {
+    forceNextFrame = true;
+  }
+  if (!isRenderLoopReady || document.hidden) return;
+  if (isModalOpen()) {
+    scheduleModalResumeCheck();
+    return;
+  }
+  if (modalResumeTimer) {
+    window.clearTimeout(modalResumeTimer);
+    modalResumeTimer = 0;
+  }
+  if (!rafId) {
+    clock.getDelta();
+    rafId = requestAnimationFrame(animate);
+  }
+}
+
+function animate(now = performance.now()) {
+  rafId = 0;
+
+  // 1. Auto-pause penuh saat tab tidak terlihat
+  if (document.hidden) {
+    return;
+  }
+
+  // 2. Auto-pause penuh saat modal / pemutar (Rak, Nusantara, YouTube, CCL Iframe, Admin, dll.) terbuka
+  if (isModalOpen()) {
+    wasModalPaused = true;
+    scheduleModalResumeCheck();
+    return;
+  }
+
+  if (wasModalPaused) {
+    wasModalPaused = false;
+    forceNextFrame = true;
+    clock.getDelta();
+  }
+
+  // 3. Mode Idle Otomatis (setelah 6 detik diam & kamera tidak bergerak → ~9 FPS)
+  const isIdle =
+    !forceNextFrame &&
+    now - lastInteractionMs >= ECO_IDLE_TIMEOUT_MS &&
+    !isAnyCameraMoving();
+
+  if (isIdle && now - lastRenderMs < ECO_IDLE_INTERVAL_MS) {
+    rafId = requestAnimationFrame(animate);
+    return;
+  }
+
+  forceNextFrame = false;
+  lastRenderMs = now;
+
+  const delta = Math.min(clock.getDelta(), 0.12);
+  const elapsed = clock.elapsedTime;
+  renderActiveSceneOnce(delta, elapsed);
+
+  rafId = requestAnimationFrame(animate);
+}
+
+// Bangunkan ke 60 FPS instan pada setiap interaksi user (touch, mouse, scroll, keyboard, tombol HUD)
+['pointerdown', 'pointermove', 'wheel', 'touchstart', 'touchmove', 'keydown', 'click'].forEach(
+  (evtName) => {
+    window.addEventListener(
+      evtName,
+      () => {
+        wakeRenderer();
+      },
+      { passive: true, capture: true }
+    );
+  }
+);
+
+// Segera render 1 frame segar saat modal <dialog> apa pun ditutup
+document.addEventListener(
+  'close',
+  () => {
+    wakeRenderer({ forceRender: true });
+  },
+  true
+);
+
+// Hentikan render penuh saat tab disembunyikan & lanjutkan mulus saat kembali terlihat
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    if (modalResumeTimer) {
+      window.clearTimeout(modalResumeTimer);
+      modalResumeTimer = 0;
+    }
+  } else {
+    clock.getDelta();
+    wakeRenderer({ forceRender: true });
+  }
+});
+
+window.addEventListener('resize', () => {
+  wakeRenderer({ forceRender: true });
+});
+
+isRenderLoopReady = true;
+
+// Muat rumah berdasarkan ?rumah=<slug> (tanpa mewajibkan login) & sinkronkan cache perburuan
+loadHouseFromUrl().finally(() => {
+  ensurePublicHousesCachedOnce();
+});
+
+wakeRenderer({ forceRender: true });

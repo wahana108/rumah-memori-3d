@@ -20,32 +20,34 @@ Dokumen ini mencatat tahapan pengembangan **Rumah Memori 3D** secara kronologis 
 - **v1.5.1 (`feat/v1.5.1-mobile-ux-treasure-3d` — Selesai):** Penyempurnaan tata letak modal HP mendatar (*landscape*) & form portal terlipat, Wide FOV Zoom Out dalam ruangan hingga `84°`, wujud 3D fisik **🗺 Gulungan Peta** Tahap 1, variasi titik jangkar menengah + hitbox ramah jari, serta ilustrasi SVG inline & kontrol ukuran huruf `A−` / `A+` pada Jurnal Petunjuk.
 - **v1.5.2 (`feat/v1.5.2-ccl-iframe-admin-winner` — Selesai):** Pemutar Iframe CCL responsif + Layar Penuh (`modal-ccl-embed.js`, pengosongan `iframe.src = 'about:blank'` saat tutup), fallback default Slot #1 ke E-Book Visi Neural Map, katalog & domain embed CCL dinamis (`system_config/ccl_catalog`, maks. 1× baca/sesi, Tab Admin **🎮 Katalog & Embed CCL**, pemilih terlipat di Rak/Pin), strip Banner Juara Siklus global di semua papan tanpa duplikasi, serta perluasan `firestore.rules`.
 - **v1.6a (`feat/v1.6a-nusantara-4-islands` — Selesai):** Perbaikan tata letak vertikal penuh kartu Slot #1 Panduan di desktop, registrasi modular 4 Pulau Aktif Nusantara (`bali`, `jawa`, `kalimantan`, `sulawesi`, maks. 4 konsep/landmark per pulau) + 4 pulau cadangan, mesin Peta Pulau 3D dinamis lintas-pulau (`?pulau=<id>`), pembaruan Peta Nusantara 2D SVG interaktif & rute petunjuk perburuan — murni sisi klien tanpa perubahan `firestore.rules` dan 0 Read/Write Firestore tambahan.
+- **v1.6b (`feat/v1.6b-modular-interiors-hud-fix` — Selesai):** Fix total modal Portal "Next House" & semua portal di HP mendatar (form pengaturan pemilik terlipat secara default di bawah daftar tujuan + scroll `90dvh`), HUD atas & bawah anti-tumpang-tindih di semua ukuran layar HP portrait/landscape, mesin interior modular 3D ringan (`src/engine/interiors.js`: `interior-kamar` & `interior-cinema` varian `cinema`/`arcade`/`lentera`), dukungan Wide FOV `84°`, serta isolasi atmosfer penuh lintas-stage.
 
 ---
 
-## Fase v1.6b (Sekarang — Interior Modular 3D + Fix Scroll Portal "Next House" & HUD Anti-Tumpang-Tindih di HP)
-**Branch:** `feat/v1.6b-modular-interiors-hud-fix`
-**Fokus:** Penambahan mesin *scene* interior modular 3D ringan (tanpa `.glb`, 0 beban FPS saat di luar ruangan) serta perbaikan menyeluruh modal portal di HP mendatar dan HUD atas/bawah anti-tumpang-tindih di semua ukuran layar HP — murni sisi klien (tanpa perubahan `firestore.rules` dan 0 Read/Write Firestore tambahan).
+## Fase v1.7a (Sekarang — Interior Modular Lengkap 4 Tema Rumah Sisanya + Smart Eco Mode Hemat Baterai HP + Fix Teks Gerbang & Kasur)
+**Branch:** `feat/v1.7a-theme-interiors-eco-fixes`
+**Fokus:** Melengkapi interior 3D bawaan otomatis untuk seluruh 5 tema rumah, menerapkan penghematan GPU & baterai HP (Smart Eco Renderer), serta memperbaiki auto-fit teks papan nama 3D dan geometri kasur — murni sisi klien tanpa perubahan `firestore.rules` dan 0 Read/Write Firestore tambahan.
 
-1. **Fix Total Modal Portal "Next House" & Semua Portal di HP Mendatar (`src/ui/modal-horizon.js`, `src/style.css`):**
-   - Form pengaturan portal milik pemilik (*⚙ Atur Portal Next House*, dll.) terlipat (*collapsed*) secara default dan ditempatkan di bawah daftar tujuan utama (*Juara Siklus*, *Jelajah Publik*, *Rumah Acak*, *Portal Terhubung*).
-   - Kontainer modal memakai `max-h-[90dvh] flex flex-col overflow-hidden` dengan badan konten `flex-1 min-h-0 overflow-y-auto overscroll-contain` untuk kelancaran gulir di layar HP mendatar (*landscape*).
-2. **Fix HUD Anti-Tumpang-Tindih di Semua Ukuran HP Portrait & Landscape (`index.html`, `src/style.css`, `src/main.js`):**
-   - HUD Atas dalam satu baris `flex` terpadu (`inset-x-0 top-0`) dengan `min-w-0 flex-1 truncate` pada badge lokasi/rumah serta `shrink-0 max-w-[44vw]` pada area login/akun agar tidak pernah saling menindih.
-   - HUD Bawah dalam satu kontainer `flex` terpadu (`inset-x-0 bottom-0`) dengan skala tombol adaptif untuk layar sempit (`≤420px`) & pendek (`≤500px`) sehingga kontrol zoom `+`/`−`, Reset, Mode Atas, dan Mode Fokus tidak pernah bertumpuk.
-3. **Mesin Interior Modular 3D (`src/engine/interiors.js`):**
-   - **Template `interior-kamar` (Kamar Tidur & Meja Belajar):** Dinding berbingkai, jendela cahaya lembut, tempat tidur low-poly, **Meja Belajar** (buka `modal-rak.js` slot kamar asal), **Lemari Memori** (buka tab **📌 Pin Pribadi Saya**), dan **Pintu Keluar** kembali ke Rumah asal.
-   - **Template `interior-cinema` (Ruang Cinema & Arcade Modular):** Mendukung varian `cinema` (Gedung Cinema), `arcade` (Hanggar Arcade Angkasa), dan `lentera` (Taman Lentera) dengan **Layar/Konsol Utama** (koleksi CCL + `▶ Buka di Sini`), **Papan Pin Samping**, dan **Pintu Keluar** kembali ke Peta 3D Pulau asal.
-4. **Integrasi Stage Interior, Wide FOV 84°, & Isolasi Atmosfer (`src/main.js`, `src/engine/controls.js`, `src/engine/raycaster.js`, `src/config/islands.js`):**
-   - Pintu Kamar Publik (`lantai2-publik`) & Kamar Privat (`kamar-privat`, proteksi pemilik tetap utuh) masuk ke `interior-kamar`; landmark Gedung Cinema, Hanggar Arcade Angkasa, dan Taman Lentera masuk ke `interior-cinema`.
-   - Dukungan penuh kontrol interior Wide FOV `84°`, anti click-through 350ms, tombol Kembali/Fokus/Fullscreen/Reset, serta isolasi penuh langit, kabut, dan pencahayaan antar stage **Rumah ↔ Interior ↔ Pulau ↔ Spot**.
+1. **Smart Eco Mode / Hemat Daya Renderer (`src/engine/scene.js`, `src/main.js`):**
+   - Batas `pixelRatio` adaptif (`max 1.5` di mobile, `max 2` di desktop, tersinkron saat `resize`).
+   - Auto-pause render WebGL saat tab tidak terlihat (`document.hidden`) maupun saat modal/pemutar terbuka (`isModalOpen()`), lalu render 1 frame segar saat modal ditutup.
+   - Mode idle otomatis: setelah **6 detik** tanpa interaksi dan kamera diam, laju render turun ke ~8–10 FPS dan langsung kembali ke 60 FPS seketika pada frame pertama saat user berinteraksi.
+2. **Fix Auto-Fit Teks Papan Gerbang & Fix Geometri Kasur (`src/engine/scene.js`, `src/engine/themes.js`, `src/engine/island-scene.js`, `src/engine/interiors.js`):**
+   - Utilitas `drawFittedSignText` dengan *word-wrap* maksimal 2 baris, auto-shrink huruf, padding aman kiri-kanan minimal 10%, dan elipsis otomatis untuk papan nama gerbang, papan penanda pulau, dan papan pintu interior.
+   - Perbaikan posisi/rotasi *headboard* pada kasur `interior-kamar` agar bersih dan proporsional tanpa palang melintang di atas kasur.
+3. **Interior Modular Tematik untuk 4 Tema Rumah Sisanya (`src/engine/interiors.js`, `src/engine/themes.js`, `src/main.js`):**
+   - **`gua-basement` → Ruang Bunker / Lab Bawah Tanah** (Meja Riset/Konsol Lab, Brankas Memori Pin, Pintu Baja Keluar).
+   - **`perahu-laut` → Kabin Nakhoda Kayu** (jendela bundar *porthole*, Meja Peta/Navigasi, Peti Kayu Memori Pin, Pintu Palka Keluar).
+   - **`bawah-air` → Kapsul Riset Laut Dalam** (jendela observasi biru dalam, Konsol Riset Bawah Air, Loker Memori Pin, Pintu Kedap Air Keluar).
+   - **`balon-angkasa` → Dek Kontrol / Kabin Langit** (kabin observasi awan cerah, Meja Kemudi & Catatan Langit, Lemari Kompas Memori Pin, Pintu Dek Keluar).
+   - Seluruh varian mendukung pembeda halus Publik vs. Privat (proteksi non-pemilik tetap utuh), `treasureAnchors` modular, plafon *cutaway* saat Mode Atas, Wide FOV `84°`, tombol **↩ Kembali**, dan isolasi penuh atmosfer.
 
 ---
 
 ## Tahapan Ekspansi Berikutnya
 
-### Fase v1.7 — Variasi Bentuk Bangunan & Tantangan Mini-Game CCL
-- Variasi bentuk bangunan spesifik per tema (**Sekolah**, **Pasar**, **Cinema**, **Taman Bermain**, **Bengkel**).
+### Fase v1.7b — Personalisasi Bentuk Bangunan Luar & Label Ruang per Topik
+- Variasi bentuk bangunan luar & label ruang spesifik per topik (**Sekolah** → Ruang Kelas & Ruang Guru, **Pasar**, **Balai Latihan**, **Cinema**, **Taman Lentera**, **Hanggar Arcade**, **Bengkel**).
 - Opsional **Tantangan Poin Mini-Game CCL** pada Harta Karun Siklus.
 
 ---

@@ -15,6 +15,7 @@
  */
 
 import * as THREE from 'three';
+import { drawFittedSignText } from './sign-text.js';
 import {
   DEFAULT_ISLAND_ID,
   MAX_LANDMARKS_PER_ISLAND,
@@ -134,14 +135,34 @@ function createIslandLabelTexture({ emoji, title, subtitle, accentHex = '#10b981
   ctx.font = '56px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
   ctx.fillText(emoji || '🏡', 88, canvas.height / 2 + 4);
 
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#f8fafc';
-  ctx.font = 'bold 33px system-ui, -apple-system, sans-serif';
-  ctx.fillText(String(title || '').slice(0, 26), 152, 68);
+  const textX = 152;
+  const safeMaxW = canvas.width - textX - Math.floor(canvas.width * 0.08);
+  drawFittedSignText(ctx, title, {
+    x: textX,
+    y: 66,
+    maxWidth: safeMaxW,
+    maxHeight: 68,
+    baseFontSize: 33,
+    minFontSize: 18,
+    maxLines: 2,
+    fontWeight: '700',
+    align: 'left',
+    color: '#f8fafc',
+    lineHeightRatio: 1.12,
+  });
 
-  ctx.fillStyle = '#cbd5e1';
-  ctx.font = '600 21px system-ui, -apple-system, sans-serif';
-  ctx.fillText(String(subtitle || '').slice(0, 38), 152, 114);
+  drawFittedSignText(ctx, subtitle, {
+    x: textX,
+    y: 124,
+    maxWidth: safeMaxW,
+    maxHeight: 38,
+    baseFontSize: 21,
+    minFontSize: 14,
+    maxLines: 1,
+    fontWeight: '600',
+    align: 'left',
+    color: '#cbd5e1',
+  });
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;

@@ -24,6 +24,7 @@ import {
   updateRoomDoorVisual,
 } from './themes.js';
 import { createTreasurePropManager } from './treasure-props.js';
+import { drawFittedSignText } from './sign-text.js';
 
 export const WORLD_CONFIG = Object.freeze({
   startPosition: new THREE.Vector3(0, 1.65, 12.6),
@@ -124,12 +125,18 @@ function createFloatingLabelTexture(text, accentColor = '#10b981') {
   ctx.fillStyle = accentColor;
   ctx.fill();
 
-  // Teks label
-  ctx.fillStyle = '#f8fafc';
-  ctx.font = 'bold 34px system-ui, -apple-system, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, canvas.width / 2 + 18, canvas.height / 2 + 2);
+  // Teks label (auto-fit aman dengan padding kiri-kanan)
+  drawFittedSignText(ctx, text, {
+    x: canvas.width / 2 + 24,
+    y: canvas.height / 2 + 1,
+    maxWidth: canvas.width - 136,
+    maxHeight: 72,
+    baseFontSize: 32,
+    minFontSize: 18,
+    maxLines: 2,
+    fontWeight: '700',
+    color: '#f8fafc',
+  });
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -152,7 +159,7 @@ function createFloatingLabel(text, accentColor = '#10b981') {
 }
 
 /**
- * Membuat tekstur papan penanda 3D untuk Pintu Gerbang.
+ * Membuat tekstur papan penanda 3D untuk Pintu Gerbang (auto-fit teks aman).
  */
 function createSignTexture(title, subtitle, bgColor = '#0f172a', borderColor = '#38bdf8') {
   const canvas = document.createElement('canvas');
@@ -167,18 +174,39 @@ function createSignTexture(title, subtitle, bgColor = '#0f172a', borderColor = '
   ctx.lineWidth = 10;
   ctx.strokeRect(10, 10, canvas.width - 20, canvas.height - 20);
 
-  ctx.fillStyle = '#f8fafc';
-  ctx.font = 'bold 46px system-ui, -apple-system, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(title, canvas.width / 2, 74);
+  // Padding aman minimal 10% di kiri dan kanan papan (80% lebar efektif)
+  const safeTextWidth = Math.floor(canvas.width * 0.8);
 
-  ctx.fillStyle = '#7dd3fc';
-  ctx.font = '600 28px system-ui, -apple-system, sans-serif';
-  ctx.fillText(subtitle, canvas.width / 2, 134);
+  drawFittedSignText(ctx, title, {
+    x: canvas.width / 2,
+    y: subtitle ? 68 : canvas.height / 2,
+    maxWidth: safeTextWidth,
+    maxHeight: subtitle ? 86 : 136,
+    baseFontSize: 44,
+    minFontSize: 20,
+    maxLines: 2,
+    fontWeight: '800',
+    color: '#f8fafc',
+    lineHeightRatio: 1.12,
+  });
+
+  if (subtitle) {
+    drawFittedSignText(ctx, subtitle, {
+      x: canvas.width / 2,
+      y: 142,
+      maxWidth: safeTextWidth,
+      maxHeight: 42,
+      baseFontSize: 26,
+      minFontSize: 15,
+      maxLines: 1,
+      fontWeight: '600',
+      color: '#7dd3fc',
+    });
+  }
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
   return texture;
 }
 
@@ -226,55 +254,37 @@ function createHouseIdentityTexture(
   ctx.font = '126px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
   ctx.fillText(emblemEmoji || '🏡', badgeX, badgeY + 8);
 
-  // Label kecil di atas judul
-  const textX = 310;
-  const maxTextWidth = canvas.width - textX - 52;
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#fbbf24';
-  ctx.font = '700 26px system-ui, -apple-system, sans-serif';
-  ctx.fillText(String(caption || 'RUMAH MEMORI 3D').toUpperCase().slice(0, 34), textX, 92);
+  // Label kecil di atas judul (auto-fit aman dengan padding kanan >= 10%)
+  const textX = 304;
+  const maxTextWidth = canvas.width - textX - Math.floor(canvas.width * 0.08);
+  drawFittedSignText(ctx, String(caption || 'RUMAH MEMORI 3D').toUpperCase(), {
+    x: textX,
+    y: 84,
+    maxWidth: maxTextWidth,
+    maxHeight: 40,
+    baseFontSize: 26,
+    minFontSize: 16,
+    maxLines: 1,
+    fontWeight: '700',
+    align: 'left',
+    color: '#fbbf24',
+  });
 
-  // Nama / Topik Rumah (wrap otomatis hingga 2 baris agar selalu rapi & terbaca)
+  // Nama / Topik Rumah (auto-wrap maks. 2 baris & auto-shrink agar tidak pernah keluar kotak)
   const cleanName = String(nama || 'Rumah Memori 3D').trim() || 'Rumah Memori 3D';
-  let fontSize = cleanName.length > 24 ? 46 : 56;
-  ctx.fillStyle = '#f8fafc';
-  ctx.font = `800 ${fontSize}px system-ui, -apple-system, sans-serif`;
-
-  const words = cleanName.split(/\s+/);
-  const lines = [];
-  let currentLine = '';
-
-  for (const word of words) {
-    const candidate = currentLine ? `${currentLine} ${word}` : word;
-    if (ctx.measureText(candidate).width <= maxTextWidth || !currentLine) {
-      currentLine = candidate;
-    } else {
-      lines.push(currentLine);
-      currentLine = word;
-    }
-  }
-  if (currentLine) lines.push(currentLine);
-
-  const visibleLines = lines.slice(0, 2);
-  if (lines.length > 2) {
-    visibleLines[1] = `${visibleLines[1].slice(0, -1)}…`;
-  }
-
-  // Kecilkan sedikit jika satu baris masih melebihi lebar
-  while (
-    fontSize > 34 &&
-    visibleLines.some((line) => ctx.measureText(line).width > maxTextWidth)
-  ) {
-    fontSize -= 2;
-    ctx.font = `800 ${fontSize}px system-ui, -apple-system, sans-serif`;
-  }
-
-  if (visibleLines.length === 1) {
-    ctx.fillText(visibleLines[0], textX, 184);
-  } else {
-    ctx.fillText(visibleLines[0], textX, 158);
-    ctx.fillText(visibleLines[1], textX, 222);
-  }
+  drawFittedSignText(ctx, cleanName, {
+    x: textX,
+    y: 192,
+    maxWidth: maxTextWidth,
+    maxHeight: 156,
+    baseFontSize: 54,
+    minFontSize: 24,
+    maxLines: 2,
+    fontWeight: '800',
+    align: 'left',
+    color: '#f8fafc',
+    lineHeightRatio: 1.18,
+  });
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -1430,11 +1440,17 @@ function createSkyLabelTexture(text, accentColor = '#fde68a') {
   ctx.strokeStyle = accentColor;
   ctx.stroke();
 
-  ctx.fillStyle = '#f8fafc';
-  ctx.font = 'bold 30px "Segoe UI Emoji", "Apple Color Emoji", system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(String(text || '').slice(0, 26), canvas.width / 2, canvas.height / 2 + 2);
+  drawFittedSignText(ctx, text, {
+    x: canvas.width / 2,
+    y: canvas.height / 2 + 1,
+    maxWidth: Math.floor(canvas.width * 0.8),
+    maxHeight: 68,
+    baseFontSize: 30,
+    minFontSize: 16,
+    maxLines: 2,
+    fontWeight: '700',
+    color: '#f8fafc',
+  });
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -2150,6 +2166,14 @@ function createTapMarker() {
   return group;
 }
 
+function getOptimalPixelRatio() {
+  const isMobile =
+    Boolean(window.matchMedia?.('(pointer: coarse)').matches) ||
+    window.innerWidth <= 900 ||
+    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+  return Math.min(window.devicePixelRatio || 1, isMobile ? 1.5 : 2);
+}
+
 /**
  * Membuat dan menginisialisasi seluruh scene Rumah Memori 3D.
  * @param {HTMLElement} container
@@ -2170,8 +2194,8 @@ export function createHouseScene(container) {
   camera.rotation.y = WORLD_CONFIG.startYaw;
   camera.rotation.x = WORLD_CONFIG.startPitch;
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'default' });
+  renderer.setPixelRatio(getOptimalPixelRatio());
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   container.appendChild(renderer.domElement);
@@ -2453,6 +2477,7 @@ export function createHouseScene(container) {
   function handleResize() {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
+    renderer.setPixelRatio(getOptimalPixelRatio());
     renderer.setSize(window.innerWidth, window.innerHeight);
   }
 

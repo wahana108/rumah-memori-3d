@@ -689,6 +689,16 @@ export function setupControls({
     }
   }
 
+  function isMoving() {
+    return Boolean(
+      transitionTarget ||
+        moveTarget ||
+        keys.size > 0 ||
+        activePointers.size > 0 ||
+        Math.abs(targetFov - camera.fov) > 0.08
+    );
+  }
+
   function dispose() {
     window.removeEventListener('keydown', onKeyDown);
     window.removeEventListener('keyup', onKeyUp);
@@ -713,6 +723,7 @@ export function setupControls({
     toggleViewMode,
     getViewMode,
     resetPosition,
+    isMoving,
     update,
     dispose,
   };

@@ -14,6 +14,7 @@
  */
 
 import * as THREE from 'three';
+import { drawFittedSignText } from './sign-text.js';
 
 export const DEFAULT_THEME_ID = 'standar';
 
@@ -233,11 +234,17 @@ export function createThemeLabelTexture(text, accentColor = '#10b981') {
   ctx.strokeStyle = accentColor;
   ctx.stroke();
 
-  ctx.fillStyle = '#f8fafc';
-  ctx.font = 'bold 32px "Segoe UI Emoji", "Apple Color Emoji", system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(String(text || '').slice(0, 28), canvas.width / 2, canvas.height / 2 + 2);
+  drawFittedSignText(ctx, text, {
+    x: canvas.width / 2,
+    y: canvas.height / 2 + 1,
+    maxWidth: Math.floor(canvas.width * 0.8),
+    maxHeight: 74,
+    baseFontSize: 30,
+    minFontSize: 16,
+    maxLines: 2,
+    fontWeight: '700',
+    color: '#f8fafc',
+  });
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
