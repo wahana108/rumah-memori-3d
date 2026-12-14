@@ -961,20 +961,26 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
         activeStage = 'building';
         showToast('🔒 Anda keluar dari Kamar Privat karena sesi pemilik berakhir.', 'info');
       } else {
-        const roomLabel = roomDef?.name || tplCfg.name;
+        const isSchoolRoom = activeInteriorContext.territoryId === 'sekolah';
+        const schoolDoorLabels = isSchoolRoom ? getTerritoryConfig('sekolah')?.roomDoorLabels : null;
+        const roomLabel =
+          (schoolDoorLabels && schoolDoorLabels[activeInteriorContext.roomId]) ||
+          roomDef?.name ||
+          tplCfg.name;
+        const originDisplayName = isSchoolRoom ? 'Sekolah' : identity.nama;
 
         interiors.setActiveInterior({
           templateId: tplCfg.id,
           roomLabel,
           privacy,
-          houseName: identity.nama,
+          houseName: originDisplayName,
         });
 
         if (houseEmblemEl) {
           houseEmblemEl.textContent = isPrivate ? '🔒' : tplCfg.emoji;
         }
         houseTitleEl.textContent = roomLabel;
-        houseSubtitleEl.textContent = `${identity.nama} • ${tplCfg.name} • ${isPrivate ? 'Privat (Pemilik)' : 'Publik'}`;
+        houseSubtitleEl.textContent = `${originDisplayName} • ${tplCfg.name} • ${isPrivate ? 'Privat (Pemilik)' : 'Publik'}`;
         houseStatusDotEl.className = isPrivate
           ? 'h-2 w-2 shrink-0 rounded-full bg-amber-400'
           : 'h-2 w-2 shrink-0 rounded-full bg-emerald-400';
@@ -983,10 +989,10 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
           returnThemeButton.classList.remove('hidden');
           returnThemeButton.classList.add('flex');
           if (returnThemeLabel) {
-            returnThemeLabel.textContent = 'Kembali';
+            returnThemeLabel.textContent = isSchoolRoom ? 'Ke Sekolah' : 'Kembali';
           }
         }
-        document.title = `${isPrivate ? '🔒' : tplCfg.emoji} ${roomLabel} — ${identity.nama}`;
+        document.title = `${isPrivate ? '🔒' : tplCfg.emoji} ${roomLabel} — ${originDisplayName}`;
 
         if (floorDownButton) {
           floorDownButton.classList.add('hidden');
@@ -1115,17 +1121,31 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
           : territory.emoji;
   }
 
-  houseTitleEl.textContent = activeStage === 'island' ? islandCfg.name : identity.nama;
+  const isSpecialTerritory = activeStage === 'building' && activeTerritoryId !== 'rumah';
+  houseTitleEl.textContent =
+    activeStage === 'island'
+      ? islandCfg.name
+      : isSpecialTerritory
+        ? territory.name
+        : identity.nama;
 
   const themeTag = activeThemeId !== DEFAULT_THEME_ID ? ` • ${envTheme.emoji} ${envTheme.shortLabel}` : '';
   const floorTag =
-    activeStage === 'building' && activeThemeId !== 'gua-basement' && currentFloorLevel === 2
-      ? ' • Lantai 2'
+    activeStage === 'building' && activeThemeId !== 'gua-basement'
+      ? activeTerritoryId === 'sekolah'
+        ? currentFloorLevel === 2
+          ? ' • Lantai 2 (Ruang Kelas)'
+          : ' • Ruang Guru (Lt. 1)'
+        : currentFloorLevel === 2
+          ? ' • Lantai 2'
+          : ''
       : '';
   const locLabel =
     activeStage === 'island'
       ? `${islandCfg.regionTag} • ${islandCfg.landmarks.length} Konsep`
-      : `${territory.name}${themeTag}${floorTag}`;
+      : isSpecialTerritory
+        ? `${identity.nama}${floorTag}`
+        : `${territory.name}${themeTag}${floorTag}`;
 
   if (currentHouse.isDemo) {
     houseSubtitleEl.textContent = `${locLabel} • Demo (Baca)`;
@@ -1156,7 +1176,9 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
   document.title =
     activeStage === 'island'
       ? `${islandCfg.emoji} ${islandCfg.name} — Rumah Memori 3D`
-      : `${identity.emblemEmoji} ${identity.nama} — Rumah Memori 3D`;
+      : isSpecialTerritory
+        ? `${territory.emoji} ${territory.name} — Rumah Memori 3D`
+        : `${identity.emblemEmoji} ${identity.nama} — Rumah Memori 3D`;
   syncStageUI();
   syncTreasureState();
   wakeRenderer({ forceRender: true });
@@ -1519,26 +1541,86 @@ function navigateToDemoTheme(themeId, { pushReturnHistory = true } = {}) {
 function openRoomRakModal(roomId, { initialTab = 'house' } = {}) {
   const ownerMode = isCurrentUserOwner();
   const privacy = getEffectiveRoomPrivacy(currentHouse, roomId);
+  const effectiveTerritoryId = activeInteriorContext?.territoryId || activeTerritoryId;
+  const isSchoolContext = effectiveTerritoryId === 'sekolah';
+  const isSchoolClassPublic = isSchoolContext && roomId === 'lantai2-publik' && privacy !== 'private';
 
   // Pengunjung non-pemilik tidak boleh membuka kamar privat & 0 baca ke sub-koleksi privat
   if (privacy === 'private' && !ownerMode) {
     showToast(
-      '🔒 Kamar ini bersifat privat dan terkunci. Hanya pemilik rumah yang dapat membukanya.',
+      isSchoolContext
+        ? '🔒 Ruang Kepala / Arsip Privat terkunci. Hanya pemilik rumah yang dapat membukanya.'
+        : '🔒 Kamar ini bersifat privat dan terkunci. Hanya pemilik rumah yang dapat membukanya.',
       'info'
     );
     return;
   }
 
+  const schoolFacility = isSchoolClassPublic ? getPublicFacilityBoardMeta('bali-sekolah') : null;
+  const useSharedSchoolBoard = Boolean(
+    isSchoolClassPublic && schoolFacility && (!ownerMode || isCurrentHouseFeaturedDemo())
+  );
+
+  let effectiveHouse = currentHouse;
+  let facilityBoardAdapter = null;
+  let footprintBoardId = '';
+  let slotMetaOverride = null;
+
+  if (isSchoolClassPublic) {
+    slotMetaOverride = {
+      name: '🏫 Papan Tulis Ruang Kelas',
+      location: 'Sekolah • Ruang Kelas 3D (Lantai 2)',
+      accentClass: 'bg-emerald-500/15 text-emerald-200 border-emerald-400/35',
+      description:
+        'Materi belajar, tautan kelas, serta Pin Pribadi & Jejak Publik Ruang Kelas 3D.',
+    };
+    footprintBoardId = buildFootprintBoardId({ facilityKey: 'bali-sekolah' });
+    if (useSharedSchoolBoard && schoolFacility) {
+      effectiveHouse = {
+        ...currentHouse,
+        slots: {
+          ...(currentHouse?.slots || {}),
+          [roomId]: resolvePublicBoardLinks(schoolFacility.boardKey),
+        },
+      };
+      facilityBoardAdapter = buildFacilityBoardAdapter(
+        schoolFacility.boardKey,
+        'Ruang Kelas Sekolah',
+        schoolFacility.landmark
+      );
+    }
+  } else if (isSchoolContext && roomId === 'lantai2-privat') {
+    slotMetaOverride = {
+      name: '🔒 Ruang Kepala / Arsip Privat',
+      location: 'Sekolah • Lantai 2 (Arsip Pemilik)',
+      accentClass: 'bg-amber-500/15 text-amber-200 border-amber-400/35',
+      description: 'Ruang arsip privat di Lantai 2 Sekolah yang hanya dapat diakses pemilik.',
+    };
+  }
+
   openModalRak({
     slotId: roomId,
-    house: currentHouse,
-    isOwner: ownerMode,
-    isRoom: true,
+    house: effectiveHouse,
+    isOwner: useSharedSchoolBoard ? false : ownerMode,
+    isRoom: !useSharedSchoolBoard,
+    isCollectionBoard: useSharedSchoolBoard,
+    facilityBoard: facilityBoardAdapter,
+    slotMetaOverride,
     roomPrivacy: privacy,
     initialTab,
     featuredConfig,
-    isHybridDemoBoard: isHybridDemoSlot(roomId),
+    isHybridDemoBoard: !useSharedSchoolBoard && isHybridDemoSlot(roomId),
     treasureStage1Card: buildStage1MapCardIfMatch(roomId),
+    footprintBoardId,
+    loadFootprints: footprintBoardId
+      ? ({ forceRefresh = false } = {}) => loadPublicFootprintsOnce(footprintBoardId, { forceRefresh })
+      : null,
+    onAddFootprint: footprintBoardId
+      ? (boardId, message) => addPublicFootprint(currentUser, boardId, message)
+      : null,
+    onDeleteFootprint: footprintBoardId
+      ? (boardId, entryId) => deletePublicFootprintEntry(currentUser, boardId, entryId)
+      : null,
     onVisitFeaturedHouse(slug) {
       navigateToHouseSlug(slug, { pushReturnHistory: true });
     },
@@ -1572,7 +1654,7 @@ function openRoomRakModal(roomId, { initialTab = 'house' } = {}) {
         currentUser
       );
       currentHouse = result.house;
-      updateRoomDoors(currentHouse.roomPrivacy, isCurrentUserOwner());
+      updateRoomDoors(currentHouse.roomPrivacy, isCurrentUserOwner(), activeTerritoryId);
       if (activeStage === 'interior' && isRoomInteriorTemplate(activeInteriorContext?.templateId)) {
         syncHouseVisualsAndHUD();
       }
@@ -1597,26 +1679,36 @@ function enterRoomInterior(rawRoomId) {
   const roomId = rawRoomId === 'kamar-privat' ? 'lantai2-privat' : rawRoomId;
   const ownerMode = isCurrentUserOwner();
   const privacy = getEffectiveRoomPrivacy(currentHouse, roomId);
+  const isSchoolTerritory = activeTerritoryId === 'sekolah';
 
   if (privacy === 'private' && !ownerMode) {
     showToast(
-      '🔒 Kamar ini bersifat privat dan terkunci. Hanya pemilik rumah yang dapat membukanya.',
+      isSchoolTerritory
+        ? '🔒 Ruang Kepala / Arsip Privat terkunci. Hanya pemilik rumah yang dapat membukanya.'
+        : '🔒 Kamar ini bersifat privat dan terkunci. Hanya pemilik rumah yang dapat membukanya.',
       'info'
     );
     return;
   }
 
   const activeThemeId = getActiveThemeId();
+  // Di wilayah Sekolah, pintu publik Lantai 2 diarahkan ke Ruang Kelas 3D (`interior-kelas`)
   const resolvedTemplateId = roomId.startsWith('basement-')
     ? 'interior-bunker'
-    : getInteriorTemplateForTheme(activeThemeId);
+    : isSchoolTerritory && roomId === 'lantai2-publik'
+      ? 'interior-kelas'
+      : getInteriorTemplateForTheme(activeThemeId);
   const tplCfg =
     INTERIOR_TEMPLATES[resolvedTemplateId] || INTERIOR_TEMPLATES['interior-kamar'];
   const roomDef = getRoomDefinition(roomId);
+  const schoolDoorLabels = isSchoolTerritory ? getTerritoryConfig('sekolah')?.roomDoorLabels : null;
+  const displayRoomName =
+    (schoolDoorLabels && schoolDoorLabels[roomId]) || roomDef?.name || tplCfg.name;
 
   activeInteriorContext = {
     templateId: tplCfg.id,
     roomId,
+    territoryId: activeTerritoryId,
     returnStage: 'building',
     returnFloor: roomId.startsWith('basement-') ? 1 : currentFloorLevel,
   };
@@ -1631,7 +1723,7 @@ function enterRoomInterior(rawRoomId) {
   interiorControls.resetPosition();
   syncHouseVisualsAndHUD();
   showToast(
-    `Memasuki ${privacy === 'private' ? '🔒' : tplCfg.emoji} ${roomDef?.name || tplCfg.name} — klik ${tplCfg.primaryHint} atau ${tplCfg.pinHint}.`,
+    `Memasuki ${privacy === 'private' ? '🔒' : tplCfg.emoji} ${displayRoomName} — klik ${tplCfg.primaryHint} atau ${tplCfg.pinHint}.`,
     'info'
   );
 }
@@ -1681,12 +1773,20 @@ function exitActiveInterior() {
   }
 
   const returnFloor = ctx?.returnFloor || 1;
+  if (ctx?.territoryId) {
+    activeTerritoryId = ctx.territoryId;
+  }
   activeStage = 'building';
   syncHouseVisualsAndHUD();
   if (returnFloor === 2 && controls.getFloorLevel() !== 2) {
     controls.goToFloor(2);
   }
-  showToast('↩️ Kembali ke rumah asal.', 'info');
+  showToast(
+    activeTerritoryId === 'sekolah'
+      ? `↩️ Kembali ke Lantai ${returnFloor} Sekolah.`
+      : '↩️ Kembali ke rumah asal.',
+    'info'
+  );
 }
 
 function navigateReturnFromTheme() {
@@ -1839,7 +1939,8 @@ const buildingRaycaster = setupRaycaster({
     const isTerritoryPublicBoard = Boolean(
       territoryFacility &&
         (slotId === `${activeTerritoryId}__papan-taman` ||
-          slotId === `${activeTerritoryId}__rak-utama`)
+          slotId === `${activeTerritoryId}__rak-utama` ||
+          slotId === `${activeTerritoryId}__meja-kerja`)
     );
     const ownerMode = isCurrentUserOwner();
     const useSharedFacilityBoard = Boolean(

@@ -440,114 +440,294 @@ function buildLandmarkModel(landmark, houseIdentity) {
     }
 
     case 'sekolah': {
-      const body = new THREE.Mesh(
-        new THREE.BoxGeometry(3.6, 2.05, 2.55),
-        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 })
+      // Bangunan Sekolah: gedung memanjang berteras pilar, atap pelana klasik, & tiang bendera
+      const terrace = new THREE.Mesh(
+        new THREE.BoxGeometry(4.35, 0.24, 3.15),
+        new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.8 })
       );
-      body.position.y = 1.14;
+      terrace.position.set(0, 0.28, 0.15);
+      model.add(terrace);
+
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(4.1, 1.82, 2.15),
+        new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.7 })
+      );
+      body.position.set(0, 1.3, -0.25);
       model.add(body);
 
-      [-0.85, -0.28, 0.28, 0.85].forEach((px) => {
-        const pillar = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.1, 0.12, 1.8, 8),
-          new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 })
+      // Pintu utama & jendela ruang kelas di fasad memanjang
+      const mainDoor = new THREE.Mesh(
+        new THREE.BoxGeometry(0.76, 1.22, 0.12),
+        new THREE.MeshStandardMaterial({ color: 0x7c4a2d, roughness: 0.75 })
+      );
+      mainDoor.position.set(0, 1.0, 0.85);
+      model.add(mainDoor);
+
+      [-1.4, -0.78, 0.78, 1.4].forEach((wx) => {
+        const win = new THREE.Mesh(
+          new THREE.BoxGeometry(0.46, 0.56, 0.12),
+          new THREE.MeshStandardMaterial({
+            color: 0x93c5fd,
+            emissive: 0x3b82f6,
+            emissiveIntensity: 0.24,
+          })
         );
-        pillar.position.set(px, 1.04, 1.42);
+        win.position.set(wx, 1.38, 0.85);
+        model.add(win);
+      });
+
+      // Deretan pilar teras depan
+      const pillarMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 });
+      [-1.85, -0.95, 0, 0.95, 1.85].forEach((px) => {
+        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.1, 1.78, 8), pillarMat);
+        pillar.position.set(px, 1.28, 1.48);
         model.add(pillar);
       });
 
-      const roof = new THREE.Mesh(
-        new THREE.ConeGeometry(3.0, 1.45, 4),
-        new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.65 })
+      // Balok teras depan
+      const verandaBeam = new THREE.Mesh(
+        new THREE.BoxGeometry(4.2, 0.18, 0.24),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.65 })
       );
-      roof.position.y = 2.86;
-      roof.rotation.y = Math.PI / 4;
-      roof.scale.set(1.15, 1, 0.88);
-      model.add(roof);
+      verandaBeam.position.set(0, 2.16, 1.48);
+      model.add(verandaBeam);
 
-      const bell = new THREE.Mesh(
-        new THREE.BoxGeometry(0.58, 0.58, 0.58),
-        new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.5 })
+      // Atap pelana klasik (2 sisi miring + bubungan + dinding segitiga ujung)
+      const roofMat = new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.65 });
+      const slopeL = new THREE.Mesh(new THREE.BoxGeometry(4.55, 0.16, 2.05), roofMat);
+      slopeL.position.set(0, 2.68, -0.72);
+      slopeL.rotation.x = -0.48;
+      model.add(slopeL);
+
+      const slopeR = new THREE.Mesh(new THREE.BoxGeometry(4.55, 0.16, 2.15), roofMat);
+      slopeR.position.set(0, 2.66, 0.84);
+      slopeR.rotation.x = 0.48;
+      model.add(slopeR);
+
+      const ridge = new THREE.Mesh(
+        new THREE.BoxGeometry(4.6, 0.18, 0.2),
+        new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.6 })
       );
-      bell.position.y = 3.55;
-      model.add(bell);
+      ridge.position.set(0, 3.16, 0.05);
+      model.add(ridge);
+
+      // Dinding segitiga ujung kiri & kanan atap pelana
+      const gableShape = new THREE.Shape();
+      gableShape.moveTo(-1.55, 0);
+      gableShape.lineTo(1.55, 0);
+      gableShape.lineTo(0, 0.94);
+      gableShape.closePath();
+      const gableGeom = new THREE.ExtrudeGeometry(gableShape, { depth: 0.12, bevelEnabled: false });
+      gableGeom.rotateY(Math.PI / 2);
+      [-2.04, 1.94].forEach((gx) => {
+        const gable = new THREE.Mesh(
+          gableGeom,
+          new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.72 })
+        );
+        gable.position.set(gx, 2.2, 0.05);
+        model.add(gable);
+      });
+
+      // Tiang bendera Merah Putih di halaman depan sekolah
+      const flagPlinth = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.28, 0.36, 0.24, 8),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.75 })
+      );
+      flagPlinth.position.set(2.05, 0.28, 2.18);
+      model.add(flagPlinth);
+
+      const flagPole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.04, 0.05, 3.35, 8),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.4, roughness: 0.35 })
+      );
+      flagPole.position.set(2.05, 1.96, 2.18);
+      model.add(flagPole);
+
+      const flagTop = new THREE.Mesh(
+        new THREE.SphereGeometry(0.09, 8, 6),
+        new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.4 })
+      );
+      flagTop.position.set(2.05, 3.66, 2.18);
+      model.add(flagTop);
+
+      const flagRed = new THREE.Mesh(
+        new THREE.BoxGeometry(0.76, 0.24, 0.04),
+        new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.55 })
+      );
+      flagRed.position.set(2.44, 3.4, 2.18);
+      model.add(flagRed);
+
+      const flagWhite = new THREE.Mesh(
+        new THREE.BoxGeometry(0.76, 0.24, 0.04),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 })
+      );
+      flagWhite.position.set(2.44, 3.16, 2.18);
+      model.add(flagWhite);
       break;
     }
 
     case 'balai': {
-      // Gazebo Balai Latihan & Meditasi dengan kolam ketenangan
-      const deck = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.75, 1.9, 0.36, 6),
-        new THREE.MeshStandardMaterial({ color: 0xd6bfa2, roughness: 0.8 })
+      // Balai Latihan & Meditasi: Pendopo / paviliun terbuka beratap limasan bertingkat & lantai kayu hangat
+      const stoneStep = new THREE.Mesh(
+        new THREE.BoxGeometry(3.95, 0.22, 3.95),
+        new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.85 })
       );
-      deck.position.set(-0.3, 0.3, -0.15);
-      model.add(deck);
+      stoneStep.position.set(0, 0.26, 0);
+      model.add(stoneStep);
 
-      for (let i = 0; i < 6; i += 1) {
-        const angle = (i / 6) * Math.PI * 2;
-        const post = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.08, 0.09, 1.72, 6),
-          new THREE.MeshStandardMaterial({ color: 0x7c4a2d, roughness: 0.75 })
-        );
-        post.position.set(-0.3 + Math.cos(angle) * 1.42, 1.28, -0.15 + Math.sin(angle) * 1.42);
+      const woodFloor = new THREE.Mesh(
+        new THREE.BoxGeometry(3.55, 0.24, 3.55),
+        new THREE.MeshStandardMaterial({ color: 0xc2854c, roughness: 0.75 })
+      );
+      woodFloor.position.set(0, 0.48, 0);
+      model.add(woodFloor);
+
+      // Tikar meditasi & meja kecil di tengah pendopo terbuka
+      const matMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(1.5, 0.05, 1.5),
+        new THREE.MeshStandardMaterial({ color: 0x14b8a6, roughness: 0.85 })
+      );
+      matMesh.position.set(0, 0.62, 0);
+      model.add(matMesh);
+
+      const woodPostMat = new THREE.MeshStandardMaterial({ color: 0x7c4a2d, roughness: 0.72 });
+      // 4 tiang sudut luar + 4 tiang soko guru dalam
+      [
+        [-1.52, -1.52],
+        [1.52, -1.52],
+        [-1.52, 1.52],
+        [1.52, 1.52],
+      ].forEach(([px, pz]) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.1, 1.55, 8), woodPostMat);
+        post.position.set(px, 1.36, pz);
         model.add(post);
-      }
+      });
 
-      const gazeboRoof = new THREE.Mesh(
-        new THREE.ConeGeometry(2.2, 1.25, 6),
-        new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.7 })
+      [
+        [-0.72, -0.72],
+        [0.72, -0.72],
+        [-0.72, 0.72],
+        [0.72, 0.72],
+      ].forEach(([px, pz]) => {
+        const innerPost = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.1, 0.11, 2.1, 8),
+          woodPostMat
+        );
+        innerPost.position.set(px, 1.62, pz);
+        model.add(innerPost);
+      });
+
+      // Atap limasan bertingkat (tingkat bawah lebar + tingkat atas joglo + mustaka)
+      const roofMat = new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.68 });
+      const lowerRoof = new THREE.Mesh(new THREE.ConeGeometry(3.15, 0.92, 4), roofMat);
+      lowerRoof.position.set(0, 2.52, 0);
+      lowerRoof.rotation.y = Math.PI / 4;
+      model.add(lowerRoof);
+
+      const neckTrim = new THREE.Mesh(
+        new THREE.BoxGeometry(1.78, 0.22, 1.78),
+        new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.65 })
       );
-      gazeboRoof.position.set(-0.3, 2.72, -0.15);
-      model.add(gazeboRoof);
+      neckTrim.position.set(0, 2.86, 0);
+      model.add(neckTrim);
 
-      const pond = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.05, 1.05, 0.08, 12),
+      const upperRoof = new THREE.Mesh(new THREE.ConeGeometry(1.68, 1.12, 4), roofMat);
+      upperRoof.position.set(0, 3.46, 0);
+      upperRoof.rotation.y = Math.PI / 4;
+      model.add(upperRoof);
+
+      const finial = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.22, 0),
         new THREE.MeshStandardMaterial({
-          color: 0x22d3ee,
-          emissive: 0x0891b2,
-          emissiveIntensity: 0.3,
+          color: 0xfbbf24,
+          emissive: 0xd97706,
+          emissiveIntensity: 0.35,
         })
       );
-      pond.position.set(1.42, 0.2, 1.0);
-      model.add(pond);
+      finial.position.set(0, 4.12, 0);
+      model.add(finial);
       break;
     }
 
     case 'pasar': {
-      const baseBody = new THREE.Mesh(
-        new THREE.BoxGeometry(3.3, 1.55, 2.45),
+      // Pasar Ekosistem: bangunan kios terbuka dengan kanopi tenda bergaris cerah & lapak pajangan
+      const deck = new THREE.Mesh(
+        new THREE.BoxGeometry(4.1, 0.22, 3.25),
+        new THREE.MeshStandardMaterial({ color: 0xd6bfa2, roughness: 0.82 })
+      );
+      deck.position.set(0, 0.26, 0.15);
+      model.add(deck);
+
+      // Dinding belakang kios terbuka
+      const backWall = new THREE.Mesh(
+        new THREE.BoxGeometry(3.6, 1.75, 0.35),
         new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.72 })
       );
-      baseBody.position.set(0, 0.9, -0.1);
-      model.add(baseBody);
+      backWall.position.set(0, 1.24, -1.05);
+      model.add(backWall);
 
-      const roof = new THREE.Mesh(
-        new THREE.ConeGeometry(2.85, 1.35, 4),
-        new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.68 })
-      );
-      roof.position.set(0, 2.4, -0.1);
-      roof.rotation.y = Math.PI / 4;
-      roof.scale.set(1.15, 1, 0.92);
-      model.add(roof);
-
+      // Tiang penyangga kios terbuka
+      const postMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.78 });
       [
-        [-1.12, 0x10b981],
-        [1.12, 0xf97316],
-      ].forEach(([sx, awningHex]) => {
-        const counter = new THREE.Mesh(
-          new THREE.BoxGeometry(1.1, 0.56, 0.7),
+        [-1.72, -0.9],
+        [1.72, -0.9],
+        [-1.72, 0.85],
+        [0, 0.85],
+        [1.72, 0.85],
+      ].forEach(([px, pz]) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 1.85, 6), postMat);
+        post.position.set(px, 1.28, pz);
+        model.add(post);
+      });
+
+      // Kanopi tenda bergaris warna hangat cerah (7 jalur bergantian oranye & krem)
+      const stripeCount = 7;
+      const totalWidth = 4.06;
+      const stripeW = totalWidth / stripeCount;
+      for (let i = 0; i < stripeCount; i += 1) {
+        const isWarm = i % 2 === 0;
+        const stripe = new THREE.Mesh(
+          new THREE.BoxGeometry(stripeW - 0.01, 0.14, 2.55),
+          new THREE.MeshStandardMaterial({
+            color: isWarm ? 0xf97316 : 0xfef3c7,
+            roughness: 0.55,
+          })
+        );
+        stripe.position.set(-totalWidth / 2 + stripeW * (i + 0.5), 2.34, 0.08);
+        stripe.rotation.x = 0.2;
+        model.add(stripe);
+      }
+
+      // Rumbai depan kanopi bergaris
+      for (let i = 0; i < stripeCount; i += 1) {
+        const isWarm = i % 2 === 0;
+        const valance = new THREE.Mesh(
+          new THREE.BoxGeometry(stripeW - 0.01, 0.24, 0.08),
+          new THREE.MeshStandardMaterial({
+            color: isWarm ? 0xea580c : 0xfde68a,
+            roughness: 0.55,
+          })
+        );
+        valance.position.set(-totalWidth / 2 + stripeW * (i + 0.5), 1.98, 1.32);
+        model.add(valance);
+      }
+
+      // 3 Lapak pajangan buah / kerajinan di depan kios
+      const crateColors = [0x10b981, 0xfbbf24, 0xef4444];
+      [-1.25, 0, 1.25].forEach((sx, idx) => {
+        const table = new THREE.Mesh(
+          new THREE.BoxGeometry(1.05, 0.56, 0.76),
           new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.78 })
         );
-        counter.position.set(sx, 0.44, 1.52);
-        model.add(counter);
+        table.position.set(sx, 0.62, 1.15);
+        model.add(table);
 
-        const awning = new THREE.Mesh(
-          new THREE.BoxGeometry(1.25, 0.12, 0.92),
-          new THREE.MeshStandardMaterial({ color: awningHex, roughness: 0.55 })
+        const crate = new THREE.Mesh(
+          new THREE.BoxGeometry(0.76, 0.28, 0.5),
+          new THREE.MeshStandardMaterial({ color: crateColors[idx], roughness: 0.62 })
         );
-        awning.position.set(sx, 1.18, 1.52);
-        awning.rotation.x = 0.18;
-        model.add(awning);
+        crate.position.set(sx, 1.02, 1.15);
+        model.add(crate);
       });
       break;
     }
@@ -756,31 +936,91 @@ function buildLandmarkModel(landmark, houseIdentity) {
     }
 
     case 'cinema': {
-      // Gedung Cinema / Teater dengan layar marquee menyala
+      // Gedung Cinema / Teater: fasad bioskop gelap berbingkai, papan marquee menyala & karpet merah masuk
       const hall = new THREE.Mesh(
-        new THREE.BoxGeometry(3.4, 2.15, 2.55),
-        new THREE.MeshStandardMaterial({ color: 0x312e81, roughness: 0.65 })
+        new THREE.BoxGeometry(3.6, 2.35, 2.65),
+        new THREE.MeshStandardMaterial({ color: 0x1e1b4b, roughness: 0.62 })
       );
-      hall.position.y = 1.22;
+      hall.position.set(0, 1.32, -0.2);
       model.add(hall);
 
-      const crown = new THREE.Mesh(
-        new THREE.BoxGeometry(3.6, 0.42, 2.7),
-        new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.55 })
-      );
-      crown.position.y = 2.45;
+      // Bingkai vertikal art-deco & mahkota bioskop
+      const trimMat = new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.5 });
+      [-1.72, 1.72].forEach((tx) => {
+        const col = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.55, 0.24), trimMat);
+        col.position.set(tx, 1.4, 1.12);
+        model.add(col);
+      });
+
+      const crown = new THREE.Mesh(new THREE.BoxGeometry(3.85, 0.36, 2.8), trimMat);
+      crown.position.set(0, 2.62, -0.2);
       model.add(crown);
 
-      const marquee = new THREE.Mesh(
-        new THREE.BoxGeometry(2.3, 0.72, 0.25),
+      const topCrest = new THREE.Mesh(
+        new THREE.BoxGeometry(2.1, 0.34, 0.32),
         new THREE.MeshStandardMaterial({
-          color: 0xfda4af,
-          emissive: 0xf43f5e,
-          emissiveIntensity: 0.7,
+          color: 0xfbbf24,
+          emissive: 0xd97706,
+          emissiveIntensity: 0.45,
         })
       );
-      marquee.position.set(0, 1.85, 1.36);
-      model.add(marquee);
+      topCrest.position.set(0, 2.94, 1.05);
+      model.add(topCrest);
+
+      // Papan marquee menyala lembut di atas pintu masuk
+      const marqueeFrame = new THREE.Mesh(
+        new THREE.BoxGeometry(2.75, 0.68, 0.52),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.55 })
+      );
+      marqueeFrame.position.set(0, 1.9, 1.36);
+      model.add(marqueeFrame);
+
+      const marqueeScreen = new THREE.Mesh(
+        new THREE.BoxGeometry(2.48, 0.46, 0.08),
+        new THREE.MeshStandardMaterial({
+          color: 0xfef08a,
+          emissive: 0xf43f5e,
+          emissiveIntensity: 0.72,
+        })
+      );
+      marqueeScreen.position.set(0, 1.9, 1.62);
+      model.add(marqueeScreen);
+
+      // Pintu kaca teater
+      const entrance = new THREE.Mesh(
+        new THREE.BoxGeometry(1.22, 1.18, 0.14),
+        new THREE.MeshStandardMaterial({
+          color: 0x38bdf8,
+          emissive: 0x0284c7,
+          emissiveIntensity: 0.32,
+        })
+      );
+      entrance.position.set(0, 0.78, 1.14);
+      model.add(entrance);
+
+      // Karpet merah masuk + tiang pembatas emas
+      const carpet = new THREE.Mesh(
+        new THREE.BoxGeometry(1.18, 0.06, 1.85),
+        new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.78 })
+      );
+      carpet.position.set(0, 0.2, 2.02);
+      model.add(carpet);
+
+      const stanchionMat = new THREE.MeshStandardMaterial({
+        color: 0xfbbf24,
+        metalness: 0.45,
+        roughness: 0.35,
+      });
+      [
+        [-0.68, 1.65],
+        [0.68, 1.65],
+        [-0.68, 2.68],
+        [0.68, 2.68],
+      ].forEach(([sx, sz]) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.48, 6), stanchionMat);
+        post.position.set(sx, 0.44, sz);
+        model.add(post);
+      });
       break;
     }
 
@@ -811,104 +1051,232 @@ function buildLandmarkModel(landmark, houseIdentity) {
     }
 
     case 'lentera': {
-      // Gerbang Taman Lentera dengan 3 lampion hangat bercahaya
-      const baseDeck = new THREE.Mesh(
-        new THREE.CylinderGeometry(2.1, 2.25, 0.28, 8),
-        new THREE.MeshStandardMaterial({ color: 0x86efac, roughness: 0.8 })
+      // Taman Lentera / Bermain: gerbang lengkung taman, deretan lentera gantung bercahaya & bangku taman
+      const gardenLawn = new THREE.Mesh(
+        new THREE.CylinderGeometry(2.45, 2.6, 0.24, 12),
+        new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.85 })
       );
-      baseDeck.position.y = 0.3;
-      model.add(baseDeck);
+      gardenLawn.position.y = 0.26;
+      model.add(gardenLawn);
 
-      const pillarMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.65 });
-      [-1.15, 1.15].forEach((px) => {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 2.25, 8), pillarMat);
-        post.position.set(px, 1.45, 0);
+      // Jalan setapak batu taman
+      const path = new THREE.Mesh(
+        new THREE.BoxGeometry(1.1, 0.06, 3.8),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.85 })
+      );
+      path.position.set(0, 0.4, 0.2);
+      model.add(path);
+
+      // Gerbang lengkung taman
+      const archMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.6 });
+      [-1.35, 1.35].forEach((px) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 1.85, 8), archMat);
+        post.position.set(px, 1.28, -0.2);
         model.add(post);
       });
 
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.24, 0.32), pillarMat);
-      beam.position.set(0, 2.55, 0);
-      model.add(beam);
+      const archCurve = new THREE.Mesh(
+        new THREE.TorusGeometry(1.35, 0.14, 6, 16, Math.PI),
+        archMat
+      );
+      archCurve.position.set(0, 2.15, -0.2);
+      model.add(archCurve);
 
-      [-0.75, 0, 0.75].forEach((lx, i) => {
+      // Deretan 5 lentera gantung bercahaya hangat mengikuti lengkungan gerbang
+      const lanternAngles = [0.22, 0.36, 0.5, 0.64, 0.78];
+      lanternAngles.forEach((t) => {
+        const ang = t * Math.PI;
+        const lx = Math.cos(ang) * 1.18;
+        const ly = 2.15 + Math.sin(ang) * 1.18 - 0.32;
         const lantern = new THREE.Mesh(
-          new THREE.SphereGeometry(0.32, 8, 8),
+          new THREE.SphereGeometry(0.24, 8, 8),
           new THREE.MeshStandardMaterial({
             color: 0xfef08a,
             emissive: 0xf59e0b,
             emissiveIntensity: 0.85,
           })
         );
-        lantern.position.set(lx, 2.05 - (i === 1 ? 0.12 : 0), 0.12);
+        lantern.scale.set(0.92, 1.18, 0.92);
+        lantern.position.set(lx, ly, -0.08);
         model.add(lantern);
+
+        const cap = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.12, 0.16, 0.08, 6),
+          new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.7 })
+        );
+        cap.position.set(lx, ly + 0.26, -0.08);
+        model.add(cap);
+      });
+
+      // 2 Bangku taman kecil di kiri & kanan jalan setapak
+      const benchMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.78 });
+      [-1.42, 1.42].forEach((bx) => {
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.1, 1.25), benchMat);
+        seat.position.set(bx, 0.66, 1.05);
+        model.add(seat);
+
+        const back = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.38, 1.25), benchMat);
+        back.position.set(bx + (bx < 0 ? -0.24 : 0.24), 0.88, 1.05);
+        model.add(back);
       });
       break;
     }
 
     case 'arcade': {
-      // Hanggar Arcade Angkasa berdesain futuristik neon ungu
+      // Hanggar Arcade Angkasa: bangunan berkubah/hanggar futuristik beraksen neon cyan/ungu
+      const padBase = new THREE.Mesh(
+        new THREE.BoxGeometry(3.6, 0.24, 3.4),
+        new THREE.MeshStandardMaterial({ color: 0x1e1b4b, roughness: 0.55 })
+      );
+      padBase.position.set(0, 0.26, 0);
+      model.add(padBase);
+
       const hangar = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.6, 1.6, 3.0, 10, 1, false, 0, Math.PI),
-        new THREE.MeshStandardMaterial({ color: 0x3b0764, roughness: 0.5 })
+        new THREE.CylinderGeometry(1.7, 1.7, 3.1, 12, 1, false, 0, Math.PI),
+        new THREE.MeshStandardMaterial({ color: 0x312e81, roughness: 0.45, metalness: 0.25 })
       );
       hangar.rotation.z = Math.PI / 2;
       hangar.rotation.y = Math.PI / 2;
-      hangar.position.y = 0.25;
+      hangar.position.y = 0.34;
       model.add(hangar);
 
-      const neonArch = new THREE.Mesh(
-        new THREE.TorusGeometry(1.52, 0.12, 6, 14, Math.PI),
-        new THREE.MeshStandardMaterial({
-          color: 0xe879f9,
-          emissive: 0xa855f7,
-          emissiveIntensity: 0.85,
-        })
-      );
-      neonArch.position.set(0, 0.28, 1.5);
-      model.add(neonArch);
+      // Aksen 2 rusuk lengkung neon (depan cyan, tengah ungu, belakang cyan)
+      const cyanNeonMat = new THREE.MeshStandardMaterial({
+        color: 0x67e8f9,
+        emissive: 0x06b6d4,
+        emissiveIntensity: 0.85,
+      });
+      const purpleNeonMat = new THREE.MeshStandardMaterial({
+        color: 0xe879f9,
+        emissive: 0xa855f7,
+        emissiveIntensity: 0.85,
+      });
 
-      const star = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.42, 0),
+      [
+        [1.52, cyanNeonMat],
+        [0, purpleNeonMat],
+        [-1.52, cyanNeonMat],
+      ].forEach(([rz, mat]) => {
+        const rib = new THREE.Mesh(new THREE.TorusGeometry(1.74, 0.095, 6, 16, Math.PI), mat);
+        rib.position.set(0, 0.36, rz);
+        model.add(rib);
+      });
+
+      // Strip neon samping di alas hanggar
+      [-1.78, 1.78].forEach((sx) => {
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 3.15), cyanNeonMat);
+        strip.position.set(sx, 0.42, 0);
+        model.add(strip);
+      });
+
+      // Pintu portal arcade bercahaya di depan
+      const portalDoor = new THREE.Mesh(
+        new THREE.BoxGeometry(1.35, 1.15, 0.12),
         new THREE.MeshStandardMaterial({
-          color: 0x38bdf8,
-          emissive: 0x0ea5e9,
-          emissiveIntensity: 0.8,
+          color: 0x0f172a,
+          emissive: 0x7e22ce,
+          emissiveIntensity: 0.45,
         })
       );
-      star.position.set(0, 2.35, 0);
+      portalDoor.position.set(0, 0.94, 1.56);
+      model.add(portalDoor);
+
+      // Kristal/antena energi di puncak kubah hanggar
+      const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.42, 0), cyanNeonMat);
+      star.position.set(0, 2.58, 0);
       model.add(star);
       break;
     }
 
     case 'bengkel': {
-      // Bengkel & Garasi lengkap dengan atap miring dan mobil pikap mini
+      // Bengkel & Garasi: garasi berpintu gulung (rolling door), kanopi bengkel & tiang rambu otomotif
+      const apron = new THREE.Mesh(
+        new THREE.BoxGeometry(4.1, 0.18, 3.4),
+        new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.88 })
+      );
+      apron.position.set(0, 0.24, 0.25);
+      model.add(apron);
+
       const garage = new THREE.Mesh(
-        new THREE.BoxGeometry(3.0, 1.85, 2.3),
+        new THREE.BoxGeometry(3.2, 1.98, 2.25),
         new THREE.MeshStandardMaterial({ color: 0xb07d4f, roughness: 0.78 })
       );
-      garage.position.set(-0.25, 1.08, -0.2);
+      garage.position.set(-0.28, 1.28, -0.25);
       model.add(garage);
 
       const roof = new THREE.Mesh(
-        new THREE.BoxGeometry(3.3, 0.22, 2.6),
+        new THREE.BoxGeometry(3.5, 0.22, 2.58),
         new THREE.MeshStandardMaterial({ color: roofColor, roughness: 0.72 })
       );
-      roof.position.set(-0.25, 2.15, -0.2);
-      roof.rotation.x = 0.14;
+      roof.position.set(-0.28, 2.38, -0.25);
+      roof.rotation.x = 0.12;
       model.add(roof);
 
-      const carBody = new THREE.Mesh(
-        new THREE.BoxGeometry(1.4, 0.45, 0.8),
-        new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.55 })
+      // Pintu gulung (rolling door) bergaris horizontal khas garasi
+      const rollerBay = new THREE.Mesh(
+        new THREE.BoxGeometry(1.95, 1.42, 0.12),
+        new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.5, metalness: 0.25 })
       );
-      carBody.position.set(0.55, 0.45, 1.45);
+      rollerBay.position.set(-0.28, 1.02, 0.88);
+      model.add(rollerBay);
+
+      const slatMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.6 });
+      for (let i = 0; i < 5; i += 1) {
+        const slat = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.05, 0.16), slatMat);
+        slat.position.set(-0.28, 0.56 + i * 0.24, 0.9);
+        model.add(slat);
+      }
+
+      // Kanopi bengkel menjorok di atas rolling door
+      const canopy = new THREE.Mesh(
+        new THREE.BoxGeometry(2.45, 0.12, 0.95),
+        new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.6 })
+      );
+      canopy.position.set(-0.28, 1.92, 1.28);
+      canopy.rotation.x = 0.16;
+      model.add(canopy);
+
+      // Tiang penanda rambu lalu lintas / otomotif di samping garasi
+      const signPole = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.055, 0.065, 2.45, 6),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.35, roughness: 0.4 })
+      );
+      signPole.position.set(1.82, 1.48, 0.95);
+      model.add(signPole);
+
+      const roadSign = new THREE.Mesh(
+        new THREE.BoxGeometry(0.68, 0.68, 0.08),
+        new THREE.MeshStandardMaterial({
+          color: 0xfacc15,
+          emissive: 0xca8a04,
+          emissiveIntensity: 0.22,
+          roughness: 0.45,
+        })
+      );
+      roadSign.position.set(1.82, 2.52, 0.95);
+      roadSign.rotation.z = Math.PI / 4;
+      model.add(roadSign);
+
+      const signStripe = new THREE.Mesh(
+        new THREE.BoxGeometry(0.32, 0.12, 0.1),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6 })
+      );
+      signStripe.position.set(1.82, 2.52, 0.96);
+      model.add(signStripe);
+
+      // Mobil pikap mini di pelataran bengkel
+      const carBody = new THREE.Mesh(
+        new THREE.BoxGeometry(1.3, 0.42, 0.74),
+        new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.55 })
+      );
+      carBody.position.set(-0.45, 0.52, 1.56);
       model.add(carBody);
 
       const carCabin = new THREE.Mesh(
-        new THREE.BoxGeometry(0.7, 0.35, 0.68),
+        new THREE.BoxGeometry(0.66, 0.34, 0.64),
         new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.35 })
       );
-      carCabin.position.set(0.68, 0.82, 1.45);
+      carCabin.position.set(-0.35, 0.86, 1.56);
       model.add(carCabin);
       break;
     }

@@ -2337,6 +2337,131 @@ export function createHouseScene(container) {
   } = buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floatingSprites);
   scene.add(house);
 
+  // 3b. Grup Dekorasi Opsional per Wilayah Khusus (Sekolah & Pasar Ekosistem — v1.7c)
+  // Tersembunyi 100% bersih saat berada di Rumah Standar / Rumah User biasa
+  const schoolDecorGroup = new THREE.Group();
+  schoolDecorGroup.name = 'territory-decor-sekolah';
+  schoolDecorGroup.visible = false;
+
+  // Tiang Bendera Merah Putih di halaman depan Sekolah (sisi kanan jalur)
+  const schoolFlagPlinth = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.46, 0.58, 0.34, 8),
+    new THREE.MeshLambertMaterial({ color: 0xe2e8f0 })
+  );
+  schoolFlagPlinth.position.set(4.35, 0.17, 5.8);
+  schoolDecorGroup.add(schoolFlagPlinth);
+
+  const schoolFlagPole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.055, 0.075, 5.5, 8),
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.45, roughness: 0.35 })
+  );
+  schoolFlagPole.position.set(4.35, 2.95, 5.8);
+  schoolDecorGroup.add(schoolFlagPole);
+
+  const schoolFlagFinial = new THREE.Mesh(
+    new THREE.SphereGeometry(0.13, 8, 6),
+    new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.35 })
+  );
+  schoolFlagFinial.position.set(4.35, 5.75, 5.8);
+  schoolDecorGroup.add(schoolFlagFinial);
+
+  const schoolFlagBanner = new THREE.Group();
+  schoolFlagBanner.position.set(4.35, 5.08, 5.8);
+  const schoolFlagRed = new THREE.Mesh(
+    new THREE.BoxGeometry(1.32, 0.42, 0.05),
+    new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.55 })
+  );
+  schoolFlagRed.position.set(0.68, 0.21, 0);
+  schoolFlagBanner.add(schoolFlagRed);
+  const schoolFlagWhite = new THREE.Mesh(
+    new THREE.BoxGeometry(1.32, 0.42, 0.05),
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 })
+  );
+  schoolFlagWhite.position.set(0.68, -0.21, 0);
+  schoolFlagBanner.add(schoolFlagWhite);
+  schoolDecorGroup.add(schoolFlagBanner);
+
+  // Penanda area Lantai 1: Ruang Guru & Administrasi
+  const schoolAreaLabel = createFloatingLabel('👩‍🏫 Ruang Guru & Administrasi (Lt. 1)', '#38bdf8');
+  schoolAreaLabel.position.set(0, 3.15, -2.35);
+  schoolAreaLabel.scale.set(3.2, 0.64, 1);
+  schoolAreaLabel.userData.baseY = 3.15;
+  schoolAreaLabel.userData.phase = 1.6;
+  schoolDecorGroup.add(schoolAreaLabel);
+  floatingSprites.push(schoolAreaLabel);
+
+  scene.add(schoolDecorGroup);
+
+  const marketDecorGroup = new THREE.Group();
+  marketDecorGroup.name = 'territory-decor-pasar';
+  marketDecorGroup.visible = false;
+
+  // Kanopi kios tenda bergaris ringan di kiri & kanan halaman depan Pasar (bebas jalur pintu)
+  const marketPostMat = new THREE.MeshLambertMaterial({ color: 0x78350f });
+  const marketCounterMat = new THREE.MeshLambertMaterial({ color: 0x92400e });
+  const marketCrateColors = [0x10b981, 0xfbbf24, 0xef4444];
+
+  [-3.85, 3.85].forEach((mx, stallIdx) => {
+    const stallGroup = new THREE.Group();
+    stallGroup.position.set(mx, 0, 1.55);
+
+    // 2 tiang depan kanopi tenda
+    [-1.18, 1.18].forEach((px) => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 2.35, 6), marketPostMat);
+      post.position.set(px, 1.175, 0.72);
+      stallGroup.add(post);
+    });
+
+    // Atap kanopi tenda bergaris oranye & krem (5 jalur)
+    const stripes = 5;
+    const width = 2.65;
+    const sw = width / stripes;
+    for (let i = 0; i < stripes; i += 1) {
+      const isWarm = (i + stallIdx) % 2 === 0;
+      const stripe = new THREE.Mesh(
+        new THREE.BoxGeometry(sw - 0.015, 0.1, 1.68),
+        new THREE.MeshLambertMaterial({ color: isWarm ? 0xf97316 : 0xfef3c7 })
+      );
+      stripe.position.set(-width / 2 + sw * (i + 0.5), 2.48, 0.08);
+      stripe.rotation.x = 0.24;
+      stallGroup.add(stripe);
+
+      const flap = new THREE.Mesh(
+        new THREE.BoxGeometry(sw - 0.015, 0.22, 0.06),
+        new THREE.MeshLambertMaterial({ color: isWarm ? 0xea580c : 0xfde68a })
+      );
+      flap.position.set(-width / 2 + sw * (i + 0.5), 2.16, 0.88);
+      stallGroup.add(flap);
+    }
+
+    // Meja lapak & peti pajangan di bawah kanopi
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(2.15, 0.78, 0.8), marketCounterMat);
+    counter.position.set(0, 0.39, 0.28);
+    stallGroup.add(counter);
+
+    [-0.64, 0, 0.64].forEach((cx, cIdx) => {
+      const crate = new THREE.Mesh(
+        new THREE.BoxGeometry(0.5, 0.28, 0.48),
+        new THREE.MeshLambertMaterial({ color: marketCrateColors[(cIdx + stallIdx) % 3] })
+      );
+      crate.position.set(cx, 0.92, 0.28);
+      stallGroup.add(crate);
+    });
+
+    marketDecorGroup.add(stallGroup);
+  });
+
+  // Penanda area Lantai 1: Kios & Pasar Ekosistem
+  const marketAreaLabel = createFloatingLabel('🏪 Kios & Pasar Ekosistem', '#fb923c');
+  marketAreaLabel.position.set(0, 3.15, -2.35);
+  marketAreaLabel.scale.set(3.0, 0.62, 1);
+  marketAreaLabel.userData.baseY = 3.15;
+  marketAreaLabel.userData.phase = 2.1;
+  marketDecorGroup.add(marketAreaLabel);
+  floatingSprites.push(marketAreaLabel);
+
+  scene.add(marketDecorGroup);
+
   // 4. Pintu Gerbang, 3 Objek Penyimpanan, 2 Portal Benda Langit, 4 Portal Horizon/Basement, & Portal Kembali
   const gerbang = buildPortalGate(floatingSprites);
   const rakUtama = buildRakUtama(floatingSprites);
@@ -2460,6 +2585,11 @@ export function createHouseScene(container) {
       returnPortal.userData.coreMesh.position.y = 1.45 + Math.sin(elapsedTime * 2.5) * 0.09;
     }
 
+    // Animasi ringan bendera Sekolah saat wilayah Sekolah aktif
+    if (schoolDecorGroup.visible) {
+      schoolFlagBanner.rotation.y = Math.sin(elapsedTime * 2.4) * 0.14;
+    }
+
     // Animasi lingkungan tema khusus aktif (awan, ombak, lentera gua, gelembung & ikan)
     themeEnvironments.update(elapsedTime, delta);
     treasureProps.update(elapsedTime);
@@ -2507,21 +2637,31 @@ export function createHouseScene(container) {
     ...(themeEnvironments.roomDoors || {}),
   };
 
+  let activeTerritoryIdForDoors = 'rumah';
+
   /**
    * Menyinkronkan visual 3D seluruh pintu kamar (Lantai 2 + Lorong Basement):
    * - Kamar Publik -> terbuka untuk semua pengunjung & pemilik
    * - Kamar Privat -> tertutup/terkunci bagi pengunjung, terbuka bagi pemilik login
+   * - Pada wilayah Sekolah, label pintu Lantai 2 otomatis menjadi "Ruang Kelas" & "Ruang Kepala / Arsip Privat".
    */
-  function updateRoomDoors(roomPrivacy = null, isOwner = false) {
+  function updateRoomDoors(roomPrivacy = null, isOwner = false, territoryId = activeTerritoryIdForDoors) {
+    activeTerritoryIdForDoors = territoryId || activeTerritoryIdForDoors || 'rumah';
+    const territoryCfg = getTerritoryConfig(activeTerritoryIdForDoors);
+    const customDoorLabels = territoryCfg?.roomDoorLabels || null;
     const normalized = normalizeRoomPrivacy(roomPrivacy);
     for (const [roomId, doorGroup] of Object.entries(allRoomDoors)) {
       const def = ROOM_DEFINITIONS[roomId];
       const isPrivate = normalized[roomId] === 'private';
       const canOpen = !isPrivate || Boolean(isOwner);
+      const effectiveLabel =
+        (customDoorLabels && customDoorLabels[roomId]) ||
+        def?.shortLabel ||
+        doorGroup.userData.baseLabel;
       updateRoomDoorVisual(doorGroup, {
         isPrivate,
         canOpen,
-        baseLabel: def?.shortLabel || doorGroup.userData.baseLabel,
+        baseLabel: effectiveLabel,
       });
     }
   }
@@ -2598,7 +2738,26 @@ export function createHouseScene(container) {
     mejaKerja.visible = !hideHouse;
     papanTaman.visible = !hideHouse;
     returnPortal.visible = isSpecialEnv && !hideHouse;
+    schoolDecorGroup.visible = !isSpecialEnv && !hideHouse && territory.id === 'sekolah';
+    marketDecorGroup.visible = !isSpecialEnv && !hideHouse && territory.id === 'pasar';
     themeEnvironments.setActiveTheme(envTheme.id);
+
+    // Perbarui label panah naik ke Lantai 2 sesuai konteks wilayah (Sekolah -> Ruang Kelas)
+    if (naikLantai2Portal?.userData?.labelSprite?.material) {
+      const upText =
+        territory.id === 'sekolah' ? '⬆️ Naik ke Ruang Kelas (Lt. 2)' : '⬆️ Naik ke Lantai 2';
+      naikLantai2Portal.userData.label =
+        territory.id === 'sekolah'
+          ? '⬆️ Naik ke Ruang Kelas (Lantai 2)'
+          : '⬆️ Naik ke Lantai 2 (Loteng)';
+      const prevUpMap = naikLantai2Portal.userData.labelSprite.material.map;
+      naikLantai2Portal.userData.labelSprite.material.map = createFloatingLabelTexture(
+        upText,
+        territory.id === 'sekolah' ? '#38bdf8' : '#34d399'
+      );
+      naikLantai2Portal.userData.labelSprite.material.needsUpdate = true;
+      prevUpMap?.dispose();
+    }
 
     // Portal benda langit disembunyikan di dalam gua tertutup / tabung bawah air agar atmosfer utuh
     const showCelestials = envTheme.id !== 'gua-basement' && envTheme.id !== 'bawah-air';
@@ -2729,7 +2888,7 @@ export function createHouseScene(container) {
       updateHorizonLabels(portalHorizon);
     }
 
-    updateRoomDoors(roomPrivacy, isOwner);
+    updateRoomDoors(roomPrivacy, isOwner, territory.id);
   }
 
   /**
@@ -2741,6 +2900,8 @@ export function createHouseScene(container) {
     treasureProps.setDisplay({ mode: 'none' });
     standardEnvGroup.visible = true;
     horizonPortals.container.visible = false;
+    schoolDecorGroup.visible = false;
+    marketDecorGroup.visible = false;
     house.visible = true;
     gerbang.visible = true;
     rakUtama.visible = true;
@@ -2800,6 +2961,8 @@ export function createHouseScene(container) {
       horizonPortals.basementPortal.userData.labelSprite?.material?.map?.dispose();
       horizonPortals.dermagaSpotPortal?.userData?.labelSprite?.material?.map?.dispose();
       Object.values(floor2RoomDoors).forEach((d) => d.userData.labelSprite?.material?.map?.dispose());
+      schoolAreaLabel.material.map?.dispose();
+      marketAreaLabel.material.map?.dispose();
       returnPortal.userData.labelSprite?.material?.map?.dispose();
       treasureProps.dispose();
       themeEnvironments.dispose();

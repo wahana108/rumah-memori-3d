@@ -22,33 +22,31 @@ Dokumen ini mencatat tahapan pengembangan **Rumah Memori 3D** secara kronologis 
 - **v1.6a (`feat/v1.6a-nusantara-4-islands` — Selesai):** Perbaikan tata letak vertikal penuh kartu Slot #1 Panduan di desktop, registrasi modular 4 Pulau Aktif Nusantara (`bali`, `jawa`, `kalimantan`, `sulawesi`, maks. 4 konsep/landmark per pulau) + 4 pulau cadangan, mesin Peta Pulau 3D dinamis lintas-pulau (`?pulau=<id>`), pembaruan Peta Nusantara 2D SVG interaktif & rute petunjuk perburuan — murni sisi klien tanpa perubahan `firestore.rules` dan 0 Read/Write Firestore tambahan.
 - **v1.6b (`feat/v1.6b-modular-interiors-hud-fix` — Selesai):** Fix total modal Portal "Next House" & semua portal di HP mendatar (form pengaturan pemilik terlipat secara default di bawah daftar tujuan + scroll `90dvh`), HUD atas & bawah anti-tumpang-tindih di semua ukuran layar HP portrait/landscape, mesin interior modular 3D ringan (`src/engine/interiors.js`: `interior-kamar` & `interior-cinema` varian `cinema`/`arcade`/`lentera`), dukungan Wide FOV `84°`, serta isolasi atmosfer penuh lintas-stage.
 - **v1.7a (`feat/v1.7a-theme-interiors-eco-fixes` — Selesai):** Interior modular 3D lengkap untuk seluruh 5 tema rumah (`interior-kamar`, `interior-bunker`, `interior-kapal`, `interior-kapsul`, `interior-kabin-langit`), Smart Eco Mode hemat baterai HP (`pixelRatio` adaptif maks. 1.5 mobile / 2 desktop, auto-pause tab tersembunyi & saat modal terbuka, mode idle ~9 FPS setelah 6 detik diam), helper auto-fit teks `drawFittedSignText` untuk papan gerbang/fasad/pulau/interior, serta perbaikan geometri *headboard* kasur.
+- **v1.7b (`feat/v1.7b-island-nav-facility-admin` — Selesai):** Navigasi melingkar 8 wilayah Nusantara (`NUSANTARA_RING_ORDER`, 2 pulau tetangga 3D interaktif + tombol HUD `⬅`/`➡` + modal lompat cepat pulau cadangan), fix bug "Sekolah Laut" lewat penguncian `requiredTheme: 'standar'` pada landmark daratan, manajemen tautan 7 fasilitas publik oleh Admin (`system_config/public_boards`, maks. 1× baca/sesi + CRUD di tempat + ringkasan Panel Admin), konsistensi 3 tab (`📚 Tautan`, `📌 Pin Saya`, `👣 Jejak Publik` *lazy-load* `facility-*`), contoh & deteksi aman Channel YouTube `@inspirabetterworld`, serta pembaruan utuh `firestore.rules`.
 
 ---
 
-## Fase v1.7b (Sekarang — Navigasi Pulau Melingkar Nusantara, Fix "Sekolah Laut", Manajemen Fasilitas Publik Admin & Konsistensi 3 Tab)
-**Branch:** `feat/v1.7b-island-nav-facility-admin`
-**Fokus:** Navigasi sirkular 8 wilayah Nusantara pada 2 pulau tetangga 3D & tombol HUD, penguncian tema daratan untuk Sekolah/Pasar (fix "Sekolah Laut"), manajemen tautan fasilitas publik oleh Admin (`system_config/public_boards`), konsistensi 3 tab (`📚 Tautan`, `📌 Pin Saya`, `👣 Jejak Publik`), deteksi aman Channel YouTube, serta pembaruan utuh `firestore.rules`.
+## Fase v1.7c (Sekarang — Personalisasi Bentuk Arsitektur Unik per Topik & Konteks Khusus Sekolah: Ruang Guru + Ruang Kelas 3D)
+**Branch:** `feat/v1.7c-unique-buildings-school`
+**Fokus:** Murni peningkatan visual 3D prosedural ringan dan konteks ruangan di sisi klien — **tanpa mengubah `firestore.rules`** dan **tanpa mengubah `src/config/rumah-store.js`** (0 operasi Read/Write Firestore tambahan).
 
-1. **Navigasi Melingkar Nusantara (`src/config/islands.js`, `src/engine/island-scene.js`, `src/ui/modal-jelajah.js`, `index.html`, `src/main.js`):**
-   - Urutan sirkular `NUSANTARA_RING_ORDER` 8 wilayah (`bali`, `jawa`, `sumatra`, `kalimantan`, `sulawesi`, `maluku`, `papua`, `nusa-tenggara`) dengan helper `getNeighborIslands(id)` & `getNextActiveIsland(fromId, dir)`.
-   - 2 siluet pulau tetangga kiri (`⬅ Next`) & kanan (`Prev ➡`) interaktif dengan hitbox ramah jari HP, label `drawFittedSignText`, tombol HUD ringkas `⬅`/`➡` pada mode Peta Pulau, serta modal instan pulau cadangan dengan pintasan lompat ke pulau aktif terdekat & Peta Nusantara.
-2. **Fix Bug "Sekolah Laut" & Penguncian Tema Daratan (`src/config/islands.js`, `src/config/territories.js`, `src/main.js`):**
-   - Penguncian `requiredTheme: 'standar'` pada landmark daratan (**Sekolah**, **Pasar Ekosistem**, **Rumah Utama Demo**) agar tidak pernah mewarisi tema laut/bawah air/balon/gua dari rumah sebelumnya.
-3. **Manajemen Fasilitas Publik oleh Admin (`system_config/public_boards`) & Konsistensi 3 Tab (`src/config/rumah-store.js`, `src/config/islands.js`, `src/ui/modal-rak.js`, `src/ui/modal-admin.js`, `src/main.js`):**
-   - Dokumen global `system_config/public_boards` (maks. 1× baca/sesi + cache memori, 0 Write non-admin) untuk 7 fasilitas publik standar (`bali-sekolah`, `bali-balai-latihan`, `bali-pasar`, `kalimantan-cinema`, `sulawesi-taman-lentera`, `sulawesi-hanggar-arcade`, `sulawesi-bengkel`).
-   - Edit langsung di tempat bagi Admin (+ Tambah via Katalog CCL, ✏ Edit, 🗑 Hapus, ↺ Reset ke Bawaan), ringkasan **🏛 Kelola Tautan Fasilitas Publik** di Panel Admin, serta pola 3 tab konsisten (`📚 Tautan`, `📌 Pin Saya`, `👣 Jejak Publik` *lazy-load* `facility-<boardKey>`) di seluruh fasilitas publik, 3 Spot Persinggahan, dan Papan Taman rumah.
-4. **Channel YouTube `@inspirabetterworld` & Deteksi Aman (`src/config/demo-data.js`, `src/ui/modal-youtube.js`, `src/ui/modal-rak.js`):**
-   - Penambahan tautan contoh resmi `https://www.youtube.com/@inspirabetterworld` pada Rumah Demo serta pemisahan deteksi Video YouTube (embed iframe + tab baru) vs. Channel/Handle YouTube (tombol bersih **↗ Buka Channel YouTube** tanpa iframe error).
-5. **Pembaruan `firestore.rules`:**
-   - Menambahkan akses & validasi ketat `system_config/public_boards` (publik `get`, Admin `create`/`update`/`delete`) serta memperluas regex `public_footprints/{boardId}` dengan prefix `facility-...` sambil menjaga utuh `isVerifiedAdmin()` & seluruh aturan lama.
+1. **7 Bentuk Arsitektur Landmark Unik di Peta 3D 4 Pulau (`src/engine/island-scene.js`):**
+   - **Pulau Bali:** `sekolah` (gedung memanjang berteras pilar, atap pelana klasik, tiang bendera), `balai-latihan` (pendopo/paviliun terbuka beratap limasan bertingkat & lantai kayu hangat), `pasar` (kios terbuka dengan kanopi tenda bergaris & lapak pajangan).
+   - **Pulau Kalimantan:** `cinema` (fasad bioskop gelap berbingkai marquee menyala *emissive* lembut + karpet merah masuk).
+   - **Pulau Sulawesi:** `taman-lentera` (gerbang lengkung dengan deretan lentera gantung bercahaya & bangku taman), `hanggar-arcade` (hanggar berkubah futuristik beraksen neon cyan/ungu), `bengkel` (garasi berpintu gulung *rolling door*, kanopi bengkel, & tiang penanda rambu otomotif).
+2. **Template Interior Baru `interior-kelas` — Ruang Kelas 3D (`src/engine/interiors.js`):**
+   - Ruangan kelas terang hangat dengan papan tulis hijau besar + rak kapur, meja guru, 2–3 baris bangku + meja siswa, lemari arsip kelas, pintu keluar, plafon *cutaway* Mode Atas, dukungan Wide FOV `84°`, `treasureAnchors` modular, dan `drawFittedSignText`.
+   - Interaksi: Papan Tulis / Meja Guru → papan tautan slot kelas (3 tab konsisten), Lemari Arsip → tab **📌 Pin Saya**, Pintu Keluar → kembali ke Lantai 2 Sekolah.
+3. **Konteks Visual & Label Bangunan Sekolah + Pasar (`src/engine/scene.js`, `src/config/territories.js`, `src/main.js`, `src/ui/modal-rak.js`):**
+   - Dekorasi eksterior opsional per wilayah: tiang bendera + label **Ruang Guru & Administrasi** (Lantai 1) & pintu **Ruang Kelas** / **Ruang Kepala / Arsip Privat** (Lantai 2) di Sekolah; kanopi kios tenda bergaris di Pasar; tersembunyi 100% bersih saat di Rumah Standar / Rumah User biasa.
+   - Routing pintu publik Lantai 2 (`lantai2-publik`) di wilayah Sekolah menuju `interior-kelas`, serta penyesuaian konteks judul modal Sekolah & Pasar sambil menjaga 3 tab konsisten dan edit Admin `public_boards`.
 
 ---
 
 ## Tahapan Ekspansi Berikutnya
 
-### Fase v1.7c — Personalisasi Bentuk Arsitektur Luar Unik per Topik & Interior Khusus Sekolah
-- Variasi bentuk arsitektur luar unik per topik (**Sekolah**, **Pasar**, **Balai Latihan**, **Cinema**, **Taman Lentera**, **Hanggar Arcade**, **Bengkel**) serta interior khusus Sekolah (**Ruang Guru** + **Ruang Kelas 3D**).
-- Opsional **Tantangan Poin Mini-Game CCL** pada Harta Karun Siklus.
+### Fase v1.8 — Ekspansi Interaktif & Mini-Game Ekosistem
+- Opsional **Tantangan Poin Mini-Game CCL** pada Harta Karun Siklus dan perluasan pulau cadangan Nusantara berikutnya.
 
 ---
 

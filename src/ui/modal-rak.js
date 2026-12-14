@@ -1434,7 +1434,9 @@ export function openModalRak({
               ${
                 isOwner
                   ? '<span class="rounded-full border border-emerald-400/40 bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-200">Mode Edit</span>'
-                  : ''
+                  : canAdminEditFacility
+                    ? '<span class="rounded-full border border-amber-400/45 bg-amber-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200">⚙️ Mode Admin</span>'
+                    : ''
               }
             </div>
             <h2 id="modal-rak-title" class="truncate text-lg font-bold tracking-tight text-white">
