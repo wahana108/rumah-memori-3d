@@ -77,6 +77,9 @@ function getClosestVisibleHit(hits) {
  * @param {(id: string, data?: object) => void} [options.onSelectSpotTheme]
  * @param {(id: string, data?: object) => void} [options.onSelectSpotPin]
  * @param {(id: string, data?: object) => void} [options.onSelectSpotReturn]
+ * @param {(id: string, data?: object) => void} [options.onSelectInteriorPrimary]
+ * @param {(id: string, data?: object) => void} [options.onSelectInteriorPin]
+ * @param {(id: string, data?: object) => void} [options.onSelectInteriorExit]
  * @param {(id: string, data?: object) => void} [options.onSelectTreasure]
  * @param {(point: THREE.Vector3) => void} options.onTapFloor
  * @param {(label: string | null) => void} [options.onHoverChange]
@@ -100,6 +103,9 @@ export function setupRaycaster({
   onSelectSpotTheme = () => {},
   onSelectSpotPin = () => {},
   onSelectSpotReturn = () => {},
+  onSelectInteriorPrimary = () => {},
+  onSelectInteriorPin = () => {},
+  onSelectInteriorExit = () => {},
   onSelectTreasure = () => {},
   onTapFloor,
   onHoverChange = () => {},
@@ -327,6 +333,12 @@ export function setupRaycaster({
         onSelectSpotPin(interactiveId, interactiveGroup.userData);
       } else if (interactiveType === 'spot-return') {
         onSelectSpotReturn(interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'interior-primary') {
+        onSelectInteriorPrimary(interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'interior-pin') {
+        onSelectInteriorPin(interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'interior-exit') {
+        onSelectInteriorExit(interactiveId, interactiveGroup.userData);
       } else if (
         interactiveType === 'treasure-stage1' ||
         interactiveType === 'treasure-stage2' ||

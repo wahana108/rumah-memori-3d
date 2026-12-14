@@ -15,6 +15,11 @@ import {
   resolveLandmarkCollectionLinks,
 } from './config/islands.js';
 import { createSpotsScene, getSpotConfig, isValidSpotId } from './engine/spots.js';
+import {
+  createInteriorsScene,
+  getCinemaVariantConfig,
+  INTERIOR_TEMPLATES,
+} from './engine/interiors.js';
 import { setupControls } from './engine/controls.js';
 import { setupRaycaster } from './engine/raycaster.js';
 import { resolveHouseIdentity } from './engine/identity.js';
@@ -25,7 +30,7 @@ import {
   normalizeThemeId,
 } from './engine/themes.js';
 import { getTerritoryConfig } from './config/territories.js';
-import { getEffectiveRoomPrivacy } from './config/rooms.js';
+import { getEffectiveRoomPrivacy, getRoomDefinition } from './config/rooms.js';
 import { openModalRak, isModalRakOpen } from './ui/modal-rak.js';
 import { openModalGerbang, isModalGerbangOpen } from './ui/modal-gerbang.js';
 import { openModalTema, isModalTemaOpen } from './ui/modal-tema.js';
@@ -124,6 +129,7 @@ const buildingControlsBar = document.getElementById('building-controls-bar');
 const islandControlsBar = document.getElementById('island-controls-bar');
 const islandNusantaraButton = document.getElementById('btn-island-nusantara');
 const resetButton = document.getElementById('btn-reset-pos');
+const resetPosLabelEl = document.getElementById('btn-reset-pos-label');
 const resetIslandButton = document.getElementById('btn-reset-island');
 const resetIslandLabelEl = document.getElementById('btn-reset-island-label');
 const buildingZoomInButton = document.getElementById('btn-building-zoom-in');
@@ -159,9 +165,10 @@ let featuredConfig = getCachedFeaturedConfig();
 let treasureProgress = loadTreasureProgress();
 let currentHuntPlan = resolveCycleHuntPlan({ publicHouses: [], featuredConfig });
 let hasPreloadedPublicCache = false;
-let activeStage = 'building'; // 'building' | 'island' | 'spot'
+let activeStage = 'building'; // 'building' | 'island' | 'spot' | 'interior'
 let activeIslandId = DEFAULT_ISLAND_ID; // 'bali' | 'jawa' | 'kalimantan' | 'sulawesi'
 let activeSpotId = ''; // '' | 'spot-dermaga' | 'spot-kapal-selam' | 'spot-airship'
+let activeInteriorContext = null; // Konteks aktif saat berada di stage 'interior'
 let activeTerritoryId = 'rumah'; // 'rumah' | 'sekolah' | 'taman' | 'bengkel'
 let currentFloorLevel = 1; // 1 | 2
 let demoThemeOverride = ''; // Terisi bila URL memakai ?demoTema=<themeId>
@@ -191,6 +198,7 @@ const getActiveThemeId = () =>
 const isBuildingInputBlocked = () => isModalOpen() || activeStage !== 'building';
 const isIslandStageActive = () => activeStage === 'island';
 const isSpotInputBlocked = () => isModalOpen() || activeStage !== 'spot';
+const isInteriorInputBlocked = () => isModalOpen() || activeStage !== 'interior';
 
 const isCurrentUserOwner = () =>
   Boolean(
@@ -299,7 +307,7 @@ function openJelajahModal() {
   });
 }
 
-function openIslandCollectionBoardModal(landmark, islandCfg) {
+function openIslandCollectionBoardModal(landmark, islandCfg, { initialTab = 'house' } = {}) {
   if (!landmark || !islandCfg) return;
   const links = resolveLandmarkCollectionLinks(landmark);
   const virtualSlug = `pulau-${islandCfg.id}`;
@@ -320,6 +328,7 @@ function openIslandCollectionBoardModal(landmark, islandCfg) {
     isOwner: false,
     isSpotBoard: false,
     isCollectionBoard: true,
+    initialTab,
     footerNoteOverride:
       'Koleksi Papan Pulau (0 Biaya DB • Katalog CCL Admin) • Gunakan tab Pin Saya untuk catatan Anda',
     featuredConfig,
@@ -400,6 +409,11 @@ function handleSelectIslandLandmark(landmark, islandCfg, { fromModal = false } =
     return;
   }
 
+  if (landmark.interior?.templateId === 'interior-cinema') {
+    enterLandmarkInterior(landmark, resolvedIsland);
+    return;
+  }
+
   if (action.type === 'collection-board') {
     openIslandCollectionBoardModal(landmark, resolvedIsland);
     return;
@@ -451,6 +465,9 @@ const island = createIslandScene({
 // 2b. Inisialisasi Scene Terisolasi untuk 3 Spot Persinggahan 3D (0 Biaya DB, berbagi renderer)
 const spots = createSpotsScene();
 
+// 2c. Inisialisasi Scene Terisolasi untuk Interior Modular 3D (Kamar Tidur & Cinema/Arcade, 0 Biaya DB)
+const interiors = createInteriorsScene();
+
 /**
  * Memastikan daftar rumah publik di cache sesi terisi maksimal 1x per sesi agar
  * penentuan target Tahap 2 & Tahap 3 tetap konsisten (0 read tambahan bila sudah ter-cache).
@@ -475,7 +492,7 @@ function syncTreasureHUDAndProps() {
   setBuildingTreasureDisplay({ mode: 'none' });
   spots.setTreasureDisplay({ mode: 'none' });
 
-  if (activeStage === 'island' || !currentHuntPlan) return;
+  if (activeStage === 'island' || activeStage === 'interior' || !currentHuntPlan) return;
   if (activeStage === 'building' && activeTerritoryId !== 'rumah') return;
 
   const locKey = getCurrentLocationKey({ activeStage, activeSpotId, currentHouse });
@@ -694,6 +711,7 @@ function openSpotPinBoardModal(spotId) {
 function syncStageUI() {
   const isIsland = activeStage === 'island';
   const isSpot = activeStage === 'spot';
+  const isInterior = activeStage === 'interior';
   const territory = getTerritoryConfig(activeTerritoryId);
   const spotCfg = activeSpotId ? getSpotConfig(activeSpotId) : null;
   const islandCfg = getActiveIslandConfig(activeIslandId);
@@ -761,18 +779,33 @@ function syncStageUI() {
   islandControlsBar?.classList.toggle('flex', isIsland);
 
   if (resetButton) {
-    resetButton.title = isSpot
-      ? 'Kembalikan sudut pandang awal Spot Persinggahan'
-      : 'Kembalikan kamera ke depan gerbang';
+    resetButton.title = isInterior
+      ? 'Kembalikan kamera ke posisi awal ruangan interior'
+      : isSpot
+        ? 'Kembalikan sudut pandang awal Spot Persinggahan'
+        : 'Kembalikan kamera ke depan gerbang';
+  }
+  if (resetPosLabelEl) {
+    resetPosLabelEl.textContent = isInterior
+      ? 'Reset Posisi Ruangan'
+      : isSpot
+        ? 'Reset Sudut Spot'
+        : 'Reset Posisi ke Gerbang';
   }
 
   if (controlsHintEl) {
     const landmarkNames = islandCfg.landmarks.map((lm) => lm.shortName).join(', ');
+    const isRoomInterior =
+      isInterior && activeInteriorContext?.templateId === 'interior-kamar';
     controlsHintEl.innerHTML = isIsland
       ? `<p><strong class="text-white">${islandCfg.name} (${islandCfg.regionTag}):</strong> Drag untuk putar • Scroll / Cubit 2 jari / +/- untuk zoom</p><p><strong class="text-white">4 Konsep Pulau:</strong> Klik landmark (${landmarkNames}) • Gunakan <strong>🗺️ Peta Nusantara</strong> untuk pindah pulau</p>`
-      : isSpot
-        ? '<p><strong class="text-white">Spot Persinggahan 3D (0 DB):</strong> WASD / Panah • Drag menoleh • Tap lantai dek • Mode Atas</p><p><strong class="text-white">Objek Interaktif:</strong> Klik lanskap 3D untuk jelajahi tema terkait • Klik Papan Info untuk <strong>📌 Pin Pribadi</strong></p>'
-        : '<p><strong class="text-white">PC:</strong> WASD / Panah • Drag menoleh • Scroll / +/- untuk zoom</p><p><strong class="text-white">HP / PC:</strong> Tap lantai (jejak panah) • Cubit 2 jari zoom • Masuk rumah klik rak</p>';
+      : isInterior
+        ? isRoomInterior
+          ? '<p><strong class="text-white">Interior Kamar 3D:</strong> WASD / Panah • Drag menoleh • Zoom −/+ (Wide FOV 84°) • Mode Atas</p><p><strong class="text-white">Interaksi:</strong> Klik <strong>Meja Belajar</strong> (Tautan Kamar) • <strong>Lemari Memori</strong> (Pin Saya) • <strong>Pintu Keluar</strong></p>'
+          : '<p><strong class="text-white">Interior Modular 3D (0 DB):</strong> WASD / Panah • Drag menoleh • Zoom −/+ (Wide FOV 84°) • Mode Atas</p><p><strong class="text-white">Interaksi:</strong> Klik <strong>Layar / Konsol Utama</strong> (Koleksi CCL) • <strong>Papan Pin Samping</strong> • <strong>Pintu Keluar</strong></p>'
+        : isSpot
+          ? '<p><strong class="text-white">Spot Persinggahan 3D (0 DB):</strong> WASD / Panah • Drag menoleh • Tap lantai dek • Mode Atas</p><p><strong class="text-white">Objek Interaktif:</strong> Klik lanskap 3D untuk jelajahi tema terkait • Klik Papan Info untuk <strong>📌 Pin Pribadi</strong></p>'
+          : '<p><strong class="text-white">PC:</strong> WASD / Panah • Drag menoleh • Scroll / +/- untuk zoom</p><p><strong class="text-white">HP / PC:</strong> Tap lantai (jejak panah) • Cubit 2 jari zoom • Masuk rumah klik rak</p>';
   }
 }
 
@@ -795,6 +828,100 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
   const activeThemeId = getActiveThemeId();
   const envTheme = getThemeConfig(activeThemeId);
   const ownerMode = isCurrentUserOwner();
+
+  if (activeStage === 'interior' && activeInteriorContext) {
+    spots.hideAll();
+    resetThemeForIsland();
+
+    if (activeInteriorContext.templateId === 'interior-kamar') {
+      const roomDef = getRoomDefinition(activeInteriorContext.roomId);
+      const privacy = getEffectiveRoomPrivacy(currentHouse, activeInteriorContext.roomId);
+      const isPrivate = privacy === 'private';
+
+      // Guard keamanan: jika pemilik logout saat sedang berada di dalam Kamar Privat, keluarkan ke Rumah
+      if (isPrivate && !ownerMode) {
+        activeInteriorContext = null;
+        interiors.hideAll();
+        activeStage = 'building';
+        showToast('🔒 Anda keluar dari Kamar Privat karena sesi pemilik berakhir.', 'info');
+      } else {
+        const roomLabel = roomDef?.name || 'Kamar Tidur';
+
+        interiors.setActiveInterior({
+          templateId: 'interior-kamar',
+          roomLabel,
+          privacy,
+          houseName: identity.nama,
+        });
+
+        if (houseEmblemEl) {
+          houseEmblemEl.textContent = isPrivate ? '🔒' : '🛏️';
+        }
+        houseTitleEl.textContent = roomLabel;
+        houseSubtitleEl.textContent = `${identity.nama} • ${isPrivate ? 'Kamar Privat (Pemilik)' : 'Kamar Publik'}`;
+        houseStatusDotEl.className = isPrivate
+          ? 'h-2 w-2 shrink-0 rounded-full bg-amber-400'
+          : 'h-2 w-2 shrink-0 rounded-full bg-emerald-400';
+
+        if (returnThemeButton) {
+          returnThemeButton.classList.remove('hidden');
+          returnThemeButton.classList.add('flex');
+          if (returnThemeLabel) {
+            returnThemeLabel.textContent = 'Kembali';
+          }
+        }
+        document.title = `${isPrivate ? '🔒' : '🛏️'} ${roomLabel} — ${identity.nama}`;
+
+        if (floorDownButton) {
+          floorDownButton.classList.add('hidden');
+          floorDownButton.classList.remove('flex');
+        }
+        syncViewModeUI(interiorControls.getViewMode());
+        syncStageUI();
+        syncTreasureState();
+        return;
+      }
+    } else {
+      const variantCfg = getCinemaVariantConfig(activeInteriorContext.variant);
+      const lm = activeInteriorContext.landmark;
+      const isl = activeInteriorContext.islandCfg || getActiveIslandConfig(activeIslandId);
+
+      interiors.setActiveInterior({
+        templateId: 'interior-cinema',
+        variant: variantCfg.id,
+        landmarkName: lm?.name || variantCfg.name,
+        islandName: isl.name,
+      });
+
+      if (houseEmblemEl) {
+        houseEmblemEl.textContent = lm?.emoji || variantCfg.emoji;
+      }
+      houseTitleEl.textContent = lm?.name || variantCfg.name;
+      houseSubtitleEl.textContent = `${isl.name} • Interior 3D (0 Biaya DB)`;
+      houseStatusDotEl.className = 'h-2 w-2 shrink-0 rounded-full bg-violet-400';
+
+      if (returnThemeButton) {
+        returnThemeButton.classList.remove('hidden');
+        returnThemeButton.classList.add('flex');
+        if (returnThemeLabel) {
+          returnThemeLabel.textContent = `Ke ${isl.shortName}`;
+        }
+      }
+      document.title = `${lm?.emoji || variantCfg.emoji} ${lm?.name || variantCfg.name} — Rumah Memori 3D`;
+
+      if (floorDownButton) {
+        floorDownButton.classList.add('hidden');
+        floorDownButton.classList.remove('flex');
+      }
+      syncViewModeUI(interiorControls.getViewMode());
+      syncStageUI();
+      syncTreasureState();
+      return;
+    }
+  }
+
+  // Pastikan seluruh grup Interior 3D tersembunyi saat berada di Rumah, Pulau, atau Spot
+  interiors.hideAll();
 
   if (activeStage === 'spot') {
     const spotCfg = spots.setActiveSpot(activeSpotId);
@@ -917,11 +1044,16 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
 
 function setActiveStage(nextStage) {
   if (nextStage === activeStage) return;
+  if (nextStage !== 'interior') {
+    activeInteriorContext = null;
+    interiors.hideAll();
+  }
   activeStage = nextStage;
   setHoverHintText(null);
   buildingRaycaster.clearHover();
   island.clearHover();
   spotRaycaster.clearHover();
+  interiorRaycaster.clearHover();
   syncHouseVisualsAndHUD();
 }
 
@@ -930,6 +1062,8 @@ function enterTerritory(territoryId) {
   const wasInSpecialUrl = Boolean(getSpotFromUrl() || getPulauFromUrl());
   activeTerritoryId = territory.id;
   activeSpotId = '';
+  activeInteriorContext = null;
+  interiors.hideAll();
   activeStage = 'building';
   if (wasInSpecialUrl) {
     const nextUrl = buildRouteUrl({
@@ -950,6 +1084,7 @@ function enterTerritory(territoryId) {
   setHoverHintText(null);
   island.clearHover();
   spotRaycaster.clearHover();
+  interiorRaycaster.clearHover();
   controls.resetPosition();
   syncHouseVisualsAndHUD();
   showToast(`Memasuki ${territory.emoji} ${territory.name} (${territory.direction})`, 'info');
@@ -1041,11 +1176,14 @@ function navigateToIsland(islandId = activeIslandId, { pushReturnHistory = false
 
   activeIslandId = nextIslandId;
   activeSpotId = '';
+  activeInteriorContext = null;
+  interiors.hideAll();
   activeStage = 'island';
   setHoverHintText(null);
   buildingRaycaster.clearHover();
   island.clearHover();
   spotRaycaster.clearHover();
+  interiorRaycaster.clearHover();
 
   island.setActiveIsland(nextIslandId);
   island.resetOrbit();
@@ -1072,6 +1210,10 @@ async function loadHouseFromUrl() {
   ]);
   featuredConfig = loadedFeatured;
   syncCircuitBreakerBanner();
+
+  activeInteriorContext = null;
+  interiors.hideAll();
+  interiorRaycaster.clearHover();
 
   const spotId = getSpotFromUrl();
   if (spotId) {
@@ -1110,7 +1252,7 @@ async function loadHouseFromUrl() {
   }
 
   activeSpotId = '';
-  if (activeStage === 'spot' || activeStage === 'island') {
+  if (activeStage === 'spot' || activeStage === 'island' || activeStage === 'interior') {
     activeStage = 'building';
   }
 
@@ -1188,11 +1330,14 @@ function navigateToSpot(spotId, { pushReturnHistory = true } = {}) {
   const nextUrl = buildRouteUrl({ spot: spotCfg.id });
   window.history.pushState({ spot: spotCfg.id, slug: '', demoTema: '' }, '', nextUrl);
   activeSpotId = spotCfg.id;
+  activeInteriorContext = null;
+  interiors.hideAll();
   activeStage = 'spot';
   setHoverHintText(null);
   buildingRaycaster.clearHover();
   island.clearHover();
   spotRaycaster.clearHover();
+  interiorRaycaster.clearHover();
 
   spots.setActiveSpot(spotCfg.id);
   spotControls.setZoneConfig(spotCfg.camera);
@@ -1209,10 +1354,13 @@ function navigateToHouseSlug(slug, { pushReturnHistory = false } = {}) {
   const nextUrl = buildRouteUrl({ slug: cleanSlug, demoTema: '' });
   window.history.pushState({ slug: cleanSlug, demoTema: '', spot: '' }, '', nextUrl);
   activeSpotId = '';
+  activeInteriorContext = null;
+  interiors.hideAll();
   activeTerritoryId = 'rumah';
   activeStage = 'building';
   setHoverHintText(null);
   spotRaycaster.clearHover();
+  interiorRaycaster.clearHover();
   controls.resetPosition();
   loadHouseFromUrl();
 }
@@ -1228,10 +1376,13 @@ function navigateToDemoTheme(themeId, { pushReturnHistory = true } = {}) {
   });
   window.history.pushState({ slug: '', demoTema: cleanTheme, spot: '' }, '', nextUrl);
   activeSpotId = '';
+  activeInteriorContext = null;
+  interiors.hideAll();
   activeTerritoryId = 'rumah';
   activeStage = 'building';
   setHoverHintText(null);
   spotRaycaster.clearHover();
+  interiorRaycaster.clearHover();
   controls.resetPosition();
   loadHouseFromUrl();
 
@@ -1239,7 +1390,178 @@ function navigateToDemoTheme(themeId, { pushReturnHistory = true } = {}) {
   showToast(`Memasuki ${cfg.emoji} ${cfg.demoName}`, 'info');
 }
 
+function openRoomRakModal(roomId, { initialTab = 'house' } = {}) {
+  const ownerMode = isCurrentUserOwner();
+  const privacy = getEffectiveRoomPrivacy(currentHouse, roomId);
+
+  // Pengunjung non-pemilik tidak boleh membuka kamar privat & 0 baca ke sub-koleksi privat
+  if (privacy === 'private' && !ownerMode) {
+    showToast(
+      '🔒 Kamar ini bersifat privat dan terkunci. Hanya pemilik rumah yang dapat membukanya.',
+      'info'
+    );
+    return;
+  }
+
+  openModalRak({
+    slotId: roomId,
+    house: currentHouse,
+    isOwner: ownerMode,
+    isRoom: true,
+    roomPrivacy: privacy,
+    initialTab,
+    featuredConfig,
+    isHybridDemoBoard: isHybridDemoSlot(roomId),
+    treasureStage1Card: buildStage1MapCardIfMatch(roomId),
+    onVisitFeaturedHouse(slug) {
+      navigateToHouseSlug(slug, { pushReturnHistory: true });
+    },
+    currentUser,
+    initialPersonalPins: getCachedUserPins(currentUser?.uid),
+    loadPersonalPins: () => loadUserPinsOnce(currentUser),
+    async loadPrivateLinks(targetRoomId) {
+      return fetchPrivateRoomLinks(currentHouse, targetRoomId, currentUser);
+    },
+    async onAddLink(targetSlotId, payload, { isPrivate } = {}) {
+      if (isPrivate) {
+        return addLinkToPrivateRoom(currentHouse, targetSlotId, payload, currentUser);
+      }
+      const updated = await addLinkToHouseSlot(currentHouse, targetSlotId, payload);
+      currentHouse = updated;
+      return updated;
+    },
+    async onDeleteLink(targetSlotId, linkKey, { isPrivate } = {}) {
+      if (isPrivate) {
+        return deleteLinkFromPrivateRoom(currentHouse, targetSlotId, linkKey, currentUser);
+      }
+      const updated = await deleteLinkFromHouseSlot(currentHouse, targetSlotId, linkKey);
+      currentHouse = updated;
+      return updated;
+    },
+    async onTogglePrivacy(targetRoomId, nextPrivacy) {
+      const result = await updateHouseRoomPrivacy(
+        currentHouse,
+        targetRoomId,
+        nextPrivacy,
+        currentUser
+      );
+      currentHouse = result.house;
+      updateRoomDoors(currentHouse.roomPrivacy, isCurrentUserOwner());
+      if (activeStage === 'interior' && activeInteriorContext?.templateId === 'interior-kamar') {
+        syncHouseVisualsAndHUD();
+      }
+      showToast(
+        nextPrivacy === 'private'
+          ? '🔒 Pintu kamar dikunci (Privat) & tautan dipindahkan ke brankas private_rooms.'
+          : '🔓 Pintu kamar dibuka untuk umum (Publik).',
+        'success'
+      );
+      return result;
+    },
+    async onAddPersonalPin(pinPayload) {
+      return addUserPersonalPin(currentUser, pinPayload);
+    },
+    async onDeletePersonalPin(pinId) {
+      return deleteUserPersonalPin(currentUser, pinId);
+    },
+  });
+}
+
+function enterRoomInterior(rawRoomId) {
+  const roomId = rawRoomId === 'kamar-privat' ? 'lantai2-privat' : rawRoomId;
+  const ownerMode = isCurrentUserOwner();
+  const privacy = getEffectiveRoomPrivacy(currentHouse, roomId);
+
+  if (privacy === 'private' && !ownerMode) {
+    showToast(
+      '🔒 Kamar ini bersifat privat dan terkunci. Hanya pemilik rumah yang dapat membukanya.',
+      'info'
+    );
+    return;
+  }
+
+  const roomDef = getRoomDefinition(roomId);
+  activeInteriorContext = {
+    templateId: 'interior-kamar',
+    roomId,
+    returnStage: 'building',
+    returnFloor: currentFloorLevel,
+  };
+  activeStage = 'interior';
+  setHoverHintText(null);
+  buildingRaycaster.clearHover();
+  island.clearHover();
+  spotRaycaster.clearHover();
+  interiorRaycaster.clearHover();
+
+  interiorControls.setZoneConfig(INTERIOR_TEMPLATES['interior-kamar'].camera);
+  interiorControls.resetPosition();
+  syncHouseVisualsAndHUD();
+  showToast(
+    `Memasuki ${privacy === 'private' ? '🔒' : '🛏️'} ${roomDef?.name || 'Kamar Tidur'} — klik Meja Belajar atau Lemari Memori.`,
+    'info'
+  );
+}
+
+function enterLandmarkInterior(landmark, islandCfg) {
+  if (!landmark) return;
+  const resolvedIsland = islandCfg || getActiveIslandConfig(activeIslandId);
+  const variant = landmark.interior?.variant || 'cinema';
+  const variantCfg = getCinemaVariantConfig(variant);
+
+  activeIslandId = resolvedIsland.id;
+  activeSpotId = '';
+  activeInteriorContext = {
+    templateId: 'interior-cinema',
+    variant: variantCfg.id,
+    islandId: resolvedIsland.id,
+    landmark,
+    islandCfg: resolvedIsland,
+    returnStage: 'island',
+  };
+  activeStage = 'interior';
+  setHoverHintText(null);
+  buildingRaycaster.clearHover();
+  island.clearHover();
+  spotRaycaster.clearHover();
+  interiorRaycaster.clearHover();
+
+  interiorControls.setZoneConfig(INTERIOR_TEMPLATES['interior-cinema'].camera);
+  interiorControls.resetPosition();
+  syncHouseVisualsAndHUD();
+  showToast(
+    `Memasuki ${landmark.emoji || variantCfg.emoji} ${landmark.name} — klik Layar Utama atau Papan Pin Samping.`,
+    'info'
+  );
+}
+
+function exitActiveInterior() {
+  const ctx = activeInteriorContext;
+  activeInteriorContext = null;
+  interiors.hideAll();
+  setHoverHintText(null);
+  interiorRaycaster.clearHover();
+
+  if (ctx?.returnStage === 'island') {
+    navigateToIsland(ctx.islandId || activeIslandId, { pushReturnHistory: false });
+    return;
+  }
+
+  const returnFloor = ctx?.returnFloor || 1;
+  activeStage = 'building';
+  syncHouseVisualsAndHUD();
+  if (returnFloor === 2 && controls.getFloorLevel() !== 2) {
+    controls.goToFloor(2);
+  }
+  showToast('↩️ Kembali ke rumah asal.', 'info');
+}
+
 function navigateReturnFromTheme() {
+  if (activeStage === 'interior') {
+    exitActiveInterior();
+    return;
+  }
+
   const previous = returnRouteStack.pop();
 
   if (previous?.stage === 'island') {
@@ -1357,6 +1679,18 @@ const spotControls = setupControls({
     if (activeStage === 'spot') syncViewModeUI(mode);
   },
   onUpdatePlayerPosition: spots.setPlayerPionPosition,
+});
+
+// 3c. Inisialisasi Kontrol Hybrid khusus Interior Modular 3D (Wide FOV 84°, WASD, Drag, Tap-to-Go, Mode Atas)
+const interiorControls = setupControls({
+  camera: interiors.camera,
+  domElement: renderer.domElement,
+  tapMarker: interiors.tapMarker,
+  isBlockedByUI: isInteriorInputBlocked,
+  onModeChange(mode) {
+    if (activeStage === 'interior') syncViewModeUI(mode);
+  },
+  onUpdatePlayerPosition: interiors.setPlayerPionPosition,
 });
 
 // 4. Inisialisasi Raycaster Bangunan (rak, gerbang, & 2 portal benda langit)
@@ -1486,76 +1820,11 @@ const buildingRaycaster = setupRaycaster({
     }
   },
   onSelectRoom(roomId) {
-    const ownerMode = isCurrentUserOwner();
-    const privacy = getEffectiveRoomPrivacy(currentHouse, roomId);
-
-    // Pengunjung non-pemilik tidak boleh membuka kamar privat & 0 baca ke sub-koleksi privat
-    if (privacy === 'private' && !ownerMode) {
-      showToast(
-        '🔒 Kamar ini bersifat privat dan terkunci. Hanya pemilik rumah yang dapat membukanya.',
-        'info'
-      );
+    if (roomId === 'lantai2-publik' || roomId === 'lantai2-privat' || roomId === 'kamar-privat') {
+      enterRoomInterior(roomId);
       return;
     }
-
-    openModalRak({
-      slotId: roomId,
-      house: currentHouse,
-      isOwner: ownerMode,
-      isRoom: true,
-      roomPrivacy: privacy,
-      featuredConfig,
-      isHybridDemoBoard: isHybridDemoSlot(roomId),
-      treasureStage1Card: buildStage1MapCardIfMatch(roomId),
-      onVisitFeaturedHouse(slug) {
-        navigateToHouseSlug(slug, { pushReturnHistory: true });
-      },
-      currentUser,
-      initialPersonalPins: getCachedUserPins(currentUser?.uid),
-      loadPersonalPins: () => loadUserPinsOnce(currentUser),
-      async loadPrivateLinks(targetRoomId) {
-        return fetchPrivateRoomLinks(currentHouse, targetRoomId, currentUser);
-      },
-      async onAddLink(targetSlotId, payload, { isPrivate } = {}) {
-        if (isPrivate) {
-          return addLinkToPrivateRoom(currentHouse, targetSlotId, payload, currentUser);
-        }
-        const updated = await addLinkToHouseSlot(currentHouse, targetSlotId, payload);
-        currentHouse = updated;
-        return updated;
-      },
-      async onDeleteLink(targetSlotId, linkKey, { isPrivate } = {}) {
-        if (isPrivate) {
-          return deleteLinkFromPrivateRoom(currentHouse, targetSlotId, linkKey, currentUser);
-        }
-        const updated = await deleteLinkFromHouseSlot(currentHouse, targetSlotId, linkKey);
-        currentHouse = updated;
-        return updated;
-      },
-      async onTogglePrivacy(targetRoomId, nextPrivacy) {
-        const result = await updateHouseRoomPrivacy(
-          currentHouse,
-          targetRoomId,
-          nextPrivacy,
-          currentUser
-        );
-        currentHouse = result.house;
-        updateRoomDoors(currentHouse.roomPrivacy, isCurrentUserOwner());
-        showToast(
-          nextPrivacy === 'private'
-            ? '🔒 Pintu kamar dikunci (Privat) & tautan dipindahkan ke brankas private_rooms.'
-            : '🔓 Pintu kamar dibuka untuk umum (Publik).',
-          'success'
-        );
-        return result;
-      },
-      async onAddPersonalPin(pinPayload) {
-        return addUserPersonalPin(currentUser, pinPayload);
-      },
-      async onDeletePersonalPin(pinId) {
-        return deleteUserPersonalPin(currentUser, pinId);
-      },
-    });
+    openRoomRakModal(roomId);
   },
   onTapFloor(point) {
     controls.moveTo(point);
@@ -1612,6 +1881,49 @@ const spotRaycaster = setupRaycaster({
   },
 });
 
+// 4c. Inisialisasi Raycaster khusus Interior Modular 3D (anti click-through 350ms via modal-rak + ghost guard)
+const interiorRaycaster = setupRaycaster({
+  camera: interiors.camera,
+  domElement: renderer.domElement,
+  interactiveObjects: interiors.interactiveObjects,
+  walkableObjects: interiors.walkableObjects,
+  obstacleObjects: interiors.obstacleObjects,
+  isBlockedByUI: isInteriorInputBlocked,
+  onSelectInteriorPrimary() {
+    if (!activeInteriorContext) return;
+    if (activeInteriorContext.templateId === 'interior-kamar') {
+      openRoomRakModal(activeInteriorContext.roomId, { initialTab: 'house' });
+    } else if (activeInteriorContext.templateId === 'interior-cinema') {
+      openIslandCollectionBoardModal(
+        activeInteriorContext.landmark,
+        activeInteriorContext.islandCfg,
+        { initialTab: 'house' }
+      );
+    }
+  },
+  onSelectInteriorPin() {
+    if (!activeInteriorContext) return;
+    if (activeInteriorContext.templateId === 'interior-kamar') {
+      openRoomRakModal(activeInteriorContext.roomId, { initialTab: 'pins' });
+    } else if (activeInteriorContext.templateId === 'interior-cinema') {
+      openIslandCollectionBoardModal(
+        activeInteriorContext.landmark,
+        activeInteriorContext.islandCfg,
+        { initialTab: 'pins' }
+      );
+    }
+  },
+  onSelectInteriorExit() {
+    exitActiveInterior();
+  },
+  onTapFloor(point) {
+    interiorControls.moveTo(point);
+  },
+  onHoverChange(label) {
+    setHoverHintText(label ? `Klik: ${label}` : null);
+  },
+});
+
 // 5. Inisialisasi Bar Autentikasi Opsional, Manajemen Rumah & Tombol Atur Tampilan
 const authBar = initAuthBar({
   container: authBarContainer,
@@ -1646,6 +1958,8 @@ const authBar = initAuthBar({
     currentHouse = createdHouse;
     demoThemeOverride = '';
     activeSpotId = '';
+    activeInteriorContext = null;
+    interiors.hideAll();
     activeTerritoryId = 'rumah';
     activeStage = 'building';
     const nextUrl = `${window.location.pathname}?rumah=${encodeURIComponent(createdHouse.slug)}`;
@@ -1677,6 +1991,8 @@ const authBar = initAuthBar({
         window.history.pushState({ slug: '', demoTema: '', spot: '' }, '', nextUrl);
         demoThemeOverride = '';
         activeSpotId = '';
+        activeInteriorContext = null;
+        interiors.hideAll();
         activeTerritoryId = 'rumah';
         activeStage = 'building';
         setHoverHintText(null);
@@ -1742,7 +2058,8 @@ const authBar = initAuthBar({
           !getSpotFromUrl() &&
           !getPulauFromUrl() &&
           activeStage !== 'spot' &&
-          activeStage !== 'island'
+          activeStage !== 'island' &&
+          activeStage !== 'interior'
         ) {
           loadHouseFromUrl();
         }
@@ -1755,6 +2072,8 @@ const authBar = initAuthBar({
         currentHouse = createdHouse;
         demoThemeOverride = '';
         activeSpotId = '';
+        activeInteriorContext = null;
+        interiors.hideAll();
         activeTerritoryId = 'rumah';
         activeStage = 'building';
         const nextUrl = `${window.location.pathname}?rumah=${encodeURIComponent(createdHouse.slug)}`;
@@ -1951,7 +2270,9 @@ returnThemeButton?.addEventListener('click', () => {
 });
 
 toggleViewButton?.addEventListener('click', () => {
-  if (activeStage === 'spot') {
+  if (activeStage === 'interior') {
+    interiorControls.toggleViewMode();
+  } else if (activeStage === 'spot') {
     spotControls.toggleViewMode();
   } else {
     controls.toggleViewMode();
@@ -1965,14 +2286,24 @@ floorDownButton?.addEventListener('click', () => {
 });
 
 buildingZoomInButton?.addEventListener('click', () => {
-  const fovState = activeStage === 'spot' ? spotControls.zoomIn() : controls.zoomIn();
+  const fovState =
+    activeStage === 'interior'
+      ? interiorControls.zoomIn()
+      : activeStage === 'spot'
+        ? spotControls.zoomIn()
+        : controls.zoomIn();
   if (fovState?.targetFov === fovState?.minFov) {
     showToast(`🔍 Zoom In maksimal (${fovState.targetFov}°).`, 'info');
   }
 });
 
 buildingZoomOutButton?.addEventListener('click', () => {
-  const fovState = activeStage === 'spot' ? spotControls.zoomOut() : controls.zoomOut();
+  const fovState =
+    activeStage === 'interior'
+      ? interiorControls.zoomOut()
+      : activeStage === 'spot'
+        ? spotControls.zoomOut()
+        : controls.zoomOut();
   if (fovState?.isMaxWide) {
     showToast(
       fovState.isIndoor
@@ -1984,7 +2315,9 @@ buildingZoomOutButton?.addEventListener('click', () => {
 });
 
 resetButton?.addEventListener('click', () => {
-  if (activeStage === 'spot') {
+  if (activeStage === 'interior') {
+    interiorControls.resetPosition();
+  } else if (activeStage === 'spot') {
     spotControls.resetPosition();
   } else {
     controls.resetPosition();
@@ -2023,6 +2356,10 @@ function animate() {
   if (activeStage === 'island') {
     island.update(elapsed, delta);
     renderer.render(island.scene, island.camera);
+  } else if (activeStage === 'interior') {
+    interiorControls.update(delta);
+    interiors.update(elapsed, delta);
+    renderer.render(interiors.scene, interiors.camera);
   } else if (activeStage === 'spot') {
     spotControls.update(delta);
     spots.update(elapsed, delta);

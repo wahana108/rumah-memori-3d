@@ -125,7 +125,7 @@ export function setupControls({
   }
 
   function isCameraIndoors() {
-    if (customZoneConfig) return false;
+    if (customZoneConfig) return Boolean(customZoneConfig.isIndoor);
     if (navigationMode === 'basement' || floorLevel === 2) return true;
     const { x, z } = camera.position;
     return x > -6.1 && x < 6.1 && z > -9.5 && z < 0.25;

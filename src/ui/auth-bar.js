@@ -875,8 +875,8 @@ export function initAuthBar({
 
     if (!isFirebaseConfigured()) {
       container.innerHTML = `
-        <div class="hud-glass rounded-xl border border-amber-300/35 px-2.5 py-1.5 text-[11px] font-medium text-amber-100 shadow-md shadow-slate-950/20 sm:px-3 sm:py-2">
-          Firebase (.env) belum diisi • Mode Demo
+        <div class="hud-glass max-w-full truncate rounded-xl border border-amber-300/35 px-2.5 py-1.5 text-[11px] font-medium text-amber-100 shadow-md shadow-slate-950/20 sm:px-3 sm:py-2">
+          Mode Demo
         </div>
       `;
       return;
@@ -888,10 +888,10 @@ export function initAuthBar({
           id="btn-login-google"
           type="button"
           ${isBusy ? 'disabled' : ''}
-          class="hud-glass flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-white/20 px-2.5 py-1.5 text-xs font-semibold text-white shadow-md shadow-slate-950/20 transition hover:border-emerald-300/60 hover:bg-slate-900/65 active:scale-95 disabled:opacity-60 sm:min-h-10 sm:gap-2 sm:px-3.5 sm:py-2"
+          class="hud-glass hud-auth-btn flex min-h-9 max-w-full cursor-pointer items-center gap-1.5 rounded-xl border border-white/20 px-2.5 py-1.5 text-xs font-semibold text-white shadow-md shadow-slate-950/20 transition hover:border-emerald-300/60 hover:bg-slate-900/65 active:scale-95 disabled:opacity-60 sm:min-h-10 sm:gap-2 sm:px-3.5 sm:py-2"
         >
           <span class="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white text-[11px] font-bold text-slate-900">G</span>
-          <span>${isBusy ? 'Memproses...' : 'Login Google'}</span>
+          <span class="truncate">${isBusy ? 'Memproses...' : 'Login Google'}</span>
         </button>
       `;
 
@@ -934,14 +934,14 @@ export function initAuthBar({
 
     const tierMiniBadge =
       tier.id !== 'default'
-        ? `<span class="rounded-full border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider ${tier.badgeClass}">${escapeHtml(tier.label)}</span>`
+        ? `<span class="hud-auth-secondary shrink-0 rounded-full border px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider ${tier.badgeClass}">${escapeHtml(tier.label)}</span>`
         : '';
 
     container.innerHTML = `
-      <div class="hud-glass flex flex-wrap items-center justify-end gap-1.5 rounded-2xl border border-white/15 p-1.5 shadow-lg shadow-slate-950/20">
-        <div class="flex items-center gap-1.5 px-1.5 py-1 sm:gap-2 sm:px-2">
+      <div class="hud-glass hud-auth-panel flex max-w-full flex-wrap items-center justify-end gap-1 rounded-xl border border-white/15 p-1 shadow-lg shadow-slate-950/20 sm:gap-1.5 sm:rounded-2xl sm:p-1.5">
+        <div class="flex min-w-0 max-w-full items-center gap-1.5 px-1 py-0.5 sm:gap-2 sm:px-2 sm:py-1">
           ${avatarHtml}
-          <span class="max-w-20 truncate text-xs font-semibold text-white sm:max-w-28">
+          <span class="hud-auth-name max-w-[18vw] truncate text-[11px] font-semibold text-white sm:max-w-28 sm:text-xs">
             ${escapeHtml(getShortName(currentUser.displayName))}
           </span>
           ${tierMiniBadge}
@@ -951,9 +951,9 @@ export function initAuthBar({
           id="btn-open-my-houses"
           type="button"
           title="Lihat daftar rumah milik Anda (${userHouses.length}/${tier.maxHouses}) & buat rumah baru"
-          class="cursor-pointer rounded-lg border border-emerald-300/45 bg-emerald-500/20 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-100 transition hover:bg-emerald-500/30 active:scale-95"
+          class="hud-auth-btn shrink-0 cursor-pointer rounded-lg border border-emerald-300/45 bg-emerald-500/20 px-2 py-1 text-[11px] font-semibold text-emerald-100 transition hover:bg-emerald-500/30 active:scale-95 sm:px-2.5 sm:py-1.5"
         >
-          🏡 Rumah Saya${userHouses.length > 0 ? ` (${userHouses.length})` : ''}
+          🏡 <span class="hud-auth-btn-text">Rumah Saya</span>${userHouses.length > 0 ? ` (${userHouses.length})` : ''}
         </button>
 
         ${
@@ -962,9 +962,9 @@ export function initAuthBar({
                 id="btn-open-admin-panel"
                 type="button"
                 title="Buka Panel Parameter Admin (Tier, Buat Rumah Cepat & Circuit Breaker)"
-                class="cursor-pointer rounded-lg border border-amber-300/60 bg-amber-500/25 px-2.5 py-1.5 text-[11px] font-bold text-amber-100 transition hover:bg-amber-500/35 active:scale-95"
+                class="hud-auth-btn shrink-0 cursor-pointer rounded-lg border border-amber-300/60 bg-amber-500/25 px-2 py-1 text-[11px] font-bold text-amber-100 transition hover:bg-amber-500/35 active:scale-95 sm:px-2.5 sm:py-1.5"
               >
-                ⚙ Panel Admin
+                ⚙ <span class="hud-auth-btn-text">Admin</span>
               </button>`
             : ''
         }
@@ -974,9 +974,9 @@ export function initAuthBar({
             ? `<button
                 id="btn-create-house"
                 type="button"
-                class="cursor-pointer rounded-lg bg-emerald-500/90 px-2.5 py-1.5 text-[11px] font-bold text-slate-950 transition hover:bg-emerald-400 active:scale-95"
+                class="hud-auth-btn shrink-0 cursor-pointer rounded-lg bg-emerald-500/90 px-2 py-1 text-[11px] font-bold text-slate-950 transition hover:bg-emerald-400 active:scale-95 sm:px-2.5 sm:py-1.5"
               >
-                + Buat Rumah
+                + Buat
               </button>`
             : ''
         }
@@ -987,9 +987,9 @@ export function initAuthBar({
                 id="btn-open-tema"
                 type="button"
                 title="Ubah nama, tema lingkungan, emblem emoji, warna tembok & portal horizon"
-                class="cursor-pointer rounded-lg border border-amber-300/45 bg-amber-500/20 px-2.5 py-1.5 text-[11px] font-semibold text-amber-100 transition hover:bg-amber-500/30 active:scale-95"
+                class="hud-auth-btn shrink-0 cursor-pointer rounded-lg border border-amber-300/45 bg-amber-500/20 px-2 py-1 text-[11px] font-semibold text-amber-100 transition hover:bg-amber-500/30 active:scale-95 sm:px-2.5 sm:py-1.5"
               >
-                🎨 Atur Tampilan
+                🎨 <span class="hud-auth-btn-text">Tampilan</span>
               </button>`
             : ''
         }
@@ -1000,7 +1000,7 @@ export function initAuthBar({
                 id="btn-copy-house-link"
                 type="button"
                 title="Salin URL rumah: /?rumah=${escapeHtml(activeCopyHouse.slug)}"
-                class="cursor-pointer rounded-lg border border-sky-300/45 bg-sky-500/20 px-2.5 py-1.5 text-[11px] font-semibold text-sky-100 transition hover:bg-sky-500/30 active:scale-95"
+                class="hud-auth-btn hud-auth-secondary shrink-0 cursor-pointer rounded-lg border border-sky-300/45 bg-sky-500/20 px-2 py-1 text-[11px] font-semibold text-sky-100 transition hover:bg-sky-500/30 active:scale-95 sm:px-2.5 sm:py-1.5"
               >
                 Salin Link
               </button>`
@@ -1010,7 +1010,7 @@ export function initAuthBar({
         <button
           id="btn-logout"
           type="button"
-          class="cursor-pointer rounded-lg border border-white/15 bg-slate-900/45 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:bg-slate-800/75 hover:text-white active:scale-95"
+          class="hud-auth-btn shrink-0 cursor-pointer rounded-lg border border-white/15 bg-slate-900/45 px-2 py-1 text-[11px] font-semibold text-slate-200 transition hover:bg-slate-800/75 hover:text-white active:scale-95 sm:px-2.5 sm:py-1.5"
         >
           Logout
         </button>

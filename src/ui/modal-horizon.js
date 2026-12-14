@@ -148,6 +148,12 @@ export function openModalHorizon({
           ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
           : 'border-slate-700 bg-slate-800/80 text-slate-200';
 
+    const isRoadPortal = portalId === 'ujung-jalan-portal';
+    const roadWinner =
+      isRoadPortal && isActiveFeaturedWinner(featuredConfig)
+        ? featuredConfig.winner
+        : null;
+
     let primarySection = '';
 
     if (hasDestination) {
@@ -182,6 +188,44 @@ export function openModalHorizon({
                   <span>✨</span>
                   <span>Atau Coba ${escapeHtml(meta.demoButtonLabel)}</span>
                 </button>`
+              : ''
+          }
+          ${
+            isRoadPortal
+              ? `<div class="flex flex-col gap-2 pt-1">
+                  ${
+                    roadWinner
+                      ? `<button
+                          id="btn-horizon-visit-winner"
+                          type="button"
+                          data-winner-slug="${escapeHtml(roadWinner.houseSlug)}"
+                          class="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-amber-400/55 bg-amber-500/15 px-3.5 py-2 text-xs font-bold text-amber-100 transition hover:bg-amber-500/25 active:scale-[0.99]"
+                        >
+                          <span>🏆</span>
+                          <span class="truncate">Juara Siklus: ${escapeHtml(roadWinner.houseName || roadWinner.houseSlug)}</span>
+                        </button>`
+                      : ''
+                  }
+                  <div class="grid grid-cols-2 gap-1.5">
+                    <button
+                      id="btn-horizon-random-house"
+                      type="button"
+                      ${isPickingRandom ? 'disabled' : ''}
+                      class="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-emerald-400/45 bg-emerald-500/15 px-3 py-2 text-[11px] font-semibold text-emerald-100 transition hover:bg-emerald-500/25 active:scale-95 disabled:opacity-60"
+                    >
+                      <span>🎲</span>
+                      <span>${isPickingRandom ? 'Mencari...' : 'Rumah Acak'}</span>
+                    </button>
+                    <button
+                      id="btn-horizon-open-jelajah"
+                      type="button"
+                      class="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-sky-400/50 bg-sky-500/15 px-3 py-2 text-[11px] font-semibold text-sky-200 transition hover:bg-sky-500/25 active:scale-95"
+                    >
+                      <span>🌐</span>
+                      <span>Jelajah Publik</span>
+                    </button>
+                  </div>
+                </div>`
               : ''
           }
         </div>`;
@@ -225,11 +269,6 @@ export function openModalHorizon({
           }
         </div>`;
     } else {
-      const roadWinner =
-        portalId === 'ujung-jalan-portal' && isActiveFeaturedWinner(featuredConfig)
-          ? featuredConfig.winner
-          : null;
-
       primarySection = roadWinner
         ? `
         <div class="space-y-3 rounded-2xl border border-amber-400/45 bg-gradient-to-br from-amber-500/15 via-slate-800/70 to-slate-900/80 p-4 text-center">
@@ -322,23 +361,11 @@ export function openModalHorizon({
         : '';
 
     const extraRoadShortcuts =
-      portalId === 'ujung-jalan-portal'
+      isRoadPortal
         ? `
           <div class="space-y-2 rounded-xl border border-slate-800 bg-slate-950/50 p-3">
             <div class="flex items-center justify-between gap-2">
               <span class="text-[11px] font-semibold text-slate-300">Eksplorasi Cepat Demo Tema Lain</span>
-              ${
-                hasDestination
-                  ? `<button
-                      id="btn-horizon-random-house"
-                      type="button"
-                      ${isPickingRandom ? 'disabled' : ''}
-                      class="cursor-pointer rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1 text-[10px] font-semibold text-emerald-200 hover:bg-emerald-500/25"
-                    >
-                      🎲 Rumah Acak
-                    </button>`
-                  : ''
-              }
             </div>
             <div class="grid grid-cols-2 gap-1.5">
               <button
@@ -361,6 +388,10 @@ export function openModalHorizon({
           </div>`
         : '';
 
+    const ownerFormToggleLabel = isRoadPortal
+      ? 'Atur Portal Next House'
+      : 'Atur Tautan Portal';
+
     const ownerFormMarkup = isOwner
       ? `
       <section class="rounded-2xl border border-slate-700/80 bg-slate-950/60 overflow-hidden">
@@ -373,7 +404,7 @@ export function openModalHorizon({
         >
           <span class="flex items-center gap-2 text-xs font-bold text-sky-300">
             <span aria-hidden="true">⚙</span>
-            <span>Atur Tautan Portal</span>
+            <span>${ownerFormToggleLabel}</span>
           </span>
           <span class="flex items-center gap-2 text-[10px] text-slate-400">
             <span class="hidden sm:inline">${
@@ -432,7 +463,7 @@ export function openModalHorizon({
       : '';
 
     dialog.innerHTML = `
-      <div class="modal-landscape-shell flex max-h-[90dvh] flex-col">
+      <div class="modal-landscape-shell flex max-h-[90dvh] flex-col overflow-hidden">
         <header class="modal-landscape-header flex shrink-0 items-start justify-between gap-4 border-b border-slate-800 px-5 py-4">
           <div class="min-w-0 space-y-1">
             <div class="flex flex-wrap items-center gap-1.5">
@@ -463,7 +494,7 @@ export function openModalHorizon({
 
         <div
           data-horizon-body
-          class="modal-landscape-body modal-scroll-body min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-4${performance.now() < guardUntil ? ' pointer-events-none' : ''}"
+          class="modal-landscape-body modal-scroll-body flex-1 min-h-0 space-y-3 overflow-y-auto overscroll-contain px-5 py-4${performance.now() < guardUntil ? ' pointer-events-none' : ''}"
         >
           ${primarySection}
           ${extraDiveSpotShortcut}
@@ -791,12 +822,12 @@ export function openModalSpotTheme({
               ↻ Segarkan
             </button>
           </div>
-          <ul class="max-h-48 space-y-2 overflow-y-auto pr-0.5">${itemsMarkup}</ul>
+          <ul class="space-y-2 pr-0.5">${itemsMarkup}</ul>
         </div>`;
     }
 
     dialog.innerHTML = `
-      <div class="modal-landscape-shell flex max-h-[90dvh] flex-col">
+      <div class="modal-landscape-shell flex max-h-[90dvh] flex-col overflow-hidden">
         <header class="modal-landscape-header flex shrink-0 items-start justify-between gap-4 border-b border-slate-800 px-5 py-4">
           <div class="min-w-0 space-y-1">
             <div class="flex flex-wrap items-center gap-1.5">
@@ -826,7 +857,7 @@ export function openModalSpotTheme({
 
         <div
           data-horizon-body
-          class="modal-landscape-body modal-scroll-body min-h-0 flex-1 space-y-3.5 overflow-y-auto px-5 py-4${performance.now() < guardUntil ? ' pointer-events-none' : ''}"
+          class="modal-landscape-body modal-scroll-body flex-1 min-h-0 space-y-3.5 overflow-y-auto overscroll-contain px-5 py-4${performance.now() < guardUntil ? ' pointer-events-none' : ''}"
         >
           <!-- Aksi Cepat: Demo Tema (0 DB) & Rumah Acak Bertema Sama -->
           <div class="space-y-2 rounded-2xl border border-slate-700/80 bg-slate-800/55 p-3.5">

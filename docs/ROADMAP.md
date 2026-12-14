@@ -19,33 +19,30 @@ Dokumen ini mencatat tahapan pengembangan **Rumah Memori 3D** secara kronologis 
 - **v1.5c (`feat/v1.5c-circuit-breaker` — Selesai):** Global Circuit Breaker 80% (`system_config/limits` server + client dengan pengecualian penuh Admin, penjaga *runaway* lokal, dan banner HUD), kontrol parameter budget/darurat di Panel Admin, Jejak Publik FIFO (`public_footprints/{boardId}`, *lazy-load* maks. 15 catatan, 2x/hari non-admin, moderasi Admin/pemilik), serta aturan server utuh pada `firestore.rules`.
 - **v1.5.1 (`feat/v1.5.1-mobile-ux-treasure-3d` — Selesai):** Penyempurnaan tata letak modal HP mendatar (*landscape*) & form portal terlipat, Wide FOV Zoom Out dalam ruangan hingga `84°`, wujud 3D fisik **🗺 Gulungan Peta** Tahap 1, variasi titik jangkar menengah + hitbox ramah jari, serta ilustrasi SVG inline & kontrol ukuran huruf `A−` / `A+` pada Jurnal Petunjuk.
 - **v1.5.2 (`feat/v1.5.2-ccl-iframe-admin-winner` — Selesai):** Pemutar Iframe CCL responsif + Layar Penuh (`modal-ccl-embed.js`, pengosongan `iframe.src = 'about:blank'` saat tutup), fallback default Slot #1 ke E-Book Visi Neural Map, katalog & domain embed CCL dinamis (`system_config/ccl_catalog`, maks. 1× baca/sesi, Tab Admin **🎮 Katalog & Embed CCL**, pemilih terlipat di Rak/Pin), strip Banner Juara Siklus global di semua papan tanpa duplikasi, serta perluasan `firestore.rules`.
+- **v1.6a (`feat/v1.6a-nusantara-4-islands` — Selesai):** Perbaikan tata letak vertikal penuh kartu Slot #1 Panduan di desktop, registrasi modular 4 Pulau Aktif Nusantara (`bali`, `jawa`, `kalimantan`, `sulawesi`, maks. 4 konsep/landmark per pulau) + 4 pulau cadangan, mesin Peta Pulau 3D dinamis lintas-pulau (`?pulau=<id>`), pembaruan Peta Nusantara 2D SVG interaktif & rute petunjuk perburuan — murni sisi klien tanpa perubahan `firestore.rules` dan 0 Read/Write Firestore tambahan.
 
 ---
 
-## Fase v1.6a (Sekarang — Restrukturisasi Peta Nusantara: Maks. 4 Konsep/Pulau & Fix Layout Slot #1 Desktop)
-**Branch:** `feat/v1.6a-nusantara-4-islands`
-**Fokus:** Penataan struktur 4 Pulau Aktif Nusantara (maks. 4 konsep/landmark per pulau), mesin Peta Pulau 3D dinamis lintas-pulau (`?pulau=<id>`), pembaruan Peta Nusantara 2D SVG, serta perbaikan tata letak kartu Slot #1 Panduan di desktop — murni sisi klien (tanpa perubahan `firestore.rules` dan 0 Read/Write Firestore tambahan).
+## Fase v1.6b (Sekarang — Interior Modular 3D + Fix Scroll Portal "Next House" & HUD Anti-Tumpang-Tindih di HP)
+**Branch:** `feat/v1.6b-modular-interiors-hud-fix`
+**Fokus:** Penambahan mesin *scene* interior modular 3D ringan (tanpa `.glb`, 0 beban FPS saat di luar ruangan) serta perbaikan menyeluruh modal portal di HP mendatar dan HUD atas/bawah anti-tumpang-tindih di semua ukuran layar HP — murni sisi klien (tanpa perubahan `firestore.rules` dan 0 Read/Write Firestore tambahan).
 
-1. **Perbaikan Layout Kartu Slot #1 Panduan (`modal-rak.js`):**
-   - Susunan kontainer utama vertikal penuh (`flex flex-col gap-3`) di semua ukuran layar agar badge, judul, dan deskripsi melebar 100% penuh di atas, diikuti deretan tombol aksi horizontal fleksibel di bawah.
-2. **Registrasi Modular 4 Pulau Aktif (`src/config/islands.js` & `src/config/territories.js`):**
-   - **Pulau Bali (Fondasi & Keseharian):** Rumah Utama, Sekolah, Balai Latihan & Meditasi, Pasar Ekosistem.
-   - **Pulau Jawa & Perairan (Samudra & Kedalaman):** Perahu Laut, Tabung Bawah Air, Spot Dermaga, Spot Kapal Selam.
-   - **Pulau Kalimantan (Langit, Pegunungan & Bioskop):** Balon Angkasa, Lorong Gua / Basement, Gedung Cinema / Teater, Spot Airship.
-   - **Pulau Sulawesi (Arena Bermain & Bengkel):** Taman Lentera / Bermain, Hanggar Arcade Angkasa, Bengkel & Garasi, Pelabuhan Nusantara.
-   - 4 Pulau Cadangan (**Sumatra**, **Nusa Tenggara**, **Maluku**, **Papua**) tetap tercatat sebagai **"Wilayah Belum Dipetakan — Cadangan Ekspansi"**.
-   - Landmark koleksi baru (`balai-latihan`, `cinema`, `taman-lentera`, `hanggar-arcade`, `bengkel`) terhubung dinamis dengan filter kategori Katalog CCL Admin (`getCachedCclCatalog()`, 0 Read tambahan) + dukungan **📌 Pin Pribadi Saya** (`houseSlug: 'pulau-<id>'`, `slotId: '<landmarkId>'`).
-3. **Mesin Peta Pulau 3D Dinamis Lintas Pulau (`src/engine/island-scene.js`, `src/main.js`, `index.html`):**
-   - Mendukung `?pulau=bali|jawa|kalimantan|sulawesi` dengan palet daratan, langit, kabut, orientasi pulau khas, serta tepat 4 landmark 3D interaktif per pulau dan isolasi atmosfer penuh lintas-pulau, rumah, dan spot.
-4. **Pembaruan Peta Nusantara 2D SVG & Petunjuk Perburuan (`src/ui/modal-nusantara.js`, `src/config/treasure-engine.js`):**
-   - 4 pulau aktif menyala interaktif di SVG lengkap dengan tombol **🏝 Masuk Peta 3D [Nama Pulau]** dan 4 pintasan langsung ke konsepnya, serta penyelarasan rute Spot Persinggahan di petunjuk perburuan.
+1. **Fix Total Modal Portal "Next House" & Semua Portal di HP Mendatar (`src/ui/modal-horizon.js`, `src/style.css`):**
+   - Form pengaturan portal milik pemilik (*⚙ Atur Portal Next House*, dll.) terlipat (*collapsed*) secara default dan ditempatkan di bawah daftar tujuan utama (*Juara Siklus*, *Jelajah Publik*, *Rumah Acak*, *Portal Terhubung*).
+   - Kontainer modal memakai `max-h-[90dvh] flex flex-col overflow-hidden` dengan badan konten `flex-1 min-h-0 overflow-y-auto overscroll-contain` untuk kelancaran gulir di layar HP mendatar (*landscape*).
+2. **Fix HUD Anti-Tumpang-Tindih di Semua Ukuran HP Portrait & Landscape (`index.html`, `src/style.css`, `src/main.js`):**
+   - HUD Atas dalam satu baris `flex` terpadu (`inset-x-0 top-0`) dengan `min-w-0 flex-1 truncate` pada badge lokasi/rumah serta `shrink-0 max-w-[44vw]` pada area login/akun agar tidak pernah saling menindih.
+   - HUD Bawah dalam satu kontainer `flex` terpadu (`inset-x-0 bottom-0`) dengan skala tombol adaptif untuk layar sempit (`≤420px`) & pendek (`≤500px`) sehingga kontrol zoom `+`/`−`, Reset, Mode Atas, dan Mode Fokus tidak pernah bertumpuk.
+3. **Mesin Interior Modular 3D (`src/engine/interiors.js`):**
+   - **Template `interior-kamar` (Kamar Tidur & Meja Belajar):** Dinding berbingkai, jendela cahaya lembut, tempat tidur low-poly, **Meja Belajar** (buka `modal-rak.js` slot kamar asal), **Lemari Memori** (buka tab **📌 Pin Pribadi Saya**), dan **Pintu Keluar** kembali ke Rumah asal.
+   - **Template `interior-cinema` (Ruang Cinema & Arcade Modular):** Mendukung varian `cinema` (Gedung Cinema), `arcade` (Hanggar Arcade Angkasa), dan `lentera` (Taman Lentera) dengan **Layar/Konsol Utama** (koleksi CCL + `▶ Buka di Sini`), **Papan Pin Samping**, dan **Pintu Keluar** kembali ke Peta 3D Pulau asal.
+4. **Integrasi Stage Interior, Wide FOV 84°, & Isolasi Atmosfer (`src/main.js`, `src/engine/controls.js`, `src/engine/raycaster.js`, `src/config/islands.js`):**
+   - Pintu Kamar Publik (`lantai2-publik`) & Kamar Privat (`kamar-privat`, proteksi pemilik tetap utuh) masuk ke `interior-kamar`; landmark Gedung Cinema, Hanggar Arcade Angkasa, dan Taman Lentera masuk ke `interior-cinema`.
+   - Dukungan penuh kontrol interior Wide FOV `84°`, anti click-through 350ms, tombol Kembali/Fokus/Fullscreen/Reset, serta isolasi penuh langit, kabut, dan pencahayaan antar stage **Rumah ↔ Interior ↔ Pulau ↔ Spot**.
 
 ---
 
 ## Tahapan Ekspansi Berikutnya
-
-### Fase v1.6b — Interior Modular 3D
-- Menambahkan ruang interior modular 3D baru: **Kamar Tidur & Meja Belajar** serta **Ruang Cinema/Arcade** lengkap dengan jangkar memori interaktif.
 
 ### Fase v1.7 — Variasi Bentuk Bangunan & Tantangan Mini-Game CCL
 - Variasi bentuk bangunan spesifik per tema (**Sekolah**, **Pasar**, **Cinema**, **Taman Bermain**, **Bengkel**).

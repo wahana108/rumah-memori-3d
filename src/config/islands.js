@@ -303,6 +303,7 @@ export const ISLANDS_CONFIG = Object.freeze({
         modelKind: 'cinema',
         quadrantPos: QUADRANTS.SE,
         action: Object.freeze({ type: 'collection-board', boardId: 'cinema' }),
+        interior: Object.freeze({ templateId: 'interior-cinema', variant: 'cinema' }),
         boardAccentClass: 'bg-rose-500/15 text-rose-200 border-rose-400/35',
         cclCategories: Object.freeze(['Video', 'Playlist']),
         fallbackLinks: Object.freeze([
@@ -385,6 +386,7 @@ export const ISLANDS_CONFIG = Object.freeze({
         modelKind: 'lentera',
         quadrantPos: QUADRANTS.NW,
         action: Object.freeze({ type: 'collection-board', boardId: 'taman-lentera' }),
+        interior: Object.freeze({ templateId: 'interior-cinema', variant: 'lentera' }),
         boardAccentClass: 'bg-amber-500/15 text-amber-200 border-amber-400/35',
         cclCategories: Object.freeze(['Lantern']),
         fallbackLinks: Object.freeze([
@@ -410,6 +412,7 @@ export const ISLANDS_CONFIG = Object.freeze({
         modelKind: 'arcade',
         quadrantPos: QUADRANTS.NE,
         action: Object.freeze({ type: 'collection-board', boardId: 'hanggar-arcade' }),
+        interior: Object.freeze({ templateId: 'interior-cinema', variant: 'arcade' }),
         boardAccentClass: 'bg-purple-500/15 text-purple-200 border-purple-400/35',
         cclCategories: Object.freeze(['Game', 'Karang', 'Konsep Baru']),
         fallbackLinks: Object.freeze([

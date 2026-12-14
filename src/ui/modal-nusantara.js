@@ -553,15 +553,17 @@ export function openModalNusantara({
                     activeThemeId === landmark.action.themeId;
                   const isHighlighted = isSpotActive || isThemeActive;
                   const actionHint =
-                    landmark.action?.type === 'spot'
-                      ? 'Masuk Spot 3D'
-                      : landmark.action?.type === 'theme-picker'
-                        ? 'Pilih Rumah / Demo'
-                        : landmark.action?.type === 'collection-board'
-                          ? 'Buka Koleksi'
-                          : landmark.action?.type === 'nusantara-port'
-                            ? 'Ke Spot Dermaga'
-                            : 'Masuk Wilayah';
+                    landmark.interior?.templateId
+                      ? 'Masuk Interior 3D'
+                      : landmark.action?.type === 'spot'
+                        ? 'Masuk Spot 3D'
+                        : landmark.action?.type === 'theme-picker'
+                          ? 'Pilih Rumah / Demo'
+                          : landmark.action?.type === 'collection-board'
+                            ? 'Buka Koleksi'
+                            : landmark.action?.type === 'nusantara-port'
+                              ? 'Ke Spot Dermaga'
+                              : 'Masuk Wilayah';
 
                   return `
                     <button
