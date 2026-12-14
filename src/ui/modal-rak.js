@@ -19,18 +19,26 @@ import {
 } from '../config/limits.js';
 import { PLATFORM_HELP_SLOT } from '../config/demo-data.js';
 import {
+  MAX_PUBLIC_BOARD_LINKS,
+  MAX_PUBLIC_BOARD_NOTE_LENGTH,
+  MAX_PUBLIC_BOARD_TITLE_LENGTH,
   getCachedCclCatalog,
   getCachedFeaturedConfig,
   getCachedPublicFootprints,
   getDailyFootprintSendCount,
   isActiveFeaturedWinner,
   sanitizeSlug,
+  validateHttpsUrl,
   validateLinkInput,
   validatePersonalPinInput,
   verifyLinkWithServer,
 } from '../config/rumah-store.js';
 import { getSlotMetaById, getTerritoryConfig } from '../config/territories.js';
-import { extractYouTubeVideoId, openModalYoutube } from './modal-youtube.js';
+import {
+  extractYouTubeVideoId,
+  isYouTubeChannelUrl,
+  openModalYoutube,
+} from './modal-youtube.js';
 import { isAllowedCclEmbedUrl, openModalCclEmbed } from './modal-ccl-embed.js';
 
 const OPEN_CLICK_GUARD_MS = 350;
@@ -152,6 +160,7 @@ export function openModalRak({
   loadFootprints = null,
   onAddFootprint = null,
   onDeleteFootprint = null,
+  facilityBoard = null,
   currentUser = null,
   initialPersonalPins = [],
   loadPrivateLinks = null,
@@ -164,7 +173,19 @@ export function openModalRak({
 }) {
   const dialog = ensureDialog();
   const showFootprintsTab = Boolean(footprintBoardId && loadFootprints);
+  const canAdminEditFacility = Boolean(
+    facilityBoard?.isAdmin &&
+      facilityBoard?.boardKey &&
+      typeof facilityBoard?.onSaveLinks === 'function'
+  );
   let activeHouse = house;
+  let facilityCustomized = Boolean(facilityBoard?.isCustomized);
+  let isAdminFacilityFormOpen = false;
+  let editingFacilityIdx = -1;
+  let facilityDraftTitle = '';
+  let facilityDraftUrl = '';
+  let facilityDraftNote = '';
+  let isSavingFacility = false;
   let activeTab =
     initialTab === 'pins'
       ? 'pins'
@@ -251,9 +272,11 @@ export function openModalRak({
     const isPrivateMode = isRoom && activePrivacy === 'private';
 
     const rawLinks = getActiveLinks();
-    const maxVisibleLinks = isCollectionBoard ? 24 : LIMITS.maxLinksPerSlot;
+    const maxVisibleLinks =
+      isCollectionBoard || canAdminEditFacility ? MAX_PUBLIC_BOARD_LINKS : LIMITS.maxLinksPerSlot;
     const visibleLinks = rawLinks.slice(0, maxVisibleLinks);
     const isQuotaFull = visibleLinks.length >= LIMITS.maxLinksPerSlot;
+    const isFacilityQuotaFull = visibleLinks.length >= MAX_PUBLIC_BOARD_LINKS;
 
     const slotPins = getSlotPersonalPins();
     const totalPinsCount = allPersonalPins.length;
@@ -343,18 +366,24 @@ export function openModalRak({
         const safeHref = getSafeHref(item.url) || '#';
         const safeThumb = getSafeImageUrl(item.imageUrl);
         const ytVideoId = safeHref !== '#' ? extractYouTubeVideoId(safeHref) : null;
-        const isCclLink = Boolean(safeHref !== '#' && !ytVideoId && isAllowedCclEmbedUrl(safeHref));
+        const isYtChannel = Boolean(safeHref !== '#' && !ytVideoId && isYouTubeChannelUrl(safeHref));
+        const isCclLink = Boolean(
+          safeHref !== '#' && !ytVideoId && !isYtChannel && isAllowedCclEmbedUrl(safeHref)
+        );
         const categoryBadge = item.category
           ? `<span class="inline-block rounded-md border border-slate-600/80 bg-slate-900/80 px-2 py-0.5 text-[11px] font-medium text-emerald-300">${escapeHtml(item.category)}</span>`
           : '';
         const ytBadge = ytVideoId
           ? '<span class="inline-block rounded-md border border-rose-400/45 bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">▶ YouTube</span>'
-          : '';
+          : isYtChannel
+            ? '<span class="inline-block rounded-md border border-rose-400/45 bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">▶ Channel YouTube</span>'
+            : '';
         const cclBadge = isCclLink
           ? '<span class="inline-block rounded-md border border-sky-400/45 bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-bold text-sky-200">🎮 CCL</span>'
           : '';
-        const descMarkup = item.description
-          ? `<p class="text-xs leading-relaxed text-slate-300">${escapeHtml(item.description)}</p>`
+        const descText = item.description || item.note || '';
+        const descMarkup = descText
+          ? `<p class="text-xs leading-relaxed text-slate-300">${escapeHtml(descText)}</p>`
           : `<p class="truncate font-mono text-[11px] text-slate-400">${escapeHtml(item.url)}</p>`;
         const thumbMarkup = safeThumb
           ? `<div class="h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-slate-700/80 bg-slate-900/90" data-thumb-wrap>
@@ -369,17 +398,38 @@ export function openModalRak({
             </div>`
           : '';
 
-        const deleteBtnMarkup = isOwner
-          ? `<button
-              type="button"
-              data-delete-link="${escapeHtml(item.id || String(idx))}"
-              data-delete-index="${idx}"
-              title="Hapus tautan ini"
-              class="shrink-0 cursor-pointer rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/25 hover:text-rose-100 disabled:opacity-50"
-            >
-              Hapus
-            </button>`
-          : '';
+        const itemActionsMarkup = canAdminEditFacility
+          ? `<div class="flex shrink-0 flex-col gap-1.5">
+              <button
+                type="button"
+                data-facility-edit-index="${idx}"
+                ${isSavingFacility ? 'disabled' : ''}
+                title="Edit / ganti tautan fasilitas ini"
+                class="flex-1 cursor-pointer rounded-xl border border-amber-400/40 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/25 hover:text-white disabled:opacity-50"
+              >
+                ✏ Edit
+              </button>
+              <button
+                type="button"
+                data-facility-delete-index="${idx}"
+                ${isSavingFacility ? 'disabled' : ''}
+                title="Hapus tautan fasilitas ini"
+                class="flex-1 cursor-pointer rounded-xl border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-rose-300 transition hover:bg-rose-500/25 hover:text-rose-100 disabled:opacity-50"
+              >
+                🗑 Hapus
+              </button>
+            </div>`
+          : isOwner
+            ? `<button
+                type="button"
+                data-delete-link="${escapeHtml(item.id || String(idx))}"
+                data-delete-index="${idx}"
+                title="Hapus tautan ini"
+                class="shrink-0 cursor-pointer rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/25 hover:text-rose-100 disabled:opacity-50"
+              >
+                Hapus
+              </button>`
+            : '';
 
         if (ytVideoId) {
           return `
@@ -421,7 +471,40 @@ export function openModalRak({
               </a>
             </div>
           </div>
-          ${deleteBtnMarkup}
+          ${itemActionsMarkup}
+        </li>`;
+        }
+
+        if (isYtChannel) {
+          return `
+        <li class="flex items-stretch gap-2">
+          <div class="flex min-w-0 flex-1 flex-col gap-2.5 rounded-xl border border-rose-400/35 bg-slate-800/75 p-3 transition hover:border-rose-400/60">
+            <div class="flex items-center gap-3">
+              ${thumbMarkup}
+              <div class="min-w-0 flex-1 space-y-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  ${ytBadge}
+                  ${categoryBadge}
+                  <span class="truncate text-sm font-semibold text-white">
+                    ${escapeHtml(item.title)}
+                  </span>
+                </div>
+                ${descMarkup}
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <a
+                href="${escapeHtml(safeHref)}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-rose-500 px-3 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-rose-400 active:scale-95 focus:outline-none focus:ring-2 focus:ring-rose-300"
+              >
+                <span aria-hidden="true">↗</span>
+                <span>Buka Channel YouTube</span>
+              </a>
+            </div>
+          </div>
+          ${itemActionsMarkup}
         </li>`;
         }
 
@@ -464,7 +547,7 @@ export function openModalRak({
               </a>
             </div>
           </div>
-          ${deleteBtnMarkup}
+          ${itemActionsMarkup}
         </li>`;
         }
 
@@ -493,7 +576,7 @@ export function openModalRak({
               Buka ↗
             </span>
           </a>
-          ${deleteBtnMarkup}
+          ${itemActionsMarkup}
         </li>`;
       })
       .join('');
@@ -502,7 +585,10 @@ export function openModalRak({
       .map((pin) => {
         const safeHref = getSafeHref(pin.url);
         const ytVideoId = safeHref ? extractYouTubeVideoId(safeHref) : null;
-        const isCclPin = Boolean(safeHref && !ytVideoId && isAllowedCclEmbedUrl(safeHref));
+        const isYtChannel = Boolean(safeHref && !ytVideoId && isYouTubeChannelUrl(safeHref));
+        const isCclPin = Boolean(
+          safeHref && !ytVideoId && !isYtChannel && isAllowedCclEmbedUrl(safeHref)
+        );
         return `
         <li class="flex items-stretch gap-2">
           <div class="flex min-w-0 flex-1 flex-col gap-2.5 rounded-xl border border-violet-400/35 bg-violet-500/10 p-3">
@@ -515,9 +601,11 @@ export function openModalRak({
                   ${
                     ytVideoId
                       ? '<span class="rounded-md border border-rose-400/45 bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">▶ YouTube</span>'
-                      : isCclPin
-                        ? '<span class="rounded-md border border-sky-400/45 bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-bold text-sky-200">🎮 CCL</span>'
-                        : ''
+                      : isYtChannel
+                        ? '<span class="rounded-md border border-rose-400/45 bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-bold text-rose-200">▶ Channel YouTube</span>'
+                        : isCclPin
+                          ? '<span class="rounded-md border border-sky-400/45 bg-sky-500/20 px-1.5 py-0.5 text-[10px] font-bold text-sky-200">🎮 CCL</span>'
+                          : ''
                   }
                   <span class="truncate text-sm font-semibold text-white">
                     ${escapeHtml(pin.title)}
@@ -535,7 +623,7 @@ export function openModalRak({
                 }
               </div>
               ${
-                safeHref && !ytVideoId && !isCclPin
+                safeHref && !ytVideoId && !isYtChannel && !isCclPin
                   ? `<a
                       href="${escapeHtml(safeHref)}"
                       target="_blank"
@@ -571,29 +659,41 @@ export function openModalRak({
                       <span>Buka di YouTube</span>
                     </a>
                   </div>`
-                : isCclPin
+                : isYtChannel
                   ? `<div class="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        data-open-ccl-url="${escapeHtml(safeHref)}"
-                        data-open-ccl-title="${escapeHtml(pin.title)}"
-                        data-open-ccl-source="Pin Pribadi Saya"
-                        class="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-sky-400 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-sky-300 active:scale-95 focus:outline-none focus:ring-2 focus:ring-sky-300"
-                      >
-                        <span aria-hidden="true">▶</span>
-                        <span>Buka di Sini</span>
-                      </button>
                       <a
                         href="${escapeHtml(safeHref)}"
                         target="_blank"
                         rel="noopener noreferrer"
-                        class="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-violet-300/40 bg-slate-900/75 px-3 py-1.5 text-xs font-semibold text-violet-100 transition hover:border-sky-300/60 hover:bg-slate-900 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-violet-300"
+                        class="inline-flex min-h-8 items-center gap-1.5 rounded-lg bg-rose-500 px-3 py-1.5 text-xs font-bold text-white shadow-sm transition hover:bg-rose-400 active:scale-95 focus:outline-none focus:ring-2 focus:ring-rose-300"
                       >
                         <span aria-hidden="true">↗</span>
-                        <span>Tab Baru</span>
+                        <span>Buka Channel YouTube</span>
                       </a>
                     </div>`
-                  : ''
+                  : isCclPin
+                    ? `<div class="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          data-open-ccl-url="${escapeHtml(safeHref)}"
+                          data-open-ccl-title="${escapeHtml(pin.title)}"
+                          data-open-ccl-source="Pin Pribadi Saya"
+                          class="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg bg-sky-400 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-sky-300 active:scale-95 focus:outline-none focus:ring-2 focus:ring-sky-300"
+                        >
+                          <span aria-hidden="true">▶</span>
+                          <span>Buka di Sini</span>
+                        </button>
+                        <a
+                          href="${escapeHtml(safeHref)}"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-violet-300/40 bg-slate-900/75 px-3 py-1.5 text-xs font-semibold text-violet-100 transition hover:border-sky-300/60 hover:bg-slate-900 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-violet-300"
+                        >
+                          <span aria-hidden="true">↗</span>
+                          <span>Tab Baru</span>
+                        </a>
+                      </div>`
+                    : ''
             }
           </div>
           <button
@@ -607,6 +707,135 @@ export function openModalRak({
         </li>`;
       })
       .join('');
+
+    const adminFacilityFormMarkup =
+      activeTab === 'house' && canAdminEditFacility
+        ? `
+      <section class="mt-4 rounded-2xl border border-amber-400/35 bg-amber-950/20 p-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <button
+            id="btn-toggle-admin-facility-form"
+            type="button"
+            aria-expanded="${isAdminFacilityFormOpen}"
+            class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-amber-400/45 bg-amber-500/20 px-3 py-1.5 text-xs font-bold text-amber-100 transition hover:bg-amber-500/30 active:scale-95"
+          >
+            <span aria-hidden="true">⚙️</span>
+            <span>${
+              editingFacilityIdx >= 0
+                ? 'Edit Tautan Fasilitas (Admin)'
+                : isAdminFacilityFormOpen
+                  ? 'Tutup Form Kelola Admin'
+                  : '+ Tambah Tautan Fasilitas (Admin)'
+            }</span>
+            <span aria-hidden="true">${isAdminFacilityFormOpen ? '▴' : '▾'}</span>
+          </button>
+
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+              facilityCustomized
+                ? 'border-amber-400/45 bg-amber-500/20 text-amber-200'
+                : 'border-slate-600/80 bg-slate-900/70 text-slate-300'
+            }">
+              ${facilityCustomized ? '✨ Kurasi Kustom Admin' : '📚 Bawaan / Katalog CCL'}
+            </span>
+            ${
+              facilityCustomized && typeof facilityBoard?.onResetLinks === 'function'
+                ? `<button
+                    id="btn-reset-facility-board"
+                    type="button"
+                    ${isSavingFacility ? 'disabled' : ''}
+                    class="cursor-pointer rounded-lg border border-slate-600/80 bg-slate-900/80 px-2.5 py-1 text-[11px] font-semibold text-slate-200 transition hover:border-amber-300/60 hover:text-white active:scale-95 disabled:opacity-50"
+                  >
+                    ↺ Kembalikan ke Bawaan
+                  </button>`
+                : ''
+            }
+          </div>
+        </div>
+
+        ${
+          isAdminFacilityFormOpen
+            ? `<div class="mt-3 space-y-2.5 border-t border-amber-400/20 pt-3">
+                ${
+                  editingFacilityIdx < 0 && isFacilityQuotaFull
+                    ? `<p class="rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs text-amber-200">
+                        Batas maksimal (${MAX_PUBLIC_BOARD_LINKS} tautan) untuk fasilitas ini tercapai. Hapus atau edit tautan lama terlebih dahulu.
+                      </p>`
+                    : `<form id="form-admin-facility-link" class="space-y-2" novalidate>
+                        ${buildCatalogPickerMarkup('facility')}
+                        <div class="grid gap-2 sm:grid-cols-2">
+                          <input
+                            id="input-facility-title"
+                            name="title"
+                            type="text"
+                            required
+                            maxlength="${MAX_PUBLIC_BOARD_TITLE_LENGTH}"
+                            value="${escapeHtml(facilityDraftTitle)}"
+                            placeholder="Judul tautan fasilitas (maks. ${MAX_PUBLIC_BOARD_TITLE_LENGTH} kar)"
+                            class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/30"
+                          />
+                          <input
+                            id="input-facility-url"
+                            name="url"
+                            type="url"
+                            required
+                            maxlength="${LIMITS.maxUrlLength}"
+                            value="${escapeHtml(facilityDraftUrl)}"
+                            placeholder="https://... (wajib HTTPS)"
+                            class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/30"
+                          />
+                        </div>
+                        <div>
+                          <input
+                            id="input-facility-note"
+                            name="note"
+                            type="text"
+                            maxlength="${MAX_PUBLIC_BOARD_NOTE_LENGTH}"
+                            value="${escapeHtml(facilityDraftNote)}"
+                            placeholder="Catatan / deskripsi singkat (opsional, maks. ${MAX_PUBLIC_BOARD_NOTE_LENGTH} kar)"
+                            class="w-full rounded-xl border border-slate-700/80 bg-slate-900 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/30"
+                          />
+                        </div>
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                          <span class="font-mono text-[10px] text-amber-200/85">
+                            Kunci: ${escapeHtml(facilityBoard.boardKey)} • ${visibleLinks.length}/${MAX_PUBLIC_BOARD_LINKS}
+                          </span>
+                          <div class="flex items-center gap-2">
+                            ${
+                              editingFacilityIdx >= 0
+                                ? `<button
+                                    id="btn-cancel-facility-edit"
+                                    type="button"
+                                    ${isSavingFacility ? 'disabled' : ''}
+                                    class="cursor-pointer rounded-lg border border-slate-600 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700"
+                                  >
+                                    Batal
+                                  </button>`
+                                : ''
+                            }
+                            <button
+                              id="btn-submit-facility-link"
+                              type="submit"
+                              ${isSavingFacility ? 'disabled' : ''}
+                              class="cursor-pointer rounded-lg bg-amber-400 px-3.5 py-1.5 text-xs font-bold text-slate-950 transition hover:bg-amber-300 active:scale-95 disabled:opacity-55"
+                            >
+                              ${
+                                isSavingFacility
+                                  ? 'Menyimpan...'
+                                  : editingFacilityIdx >= 0
+                                    ? '💾 Simpan Perubahan'
+                                    : '+ Tambah Tautan'
+                              }
+                            </button>
+                          </div>
+                        </div>
+                      </form>`
+                }
+              </div>`
+            : ''
+        }
+      </section>`
+        : '';
 
     const ownerFormMarkup =
       activeTab === 'house' && isOwner
@@ -860,7 +1089,12 @@ export function openModalRak({
         const safeHelpHref =
           getSafeHref(effectiveFeatured?.helpUrl) || getSafeHref(PLATFORM_HELP_SLOT.defaultHelpUrl);
         const helpYtId = safeHelpHref ? extractYouTubeVideoId(safeHelpHref) : null;
-        const isHelpCcl = Boolean(safeHelpHref && !helpYtId && isAllowedCclEmbedUrl(safeHelpHref));
+        const isHelpYtChannel = Boolean(
+          safeHelpHref && !helpYtId && isYouTubeChannelUrl(safeHelpHref)
+        );
+        const isHelpCcl = Boolean(
+          safeHelpHref && !helpYtId && !isHelpYtChannel && isAllowedCclEmbedUrl(safeHelpHref)
+        );
         const helpEmbedTitle =
           !effectiveFeatured?.helpUrl && PLATFORM_HELP_SLOT.defaultHelpTitle
             ? PLATFORM_HELP_SLOT.defaultHelpTitle
@@ -888,7 +1122,16 @@ export function openModalRak({
             >
               ↗ Buka di YouTube
             </a>`
-          : isHelpCcl
+          : isHelpYtChannel
+            ? `<a
+                href="${escapeHtml(safeHelpHref)}"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-flex items-center gap-1 rounded-lg bg-rose-500 px-3 py-1.5 text-xs font-bold text-white transition hover:bg-rose-400 active:scale-95"
+              >
+                ↗ Buka Channel YouTube
+              </a>`
+            : isHelpCcl
             ? `<button
                 type="button"
                 data-open-ccl-url="${escapeHtml(safeHelpHref)}"
@@ -1226,8 +1469,8 @@ export function openModalRak({
                 : 'border-white/10 bg-slate-900/45 text-slate-300 hover:border-white/25 hover:text-white'
             }"
           >
-            <span aria-hidden="true">${isSpotBoard ? '🧭' : '📚'}</span>
-            <span class="truncate">${isSpotBoard ? 'Info Spot' : isCollectionBoard ? 'Koleksi' : 'Tautan'}</span>
+            <span aria-hidden="true">📚</span>
+            <span class="truncate">Tautan</span>
             <span class="rounded-full bg-slate-950/60 px-1.5 py-0.5 text-[10px]">${visibleLinks.length}</span>
           </button>
           <button
@@ -1315,6 +1558,7 @@ export function openModalRak({
               : ''
           }
           ${mainBodyMarkup}
+          ${adminFacilityFormMarkup}
           ${ownerFormMarkup}
           ${pinFormMarkup}
           ${footprintFormMarkup}
@@ -1530,6 +1774,209 @@ export function openModalRak({
       urlInputId: 'input-pin-url',
       noteInputId: 'input-pin-note',
     });
+    bindCatalogPicker('facility', {
+      titleInputId: 'input-facility-title',
+      urlInputId: 'input-facility-url',
+      noteInputId: 'input-facility-note',
+    });
+
+    if (activeTab === 'house' && canAdminEditFacility) {
+      const refreshFacilitySlotFromResolver = () => {
+        if (typeof facilityBoard.resolveLinks === 'function') {
+          const fresh = facilityBoard.resolveLinks();
+          activeHouse = {
+            ...activeHouse,
+            slots: {
+              ...(activeHouse?.slots || {}),
+              [slotId]: Array.isArray(fresh) ? fresh : [],
+            },
+          };
+        }
+      };
+
+      dialog.querySelector('#btn-toggle-admin-facility-form')?.addEventListener('click', () => {
+        isAdminFacilityFormOpen = !isAdminFacilityFormOpen;
+        if (!isAdminFacilityFormOpen) {
+          editingFacilityIdx = -1;
+          facilityDraftTitle = '';
+          facilityDraftUrl = '';
+          facilityDraftNote = '';
+        }
+        render();
+      });
+
+      dialog.querySelector('#btn-cancel-facility-edit')?.addEventListener('click', () => {
+        editingFacilityIdx = -1;
+        facilityDraftTitle = '';
+        facilityDraftUrl = '';
+        facilityDraftNote = '';
+        render();
+      });
+
+      dialog.querySelectorAll('[data-facility-edit-index]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-facility-edit-index'));
+          const target = visibleLinks[idx];
+          if (!target) return;
+          editingFacilityIdx = idx;
+          facilityDraftTitle = String(target.title || '');
+          facilityDraftUrl = String(target.url || '');
+          facilityDraftNote = String(target.note ?? target.description ?? '');
+          isAdminFacilityFormOpen = true;
+          feedbackMsg = '';
+          render();
+          dialog.querySelector('#input-facility-title')?.focus();
+        });
+      });
+
+      dialog.querySelectorAll('[data-facility-delete-index]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const idx = Number(btn.getAttribute('data-facility-delete-index'));
+          if (idx < 0 || idx >= visibleLinks.length || isSavingFacility) return;
+          isSavingFacility = true;
+          feedbackMsg = '';
+          render();
+          try {
+            const nextList = visibleLinks
+              .filter((_, i) => i !== idx)
+              .map((item) => ({
+                id: item.id,
+                title: item.title,
+                url: item.url,
+                note: item.note ?? item.description ?? '',
+              }));
+            await facilityBoard.onSaveLinks(facilityBoard.boardKey, nextList);
+            facilityCustomized = true;
+            if (editingFacilityIdx === idx) {
+              editingFacilityIdx = -1;
+              facilityDraftTitle = '';
+              facilityDraftUrl = '';
+              facilityDraftNote = '';
+            }
+            refreshFacilitySlotFromResolver();
+            feedbackMsg = 'Tautan fasilitas publik berhasil dihapus & disimpan.';
+            feedbackTone = 'info';
+          } catch (err) {
+            feedbackMsg = err?.message || 'Gagal menghapus tautan fasilitas publik.';
+            feedbackTone = 'error';
+          } finally {
+            isSavingFacility = false;
+            if (dialog.open) render();
+          }
+        });
+      });
+
+      dialog.querySelector('#btn-reset-facility-board')?.addEventListener('click', async () => {
+        if (isSavingFacility || typeof facilityBoard.onResetLinks !== 'function') return;
+        isSavingFacility = true;
+        feedbackMsg = '';
+        render();
+        try {
+          await facilityBoard.onResetLinks(facilityBoard.boardKey);
+          facilityCustomized = false;
+          editingFacilityIdx = -1;
+          facilityDraftTitle = '';
+          facilityDraftUrl = '';
+          facilityDraftNote = '';
+          refreshFacilitySlotFromResolver();
+          feedbackMsg = '↺ Tautan fasilitas dikembalikan ke daftar bawaan / Katalog CCL.';
+          feedbackTone = 'success';
+        } catch (err) {
+          feedbackMsg = err?.message || 'Gagal mengembalikan daftar bawaan fasilitas.';
+          feedbackTone = 'error';
+        } finally {
+          isSavingFacility = false;
+          if (dialog.open) render();
+        }
+      });
+
+      const facilityForm = dialog.querySelector('#form-admin-facility-link');
+      facilityForm?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (isSavingFacility) return;
+        const formData = new FormData(facilityForm);
+        const rawTitle = String(formData.get('title') || '').replace(/\s+/g, ' ').trim();
+        const rawUrl = String(formData.get('url') || '').trim();
+        const rawNote = String(formData.get('note') || '').replace(/\s+/g, ' ').trim();
+
+        facilityDraftTitle = rawTitle;
+        facilityDraftUrl = rawUrl;
+        facilityDraftNote = rawNote;
+
+        if (!rawTitle) {
+          feedbackMsg = 'Judul tautan fasilitas wajib diisi.';
+          feedbackTone = 'error';
+          render();
+          return;
+        }
+        if (rawTitle.length > MAX_PUBLIC_BOARD_TITLE_LENGTH) {
+          feedbackMsg = `Judul maksimal ${MAX_PUBLIC_BOARD_TITLE_LENGTH} karakter.`;
+          feedbackTone = 'error';
+          render();
+          return;
+        }
+        const urlCheck = validateHttpsUrl(rawUrl, {
+          allowEmpty: false,
+          maxLength: LIMITS.maxUrlLength,
+        });
+        if (!urlCheck.ok) {
+          feedbackMsg = urlCheck.error;
+          feedbackTone = 'error';
+          render();
+          return;
+        }
+        if (rawNote.length > MAX_PUBLIC_BOARD_NOTE_LENGTH) {
+          feedbackMsg = `Catatan maksimal ${MAX_PUBLIC_BOARD_NOTE_LENGTH} karakter.`;
+          feedbackTone = 'error';
+          render();
+          return;
+        }
+
+        isSavingFacility = true;
+        feedbackMsg = '';
+        render();
+
+        try {
+          const baseList = visibleLinks.map((item) => ({
+            id: item.id,
+            title: item.title,
+            url: item.url,
+            note: item.note ?? item.description ?? '',
+          }));
+          const isEdit = editingFacilityIdx >= 0 && editingFacilityIdx < baseList.length;
+          const entry = {
+            id: isEdit
+              ? baseList[editingFacilityIdx].id || `pb-${Date.now()}`
+              : `pb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            title: rawTitle,
+            url: urlCheck.value,
+            note: rawNote,
+          };
+
+          const nextList = isEdit
+            ? baseList.map((item, i) => (i === editingFacilityIdx ? entry : item))
+            : [...baseList, entry];
+
+          await facilityBoard.onSaveLinks(facilityBoard.boardKey, nextList);
+          facilityCustomized = true;
+          editingFacilityIdx = -1;
+          facilityDraftTitle = '';
+          facilityDraftUrl = '';
+          facilityDraftNote = '';
+          refreshFacilitySlotFromResolver();
+          feedbackMsg = isEdit
+            ? '✅ Perubahan tautan fasilitas publik berhasil disimpan!'
+            : '✅ Tautan baru berhasil ditambahkan ke fasilitas publik!';
+          feedbackTone = 'success';
+        } catch (err) {
+          feedbackMsg = err?.message || 'Gagal menyimpan tautan fasilitas publik.';
+          feedbackTone = 'error';
+        } finally {
+          isSavingFacility = false;
+          if (dialog.open) render();
+        }
+      });
+    }
 
     // Fallback rapi bila URL gambar eksternal gagal dimuat
     dialog.querySelectorAll('img[data-thumb-img]').forEach((img) => {

@@ -34,12 +34,14 @@ import {
   generateSuggestedSlug,
   getCachedCclCatalog,
   getCachedFeaturedConfig,
+  getCachedPublicBoards,
   getCachedUserPins,
   getDefaultCclStarterItems,
   getSessionQuotaMetrics,
   isActiveFeaturedWinner,
   loadCclCatalogOnce,
   loadFeaturedConfigOnce,
+  loadPublicBoardsOnce,
   loadSystemLimitsOnce,
   normalizeCclOrigin,
   resetFeaturedWinner,
@@ -51,6 +53,11 @@ import {
   validateHttpsUrl,
 } from '../config/rumah-store.js';
 import { DEFAULT_PLATFORM_HELP_URL } from '../config/demo-data.js';
+import {
+  PUBLIC_FACILITY_BOARDS,
+  hasCustomPublicBoard,
+  resolvePublicBoardLinks,
+} from '../config/islands.js';
 import {
   DEFAULT_THEME_ID,
   ENVIRONMENT_THEMES,
@@ -114,6 +121,7 @@ export function openModalAdmin({
   onFeaturedConfigUpdated = () => {},
   onLimitsConfigUpdated = () => {},
   onCclCatalogUpdated = () => {},
+  onOpenPublicFacilityBoard = null,
   onToast = () => {},
 }) {
   const email = getUserPrimaryEmail(user);
@@ -862,6 +870,57 @@ export function openModalAdmin({
               </div>
             </form>
           </section>
+
+          <!-- 5. Ringkasan & Pintasan Kelola Tautan Fasilitas Publik (system_config/public_boards — v1.7b) -->
+          <section class="space-y-2.5 rounded-2xl border border-sky-400/30 bg-slate-900/50 p-3.5">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 class="text-xs font-bold uppercase tracking-wider text-sky-200">
+                  🏛️ Kelola Tautan Fasilitas Publik (<code class="text-amber-300">system_config/public_boards</code>)
+                </h3>
+                <p class="mt-0.5 text-[11px] text-slate-300/90">
+                  Pantau &amp; buka langsung 7 papan fasilitas publik Nusantara untuk tambah, edit, hapus, atau ambil tautan dari Katalog CCL.
+                </p>
+              </div>
+              <span class="shrink-0 rounded-full border border-sky-400/35 bg-sky-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-sky-200">
+                ${PUBLIC_FACILITY_BOARDS.filter((f) => hasCustomPublicBoard(f.boardKey)).length} / ${PUBLIC_FACILITY_BOARDS.length} kustom
+              </span>
+            </div>
+
+            <ul class="grid gap-2 sm:grid-cols-2">
+              ${PUBLIC_FACILITY_BOARDS.map((fac) => {
+                const isCustom = hasCustomPublicBoard(fac.boardKey);
+                const resolvedCount = resolvePublicBoardLinks(fac.boardKey).length;
+                return `
+                  <li class="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-950/65 px-3 py-2">
+                    <div class="min-w-0 flex-1">
+                      <div class="flex items-center gap-1.5">
+                        <span aria-hidden="true">${escapeHtml(fac.emoji)}</span>
+                        <span class="truncate text-xs font-bold text-white">${escapeHtml(fac.name)}</span>
+                      </div>
+                      <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-400">
+                        <span>${escapeHtml(fac.islandShortName)}</span>
+                        <span>•</span>
+                        <span class="${isCustom ? 'font-semibold text-amber-300' : 'text-slate-300'}">
+                          ${isCustom ? `✨ Kustom (${resolvedCount})` : `Bawaan (${resolvedCount})`}
+                        </span>
+                      </div>
+                    </div>
+                    ${
+                      typeof onOpenPublicFacilityBoard === 'function'
+                        ? `<button
+                            type="button"
+                            data-admin-open-facility="${escapeHtml(fac.boardKey)}"
+                            class="shrink-0 cursor-pointer rounded-lg border border-sky-400/40 bg-sky-500/15 px-2.5 py-1.5 text-[11px] font-bold text-sky-100 transition hover:bg-sky-400 hover:text-slate-950 active:scale-95"
+                          >
+                            ✏ Buka
+                          </button>`
+                        : ''
+                    }
+                  </li>`;
+              }).join('')}
+            </ul>
+          </section>
     `;
 
     const usersTabContent = `
@@ -1596,6 +1655,15 @@ export function openModalAdmin({
         }
       });
 
+      dialog.querySelectorAll('[data-admin-open-facility]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const boardKey = btn.getAttribute('data-admin-open-facility');
+          if (!boardKey || typeof onOpenPublicFacilityBoard !== 'function') return;
+          dialog.close();
+          onOpenPublicFacilityBoard(boardKey);
+        });
+      });
+
       const nameInput = dialog.querySelector('#admin-house-name');
       const slugInput = dialog.querySelector('#admin-house-slug');
       const slugPreview = dialog.querySelector('#admin-slug-preview');
@@ -2067,6 +2135,15 @@ export function openModalAdmin({
         draftCclItems = loadedCatalog.items.map((item) => ({ ...item }));
         if (dialog.open) render();
       }
+    })
+    .catch(() => {
+      // Abaikan diam-diam bila offline
+    });
+
+  // Pastikan konfigurasi `system_config/public_boards` tersinkronisasi (maks. 1x baca per sesi)
+  loadPublicBoardsOnce()
+    .then(() => {
+      if (dialog.open && activeTab === 'overview') render();
     })
     .catch(() => {
       // Abaikan diam-diam bila offline

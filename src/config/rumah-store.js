@@ -68,6 +68,7 @@ export const SYSTEM_CONFIG_COLLECTION = 'system_config';
 export const FEATURED_CONFIG_DOC_ID = 'featured';
 export const LIMITS_CONFIG_DOC_ID = 'limits';
 export const CCL_CATALOG_DOC_ID = 'ccl_catalog';
+export const PUBLIC_BOARDS_DOC_ID = 'public_boards';
 export const PUBLIC_FOOTPRINTS_COLLECTION = 'public_footprints';
 
 export const HORIZON_PORTAL_META = Object.freeze({
@@ -2570,7 +2571,7 @@ export async function updateSystemLimitsConfig(user, rawPayload = {}) {
 // JEJAK PUBLIK FIFO (`public_footprints/{boardId}` — Lazy Load & Anti-Spam)
 // ============================================================================
 
-const FOOTPRINT_BOARD_REGEX = /^(spot-[a-z0-9-]+|house-[a-z0-9-]+)$/;
+const FOOTPRINT_BOARD_REGEX = /^(spot-[a-z0-9-]+|house-[a-z0-9-]+|facility-[a-z0-9-]+)$/;
 const FOOTPRINT_DAILY_STORAGE_KEY = 'rumah_memori_footprint_daily_v1';
 
 const publicFootprintsCache = new Map(); // boardId -> entries[]
@@ -2581,16 +2582,21 @@ export function clearPublicFootprintsCache() {
 
 export function isValidFootprintBoardId(boardId) {
   const clean = String(boardId || '').trim().toLowerCase();
-  return clean.length >= 6 && clean.length <= 50 && FOOTPRINT_BOARD_REGEX.test(clean);
+  return clean.length >= 6 && clean.length <= 64 && FOOTPRINT_BOARD_REGEX.test(clean);
 }
 
-export function buildFootprintBoardId({ spotId = '', houseSlug = '' } = {}) {
+export function buildFootprintBoardId({ spotId = '', houseSlug = '', facilityKey = '' } = {}) {
+  const cleanFacility = sanitizeSlug(facilityKey);
+  if (cleanFacility) {
+    const id = `facility-${cleanFacility}`;
+    return isValidFootprintBoardId(id) ? id : '';
+  }
   const cleanSpot = sanitizeSlug(spotId);
   if (cleanSpot && cleanSpot.startsWith('spot-')) {
     return isValidFootprintBoardId(cleanSpot) ? cleanSpot : '';
   }
   const cleanHouse = sanitizeSlug(houseSlug);
-  if (cleanHouse && cleanHouse !== 'demo') {
+  if (cleanHouse) {
     const id = `house-${cleanHouse}`;
     return isValidFootprintBoardId(id) ? id : '';
   }
@@ -3238,4 +3244,310 @@ export async function updateCclCatalogConfig(userOrPayload = {}, maybePayload = 
     },
   };
   return getCachedCclCatalog();
+}
+
+// ============================================================================
+// MANAJEMEN TAUTAN FASILITAS PUBLIK OLEH ADMIN (`system_config/public_boards`)
+// ============================================================================
+
+export const MAX_PUBLIC_BOARD_KEYS = 25;
+export const MAX_PUBLIC_BOARD_LINKS = 24;
+export const MAX_PUBLIC_BOARD_TITLE_LENGTH = 100;
+export const MAX_PUBLIC_BOARD_NOTE_LENGTH = 140;
+
+function createDefaultPublicBoardsConfig() {
+  return {
+    boards: {},
+    updatedAt: null,
+  };
+}
+
+let publicBoardsCache = {
+  loaded: false,
+  existsInDb: false,
+  data: createDefaultPublicBoardsConfig(),
+};
+
+export function clearPublicBoardsCache() {
+  publicBoardsCache = {
+    loaded: false,
+    existsInDb: false,
+    data: createDefaultPublicBoardsConfig(),
+  };
+}
+
+export function sanitizePublicBoardKey(rawKey) {
+  return String(rawKey || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48);
+}
+
+function normalizePublicBoardLink(raw, fallbackIdx = 0) {
+  if (!raw || typeof raw !== 'object') return null;
+  const rawId = String(raw.id || '').trim().slice(0, 64);
+  const id = rawId || `pb-${Date.now()}-${fallbackIdx}`;
+  const title = String(raw.title || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_PUBLIC_BOARD_TITLE_LENGTH);
+  const urlCheck = validateHttpsUrl(raw.url, {
+    allowEmpty: false,
+    maxLength: LIMITS.maxUrlLength,
+  });
+  if (!title || !urlCheck.ok) return null;
+  const note = String(raw.note ?? raw.description ?? '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_PUBLIC_BOARD_NOTE_LENGTH);
+
+  return {
+    id,
+    title,
+    url: urlCheck.value,
+    note,
+  };
+}
+
+function normalizePublicBoardsDoc(raw = {}) {
+  const rawBoards =
+    raw?.boards && typeof raw.boards === 'object' && !Array.isArray(raw.boards)
+      ? raw.boards
+      : {};
+  const boards = {};
+  const keys = Object.keys(rawBoards).slice(0, MAX_PUBLIC_BOARD_KEYS);
+
+  for (const rawKey of keys) {
+    const cleanKey = sanitizePublicBoardKey(rawKey);
+    if (!cleanKey) continue;
+    const rawList = rawBoards[rawKey];
+    if (!Array.isArray(rawList)) continue;
+
+    const links = [];
+    const seenIds = new Set();
+    for (let i = 0; i < rawList.length && links.length < MAX_PUBLIC_BOARD_LINKS; i += 1) {
+      const normalized = normalizePublicBoardLink(rawList[i], i);
+      if (!normalized) continue;
+      let uniqueId = normalized.id;
+      if (seenIds.has(uniqueId)) {
+        uniqueId = `${uniqueId.slice(0, 56)}-${i}`;
+      }
+      seenIds.add(uniqueId);
+      links.push({ ...normalized, id: uniqueId });
+    }
+    boards[cleanKey] = links;
+  }
+
+  return {
+    boards,
+    updatedAt: raw?.updatedAt || null,
+  };
+}
+
+/**
+ * Mengembalikan salinan cache memori `system_config/public_boards` (0 Read Firestore).
+ */
+export function getCachedPublicBoards() {
+  const clonedBoards = {};
+  for (const [k, list] of Object.entries(publicBoardsCache.data.boards || {})) {
+    clonedBoards[k] = Array.isArray(list) ? list.map((item) => ({ ...item })) : [];
+  }
+  return {
+    boards: clonedBoards,
+    updatedAt: publicBoardsCache.data.updatedAt || null,
+    loaded: publicBoardsCache.loaded,
+    existsInDb: publicBoardsCache.existsInDb,
+  };
+}
+
+/**
+ * Memuat 1 dokumen tunggal `system_config/public_boards` maksimal 1x per sesi
+ * lalu menyimpannya di cache memori (0 Write untuk non-admin).
+ */
+export async function loadPublicBoardsOnce({ forceRefresh = false } = {}) {
+  if (!forceRefresh && publicBoardsCache.loaded) {
+    return getCachedPublicBoards();
+  }
+
+  if (!isFirebaseConfigured() || !db) {
+    publicBoardsCache = {
+      loaded: true,
+      existsInDb: false,
+      data: createDefaultPublicBoardsConfig(),
+    };
+    return getCachedPublicBoards();
+  }
+
+  try {
+    const ref = doc(db, SYSTEM_CONFIG_COLLECTION, PUBLIC_BOARDS_DOC_ID);
+    trackRead(1);
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      const normalized = normalizePublicBoardsDoc(snap.data());
+      publicBoardsCache = { loaded: true, existsInDb: true, data: normalized };
+    } else {
+      publicBoardsCache = {
+        loaded: true,
+        existsInDb: false,
+        data: createDefaultPublicBoardsConfig(),
+      };
+    }
+    return getCachedPublicBoards();
+  } catch {
+    publicBoardsCache = {
+      loaded: true,
+      existsInDb: false,
+      data: createDefaultPublicBoardsConfig(),
+    };
+    return getCachedPublicBoards();
+  }
+}
+
+/**
+ * Memperbarui daftar tautan 1 papan fasilitas publik pada `system_config/public_boards`.
+ * Khusus Admin terdaftar (bebas menulis walau Global Circuit Breaker aktif).
+ */
+export async function updatePublicBoardLinks(boardKey, rawLinks = [], explicitUser = null) {
+  assertFirestoreReady();
+
+  const user = explicitUser || getActiveAuthUser();
+  const email = getUserPrimaryEmail(user);
+  if (!user?.uid || !isAdminEmail(email)) {
+    throw new Error(
+      'Akses ditolak: hanya Admin terdaftar yang dapat mengelola tautan fasilitas publik.'
+    );
+  }
+
+  const cleanKey = sanitizePublicBoardKey(boardKey);
+  if (!cleanKey) {
+    throw new Error('Kunci fasilitas publik tidak valid.');
+  }
+
+  const list = Array.isArray(rawLinks) ? rawLinks : [];
+  if (list.length > MAX_PUBLIC_BOARD_LINKS) {
+    throw new Error(`Maksimal ${MAX_PUBLIC_BOARD_LINKS} tautan per fasilitas publik.`);
+  }
+
+  const normalizedLinks = [];
+  const seenIds = new Set();
+  for (let i = 0; i < list.length; i += 1) {
+    const entry = list[i];
+    const cleanTitle = String(entry?.title || '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!cleanTitle) {
+      throw new Error(`Tautan #${i + 1}: judul wajib diisi.`);
+    }
+    if (cleanTitle.length > MAX_PUBLIC_BOARD_TITLE_LENGTH) {
+      throw new Error(
+        `Tautan "${cleanTitle.slice(0, 24)}...": judul maksimal ${MAX_PUBLIC_BOARD_TITLE_LENGTH} karakter.`
+      );
+    }
+
+    const urlCheck = validateHttpsUrl(entry?.url, {
+      allowEmpty: false,
+      maxLength: LIMITS.maxUrlLength,
+    });
+    if (!urlCheck.ok) {
+      throw new Error(`Tautan "${cleanTitle}": ${urlCheck.error}`);
+    }
+
+    const cleanNote = String(entry?.note ?? entry?.description ?? '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (cleanNote.length > MAX_PUBLIC_BOARD_NOTE_LENGTH) {
+      throw new Error(
+        `Tautan "${cleanTitle}": catatan maksimal ${MAX_PUBLIC_BOARD_NOTE_LENGTH} karakter.`
+      );
+    }
+
+    let cleanId = String(entry?.id || '').trim().slice(0, 64);
+    if (!cleanId) {
+      cleanId = `pb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}-${i}`;
+    }
+    if (seenIds.has(cleanId)) {
+      cleanId = `${cleanId.slice(0, 56)}-${i}`;
+    }
+    seenIds.add(cleanId);
+
+    normalizedLinks.push({
+      id: cleanId,
+      title: cleanTitle,
+      url: urlCheck.value,
+      note: cleanNote,
+    });
+  }
+
+  if (!publicBoardsCache.loaded) {
+    await loadPublicBoardsOnce({ forceRefresh: false });
+  }
+
+  const nextBoards = { ...getCachedPublicBoards().boards };
+  nextBoards[cleanKey] = normalizedLinks;
+  if (Object.keys(nextBoards).length > MAX_PUBLIC_BOARD_KEYS) {
+    throw new Error(`Maksimal ${MAX_PUBLIC_BOARD_KEYS} papan fasilitas publik yang dapat disimpan.`);
+  }
+
+  const ref = doc(db, SYSTEM_CONFIG_COLLECTION, PUBLIC_BOARDS_DOC_ID);
+  await setDoc(ref, {
+    boards: nextBoards,
+    updatedAt: serverTimestamp(),
+  });
+  trackWrite(1);
+
+  publicBoardsCache = {
+    loaded: true,
+    existsInDb: true,
+    data: {
+      boards: nextBoards,
+      updatedAt: Date.now(),
+    },
+  };
+  return getCachedPublicBoards();
+}
+
+/**
+ * Menghapus override kustom Admin untuk 1 fasilitas publik sehingga kembali ke daftar bawaan / Katalog CCL.
+ */
+export async function resetPublicBoardLinks(boardKey, explicitUser = null) {
+  assertFirestoreReady();
+
+  const user = explicitUser || getActiveAuthUser();
+  const email = getUserPrimaryEmail(user);
+  if (!user?.uid || !isAdminEmail(email)) {
+    throw new Error(
+      'Akses ditolak: hanya Admin terdaftar yang dapat mereset tautan fasilitas publik.'
+    );
+  }
+
+  const cleanKey = sanitizePublicBoardKey(boardKey);
+  if (!cleanKey) {
+    throw new Error('Kunci fasilitas publik tidak valid.');
+  }
+
+  if (!publicBoardsCache.loaded) {
+    await loadPublicBoardsOnce({ forceRefresh: false });
+  }
+
+  const nextBoards = { ...getCachedPublicBoards().boards };
+  delete nextBoards[cleanKey];
+
+  const ref = doc(db, SYSTEM_CONFIG_COLLECTION, PUBLIC_BOARDS_DOC_ID);
+  await setDoc(ref, {
+    boards: nextBoards,
+    updatedAt: serverTimestamp(),
+  });
+  trackWrite(1);
+
+  publicBoardsCache = {
+    loaded: true,
+    existsInDb: true,
+    data: {
+      boards: nextBoards,
+      updatedAt: Date.now(),
+    },
+  };
+  return getCachedPublicBoards();
 }

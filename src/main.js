@@ -10,9 +10,15 @@ import { createIslandScene } from './engine/island-scene.js';
 import {
   DEFAULT_ISLAND_ID,
   getActiveIslandConfig,
+  getNeighborIslands,
+  getNextActiveIsland,
+  getPublicFacilityBoardByTerritory,
+  getPublicFacilityBoardMeta,
+  hasCustomPublicBoard,
   isValidActiveIslandId,
   normalizeActiveIslandId,
   resolveLandmarkCollectionLinks,
+  resolvePublicBoardLinks,
 } from './config/islands.js';
 import { createSpotsScene, getSpotConfig, isValidSpotId } from './engine/spots.js';
 import {
@@ -81,9 +87,11 @@ import {
   getCachedUserPins,
   loadCclCatalogOnce,
   loadFeaturedConfigOnce,
+  loadPublicBoardsOnce,
   loadPublicFootprintsOnce,
   loadSystemLimitsOnce,
   loadUserPinsOnce,
+  resetPublicBoardLinks,
   sanitizeSlug,
   updateHouseGerbang,
   updateHouseName,
@@ -91,6 +99,7 @@ import {
   updateHousePortalLangit,
   updateHouseRoomPrivacy,
   updateHouseTheme,
+  updatePublicBoardLinks,
 } from './config/rumah-store.js';
 import {
   CIRCUIT_BREAKER_MESSAGE,
@@ -129,6 +138,8 @@ const returnThemeLabel = document.getElementById('btn-return-theme-label');
 
 const buildingControlsBar = document.getElementById('building-controls-bar');
 const islandControlsBar = document.getElementById('island-controls-bar');
+const islandRingLeftButton = document.getElementById('btn-island-ring-left');
+const islandRingRightButton = document.getElementById('btn-island-ring-right');
 const islandNusantaraButton = document.getElementById('btn-island-nusantara');
 const resetButton = document.getElementById('btn-reset-pos');
 const resetPosLabelEl = document.getElementById('btn-reset-pos-label');
@@ -206,10 +217,19 @@ const isModalOpen = () =>
   isModalTreasureOpen() ||
   isCreateHouseDialogOpen();
 
-const getActiveThemeId = () =>
-  demoThemeOverride && isValidThemeId(demoThemeOverride)
+const getActiveThemeId = () => {
+  if (activeStage === 'building') {
+    const territoryCfg = getTerritoryConfig(activeTerritoryId);
+    if (territoryCfg?.requiredTheme) {
+      return normalizeThemeId(territoryCfg.requiredTheme);
+    }
+  }
+  return demoThemeOverride && isValidThemeId(demoThemeOverride)
     ? normalizeThemeId(demoThemeOverride)
     : normalizeThemeId(currentHouse?.themeId);
+};
+
+const isCurrentUserAdmin = () => Boolean(getCircuitBreakerStatus(currentUser).isAdmin);
 
 const isBuildingInputBlocked = () => isModalOpen() || activeStage !== 'building';
 const isIslandStageActive = () => activeStage === 'island';
@@ -323,10 +343,30 @@ function openJelajahModal() {
   });
 }
 
+function buildFacilityBoardAdapter(boardKey, labelName, landmark = null) {
+  if (!boardKey) return null;
+  return {
+    boardKey,
+    isAdmin: isCurrentUserAdmin(),
+    isCustomized: hasCustomPublicBoard(boardKey),
+    resolveLinks: () => resolveLandmarkCollectionLinks(landmark, { boardKey }),
+    async onSaveLinks(key, nextLinks) {
+      await updatePublicBoardLinks(key, nextLinks, currentUser);
+      showToast(`✅ Tautan ${labelName} disimpan ke system_config/public_boards.`, 'success');
+    },
+    async onResetLinks(key) {
+      await resetPublicBoardLinks(key, currentUser);
+      showToast(`↺ Tautan ${labelName} dikembalikan ke daftar bawaan.`, 'info');
+    },
+  };
+}
+
 function openIslandCollectionBoardModal(landmark, islandCfg, { initialTab = 'house' } = {}) {
   if (!landmark || !islandCfg) return;
-  const links = resolveLandmarkCollectionLinks(landmark);
+  const boardKey = landmark.boardKey || `${islandCfg.id}-${landmark.id}`;
+  const links = resolveLandmarkCollectionLinks(landmark, { boardKey });
   const virtualSlug = `pulau-${islandCfg.id}`;
+  const footprintBoardId = buildFootprintBoardId({ facilityKey: boardKey });
   const virtualIslandHouse = {
     id: virtualSlug,
     slug: virtualSlug,
@@ -345,9 +385,21 @@ function openIslandCollectionBoardModal(landmark, islandCfg, { initialTab = 'hou
     isSpotBoard: false,
     isCollectionBoard: true,
     initialTab,
-    footerNoteOverride:
-      'Koleksi Papan Pulau (0 Biaya DB • Katalog CCL Admin) • Gunakan tab Pin Saya untuk catatan Anda',
+    footerNoteOverride: isCurrentUserAdmin()
+      ? `Fasilitas Publik (${boardKey}) • Mode Admin Aktif (Edit di Tempat)`
+      : 'Fasilitas Publik Nusantara (Hemat Kuota) • Gunakan tab Pin Saya & Jejak Publik',
     featuredConfig,
+    footprintBoardId,
+    loadFootprints: footprintBoardId
+      ? ({ forceRefresh = false } = {}) => loadPublicFootprintsOnce(footprintBoardId, { forceRefresh })
+      : null,
+    onAddFootprint: footprintBoardId
+      ? (boardId, message) => addPublicFootprint(currentUser, boardId, message)
+      : null,
+    onDeleteFootprint: footprintBoardId
+      ? (boardId, entryId) => deletePublicFootprintEntry(currentUser, boardId, entryId)
+      : null,
+    facilityBoard: buildFacilityBoardAdapter(boardKey, landmark.name, landmark),
     onVisitFeaturedHouse(slug) {
       navigateToHouseSlug(slug, { pushReturnHistory: true });
     },
@@ -367,6 +419,34 @@ function openIslandCollectionBoardModal(landmark, islandCfg, { initialTab = 'hou
     async onDeletePersonalPin(pinId) {
       return deleteUserPersonalPin(currentUser, pinId);
     },
+  });
+}
+
+function openPublicFacilityBoardByKey(boardKey, { initialTab = 'house' } = {}) {
+  const meta = getPublicFacilityBoardMeta(boardKey);
+  if (!meta?.landmark || !meta?.island) {
+    showToast('Fasilitas publik tidak ditemukan.', 'error');
+    return;
+  }
+  openIslandCollectionBoardModal(meta.landmark, meta.island, { initialTab });
+}
+
+function handleSelectNeighborIsland(neighbor) {
+  if (!neighbor?.id) return;
+  if (neighbor.status === 'active') {
+    navigateToIsland(neighbor.id, { pushReturnHistory: false });
+    return;
+  }
+  const direction = neighbor.direction === 'prev' ? 'prev' : 'next';
+  const nextActiveIsland = getNextActiveIsland(neighbor.id, direction);
+  openNeighborIslandModal({
+    neighbor,
+    nextActiveIsland,
+    onEnterIsland(targetId) {
+      navigateToIsland(targetId, { pushReturnHistory: false });
+    },
+    onOpenNusantara: openNusantaraModal,
+    onOpenJelajah: openJelajahModal,
   });
 }
 
@@ -397,6 +477,11 @@ function handleSelectIslandLandmark(landmark, islandCfg, { fromModal = false } =
       if (currentHouse.isDemo && !demoThemeOverride && featuredConfig?.demoHouseSlug) {
         navigateToHouseSlug('', { pushReturnHistory: false });
         return;
+      }
+    } else if (landmark.requiredTheme === 'standar') {
+      // Pastikan wilayah daratan (Sekolah, Pasar) tidak pernah mewarisi tema laut/langit/gua
+      if (demoThemeOverride && demoThemeOverride !== DEFAULT_THEME_ID) {
+        demoThemeOverride = '';
       }
     }
     enterTerritory(targetTerritoryId);
@@ -468,10 +553,7 @@ const island = createIslandScene({
     handleSelectIslandLandmark(landmark, islandCfg, { fromModal: false });
   },
   onSelectNeighborIsland(neighbor) {
-    openNeighborIslandModal({
-      neighbor,
-      onOpenJelajah: openJelajahModal,
-    });
+    handleSelectNeighborIsland(neighbor);
   },
   onHoverChange(label) {
     setHoverHintText(label ? `Klik untuk jelajah: ${label}` : null);
@@ -788,6 +870,18 @@ function syncStageUI() {
     resetIslandButton.title = `Kembalikan sudut kamera ${islandCfg.name} ke posisi awal`;
   }
 
+  const { next: leftNeighbor, prev: rightNeighbor } = getNeighborIslands(islandCfg.id);
+  if (islandRingLeftButton && leftNeighbor) {
+    const leftTitle = `⬅ ${leftNeighbor.name}${leftNeighbor.status !== 'active' ? ' (Belum Dipetakan)' : ''}`;
+    islandRingLeftButton.title = leftTitle;
+    islandRingLeftButton.setAttribute('aria-label', leftTitle);
+  }
+  if (islandRingRightButton && rightNeighbor) {
+    const rightTitle = `${rightNeighbor.name} ➡${rightNeighbor.status !== 'active' ? ' (Belum Dipetakan)' : ''}`;
+    islandRingRightButton.title = rightTitle;
+    islandRingRightButton.setAttribute('aria-label', rightTitle);
+  }
+
   buildingControlsBar?.classList.toggle('hidden', isIsland);
   buildingControlsBar?.classList.toggle('flex', !isIsland);
 
@@ -1086,6 +1180,9 @@ function setActiveStage(nextStage) {
 function enterTerritory(territoryId) {
   const territory = getTerritoryConfig(territoryId);
   const wasInSpecialUrl = Boolean(getSpotFromUrl() || getPulauFromUrl());
+  if (territory.requiredTheme === DEFAULT_THEME_ID && demoThemeOverride && demoThemeOverride !== DEFAULT_THEME_ID) {
+    demoThemeOverride = '';
+  }
   activeTerritoryId = territory.id;
   activeSpotId = '';
   activeInteriorContext = null;
@@ -1111,6 +1208,8 @@ function enterTerritory(territoryId) {
   island.clearHover();
   spotRaycaster.clearHover();
   interiorRaycaster.clearHover();
+  // Sinkronkan mode navigasi kamera SEBELUM resetPosition agar tidak mewarisi koordinat gua-basement
+  controls.setNavigationMode(getActiveThemeId() === 'gua-basement' ? 'basement' : 'house');
   controls.resetPosition();
   syncHouseVisualsAndHUD();
   showToast(`Memasuki ${territory.emoji} ${territory.name} (${territory.direction})`, 'info');
@@ -1228,11 +1327,12 @@ async function maybeUpgradeLegacyPublicFlag() {
 }
 
 async function loadHouseFromUrl() {
-  // Muat 1 dokumen tunggal `system_config/featured`, `system_config/limits`, & `system_config/ccl_catalog` maks. 1x per sesi
+  // Muat dokumen tunggal `system_config/{featured,limits,ccl_catalog,public_boards}` maks. 1x per sesi
   const [loadedFeatured] = await Promise.all([
     loadFeaturedConfigOnce(),
     loadSystemLimitsOnce(),
     loadCclCatalogOnce(),
+    loadPublicBoardsOnce(),
   ]);
   featuredConfig = loadedFeatured;
   syncCircuitBreakerBanner();
@@ -1735,27 +1835,66 @@ const buildingRaycaster = setupRaycaster({
   obstacleObjects,
   isBlockedByUI: isBuildingInputBlocked,
   onSelectSlot(slotId) {
-    const houseFootprintBoardId =
-      slotId === 'papan-taman' && currentHouse && !currentHouse.isDemo && currentHouse.isPublic !== false
-        ? buildFootprintBoardId({ houseSlug: currentHouse.slug })
-        : '';
+    const territoryFacility = getPublicFacilityBoardByTerritory(activeTerritoryId);
+    const isTerritoryPublicBoard = Boolean(
+      territoryFacility &&
+        (slotId === `${activeTerritoryId}__papan-taman` ||
+          slotId === `${activeTerritoryId}__rak-utama`)
+    );
+    const ownerMode = isCurrentUserOwner();
+    const useSharedFacilityBoard = Boolean(
+      isTerritoryPublicBoard && (!ownerMode || isCurrentHouseFeaturedDemo())
+    );
+
+    let effectiveHouse = currentHouse;
+    let effectiveFootprintBoardId = '';
+    let facilityBoardAdapter = null;
+
+    if (useSharedFacilityBoard && territoryFacility) {
+      const resolvedLinks = resolvePublicBoardLinks(territoryFacility.boardKey);
+      effectiveHouse = {
+        ...currentHouse,
+        slots: {
+          ...(currentHouse?.slots || {}),
+          [slotId]: resolvedLinks,
+        },
+      };
+      effectiveFootprintBoardId = buildFootprintBoardId({
+        facilityKey: territoryFacility.boardKey,
+      });
+      facilityBoardAdapter = buildFacilityBoardAdapter(
+        territoryFacility.boardKey,
+        territoryFacility.name,
+        territoryFacility.landmark
+      );
+    } else if (isTerritoryPublicBoard && territoryFacility) {
+      effectiveFootprintBoardId = buildFootprintBoardId({
+        facilityKey: territoryFacility.boardKey,
+      });
+    } else if (slotId === 'papan-taman' && currentHouse && currentHouse.isPublic !== false) {
+      effectiveFootprintBoardId = buildFootprintBoardId({
+        houseSlug: currentHouse.isDemo ? 'demo' : currentHouse.slug,
+      });
+    }
 
     openModalRak({
       slotId,
-      house: currentHouse,
-      isOwner: isCurrentUserOwner(),
+      house: effectiveHouse,
+      isOwner: useSharedFacilityBoard ? false : ownerMode,
+      isCollectionBoard: useSharedFacilityBoard,
+      facilityBoard: facilityBoardAdapter,
       featuredConfig,
       isHybridDemoBoard: isHybridDemoSlot(slotId),
       treasureStage1Card: buildStage1MapCardIfMatch(slotId),
-      footprintBoardId: houseFootprintBoardId,
-      loadFootprints: houseFootprintBoardId
+      footprintBoardId: effectiveFootprintBoardId,
+      loadFootprints: effectiveFootprintBoardId
         ? ({ forceRefresh = false } = {}) =>
-            loadPublicFootprintsOnce(houseFootprintBoardId, { forceRefresh })
+            loadPublicFootprintsOnce(effectiveFootprintBoardId, { forceRefresh })
         : null,
-      onAddFootprint: houseFootprintBoardId
+      onAddFootprint: effectiveFootprintBoardId
         ? (boardId, message) => addPublicFootprint(currentUser, boardId, message)
         : null,
-      onDeleteFootprint: houseFootprintBoardId
+      onDeleteFootprint: effectiveFootprintBoardId
         ? (boardId, entryId) => deletePublicFootprintEntry(currentUser, boardId, entryId)
         : null,
       onVisitFeaturedHouse(slug) {
@@ -2097,6 +2236,9 @@ const authBar = initAuthBar({
       onLimitsConfigUpdated() {
         syncCircuitBreakerBanner();
       },
+      onOpenPublicFacilityBoard(boardKey) {
+        openPublicFacilityBoardByKey(boardKey, { initialTab: 'house' });
+      },
       onHouseCreated(createdHouse) {
         authBar.addHouseToCache(createdHouse);
         currentHouse = createdHouse;
@@ -2364,6 +2506,20 @@ islandZoomInButton?.addEventListener('click', () => {
 
 islandZoomOutButton?.addEventListener('click', () => {
   island.zoomOut();
+});
+
+islandRingLeftButton?.addEventListener('click', () => {
+  const { next } = getNeighborIslands(activeIslandId);
+  if (next) {
+    handleSelectNeighborIsland({ ...next, direction: 'next', side: 'left' });
+  }
+});
+
+islandRingRightButton?.addEventListener('click', () => {
+  const { prev } = getNeighborIslands(activeIslandId);
+  if (prev) {
+    handleSelectNeighborIsland({ ...prev, direction: 'prev', side: 'right' });
+  }
 });
 
 window.addEventListener('popstate', () => {

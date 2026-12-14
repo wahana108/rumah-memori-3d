@@ -113,6 +113,42 @@ export function isYouTubeUrl(rawUrl) {
 }
 
 /**
+ * Memeriksa apakah URL merupakan halaman Channel / Handle / Profil YouTube
+ * (`/@...`, `/channel/...`, `/c/...`, `/user/...`) yang diblokir embed iframe oleh YouTube.
+ * @param {string} rawUrl
+ * @returns {boolean}
+ */
+export function isYouTubeChannelUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  if (extractYouTubeVideoId(rawUrl)) return false;
+
+  let parsed;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    return false;
+  }
+
+  if (parsed.protocol !== 'https:') return false;
+  const host = parsed.hostname.toLowerCase();
+  if (!YOUTUBE_WATCH_HOSTS.has(host)) return false;
+
+  const segments = parsed.pathname.split('/').filter(Boolean);
+  if (segments.length === 0) return false;
+  const first = segments[0];
+  const firstLower = first.toLowerCase();
+
+  if (first.startsWith('@') && first.length > 1) return true;
+  if (
+    (firstLower === 'channel' || firstLower === 'c' || firstLower === 'user') &&
+    Boolean(segments[1])
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
  * Membangun URL embed ramah privasi (`youtube-nocookie.com`).
  * @param {string} videoId
  * @returns {string}

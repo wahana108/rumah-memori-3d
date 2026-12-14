@@ -20,6 +20,7 @@ import {
   DEFAULT_ISLAND_ID,
   MAX_LANDMARKS_PER_ISLAND,
   getActiveIslandConfig,
+  getNeighborIslands,
 } from '../config/islands.js';
 
 const CLICK_DRAG_THRESHOLD_PX = 8;
@@ -955,9 +956,16 @@ function buildLandmarkModel(landmark, houseIdentity) {
 }
 
 function buildNeighborIsland(
-  { id, name, direction, emoji, description, x, z, accentHex, landmarkKind },
+  { islandCfg, direction, side, x, z, landmarkKind },
   floatingSprites
 ) {
+  const isActive = islandCfg.status === 'active';
+  const accentHex = isActive ? islandCfg.accentHex || '#38bdf8' : '#94a3b8';
+  const titleText = side === 'left' ? `⬅ ${islandCfg.name}` : `${islandCfg.name} ➡`;
+  const subtitleText = isActive
+    ? `${islandCfg.regionTag || 'Pulau Aktif'} • Klik untuk Pindah`
+    : '(Belum Dipetakan) • Cadangan Ekspansi';
+
   const group = new THREE.Group();
   group.position.set(x, 0, z);
 
@@ -986,7 +994,7 @@ function buildNeighborIsland(
     depth: 0.44,
     scaleX: 1.0,
     scaleZ: 1.0,
-    color: 0xe2c799,
+    color: isActive ? 0xe2c799 : 0xcbd5e1,
     y: -0.34,
     curveSegments: 5,
   });
@@ -996,7 +1004,7 @@ function buildNeighborIsland(
     depth: 0.34,
     scaleX: 0.84,
     scaleZ: 0.84,
-    color: 0x52944b,
+    color: isActive ? islandCfg.palette?.landHex || 0x52944b : 0x64748b,
     y: 0.02,
     curveSegments: 5,
   });
@@ -1005,7 +1013,7 @@ function buildNeighborIsland(
   if (landmarkKind === 'lighthouse') {
     const tower = new THREE.Mesh(
       new THREE.CylinderGeometry(0.45, 0.72, 3.2, 8),
-      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 })
+      new THREE.MeshStandardMaterial({ color: isActive ? 0xf8fafc : 0xcbd5e1, roughness: 0.7 })
     );
     tower.position.set(-1.5, GROUND_Y + 1.6, -0.5);
     group.add(tower);
@@ -1013,52 +1021,96 @@ function buildNeighborIsland(
     const beacon = new THREE.Mesh(
       new THREE.SphereGeometry(0.48, 8, 6),
       new THREE.MeshStandardMaterial({
-        color: 0xfef08a,
-        emissive: 0xf59e0b,
-        emissiveIntensity: 0.75,
+        color: isActive ? 0xfef08a : 0x94a3b8,
+        emissive: isActive ? 0xf59e0b : 0x475569,
+        emissiveIntensity: isActive ? 0.75 : 0.35,
       })
     );
     beacon.position.set(-1.5, GROUND_Y + 3.4, -0.5);
     group.add(beacon);
 
-    group.add(createPineTree(1.2, 2.6, 0.95));
-    group.add(createRoundTree(1.8, -2.8, 0.9, 0x38a169));
+    group.add(
+      createPineTree(
+        1.2,
+        2.6,
+        0.95,
+        isActive ? 0x1e6b3f : 0x475569,
+        isActive ? 0x2f855a : 0x64748b
+      )
+    );
+    group.add(createRoundTree(1.8, -2.8, 0.9, isActive ? 0x38a169 : 0x64748b));
   } else {
     const archBody = new THREE.Mesh(
       new THREE.BoxGeometry(2.6, 1.5, 2.0),
-      new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.75 })
+      new THREE.MeshStandardMaterial({ color: isActive ? 0xdbeafe : 0xcbd5e1, roughness: 0.75 })
     );
     archBody.position.set(1.2, GROUND_Y + 0.75, 0.2);
     group.add(archBody);
 
     const archRoof = new THREE.Mesh(
       new THREE.ConeGeometry(2.2, 1.2, 4),
-      new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.7 })
+      new THREE.MeshStandardMaterial({ color: isActive ? 0x0284c7 : 0x475569, roughness: 0.7 })
     );
     archRoof.position.set(1.2, GROUND_Y + 2.05, 0.2);
     archRoof.rotation.y = Math.PI / 4;
     group.add(archRoof);
 
-    group.add(createRoundTree(-1.5, -2.5, 1.0, 0x2f855a));
-    group.add(createPineTree(-1.8, 2.8, 0.92));
+    group.add(createRoundTree(-1.5, -2.5, 1.0, isActive ? 0x2f855a : 0x64748b));
+    group.add(
+      createPineTree(
+        -1.8,
+        2.8,
+        0.92,
+        isActive ? 0x1e6b3f : 0x475569,
+        isActive ? 0x2f855a : 0x64748b
+      )
+    );
   }
 
+  // Hitbox luas transparan agar pulau tetangga mudah disentuh di layar HP
+  const tapHitbox = new THREE.Mesh(
+    new THREE.CylinderGeometry(8.8, 9.4, 7.6, 10),
+    new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    })
+  );
+  tapHitbox.position.set(0, 2.6, 0);
+  tapHitbox.userData.isHitbox = true;
+  group.add(tapHitbox);
+
   const labelSprite = createLabelSprite({
-    emoji,
-    title: name,
-    subtitle: `${direction} • Klik untuk Jelajah Kepulauan`,
+    emoji: islandCfg.emoji || '🏝️',
+    title: titleText,
+    subtitle: subtitleText,
     accentHex,
   });
   labelSprite.position.set(x > 0 ? -1.2 : 1.2, 5.2, 0);
-  labelSprite.scale.set(5.1, 1.4, 1);
+  labelSprite.scale.set(5.4, 1.48, 1);
   labelSprite.userData.baseY = 5.2;
   labelSprite.userData.phase = x > 0 ? 2.2 : 3.9;
   group.add(labelSprite);
   floatingSprites.push(labelSprite);
 
   group.userData = {
-    neighborIsland: { id, name, direction, emoji, description, accentHex },
-    label: `${emoji} ${name} (${direction})`,
+    neighborIsland: {
+      id: islandCfg.id,
+      name: islandCfg.name,
+      shortName: islandCfg.shortName,
+      status: islandCfg.status,
+      emoji: islandCfg.emoji,
+      badge: islandCfg.badge,
+      regionTag: islandCfg.regionTag,
+      description: islandCfg.description,
+      accentHex,
+      direction,
+      side,
+    },
+    label: isActive
+      ? `${islandCfg.emoji} ${titleText} (${islandCfg.regionTag || 'Pulau Aktif'})`
+      : `${islandCfg.emoji} ${titleText} (Belum Dipetakan)`,
     highlightColor: new THREE.Color(accentHex).getHex(),
     highlightMeshes: [],
   };
@@ -1066,7 +1118,7 @@ function buildNeighborIsland(
   group.traverse((child) => {
     if (child.isMesh) {
       child.userData.buildingGroup = group;
-      if (child.material && 'emissive' in child.material) {
+      if (!child.userData.isHitbox && child.material && 'emissive' in child.material) {
         child.userData.baseEmissive = child.material.emissive.clone();
         child.userData.baseEmissiveIntensity = child.material.emissiveIntensity ?? 0;
         group.userData.highlightMeshes.push(child);
@@ -1119,42 +1171,7 @@ export function createIslandScene({
   ocean.position.y = -0.55;
   scene.add(ocean);
 
-  // Pulau tetangga statis di kejauhan (selalu hadir di cakrawala Timur & Barat)
-  const staticFloatingSprites = [];
-  const pulauTimur = buildNeighborIsland(
-    {
-      id: 'pulau-timur',
-      name: 'Gugusan Timur Nusantara',
-      direction: 'Timur',
-      emoji: '🏝️',
-      description:
-        'Gerbang pelayaran menuju gugusan pulau memori sisi timur dan daftar rumah publik komunitas.',
-      x: 37.5,
-      z: -3.5,
-      accentHex: '#38bdf8',
-      landmarkKind: 'lighthouse',
-    },
-    staticFloatingSprites
-  );
-  const pulauBarat = buildNeighborIsland(
-    {
-      id: 'pulau-barat',
-      name: 'Pelabuhan Arsip Barat',
-      direction: 'Barat',
-      emoji: '🗺️',
-      description:
-        'Pelabuhan arsip bersama di cakrawala barat — terhubung dengan daftar rumah publik Nusantara.',
-      x: -37.5,
-      z: 2.5,
-      accentHex: '#a78bfa',
-      landmarkKind: 'archive',
-    },
-    staticFloatingSprites
-  );
-  const neighborGroups = [pulauTimur, pulauBarat];
-  neighborGroups.forEach((g) => scene.add(g));
-
-  // State pulau aktif dinamis
+  // State pulau aktif dinamis (termasuk 2 pulau tetangga melingkar Nusantara)
   let activeIslandConfig = getActiveIslandConfig(DEFAULT_ISLAND_ID);
   let lastHouseIdentity = { nama: '', warnaTembok: '', emblemEmoji: '' };
   let dynamicRoot = null;
@@ -1164,7 +1181,7 @@ export function createIslandScene({
   let activeRumahWallMat = null;
   let activeRumahLabelSprite = null;
   let activeRumahLandmark = null;
-  let clickableTargets = [...neighborGroups];
+  let clickableTargets = [];
   let hoveredBuilding = null;
 
   function applyIslandAtmosphere(islandCfg = activeIslandConfig) {
@@ -1396,8 +1413,35 @@ export function createIslandScene({
       landmarkGroups.push(group);
     });
 
+    // 5. Render 2 Pulau Tetangga Melingkar Nusantara di Sisi Kiri (next) & Sisi Kanan (prev)
+    const { next: leftNeighborCfg, prev: rightNeighborCfg } = getNeighborIslands(islandCfg.id);
+    const leftNeighborGroup = buildNeighborIsland(
+      {
+        islandCfg: leftNeighborCfg,
+        direction: 'next',
+        side: 'left',
+        x: -36.5,
+        z: 2.0,
+        landmarkKind: 'archive',
+      },
+      dynamicFloatingSprites
+    );
+    const rightNeighborGroup = buildNeighborIsland(
+      {
+        islandCfg: rightNeighborCfg,
+        direction: 'prev',
+        side: 'right',
+        x: 36.5,
+        z: -2.0,
+        landmarkKind: 'lighthouse',
+      },
+      dynamicFloatingSprites
+    );
+    dynamicRoot.add(leftNeighborGroup);
+    dynamicRoot.add(rightNeighborGroup);
+
     scene.add(dynamicRoot);
-    clickableTargets = [...landmarkGroups, ...neighborGroups];
+    clickableTargets = [...landmarkGroups, leftNeighborGroup, rightNeighborGroup];
   }
 
   function setActiveIsland(islandId) {
@@ -1722,10 +1766,6 @@ export function createIslandScene({
       activeHarborBoat.rotation.z = Math.sin(elapsedTime * 1.4) * 0.04;
     }
 
-    for (const sprite of staticFloatingSprites) {
-      sprite.position.y =
-        sprite.userData.baseY + Math.sin(elapsedTime * 2.0 + sprite.userData.phase) * 0.1;
-    }
     for (const sprite of dynamicFloatingSprites) {
       sprite.position.y =
         sprite.userData.baseY + Math.sin(elapsedTime * 2.0 + sprite.userData.phase) * 0.1;
@@ -1744,7 +1784,6 @@ export function createIslandScene({
     if (dynamicRoot) {
       disposeObjectTree(dynamicRoot);
     }
-    neighborGroups.forEach((g) => disposeObjectTree(g));
   }
 
   return {

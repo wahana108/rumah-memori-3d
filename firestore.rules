@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // ===============================================================
-// Assumed Data Model — Rumah Memori 3D (Fase v1.5.2)
+// Assumed Data Model — Rumah Memori 3D (Fase v1.7b)
 // ===============================================================
 //
 // 1. Collection: rumah_users/{houseId}
@@ -33,7 +33,7 @@ rules_version = '2';
 //      - updatedAt: timestamp (required, saat create & update == request.time)
 //
 // 4. Collection: system_config/{docId}
-//    - Konfigurasi global publik khusus dokumen tunggal `featured`, `limits`, dan `ccl_catalog` (`list` selalu ditolak).
+//    - Konfigurasi global publik khusus dokumen tunggal `featured`, `limits`, `ccl_catalog`, dan `public_boards` (`list` selalu ditolak).
 //    - A. Dokumen `system_config/featured` (Fase v1.5b):
 //      - Publik (termasuk pengunjung belum login) hanya boleh `get`.
 //      - Admin terverifikasi dapat `create`, `update`, atau `delete`.
@@ -76,9 +76,15 @@ rules_version = '2';
 //            category: string enum ['E-Book', 'Latihan', 'Playlist', 'Video', 'Lantern', 'Karang', 'Game', 'Konsep Baru'],
 //            note: string <= 120)
 //        - updatedAt: timestamp (required, saat create & update == request.time)
+//    - D. Dokumen `system_config/public_boards` (Fase v1.7b — Tautan Fasilitas Publik Dinamis oleh Admin):
+//      - Publik (termasuk pengunjung belum login) boleh `get`; hanya Admin terverifikasi boleh `create`/`update`/`delete`
+//        (tidak diblokir oleh Global Circuit Breaker agar Admin tetap dapat mengelola papan fasilitas darurat).
+//      - Fields (tepat 2 field, tanpa PII):
+//        - boards: map (required, maks 25 entri papan fasilitas publik)
+//        - updatedAt: timestamp (required, saat create & update == request.time)
 //
-// 5. Collection: public_footprints/{boardId} (Fase v1.5c — Papan Jejak Publik FIFO)
-//    - Dokumen papan jejak pengunjung per spot atau rumah (`boardId`: `^(spot-[a-z0-9-]+|house-[a-z0-9-]+)$`, <= 50 chars).
+// 5. Collection: public_footprints/{boardId} (Fase v1.5c & v1.7b — Papan Jejak Publik FIFO)
+//    - Dokumen papan jejak pengunjung per spot, rumah, atau fasilitas publik (`boardId`: `^(spot-[a-z0-9-]+|house-[a-z0-9-]+|facility-[a-z0-9-]+)$`, 6..64 chars).
 //    - Publik boleh `get` dokumen dengan `boardId` valid (`list` ditolak).
 //    - Non-admin login (saat Circuit Breaker tidak aktif) boleh `create` (tepat 1 entri milik sendiri) atau
 //      `update` untuk FIFO append (maks 15 entri, anti-beruntun oleh UID sama, entri lama imutabel) atau
@@ -450,12 +456,13 @@ service cloud.firestore {
     }
 
     // ===============================================================
-    // 4. Koleksi Konfigurasi Global Sistem (system_config/{docId} — Fase v1.5.2)
+    // 4. Koleksi Konfigurasi Global Sistem (system_config/{docId} — Fase v1.7b)
     //    - Khusus dokumen tunggal `system_config/featured` (Rumah Demo, Link Bantuan, Spotlight 27 Jam),
-    //      `system_config/limits` (Global Circuit Breaker 80%), dan
-    //      `system_config/ccl_catalog` (Katalog & Domain Embed CCL Dinamis).
-    //    - Publik (termasuk pengunjung tanpa login) boleh `get` dokumen `featured`, `limits`, atau `ccl_catalog`; `list` selalu ditolak.
-    //    - Admin terverifikasi boleh `create`, `update` (dengan validator ketat), dan `delete` pada ketiganya (bebas dari Circuit Breaker).
+    //      `system_config/limits` (Global Circuit Breaker 80%),
+    //      `system_config/ccl_catalog` (Katalog & Domain Embed CCL Dinamis), dan
+    //      `system_config/public_boards` (Tautan Fasilitas Publik Dinamis oleh Admin).
+    //    - Publik (termasuk pengunjung tanpa login) boleh `get` dokumen `featured`, `limits`, `ccl_catalog`, atau `public_boards`; `list` selalu ditolak.
+    //    - Admin terverifikasi boleh `create`, `update` (dengan validator ketat), dan `delete` pada keempatnya (bebas dari Circuit Breaker).
     //    - User login non-admin (saat Circuit Breaker tidak aktif) boleh `update` terbatas pada `featured`
     //      HANYA untuk mengklaim spotlight pemenang siklus 27 jam (`canClaimCycleWinner()`).
     // ===============================================================
@@ -699,6 +706,22 @@ service cloud.firestore {
           data.updatedAt == request.time;
       }
 
+      // Domain Validator utama untuk `system_config/public_boards` (WAJIB dipanggil di create maupun update)
+      function isValidPublicBoardsData(data) {
+        return data.keys().hasAll([
+            'boards',
+            'updatedAt'
+          ]) &&
+          data.keys().hasOnly([
+            'boards',
+            'updatedAt'
+          ]) &&
+          data.boards is map &&
+          data.boards.size() <= 25 &&
+          data.updatedAt is timestamp &&
+          data.updatedAt == request.time;
+      }
+
       // Validasi klaim pemenang siklus Treasure Hunt 27 jam (97.200.000 ms) oleh user login non-admin
       function canClaimCycleWinner() {
         return isAuthenticated() &&
@@ -723,13 +746,16 @@ service cloud.firestore {
           isClaimableHouse(request.resource.data.winner.houseSlug);
       }
 
-      // Pengunjung publik (termasuk non-login) boleh membaca dokumen tunggal `featured`, `limits`, atau `ccl_catalog`
-      allow get: if docId == 'featured' || docId == 'limits' || docId == 'ccl_catalog';
+      // Pengunjung publik (termasuk non-login) boleh membaca dokumen tunggal `featured`, `limits`, `ccl_catalog`, atau `public_boards`
+      allow get: if docId == 'featured' ||
+        docId == 'limits' ||
+        docId == 'ccl_catalog' ||
+        docId == 'public_boards';
 
       // Dilarang mendaftar seluruh dokumen di koleksi system_config
       allow list: if false;
 
-      // Hanya Admin terverifikasi yang dapat membuat dokumen `featured`, `limits`, atau `ccl_catalog` dengan skema ketat
+      // Hanya Admin terverifikasi yang dapat membuat dokumen `featured`, `limits`, `ccl_catalog`, atau `public_boards` dengan skema ketat
       allow create: if (
         docId == 'featured' &&
         isVerifiedAdmin() &&
@@ -742,9 +768,13 @@ service cloud.firestore {
         docId == 'ccl_catalog' &&
         isVerifiedAdmin() &&
         isValidCclCatalogData(request.resource.data)
+      ) || (
+        docId == 'public_boards' &&
+        isVerifiedAdmin() &&
+        isValidPublicBoardsData(request.resource.data)
       );
 
-      // Admin terverifikasi boleh update penuh `featured`/`limits`/`ccl_catalog`, atau user login non-admin mengklaim pemenang siklus
+      // Admin terverifikasi boleh update penuh `featured`/`limits`/`ccl_catalog`/`public_boards`, atau user login non-admin mengklaim pemenang siklus
       allow update: if (
         docId == 'featured' && (
           (isVerifiedAdmin() && isValidFeaturedConfig(request.resource.data)) ||
@@ -758,19 +788,24 @@ service cloud.firestore {
         docId == 'ccl_catalog' &&
         isVerifiedAdmin() &&
         isValidCclCatalogData(request.resource.data)
+      ) || (
+        docId == 'public_boards' &&
+        isVerifiedAdmin() &&
+        isValidPublicBoardsData(request.resource.data)
       );
 
-      // Hanya Admin terverifikasi yang dapat menghapus `featured`, `limits`, atau `ccl_catalog`
+      // Hanya Admin terverifikasi yang dapat menghapus `featured`, `limits`, `ccl_catalog`, atau `public_boards`
       allow delete: if isVerifiedAdmin() && (
         docId == 'featured' ||
         docId == 'limits' ||
-        docId == 'ccl_catalog'
+        docId == 'ccl_catalog' ||
+        docId == 'public_boards'
       );
     }
 
     // ===============================================================
-    // 5. Koleksi Papan Jejak Publik FIFO (public_footprints/{boardId} — Fase v1.5c)
-    //    - 1 dokumen per spot (`spot-...`) atau rumah (`house-...`), maks 15 entri FIFO, tanpa PII sensitif.
+    // 5. Koleksi Papan Jejak Publik FIFO (public_footprints/{boardId} — Fase v1.5c & v1.7b)
+    //    - 1 dokumen per spot (`spot-...`), rumah (`house-...`), atau fasilitas publik (`facility-...`), maks 15 entri FIFO, tanpa PII sensitif.
     //    - Publik boleh `get` dokumen dengan `boardId` valid; `list` selalu ditolak.
     //    - User login non-admin (saat Circuit Breaker tidak aktif) boleh:
     //      - `create`: tepat 1 entri milik sendiri (`entries[0].uid == request.auth.uid`).
@@ -781,9 +816,9 @@ service cloud.firestore {
     match /public_footprints/{boardId} {
       function isValidBoardId(id) {
         return id is string &&
-          id.size() >= 1 &&
-          id.size() <= 50 &&
-          id.matches('^(spot-[a-z0-9-]+|house-[a-z0-9-]+)$');
+          id.size() >= 6 &&
+          id.size() <= 64 &&
+          id.matches('^(spot-[a-z0-9-]+|house-[a-z0-9-]+|facility-[a-z0-9-]+)$');
       }
 
       function isValidFootprintEntry(e) {

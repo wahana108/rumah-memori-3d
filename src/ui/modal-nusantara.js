@@ -14,6 +14,7 @@ import {
   ALL_ISLANDS_LIST,
   DEFAULT_ISLAND_ID,
   getIslandConfig,
+  getNextActiveIsland,
   normalizeActiveIslandId,
 } from '../config/islands.js';
 
@@ -614,17 +615,29 @@ export function openModalNusantara({
             <strong class="text-amber-200">Cadangan Ekspansi Nusantara:</strong> Pemetaan 3D untuk <strong>${escapeHtml(selected.name)}</strong> belum dibuka. Sementara itu, jelajahi <strong>4 Pulau Aktif</strong> yang sudah terbuka penuh (<strong>Bali</strong>, <strong>Jawa &amp; Perairan</strong>, <strong>Kalimantan</strong>, dan <strong>Sulawesi</strong>).
           </div>
 
-          <div class="flex flex-wrap justify-end gap-1.5">
-            ${ACTIVE_ISLANDS_LIST.map(
-              (isl) => `
-                <button
-                  type="button"
-                  data-island-select="${escapeHtml(isl.id)}"
-                  class="cursor-pointer rounded-lg border border-white/15 bg-slate-800/80 px-2.5 py-1.5 text-[11px] font-semibold text-slate-100 transition hover:border-teal-300/60 hover:bg-slate-800 active:scale-95"
-                >
-                  ${escapeHtml(isl.emoji)} ${escapeHtml(isl.shortName)}
-                </button>`
-            ).join('')}
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            ${(() => {
+              const nextAct = getNextActiveIsland(selected.id, 'next');
+              return `<button
+                type="button"
+                data-enter-island-3d="${escapeHtml(nextAct.id)}"
+                class="cursor-pointer rounded-xl bg-teal-400 px-3 py-1.5 text-[11px] font-bold text-slate-950 shadow-sm transition hover:bg-teal-300 active:scale-95"
+              >
+                ➡ Lanjut ke ${escapeHtml(nextAct.emoji)} ${escapeHtml(nextAct.name)}
+              </button>`;
+            })()}
+            <div class="flex flex-wrap justify-end gap-1.5">
+              ${ACTIVE_ISLANDS_LIST.map(
+                (isl) => `
+                  <button
+                    type="button"
+                    data-island-select="${escapeHtml(isl.id)}"
+                    class="cursor-pointer rounded-lg border border-white/15 bg-slate-800/80 px-2.5 py-1.5 text-[11px] font-semibold text-slate-100 transition hover:border-teal-300/60 hover:bg-slate-800 active:scale-95"
+                  >
+                    ${escapeHtml(isl.emoji)} ${escapeHtml(isl.shortName)}
+                  </button>`
+              ).join('')}
+            </div>
           </div>
         </section>`;
 

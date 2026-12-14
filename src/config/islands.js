@@ -13,10 +13,23 @@
  *   tanpa mengubah `firestore.rules`.
  */
 
-import { getCachedCclCatalog } from './rumah-store.js';
+import { getCachedCclCatalog, getCachedPublicBoards } from './rumah-store.js';
+import { ECOSYSTEM_LINKS } from './demo-data.js';
 
 export const DEFAULT_ISLAND_ID = 'bali';
 export const MAX_LANDMARKS_PER_ISLAND = 4;
+
+// Urutan melingkar 8 wilayah Nusantara (sisi kiri = next, sisi kanan = prev)
+export const NUSANTARA_RING_ORDER = Object.freeze([
+  'bali',
+  'jawa',
+  'sumatra',
+  'kalimantan',
+  'sulawesi',
+  'maluku',
+  'papua',
+  'nusa-tenggara',
+]);
 
 // 4 Kuadran simetris & lega di sekitar Plaza Kompas pusat pulau
 const QUADRANTS = Object.freeze({
@@ -71,6 +84,7 @@ export const ISLANDS_CONFIG = Object.freeze({
         accentHex: '#10b981',
         roofHex: '#b45309',
         modelKind: 'rumah',
+        requiredTheme: 'standar',
         quadrantPos: QUADRANTS.SW,
         action: Object.freeze({ type: 'territory', territoryId: 'rumah' }),
       }),
@@ -85,6 +99,15 @@ export const ISLANDS_CONFIG = Object.freeze({
         accentHex: '#3b82f6',
         roofHex: '#1d4ed8',
         modelKind: 'sekolah',
+        requiredTheme: 'standar',
+        boardKey: 'bali-sekolah',
+        boardAccentClass: 'bg-sky-500/15 text-sky-200 border-sky-400/35',
+        cclCategories: Object.freeze(['E-Book', 'Playlist']),
+        fallbackLinks: Object.freeze([
+          Object.freeze({ ...ECOSYSTEM_LINKS.insighttest }),
+          Object.freeze({ ...ECOSYSTEM_LINKS.cclEbook }),
+          Object.freeze({ ...ECOSYSTEM_LINKS.cclPlaylist }),
+        ]),
         quadrantPos: QUADRANTS.NE,
         action: Object.freeze({ type: 'territory', territoryId: 'sekolah' }),
       }),
@@ -99,6 +122,7 @@ export const ISLANDS_CONFIG = Object.freeze({
         accentHex: '#14b8a6',
         roofHex: '#15803d',
         modelKind: 'balai',
+        boardKey: 'bali-balai-latihan',
         quadrantPos: QUADRANTS.NW,
         action: Object.freeze({ type: 'collection-board', boardId: 'balai-latihan' }),
         boardAccentClass: 'bg-teal-500/15 text-teal-200 border-teal-400/35',
@@ -131,6 +155,13 @@ export const ISLANDS_CONFIG = Object.freeze({
         accentHex: '#f97316',
         roofHex: '#c2410c',
         modelKind: 'pasar',
+        requiredTheme: 'standar',
+        boardKey: 'bali-pasar',
+        boardAccentClass: 'bg-orange-500/15 text-orange-200 border-orange-400/35',
+        fallbackLinks: Object.freeze([
+          Object.freeze({ ...ECOSYSTEM_LINKS.motherEarthMarket }),
+          Object.freeze({ ...ECOSYSTEM_LINKS.mindmapper }),
+        ]),
         quadrantPos: QUADRANTS.SE,
         action: Object.freeze({ type: 'territory', territoryId: 'pasar' }),
       }),
@@ -301,6 +332,7 @@ export const ISLANDS_CONFIG = Object.freeze({
         accentHex: '#f43f5e',
         roofHex: '#be123c',
         modelKind: 'cinema',
+        boardKey: 'kalimantan-cinema',
         quadrantPos: QUADRANTS.SE,
         action: Object.freeze({ type: 'collection-board', boardId: 'cinema' }),
         interior: Object.freeze({ templateId: 'interior-cinema', variant: 'cinema' }),
@@ -384,6 +416,7 @@ export const ISLANDS_CONFIG = Object.freeze({
         accentHex: '#f59e0b',
         roofHex: '#d97706',
         modelKind: 'lentera',
+        boardKey: 'sulawesi-taman-lentera',
         quadrantPos: QUADRANTS.NW,
         action: Object.freeze({ type: 'collection-board', boardId: 'taman-lentera' }),
         interior: Object.freeze({ templateId: 'interior-cinema', variant: 'lentera' }),
@@ -410,6 +443,7 @@ export const ISLANDS_CONFIG = Object.freeze({
         accentHex: '#a855f7',
         roofHex: '#7e22ce',
         modelKind: 'arcade',
+        boardKey: 'sulawesi-hanggar-arcade',
         quadrantPos: QUADRANTS.NE,
         action: Object.freeze({ type: 'collection-board', boardId: 'hanggar-arcade' }),
         interior: Object.freeze({ templateId: 'interior-cinema', variant: 'arcade' }),
@@ -443,6 +477,7 @@ export const ISLANDS_CONFIG = Object.freeze({
         accentHex: '#f97316',
         roofHex: '#9a3412',
         modelKind: 'bengkel',
+        boardKey: 'sulawesi-bengkel',
         quadrantPos: QUADRANTS.SW,
         action: Object.freeze({ type: 'collection-board', boardId: 'bengkel' }),
         boardAccentClass: 'bg-orange-500/15 text-orange-200 border-orange-400/35',
@@ -574,22 +609,143 @@ export function getActiveIslandConfig(rawId) {
 }
 
 /**
- * Mengambil tautan koleksi untuk landmark papan/rak pulau secara dinamis dari cache
- * Katalog CCL Admin (`getCachedCclCatalog()`, 0 Read tambahan), dengan fallback ringan
- * apabila Katalog CCL belum berisi item yang cocok.
+ * Mengembalikan 2 pulau tetangga melingkar berdasarkan `NUSANTARA_RING_ORDER`:
+ * - `next`: pulau sebelah kiri / selanjutnya dalam putaran (mis. bali -> jawa -> sumatra -> ... -> bali)
+ * - `prev`: pulau sebelah kanan / sebelumnya dalam putaran (mis. bali -> nusa-tenggara -> papua -> ...)
  */
-export function resolveLandmarkCollectionLinks(landmark) {
-  if (!landmark) return [];
+export function getNeighborIslands(islandId) {
+  const clean = String(islandId || '').trim().toLowerCase();
+  const idx = NUSANTARA_RING_ORDER.indexOf(clean);
+  const safeIdx = idx >= 0 ? idx : 0;
+  const len = NUSANTARA_RING_ORDER.length;
+  const nextId = NUSANTARA_RING_ORDER[(safeIdx + 1) % len];
+  const prevId = NUSANTARA_RING_ORDER[(safeIdx - 1 + len) % len];
+  return {
+    next: ISLANDS_CONFIG[nextId],
+    prev: ISLANDS_CONFIG[prevId],
+  };
+}
+
+/**
+ * Mencari pulau berstatus aktif terdekat searah putaran (`next` atau `prev`)
+ * dari suatu pulau (sangat berguna saat pengguna mengklik pulau cadangan yang belum dipetakan).
+ */
+export function getNextActiveIsland(fromIslandId, direction = 'next') {
+  const clean = String(fromIslandId || '').trim().toLowerCase();
+  const idx = NUSANTARA_RING_ORDER.indexOf(clean);
+  const safeIdx = idx >= 0 ? idx : 0;
+  const len = NUSANTARA_RING_ORDER.length;
+  const step = direction === 'prev' ? -1 : 1;
+
+  for (let offset = 1; offset <= len; offset += 1) {
+    const candidateId = NUSANTARA_RING_ORDER[(safeIdx + step * offset + len) % len];
+    const cfg = ISLANDS_CONFIG[candidateId];
+    if (cfg?.status === 'active') {
+      return cfg;
+    }
+  }
+  return ISLANDS_CONFIG[DEFAULT_ISLAND_ID];
+}
+
+// Daftar 7 fasilitas publik standar yang dapat dikelola langsung oleh Admin di `system_config/public_boards`
+const STANDARD_PUBLIC_BOARD_SPEC = Object.freeze([
+  { boardKey: 'bali-sekolah', islandId: 'bali', landmarkId: 'sekolah', territoryId: 'sekolah' },
+  { boardKey: 'bali-balai-latihan', islandId: 'bali', landmarkId: 'balai-latihan', territoryId: '' },
+  { boardKey: 'bali-pasar', islandId: 'bali', landmarkId: 'pasar', territoryId: 'pasar' },
+  { boardKey: 'kalimantan-cinema', islandId: 'kalimantan', landmarkId: 'cinema', territoryId: '' },
+  { boardKey: 'sulawesi-taman-lentera', islandId: 'sulawesi', landmarkId: 'taman-lentera', territoryId: '' },
+  { boardKey: 'sulawesi-hanggar-arcade', islandId: 'sulawesi', landmarkId: 'hanggar-arcade', territoryId: '' },
+  { boardKey: 'sulawesi-bengkel', islandId: 'sulawesi', landmarkId: 'bengkel', territoryId: '' },
+]);
+
+export const PUBLIC_FACILITY_BOARDS = Object.freeze(
+  STANDARD_PUBLIC_BOARD_SPEC.map((spec) => {
+    const island = ISLANDS_CONFIG[spec.islandId];
+    const landmark = island?.landmarks?.find((lm) => lm.id === spec.landmarkId);
+    return Object.freeze({
+      boardKey: spec.boardKey,
+      islandId: spec.islandId,
+      islandName: island?.name || spec.islandId,
+      islandShortName: island?.shortName || spec.islandId,
+      landmarkId: spec.landmarkId,
+      territoryId: spec.territoryId || '',
+      landmark,
+      island,
+      name: landmark?.name || spec.boardKey,
+      shortName: landmark?.shortName || spec.boardKey,
+      emoji: landmark?.emoji || '🏛️',
+      direction: landmark?.direction || '',
+      subtitle: landmark?.subtitle || '',
+      description: landmark?.description || '',
+      accentClass:
+        landmark?.boardAccentClass || 'bg-sky-500/15 text-sky-200 border-sky-400/35',
+    });
+  })
+);
+
+export function getPublicFacilityBoardMeta(boardKey) {
+  const clean = String(boardKey || '').trim().toLowerCase();
+  return PUBLIC_FACILITY_BOARDS.find((item) => item.boardKey === clean) || null;
+}
+
+export function getPublicFacilityBoardByTerritory(territoryId) {
+  const clean = String(territoryId || '').trim().toLowerCase();
+  return PUBLIC_FACILITY_BOARDS.find((item) => item.territoryId === clean) || null;
+}
+
+export function hasCustomPublicBoard(boardKey) {
+  const clean = String(boardKey || '').trim().toLowerCase();
+  if (!clean) return false;
+  const boards = getCachedPublicBoards()?.boards || {};
+  return Object.prototype.hasOwnProperty.call(boards, clean);
+}
+
+/**
+ * Mengambil tautan koleksi untuk landmark papan/rak pulau atau fasilitas publik:
+ * 1. Jika Admin sudah menyimpan entri khusus di `system_config/public_boards` untuk `boardKey`
+ *    (termasuk daftar kosong yang sengaja dikosongkan Admin), gunakan daftar tersebut.
+ * 2. Jika belum dikustomisasi Admin, baca cache Katalog CCL Admin (`getCachedCclCatalog()`, 0 Read tambahan)
+ *    lalu fallback ke daftar bawaan ekosistem tanpa menampilkan tautan kosong/mati.
+ */
+export function resolveLandmarkCollectionLinks(landmark, { boardKey = '' } = {}) {
+  if (!landmark && !boardKey) return [];
+
+  const effectiveBoardKey = String(boardKey || landmark?.boardKey || '')
+    .trim()
+    .toLowerCase();
+
+  if (effectiveBoardKey) {
+    const cachedBoards = getCachedPublicBoards()?.boards || {};
+    if (Object.prototype.hasOwnProperty.call(cachedBoards, effectiveBoardKey)) {
+      const adminList = Array.isArray(cachedBoards[effectiveBoardKey])
+        ? cachedBoards[effectiveBoardKey]
+        : [];
+      return adminList
+        .filter((item) => item && item.title && item.url)
+        .map((item) => ({
+          id: item.id,
+          title: item.title,
+          url: item.url,
+          description: item.note || '',
+          note: item.note || '',
+          category: 'Kurasi Admin',
+        }));
+    }
+  }
+
+  const targetLandmark = landmark || getPublicFacilityBoardMeta(effectiveBoardKey)?.landmark;
+  if (!targetLandmark) return [];
 
   const catalogItems = getCachedCclCatalog()?.items || [];
-  const allowedCats = Array.isArray(landmark.cclCategories) ? landmark.cclCategories : [];
-  const keywords = Array.isArray(landmark.cclKeywords) ? landmark.cclKeywords : [];
+  const allowedCats = Array.isArray(targetLandmark.cclCategories) ? targetLandmark.cclCategories : [];
+  const keywords = Array.isArray(targetLandmark.cclKeywords) ? targetLandmark.cclKeywords : [];
 
   const matchedFromCatalog = [];
   const seenUrls = new Set();
 
   if (catalogItems.length > 0 && (allowedCats.length > 0 || keywords.length > 0)) {
     for (const item of catalogItems) {
+      if (!item?.title || !item?.url) continue;
       const catMatch = allowedCats.includes(item.category);
       const kwMatch =
         keywords.length > 0 &&
@@ -607,6 +763,7 @@ export function resolveLandmarkCollectionLinks(landmark) {
             title: item.title,
             category: item.category,
             description: item.note || '',
+            note: item.note || '',
             url: item.url,
           });
         }
@@ -618,7 +775,17 @@ export function resolveLandmarkCollectionLinks(landmark) {
     return matchedFromCatalog;
   }
 
-  return Array.isArray(landmark.fallbackLinks)
-    ? landmark.fallbackLinks.map((item) => ({ ...item }))
+  return Array.isArray(targetLandmark.fallbackLinks)
+    ? targetLandmark.fallbackLinks
+        .filter((item) => item && item.title && item.url)
+        .map((item) => ({
+          ...item,
+          note: item.note || item.description || '',
+        }))
     : [];
+}
+
+export function resolvePublicBoardLinks(boardKey) {
+  const meta = getPublicFacilityBoardMeta(boardKey);
+  return resolveLandmarkCollectionLinks(meta?.landmark || null, { boardKey });
 }

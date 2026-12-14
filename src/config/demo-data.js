@@ -33,6 +33,29 @@ export const ECOSYSTEM_LINKS = Object.freeze({
       'Eksplorasi pasar komunitas, karya, dan inisiatif hijau The Mother Earth Project.',
     url: 'https://earth-protector-migration.vercel.app/explore',
   }),
+  cclEbook: Object.freeze({
+    id: 'eco-ccl-ebook',
+    title: '📘 E-Book Visi Neural Map (Panduan Ekosistem)',
+    category: 'E-Book',
+    description:
+      'Panduan interaktif Visi Neural Map dan pengenalan peta memori ekosistem CCL.',
+    url: 'https://ccl-gaming-v2.vercel.app/games/ccl-ebook?paket=visi-neural-map',
+  }),
+  cclPlaylist: Object.freeze({
+    id: 'eco-ccl-playlist',
+    title: '🎧 CCL Playlist — Kurasi Audio & Materi Belajar',
+    category: 'Playlist',
+    description: 'Daftar putar pembelajaran terkurasi untuk belajar sambil menyimak.',
+    url: 'https://ccl-gaming-v2.vercel.app/games/ccl-playlist',
+  }),
+  inspiraBetterWorldYoutube: Object.freeze({
+    id: 'eco-yt-inspirabetterworld',
+    title: '🎬 Channel YouTube: InspiraBetterWorld',
+    category: 'YouTube',
+    description:
+      'Channel YouTube resmi InspiraBetterWorld untuk inspirasi, pembelajaran, dan dokumentasi ekosistem.',
+    url: 'https://www.youtube.com/@inspirabetterworld',
+  }),
 });
 
 export const DEFAULT_PLATFORM_HELP_URL =
@@ -64,6 +87,7 @@ export function buildFallbackDemoSlots() {
       { ...ECOSYSTEM_LINKS.mindmapper, id: 'demo-rak-mindmapper' },
       { ...ECOSYSTEM_LINKS.insighttest, id: 'demo-rak-insighttest' },
       { ...ECOSYSTEM_LINKS.motherEarthMarket, id: 'demo-rak-market' },
+      { ...ECOSYSTEM_LINKS.inspiraBetterWorldYoutube, id: 'demo-rak-yt-inspirabetterworld' },
       {
         id: 'demo-rak-threejs',
         title: 'Dokumentasi Resmi Three.js',
@@ -93,6 +117,7 @@ export function buildFallbackDemoSlots() {
       { ...ECOSYSTEM_LINKS.mindmapper, id: 'demo-papan-mindmapper' },
       { ...ECOSYSTEM_LINKS.insighttest, id: 'demo-papan-insighttest' },
       { ...ECOSYSTEM_LINKS.motherEarthMarket, id: 'demo-papan-market' },
+      { ...ECOSYSTEM_LINKS.inspiraBetterWorldYoutube, id: 'demo-papan-yt-inspirabetterworld' },
     ],
     'sekolah__rak-utama': [
       { ...ECOSYSTEM_LINKS.insighttest, id: 'demo-sekolah-insighttest' },

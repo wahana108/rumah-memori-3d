@@ -449,54 +449,91 @@ export function openModalJelajah({
 }
 
 /**
- * Modal navigasi saat salah satu dari 2 Pulau Tetangga di Peta Pulau diklik.
- * Siap diarahkan ke URL peta kepulauan baru di masa depan atau langsung ke Jelajah Publik.
+ * Modal informasi saat pulau tetangga yang diklik masih berstatus cadangan (Belum Dipetakan).
+ * Menampilkan 2 tombol instan: Lanjut ke Pulau Aktif Berikutnya & Buka Peta Nusantara.
  */
-export function openNeighborIslandModal({ neighbor, onOpenJelajah }) {
+export function openNeighborIslandModal({
+  neighbor,
+  nextActiveIsland = null,
+  onEnterIsland = null,
+  onOpenNusantara = null,
+  onOpenJelajah = null,
+}) {
   const dialog = ensureNeighborDialog();
-  const title = `${neighbor?.name || 'Pulau Tetangga'} (${neighbor?.direction || 'Cakrawala'})`;
+  const islandName = neighbor?.name || 'Pulau Cadangan';
+  const title = `${islandName} — Wilayah Belum Dipetakan`;
+  const nextActiveName = nextActiveIsland?.name || 'Pulau Bali';
+  const nextActiveEmoji = nextActiveIsland?.emoji || '🏝️';
 
   dialog.innerHTML = `
-    <div class="flex flex-col">
-      <header class="flex items-start justify-between gap-4 border-b border-slate-800 px-5 py-4">
-        <div class="space-y-1">
-          <span class="inline-block rounded-full border border-teal-400/30 bg-teal-500/15 px-2.5 py-0.5 text-[11px] font-medium text-teal-200">
-            ${escapeHtml(neighbor?.emoji || '🏝️')} Kepulauan Tetangga
+    <div class="flex max-h-[90dvh] flex-col overflow-hidden">
+      <header class="flex shrink-0 items-start justify-between gap-4 border-b border-slate-800 px-5 py-4">
+        <div class="min-w-0 space-y-1">
+          <span class="inline-block rounded-full border border-slate-400/35 bg-slate-700/40 px-2.5 py-0.5 text-[11px] font-medium text-slate-200">
+            ${escapeHtml(neighbor?.emoji || '🗺️')} Wilayah Cadangan Ekspansi
           </span>
-          <h2 id="modal-neighbor-title" class="text-lg font-bold tracking-tight text-white">
+          <h2 id="modal-neighbor-title" class="text-base font-bold tracking-tight text-white sm:text-lg">
             ${escapeHtml(title)}
           </h2>
         </div>
         <button
           type="button"
           data-close-neighbor
-          aria-label="Tutup navigasi pulau tetangga"
-          class="cursor-pointer rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-sm font-semibold text-slate-300 hover:bg-slate-700 hover:text-white"
+          aria-label="Tutup informasi pulau cadangan"
+          class="shrink-0 cursor-pointer rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-sm font-semibold text-slate-300 hover:bg-slate-700 hover:text-white"
         >
           ✕
         </button>
       </header>
 
-      <div class="space-y-3.5 px-5 py-4">
+      <div class="min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-5 py-4">
         <p class="text-xs leading-relaxed text-slate-300">
-          ${escapeHtml(neighbor?.description || 'Gugusan pulau memori tetangga di cakrawala perairan ini.')}
+          ${escapeHtml(neighbor?.description || 'Wilayah ini disiapkan sebagai cadangan ekspansi kepulauan Nusantara berikutnya.')}
         </p>
 
-        <div class="rounded-xl border border-slate-700/70 bg-slate-800/60 px-3.5 py-2.5 text-[11px] text-slate-400">
-          Rute layar langsung menuju peta pulau eksternal siap disambungkan pada ekspansi kepulauan berikutnya. Sementara itu, Anda dapat menjelajahi seluruh rumah publik melalui direktori bersama.
+        <div class="rounded-xl border border-slate-700/70 bg-slate-800/60 px-3.5 py-2.5 text-[11px] text-slate-300">
+          Pulau ini belum dipetakan menjadi scene 3D aktif. Anda dapat langsung melompat ke pulau aktif terdekat searah putaran atau membuka Peta Nusantara lengkap.
         </div>
 
-        <button
-          id="btn-neighbor-open-jelajah"
-          type="button"
-          class="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-teal-400 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-md transition hover:bg-teal-300 active:scale-[0.99]"
-        >
-          <span>🌐</span>
-          <span>Buka Daftar Jelajah Publik</span>
-        </button>
+        <div class="space-y-2">
+          ${
+            nextActiveIsland && typeof onEnterIsland === 'function'
+              ? `<button
+                  id="btn-neighbor-next-active"
+                  type="button"
+                  class="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-teal-400 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-md transition hover:bg-teal-300 active:scale-[0.99]"
+                >
+                  <span>➡</span>
+                  <span>Lanjut ke Pulau Aktif Berikutnya (${escapeHtml(nextActiveEmoji)} ${escapeHtml(nextActiveName)})</span>
+                </button>`
+              : ''
+          }
+
+          ${
+            typeof onOpenNusantara === 'function'
+              ? `<button
+                  id="btn-neighbor-open-nusantara"
+                  type="button"
+                  class="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-emerald-400/45 bg-emerald-500/15 px-4 py-2.5 text-xs font-bold text-emerald-100 transition hover:bg-emerald-500/25 active:scale-[0.99]"
+                >
+                  <span>🗺️</span>
+                  <span>Buka Peta Nusantara</span>
+                </button>`
+              : typeof onOpenJelajah === 'function'
+                ? `<button
+                    id="btn-neighbor-open-jelajah"
+                    type="button"
+                    class="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-teal-400 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-md transition hover:bg-teal-300 active:scale-[0.99]"
+                  >
+                    <span>🌐</span>
+                    <span>Buka Daftar Jelajah Publik</span>
+                  </button>`
+                : ''
+          }
+        </div>
       </div>
 
-      <footer class="flex justify-end border-t border-slate-800 bg-slate-900/70 px-5 py-3">
+      <footer class="flex shrink-0 justify-end border-t border-slate-800 bg-slate-900/70 px-5 py-3">
         <button
           type="button"
           data-close-neighbor
@@ -510,6 +547,18 @@ export function openNeighborIslandModal({ neighbor, onOpenJelajah }) {
 
   dialog.querySelectorAll('[data-close-neighbor]').forEach((btn) => {
     btn.addEventListener('click', () => dialog.close());
+  });
+
+  dialog.querySelector('#btn-neighbor-next-active')?.addEventListener('click', () => {
+    dialog.close();
+    if (nextActiveIsland?.id) {
+      onEnterIsland?.(nextActiveIsland.id);
+    }
+  });
+
+  dialog.querySelector('#btn-neighbor-open-nusantara')?.addEventListener('click', () => {
+    dialog.close();
+    onOpenNusantara?.();
   });
 
   dialog.querySelector('#btn-neighbor-open-jelajah')?.addEventListener('click', () => {

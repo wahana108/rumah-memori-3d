@@ -21,33 +21,33 @@ Dokumen ini mencatat tahapan pengembangan **Rumah Memori 3D** secara kronologis 
 - **v1.5.2 (`feat/v1.5.2-ccl-iframe-admin-winner` — Selesai):** Pemutar Iframe CCL responsif + Layar Penuh (`modal-ccl-embed.js`, pengosongan `iframe.src = 'about:blank'` saat tutup), fallback default Slot #1 ke E-Book Visi Neural Map, katalog & domain embed CCL dinamis (`system_config/ccl_catalog`, maks. 1× baca/sesi, Tab Admin **🎮 Katalog & Embed CCL**, pemilih terlipat di Rak/Pin), strip Banner Juara Siklus global di semua papan tanpa duplikasi, serta perluasan `firestore.rules`.
 - **v1.6a (`feat/v1.6a-nusantara-4-islands` — Selesai):** Perbaikan tata letak vertikal penuh kartu Slot #1 Panduan di desktop, registrasi modular 4 Pulau Aktif Nusantara (`bali`, `jawa`, `kalimantan`, `sulawesi`, maks. 4 konsep/landmark per pulau) + 4 pulau cadangan, mesin Peta Pulau 3D dinamis lintas-pulau (`?pulau=<id>`), pembaruan Peta Nusantara 2D SVG interaktif & rute petunjuk perburuan — murni sisi klien tanpa perubahan `firestore.rules` dan 0 Read/Write Firestore tambahan.
 - **v1.6b (`feat/v1.6b-modular-interiors-hud-fix` — Selesai):** Fix total modal Portal "Next House" & semua portal di HP mendatar (form pengaturan pemilik terlipat secara default di bawah daftar tujuan + scroll `90dvh`), HUD atas & bawah anti-tumpang-tindih di semua ukuran layar HP portrait/landscape, mesin interior modular 3D ringan (`src/engine/interiors.js`: `interior-kamar` & `interior-cinema` varian `cinema`/`arcade`/`lentera`), dukungan Wide FOV `84°`, serta isolasi atmosfer penuh lintas-stage.
+- **v1.7a (`feat/v1.7a-theme-interiors-eco-fixes` — Selesai):** Interior modular 3D lengkap untuk seluruh 5 tema rumah (`interior-kamar`, `interior-bunker`, `interior-kapal`, `interior-kapsul`, `interior-kabin-langit`), Smart Eco Mode hemat baterai HP (`pixelRatio` adaptif maks. 1.5 mobile / 2 desktop, auto-pause tab tersembunyi & saat modal terbuka, mode idle ~9 FPS setelah 6 detik diam), helper auto-fit teks `drawFittedSignText` untuk papan gerbang/fasad/pulau/interior, serta perbaikan geometri *headboard* kasur.
 
 ---
 
-## Fase v1.7a (Sekarang — Interior Modular Lengkap 4 Tema Rumah Sisanya + Smart Eco Mode Hemat Baterai HP + Fix Teks Gerbang & Kasur)
-**Branch:** `feat/v1.7a-theme-interiors-eco-fixes`
-**Fokus:** Melengkapi interior 3D bawaan otomatis untuk seluruh 5 tema rumah, menerapkan penghematan GPU & baterai HP (Smart Eco Renderer), serta memperbaiki auto-fit teks papan nama 3D dan geometri kasur — murni sisi klien tanpa perubahan `firestore.rules` dan 0 Read/Write Firestore tambahan.
+## Fase v1.7b (Sekarang — Navigasi Pulau Melingkar Nusantara, Fix "Sekolah Laut", Manajemen Fasilitas Publik Admin & Konsistensi 3 Tab)
+**Branch:** `feat/v1.7b-island-nav-facility-admin`
+**Fokus:** Navigasi sirkular 8 wilayah Nusantara pada 2 pulau tetangga 3D & tombol HUD, penguncian tema daratan untuk Sekolah/Pasar (fix "Sekolah Laut"), manajemen tautan fasilitas publik oleh Admin (`system_config/public_boards`), konsistensi 3 tab (`📚 Tautan`, `📌 Pin Saya`, `👣 Jejak Publik`), deteksi aman Channel YouTube, serta pembaruan utuh `firestore.rules`.
 
-1. **Smart Eco Mode / Hemat Daya Renderer (`src/engine/scene.js`, `src/main.js`):**
-   - Batas `pixelRatio` adaptif (`max 1.5` di mobile, `max 2` di desktop, tersinkron saat `resize`).
-   - Auto-pause render WebGL saat tab tidak terlihat (`document.hidden`) maupun saat modal/pemutar terbuka (`isModalOpen()`), lalu render 1 frame segar saat modal ditutup.
-   - Mode idle otomatis: setelah **6 detik** tanpa interaksi dan kamera diam, laju render turun ke ~8–10 FPS dan langsung kembali ke 60 FPS seketika pada frame pertama saat user berinteraksi.
-2. **Fix Auto-Fit Teks Papan Gerbang & Fix Geometri Kasur (`src/engine/scene.js`, `src/engine/themes.js`, `src/engine/island-scene.js`, `src/engine/interiors.js`):**
-   - Utilitas `drawFittedSignText` dengan *word-wrap* maksimal 2 baris, auto-shrink huruf, padding aman kiri-kanan minimal 10%, dan elipsis otomatis untuk papan nama gerbang, papan penanda pulau, dan papan pintu interior.
-   - Perbaikan posisi/rotasi *headboard* pada kasur `interior-kamar` agar bersih dan proporsional tanpa palang melintang di atas kasur.
-3. **Interior Modular Tematik untuk 4 Tema Rumah Sisanya (`src/engine/interiors.js`, `src/engine/themes.js`, `src/main.js`):**
-   - **`gua-basement` → Ruang Bunker / Lab Bawah Tanah** (Meja Riset/Konsol Lab, Brankas Memori Pin, Pintu Baja Keluar).
-   - **`perahu-laut` → Kabin Nakhoda Kayu** (jendela bundar *porthole*, Meja Peta/Navigasi, Peti Kayu Memori Pin, Pintu Palka Keluar).
-   - **`bawah-air` → Kapsul Riset Laut Dalam** (jendela observasi biru dalam, Konsol Riset Bawah Air, Loker Memori Pin, Pintu Kedap Air Keluar).
-   - **`balon-angkasa` → Dek Kontrol / Kabin Langit** (kabin observasi awan cerah, Meja Kemudi & Catatan Langit, Lemari Kompas Memori Pin, Pintu Dek Keluar).
-   - Seluruh varian mendukung pembeda halus Publik vs. Privat (proteksi non-pemilik tetap utuh), `treasureAnchors` modular, plafon *cutaway* saat Mode Atas, Wide FOV `84°`, tombol **↩ Kembali**, dan isolasi penuh atmosfer.
+1. **Navigasi Melingkar Nusantara (`src/config/islands.js`, `src/engine/island-scene.js`, `src/ui/modal-jelajah.js`, `index.html`, `src/main.js`):**
+   - Urutan sirkular `NUSANTARA_RING_ORDER` 8 wilayah (`bali`, `jawa`, `sumatra`, `kalimantan`, `sulawesi`, `maluku`, `papua`, `nusa-tenggara`) dengan helper `getNeighborIslands(id)` & `getNextActiveIsland(fromId, dir)`.
+   - 2 siluet pulau tetangga kiri (`⬅ Next`) & kanan (`Prev ➡`) interaktif dengan hitbox ramah jari HP, label `drawFittedSignText`, tombol HUD ringkas `⬅`/`➡` pada mode Peta Pulau, serta modal instan pulau cadangan dengan pintasan lompat ke pulau aktif terdekat & Peta Nusantara.
+2. **Fix Bug "Sekolah Laut" & Penguncian Tema Daratan (`src/config/islands.js`, `src/config/territories.js`, `src/main.js`):**
+   - Penguncian `requiredTheme: 'standar'` pada landmark daratan (**Sekolah**, **Pasar Ekosistem**, **Rumah Utama Demo**) agar tidak pernah mewarisi tema laut/bawah air/balon/gua dari rumah sebelumnya.
+3. **Manajemen Fasilitas Publik oleh Admin (`system_config/public_boards`) & Konsistensi 3 Tab (`src/config/rumah-store.js`, `src/config/islands.js`, `src/ui/modal-rak.js`, `src/ui/modal-admin.js`, `src/main.js`):**
+   - Dokumen global `system_config/public_boards` (maks. 1× baca/sesi + cache memori, 0 Write non-admin) untuk 7 fasilitas publik standar (`bali-sekolah`, `bali-balai-latihan`, `bali-pasar`, `kalimantan-cinema`, `sulawesi-taman-lentera`, `sulawesi-hanggar-arcade`, `sulawesi-bengkel`).
+   - Edit langsung di tempat bagi Admin (+ Tambah via Katalog CCL, ✏ Edit, 🗑 Hapus, ↺ Reset ke Bawaan), ringkasan **🏛 Kelola Tautan Fasilitas Publik** di Panel Admin, serta pola 3 tab konsisten (`📚 Tautan`, `📌 Pin Saya`, `👣 Jejak Publik` *lazy-load* `facility-<boardKey>`) di seluruh fasilitas publik, 3 Spot Persinggahan, dan Papan Taman rumah.
+4. **Channel YouTube `@inspirabetterworld` & Deteksi Aman (`src/config/demo-data.js`, `src/ui/modal-youtube.js`, `src/ui/modal-rak.js`):**
+   - Penambahan tautan contoh resmi `https://www.youtube.com/@inspirabetterworld` pada Rumah Demo serta pemisahan deteksi Video YouTube (embed iframe + tab baru) vs. Channel/Handle YouTube (tombol bersih **↗ Buka Channel YouTube** tanpa iframe error).
+5. **Pembaruan `firestore.rules`:**
+   - Menambahkan akses & validasi ketat `system_config/public_boards` (publik `get`, Admin `create`/`update`/`delete`) serta memperluas regex `public_footprints/{boardId}` dengan prefix `facility-...` sambil menjaga utuh `isVerifiedAdmin()` & seluruh aturan lama.
 
 ---
 
 ## Tahapan Ekspansi Berikutnya
 
-### Fase v1.7b — Personalisasi Bentuk Bangunan Luar & Label Ruang per Topik
-- Variasi bentuk bangunan luar & label ruang spesifik per topik (**Sekolah** → Ruang Kelas & Ruang Guru, **Pasar**, **Balai Latihan**, **Cinema**, **Taman Lentera**, **Hanggar Arcade**, **Bengkel**).
+### Fase v1.7c — Personalisasi Bentuk Arsitektur Luar Unik per Topik & Interior Khusus Sekolah
+- Variasi bentuk arsitektur luar unik per topik (**Sekolah**, **Pasar**, **Balai Latihan**, **Cinema**, **Taman Lentera**, **Hanggar Arcade**, **Bengkel**) serta interior khusus Sekolah (**Ruang Guru** + **Ruang Kelas 3D**).
 - Opsional **Tantangan Poin Mini-Game CCL** pada Harta Karun Siklus.
 
 ---
