@@ -1,12 +1,41 @@
 rules_version = '2';
 
 // ===============================================================
-// Assumed Data Model — Rumah Memori 3D (Fase v1.7b)
+// Assumed Data Model — Rumah Memori 3D (Fase v1.8a)
 // ===============================================================
 //
 // 1. Collection: rumah_users/{houseId}
-//    - Dokumen rumah publik / pribadi milik pengguna (dipertahankan utuh).
+//    - Dokumen rumah publik / pribadi milik pengguna (kompatibel mundur penuh untuk rumah lama pra-v1.8a).
 //    - Seluruh write non-admin dilindungi Global Circuit Breaker 80% (`isWriteAllowedByCircuitBreaker()`).
+//    - Kontrak validasi:
+//      - `create`: validasi skema penuh (`isValidHouseDoc` dengan `hasOnly` 19 field, `slug == houseId`,
+//        `ownerId == request.auth.uid`, `createdAt == request.time`, `updatedAt == request.time`).
+//      - `update`: validasi berbasis `affectedKeys()` (`isValidHouseUpdate`) sehingga HANYA field
+//        yang benar-benar diubah dalam operasi update yang dibatasi & divalidasi, sementara field
+//        legacy tak tersentuh pada dokumen pra-v1.8a tetap dipertahankan tanpa false-rejection.
+//        Field imutabel (`ownerId`, `slug`, `createdAt`) terkunci dan `updatedAt == request.time` wajib.
+//      - Peta bersarang (`roomPrivacy`, `portalLangit`, `portalHorizon`) divalidasi secara diff-safe
+//        agar entri legacy tak tersentuh di dalam map tidak memblokir pembaruan entri valid.
+//    - Fields yang diizinkan (19 field pada `create`; 16 field mutable pada `update` via `affectedKeys()`):
+//      - slug: string (required saat create == houseId, immutable pada update jika ada, 3..40 chars `^[a-z0-9-]+$`)
+//      - nama: string (optional, 1..60 chars)
+//      - name: string (optional, 1..60 chars)
+//      - namaLower: string (optional, <= 60 chars)
+//      - ownerId: string (required saat create, immutable pada update jika ada, 1..128 chars, == request.auth.uid)
+//      - ownerName: string (optional, <= 120 chars)
+//      - isPublic: bool (optional)
+//      - themeId: string (optional, enum ['standar', 'balon-angkasa', 'perahu-laut', 'gua-basement', 'bawah-air'])
+//      - wallPattern: string (optional — Fase v1.8a, enum ['polos', 'bata', 'kayu', 'beton', 'batu-alam', 'garis-modern'])
+//      - horizonTheme: string (optional — Fase v1.8a, enum ['pantai', 'sawah', 'kota'])
+//      - muralUrl: string (optional — Fase v1.8a, <= 500 chars, '' atau diawali 'https://')
+//      - tema: map (optional, keys `hasOnly(['warnaTembok', 'warnaLangit', 'emblemEmoji', 'themeId'])`)
+//      - slots: map (optional, maks 30 slot teritori & kamar)
+//      - roomPrivacy: map (optional, diff-safe pada update; 6 kamar valid bernilai 'public' | 'private')
+//      - gerbang: map (optional, keys `hasOnly(['mindmapperUrl', 'mapsUrl'])`, '' atau HTTPS <= 500 chars)
+//      - portalLangit: map (optional, diff-safe pada update; keys `hasOnly(['bulan-portal', 'planet-portal'])`)
+//      - portalHorizon: map (optional, diff-safe pada update; 7 portal horizon valid)
+//      - createdAt: timestamp (required saat create == request.time, immutable pada update jika ada)
+//      - updatedAt: timestamp (required, saat create & update == request.time)
 //    - Sub-collection: rumah_users/{houseId}/private_rooms/{roomId}
 //      - ownerId: string (immutable, == request.auth.uid == parent house ownerId)
 //      - roomId: string (immutable, enum 6 kamar valid)
@@ -179,23 +208,337 @@ service cloud.firestore {
     }
 
     // ===============================================================
-    // 1. Koleksi Utama Rumah
+    // 1. Koleksi Utama Rumah (Fase v1.8a — Validator Skema + 3 Field Opsional)
     // ===============================================================
     match /rumah_users/{houseId} {
-      // Boleh baca jika dokumen belum ada (cek slug), bersifat publik, atau milik sendiri
+      function isValidHouseHttpsOrEmpty(val, maxLen) {
+        return val is string &&
+          val.size() <= maxLen &&
+          (val == '' || val.matches('^https://.*'));
+      }
+
+      function isValidWallPattern(val) {
+        return val is string &&
+          val in [
+            'polos',
+            'bata',
+            'kayu',
+            'beton',
+            'batu-alam',
+            'garis-modern'
+          ];
+      }
+
+      function isValidHorizonTheme(val) {
+        return val is string &&
+          val in ['pantai', 'sawah', 'kota'];
+      }
+
+      function isValidThemeId(val) {
+        return val is string &&
+          val in [
+            'standar',
+            'balon-angkasa',
+            'perahu-laut',
+            'gua-basement',
+            'bawah-air'
+          ];
+      }
+
+      function isValidHouseTema(tema) {
+        return tema is map &&
+          tema.keys().hasOnly([
+            'warnaTembok',
+            'warnaLangit',
+            'emblemEmoji',
+            'themeId'
+          ]) &&
+          (!('warnaTembok' in tema) || (tema.warnaTembok is string && tema.warnaTembok.size() <= 16)) &&
+          (!('warnaLangit' in tema) || (tema.warnaLangit is string && tema.warnaLangit.size() <= 16)) &&
+          (!('emblemEmoji' in tema) || (tema.emblemEmoji is string && tema.emblemEmoji.size() <= 16)) &&
+          (!('themeId' in tema) || (tema.themeId is string && tema.themeId.size() <= 32));
+      }
+
+      function isValidRoomPrivacyMap(rp) {
+        return rp is map &&
+          rp.keys().hasOnly([
+            'lantai2-publik',
+            'lantai2-privat',
+            'basement-kiri-1',
+            'basement-kanan-1',
+            'basement-kiri-2',
+            'basement-kanan-2'
+          ]) &&
+          (!('lantai2-publik' in rp) || rp['lantai2-publik'] in ['public', 'private']) &&
+          (!('lantai2-privat' in rp) || rp['lantai2-privat'] in ['public', 'private']) &&
+          (!('basement-kiri-1' in rp) || rp['basement-kiri-1'] in ['public', 'private']) &&
+          (!('basement-kanan-1' in rp) || rp['basement-kanan-1'] in ['public', 'private']) &&
+          (!('basement-kiri-2' in rp) || rp['basement-kiri-2'] in ['public', 'private']) &&
+          (!('basement-kanan-2' in rp) || rp['basement-kanan-2'] in ['public', 'private']);
+      }
+
+      function isValidGerbangMap(g) {
+        return g is map &&
+          g.keys().hasOnly(['mindmapperUrl', 'mapsUrl']) &&
+          (!('mindmapperUrl' in g) || isValidHouseHttpsOrEmpty(g.mindmapperUrl, 500)) &&
+          (!('mapsUrl' in g) || isValidHouseHttpsOrEmpty(g.mapsUrl, 500));
+      }
+
+      function isValidPortalLangitEntry(entry) {
+        return entry is map &&
+          entry.keys().hasOnly(['label', 'target']) &&
+          (!('label' in entry) || (entry.label is string && entry.label.size() <= 60)) &&
+          (!('target' in entry) || (entry.target is string && entry.target.size() <= 500));
+      }
+
+      function isValidPortalLangitMap(pl) {
+        return pl is map &&
+          pl.keys().hasOnly(['bulan-portal', 'planet-portal']) &&
+          (!('bulan-portal' in pl) || isValidPortalLangitEntry(pl['bulan-portal'])) &&
+          (!('planet-portal' in pl) || isValidPortalLangitEntry(pl['planet-portal']));
+      }
+
+      function isValidPortalHorizonEntry(entry) {
+        return entry is map &&
+          entry.keys().hasOnly(['label', 'slug']) &&
+          (!('label' in entry) || (entry.label is string && entry.label.size() <= 60)) &&
+          (!('slug' in entry) || (entry.slug is string && entry.slug.size() <= 40));
+      }
+
+      function isValidPortalHorizonMap(ph) {
+        return ph is map &&
+          ph.keys().hasOnly([
+            'balon-portal',
+            'perahu-portal',
+            'ujung-jalan-portal',
+            'basement-portal',
+            'basement-next-portal',
+            'menyelam-portal',
+            'lunas-kapal-portal'
+          ]) &&
+          (!('balon-portal' in ph) || isValidPortalHorizonEntry(ph['balon-portal'])) &&
+          (!('perahu-portal' in ph) || isValidPortalHorizonEntry(ph['perahu-portal'])) &&
+          (!('ujung-jalan-portal' in ph) || isValidPortalHorizonEntry(ph['ujung-jalan-portal'])) &&
+          (!('basement-portal' in ph) || isValidPortalHorizonEntry(ph['basement-portal'])) &&
+          (!('basement-next-portal' in ph) || isValidPortalHorizonEntry(ph['basement-next-portal'])) &&
+          (!('menyelam-portal' in ph) || isValidPortalHorizonEntry(ph['menyelam-portal'])) &&
+          (!('lunas-kapal-portal' in ph) || isValidPortalHorizonEntry(ph['lunas-kapal-portal']));
+      }
+
+      function isValidRoomPrivacyDiff(nextMap, prevMap) {
+        let diffKeys = nextMap.diff(prevMap).affectedKeys();
+        return diffKeys.hasOnly([
+            'lantai2-publik',
+            'lantai2-privat',
+            'basement-kiri-1',
+            'basement-kanan-1',
+            'basement-kiri-2',
+            'basement-kanan-2'
+          ]) &&
+          (!('lantai2-publik' in diffKeys) || ('lantai2-publik' in nextMap && nextMap['lantai2-publik'] in ['public', 'private'])) &&
+          (!('lantai2-privat' in diffKeys) || ('lantai2-privat' in nextMap && nextMap['lantai2-privat'] in ['public', 'private'])) &&
+          (!('basement-kiri-1' in diffKeys) || ('basement-kiri-1' in nextMap && nextMap['basement-kiri-1'] in ['public', 'private'])) &&
+          (!('basement-kanan-1' in diffKeys) || ('basement-kanan-1' in nextMap && nextMap['basement-kanan-1'] in ['public', 'private'])) &&
+          (!('basement-kiri-2' in diffKeys) || ('basement-kiri-2' in nextMap && nextMap['basement-kiri-2'] in ['public', 'private'])) &&
+          (!('basement-kanan-2' in diffKeys) || ('basement-kanan-2' in nextMap && nextMap['basement-kanan-2'] in ['public', 'private']));
+      }
+
+      function isValidRoomPrivacyUpdate(nextMap, prevData) {
+        return nextMap is map && (
+          isValidRoomPrivacyMap(nextMap) ||
+          (
+            'roomPrivacy' in prevData &&
+            prevData.roomPrivacy is map &&
+            isValidRoomPrivacyDiff(nextMap, prevData.roomPrivacy)
+          )
+        );
+      }
+
+      function isValidPortalLangitDiff(nextMap, prevMap) {
+        let diffKeys = nextMap.diff(prevMap).affectedKeys();
+        return diffKeys.hasOnly(['bulan-portal', 'planet-portal']) &&
+          (!('bulan-portal' in diffKeys) || ('bulan-portal' in nextMap && isValidPortalLangitEntry(nextMap['bulan-portal']))) &&
+          (!('planet-portal' in diffKeys) || ('planet-portal' in nextMap && isValidPortalLangitEntry(nextMap['planet-portal'])));
+      }
+
+      function isValidPortalLangitUpdate(nextMap, prevData) {
+        return nextMap is map && (
+          isValidPortalLangitMap(nextMap) ||
+          (
+            'portalLangit' in prevData &&
+            prevData.portalLangit is map &&
+            isValidPortalLangitDiff(nextMap, prevData.portalLangit)
+          )
+        );
+      }
+
+      function isValidPortalHorizonDiff(nextMap, prevMap) {
+        let diffKeys = nextMap.diff(prevMap).affectedKeys();
+        return diffKeys.hasOnly([
+            'balon-portal',
+            'perahu-portal',
+            'ujung-jalan-portal',
+            'basement-portal',
+            'basement-next-portal',
+            'menyelam-portal',
+            'lunas-kapal-portal'
+          ]) &&
+          (!('balon-portal' in diffKeys) || ('balon-portal' in nextMap && isValidPortalHorizonEntry(nextMap['balon-portal']))) &&
+          (!('perahu-portal' in diffKeys) || ('perahu-portal' in nextMap && isValidPortalHorizonEntry(nextMap['perahu-portal']))) &&
+          (!('ujung-jalan-portal' in diffKeys) || ('ujung-jalan-portal' in nextMap && isValidPortalHorizonEntry(nextMap['ujung-jalan-portal']))) &&
+          (!('basement-portal' in diffKeys) || ('basement-portal' in nextMap && isValidPortalHorizonEntry(nextMap['basement-portal']))) &&
+          (!('basement-next-portal' in diffKeys) || ('basement-next-portal' in nextMap && isValidPortalHorizonEntry(nextMap['basement-next-portal']))) &&
+          (!('menyelam-portal' in diffKeys) || ('menyelam-portal' in nextMap && isValidPortalHorizonEntry(nextMap['menyelam-portal']))) &&
+          (!('lunas-kapal-portal' in diffKeys) || ('lunas-kapal-portal' in nextMap && isValidPortalHorizonEntry(nextMap['lunas-kapal-portal'])));
+      }
+
+      function isValidPortalHorizonUpdate(nextMap, prevData) {
+        return nextMap is map && (
+          isValidPortalHorizonMap(nextMap) ||
+          (
+            'portalHorizon' in prevData &&
+            prevData.portalHorizon is map &&
+            isValidPortalHorizonDiff(nextMap, prevData.portalHorizon)
+          )
+        );
+      }
+
+      // Domain Validator penuh untuk `create` pada `rumah_users/{houseId}`.
+      function isValidHouseDoc(data) {
+        return data.keys().hasAll(['ownerId', 'updatedAt']) &&
+          data.keys().hasOnly([
+            'slug',
+            'nama',
+            'name',
+            'namaLower',
+            'ownerId',
+            'ownerName',
+            'isPublic',
+            'themeId',
+            'wallPattern',
+            'horizonTheme',
+            'muralUrl',
+            'tema',
+            'slots',
+            'roomPrivacy',
+            'gerbang',
+            'portalLangit',
+            'portalHorizon',
+            'createdAt',
+            'updatedAt'
+          ]) &&
+          data.ownerId is string &&
+          data.ownerId.size() >= 1 &&
+          data.ownerId.size() <= 128 &&
+          (!('slug' in data) || (
+            data.slug is string &&
+            data.slug.size() >= 3 &&
+            data.slug.size() <= 40 &&
+            data.slug.matches('^[a-z0-9-]+$')
+          )) &&
+          (!('nama' in data) || (data.nama is string && data.nama.size() >= 1 && data.nama.size() <= 60)) &&
+          (!('name' in data) || (data.name is string && data.name.size() >= 1 && data.name.size() <= 60)) &&
+          (!('namaLower' in data) || (data.namaLower is string && data.namaLower.size() <= 60)) &&
+          (!('ownerName' in data) || (data.ownerName is string && data.ownerName.size() <= 120)) &&
+          (!('isPublic' in data) || data.isPublic is bool) &&
+          (!('themeId' in data) || isValidThemeId(data.themeId)) &&
+          (!('wallPattern' in data) || isValidWallPattern(data.wallPattern)) &&
+          (!('horizonTheme' in data) || isValidHorizonTheme(data.horizonTheme)) &&
+          (!('muralUrl' in data) || isValidHouseHttpsOrEmpty(data.muralUrl, 500)) &&
+          (!('tema' in data) || isValidHouseTema(data.tema)) &&
+          (!('slots' in data) || (data.slots is map && data.slots.size() <= 30)) &&
+          (!('roomPrivacy' in data) || isValidRoomPrivacyMap(data.roomPrivacy)) &&
+          (!('gerbang' in data) || isValidGerbangMap(data.gerbang)) &&
+          (!('portalLangit' in data) || isValidPortalLangitMap(data.portalLangit)) &&
+          (!('portalHorizon' in data) || isValidPortalHorizonMap(data.portalHorizon)) &&
+          (!('createdAt' in data) || data.createdAt is timestamp || data.createdAt is int || data.createdAt is float) &&
+          data.updatedAt is timestamp &&
+          data.updatedAt == request.time;
+      }
+
+      // Domain Validator berbasis `affectedKeys()` untuk `update` pada `rumah_users/{houseId}`.
+      // Hanya membatasi & memvalidasi field yang benar-benar disentuh operasi update agar
+      // field legacy tak tersentuh pada dokumen pra-v1.8a tetap aman dan tidak gagal izin.
+      function isValidHouseUpdate(data, prevData) {
+        let affected = data.diff(prevData).affectedKeys();
+        return affected.hasOnly([
+            'nama',
+            'name',
+            'namaLower',
+            'ownerName',
+            'isPublic',
+            'themeId',
+            'wallPattern',
+            'horizonTheme',
+            'muralUrl',
+            'tema',
+            'slots',
+            'roomPrivacy',
+            'gerbang',
+            'portalLangit',
+            'portalHorizon',
+            'updatedAt'
+          ]) &&
+          'updatedAt' in data &&
+          data.updatedAt is timestamp &&
+          data.updatedAt == request.time &&
+          (!('nama' in affected) || ('nama' in data && data.nama is string && data.nama.size() >= 1 && data.nama.size() <= 60)) &&
+          (!('name' in affected) || ('name' in data && data.name is string && data.name.size() >= 1 && data.name.size() <= 60)) &&
+          (!('namaLower' in affected) || ('namaLower' in data && data.namaLower is string && data.namaLower.size() <= 60)) &&
+          (!('ownerName' in affected) || ('ownerName' in data && data.ownerName is string && data.ownerName.size() <= 120)) &&
+          (!('isPublic' in affected) || ('isPublic' in data && data.isPublic is bool)) &&
+          (!('themeId' in affected) || ('themeId' in data && isValidThemeId(data.themeId))) &&
+          (!('wallPattern' in affected) || ('wallPattern' in data && isValidWallPattern(data.wallPattern))) &&
+          (!('horizonTheme' in affected) || ('horizonTheme' in data && isValidHorizonTheme(data.horizonTheme))) &&
+          (!('muralUrl' in affected) || ('muralUrl' in data && isValidHouseHttpsOrEmpty(data.muralUrl, 500))) &&
+          (!('tema' in affected) || ('tema' in data && isValidHouseTema(data.tema))) &&
+          (!('slots' in affected) || ('slots' in data && data.slots is map && data.slots.size() <= 30)) &&
+          (!('roomPrivacy' in affected) || ('roomPrivacy' in data && isValidRoomPrivacyUpdate(data.roomPrivacy, prevData))) &&
+          (!('gerbang' in affected) || ('gerbang' in data && isValidGerbangMap(data.gerbang))) &&
+          (!('portalLangit' in affected) || ('portalLangit' in data && isValidPortalLangitUpdate(data.portalLangit, prevData))) &&
+          (!('portalHorizon' in affected) || ('portalHorizon' in data && isValidPortalHorizonUpdate(data.portalHorizon, prevData)));
+      }
+
+      // Boleh baca jika dokumen belum ada (cek slug), bersifat publik, milik sendiri, atau Admin terverifikasi
       allow read: if resource == null
-                  || resource.data.isPublic == true
-                  || (request.auth != null && request.auth.uid == resource.data.ownerId);
+                  || ('isPublic' in resource.data && resource.data.isPublic == true)
+                  || (
+                    request.auth != null && (
+                      ('ownerId' in resource.data && request.auth.uid == resource.data.ownerId) ||
+                      isVerifiedAdmin()
+                    )
+                  );
 
       // Hanya user login yang boleh membuat rumah atas namanya sendiri (diblokir saat Circuit Breaker aktif, kecuali Admin)
       allow create: if request.auth != null
+                    && request.resource.data.keys().hasAll(['slug', 'ownerId', 'createdAt', 'updatedAt'])
+                    && request.resource.data.slug == houseId
                     && request.resource.data.ownerId == request.auth.uid
+                    && request.resource.data.createdAt is timestamp
+                    && request.resource.data.createdAt == request.time
+                    && isValidHouseDoc(request.resource.data)
                     && isWriteAllowedByCircuitBreaker();
 
-      // Hanya pemilik asli yang boleh mengubah atau menghapus (diblokir saat Circuit Breaker aktif, kecuali Admin)
-      allow update, delete: if request.auth != null
-                            && resource.data.ownerId == request.auth.uid
-                            && isWriteAllowedByCircuitBreaker();
+      // Hanya pemilik asli atau Admin terverifikasi yang boleh mengubah dengan validasi `affectedKeys()`
+      // (kompatibel mundur untuk rumah lama pra-v1.8a; diblokir saat Circuit Breaker aktif, kecuali Admin)
+      allow update: if request.auth != null
+                    && (
+                      ('ownerId' in resource.data && resource.data.ownerId == request.auth.uid) ||
+                      isVerifiedAdmin()
+                    )
+                    && (!('ownerId' in resource.data) || request.resource.data.ownerId == resource.data.ownerId)
+                    && (!('slug' in resource.data) || request.resource.data.slug == resource.data.slug)
+                    && (!('createdAt' in resource.data) || request.resource.data.createdAt == resource.data.createdAt)
+                    && isValidHouseUpdate(request.resource.data, resource.data)
+                    && isWriteAllowedByCircuitBreaker();
+
+      // Hanya pemilik asli atau Admin terverifikasi yang boleh menghapus (diblokir saat Circuit Breaker aktif, kecuali Admin)
+      allow delete: if request.auth != null
+                    && (
+                      ('ownerId' in resource.data && resource.data.ownerId == request.auth.uid) ||
+                      isVerifiedAdmin()
+                    )
+                    && isWriteAllowedByCircuitBreaker();
 
       // Sub-koleksi Kamar Privat (Terkunci HANYA untuk pemilik rumah)
       match /private_rooms/{roomId} {

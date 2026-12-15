@@ -23,30 +23,36 @@ Dokumen ini mencatat tahapan pengembangan **Rumah Memori 3D** secara kronologis 
 - **v1.6b (`feat/v1.6b-modular-interiors-hud-fix` — Selesai):** Fix total modal Portal "Next House" & semua portal di HP mendatar (form pengaturan pemilik terlipat secara default di bawah daftar tujuan + scroll `90dvh`), HUD atas & bawah anti-tumpang-tindih di semua ukuran layar HP portrait/landscape, mesin interior modular 3D ringan (`src/engine/interiors.js`: `interior-kamar` & `interior-cinema` varian `cinema`/`arcade`/`lentera`), dukungan Wide FOV `84°`, serta isolasi atmosfer penuh lintas-stage.
 - **v1.7a (`feat/v1.7a-theme-interiors-eco-fixes` — Selesai):** Interior modular 3D lengkap untuk seluruh 5 tema rumah (`interior-kamar`, `interior-bunker`, `interior-kapal`, `interior-kapsul`, `interior-kabin-langit`), Smart Eco Mode hemat baterai HP (`pixelRatio` adaptif maks. 1.5 mobile / 2 desktop, auto-pause tab tersembunyi & saat modal terbuka, mode idle ~9 FPS setelah 6 detik diam), helper auto-fit teks `drawFittedSignText` untuk papan gerbang/fasad/pulau/interior, serta perbaikan geometri *headboard* kasur.
 - **v1.7b (`feat/v1.7b-island-nav-facility-admin` — Selesai):** Navigasi melingkar 8 wilayah Nusantara (`NUSANTARA_RING_ORDER`, 2 pulau tetangga 3D interaktif + tombol HUD `⬅`/`➡` + modal lompat cepat pulau cadangan), fix bug "Sekolah Laut" lewat penguncian `requiredTheme: 'standar'` pada landmark daratan, manajemen tautan 7 fasilitas publik oleh Admin (`system_config/public_boards`, maks. 1× baca/sesi + CRUD di tempat + ringkasan Panel Admin), konsistensi 3 tab (`📚 Tautan`, `📌 Pin Saya`, `👣 Jejak Publik` *lazy-load* `facility-*`), contoh & deteksi aman Channel YouTube `@inspirabetterworld`, serta pembaruan utuh `firestore.rules`.
+- **v1.7c (`feat/v1.7c-unique-buildings-school` — Selesai):** 7 arsitektur landmark 3D low-poly unik di Peta 3D 4 Pulau (Sekolah, Balai Latihan Pendopo, Pasar Kanopi Bergaris, Cinema Marquee & Karpet Merah, Taman Lentera, Hanggar Arcade Neon, Bengkel Rolling Door & Rambu), template interior baru **`interior-kelas` (Ruang Kelas 3D)** lengkap dengan Papan Tulis, Meja Guru, bangku siswa, & Lemari Arsip Pin, serta konteks visual/label Sekolah (**Ruang Guru & Administrasi** + tiang bendera) dan Pasar (kanopi tenda) yang terisolasi bersih dari Rumah Standar.
 
 ---
 
-## Fase v1.7c (Sekarang — Personalisasi Bentuk Arsitektur Unik per Topik & Konteks Khusus Sekolah: Ruang Guru + Ruang Kelas 3D)
-**Branch:** `feat/v1.7c-unique-buildings-school`
-**Fokus:** Murni peningkatan visual 3D prosedural ringan dan konteks ruangan di sisi klien — **tanpa mengubah `firestore.rules`** dan **tanpa mengubah `src/config/rumah-store.js`** (0 operasi Read/Write Firestore tambahan).
+## Fase v1.8a (Sekarang — Ruang Loker Murid Sekolah, Rombak Eksterior Rumah 360° + Garasi, Corak Dinding, Horizon 360°, & Panel Mural Anti-Error)
+**Branch:** `feat/v1.8a-house-360-locker-personalization`
+**Fokus:** Ruang Loker Murid (`interior-loker`) untuk semua user login di Sekolah, perombakan eksterior Rumah Standar tropis modern + Garasi Samping + pagar keliling 360° + eksplorasi keliling + `treasureAnchors` halaman belakang, 6 corak dinding prosedural, 3 panorama horizon 360°, Panel Mural URL opsional dengan fallback anti-error total, serta pembaruan utuh `firestore.rules`.
 
-1. **7 Bentuk Arsitektur Landmark Unik di Peta 3D 4 Pulau (`src/engine/island-scene.js`):**
-   - **Pulau Bali:** `sekolah` (gedung memanjang berteras pilar, atap pelana klasik, tiang bendera), `balai-latihan` (pendopo/paviliun terbuka beratap limasan bertingkat & lantai kayu hangat), `pasar` (kios terbuka dengan kanopi tenda bergaris & lapak pajangan).
-   - **Pulau Kalimantan:** `cinema` (fasad bioskop gelap berbingkai marquee menyala *emissive* lembut + karpet merah masuk).
-   - **Pulau Sulawesi:** `taman-lentera` (gerbang lengkung dengan deretan lentera gantung bercahaya & bangku taman), `hanggar-arcade` (hanggar berkubah futuristik beraksen neon cyan/ungu), `bengkel` (garasi berpintu gulung *rolling door*, kanopi bengkel, & tiang penanda rambu otomotif).
-2. **Template Interior Baru `interior-kelas` — Ruang Kelas 3D (`src/engine/interiors.js`):**
-   - Ruangan kelas terang hangat dengan papan tulis hijau besar + rak kapur, meja guru, 2–3 baris bangku + meja siswa, lemari arsip kelas, pintu keluar, plafon *cutaway* Mode Atas, dukungan Wide FOV `84°`, `treasureAnchors` modular, dan `drawFittedSignText`.
-   - Interaksi: Papan Tulis / Meja Guru → papan tautan slot kelas (3 tab konsisten), Lemari Arsip → tab **📌 Pin Saya**, Pintu Keluar → kembali ke Lantai 2 Sekolah.
-3. **Konteks Visual & Label Bangunan Sekolah + Pasar (`src/engine/scene.js`, `src/config/territories.js`, `src/main.js`, `src/ui/modal-rak.js`):**
-   - Dekorasi eksterior opsional per wilayah: tiang bendera + label **Ruang Guru & Administrasi** (Lantai 1) & pintu **Ruang Kelas** / **Ruang Kepala / Arsip Privat** (Lantai 2) di Sekolah; kanopi kios tenda bergaris di Pasar; tersembunyi 100% bersih saat di Rumah Standar / Rumah User biasa.
-   - Routing pintu publik Lantai 2 (`lantai2-publik`) di wilayah Sekolah menuju `interior-kelas`, serta penyesuaian konteks judul modal Sekolah & Pasar sambil menjaga 3 tab konsisten dan edit Admin `public_boards`.
+1. **Opsi B Sekolah — Ruang Belajar Pribadi / Loker Murid (`interior-loker`):**
+   - Pintu kedua Lantai 2 Sekolah (`lantai2-privat`) dibuka untuk semua akun Google login (non-login mendapat ajakan login ramah; rumah pribadi user tetap 100% privat khusus pemilik).
+   - Interior modular baru `interior-loker` (deretan loker murid, meja baca individu, papan catatan, Wide FOV 84°, plafon *cutaway*) terhubung langsung ke tab **📌 Pin Saya** (`user_pins` yang sudah ada, 0 koleksi baru).
+2. **Rombak Eksterior Rumah Standar + Garasi + Pagar Keliling 360°:**
+   - Eksterior modern tropis 2 lantai yang proporsional (teras berpilar, jendela berbingkai sekeliling, balkon atas, atap rapi) + **Garasi Samping** berpintu gulung interaktif (pintasan ke Peta Pulau / Portal Navigasi).
+   - Pagar keliling utuh 4 sisi + halaman belakang (jalan setapak keliling, tanaman sudut, bangku taman belakang), perluasan batas gerak & kolisi dinding di `controls.js` untuk eksplorasi mengalir 360°, serta variasi `treasureAnchors` halaman belakang & samping garasi.
+3. **Corak Dinding Prosedural, Panorama Horizon 360°, & Panel Mural Anti-Error:**
+   - 6 corak dinding prosedural (`polos`, `bata`, `kayu`, `beton`, `batu-alam`, `garis-modern`) di `src/engine/wall-textures.js` (100% `CanvasTexture`, 0 CORS).
+   - Cincin panorama horizon 360° ultra-ringan di `src/engine/horizon-ring.js` (`pantai`, `sawah`, `kota`), aktif khusus di daratan standar.
+   - Panel Mural URL opsional (`muralUrl`, HTTPS) dengan validasi dimensi, timeout 6 detik, dan fallback otomatis tanpa error ke corak dinding prosedural.
+   - 3 field opsional kompatibel-mundur pada `rumah_users` (`wallPattern`, `horizonTheme`, `muralUrl`) + kontrol UI pada modal buat & atur tampilan rumah + pembaruan utuh `firestore.rules`.
 
 ---
 
 ## Tahapan Ekspansi Berikutnya
 
-### Fase v1.8 — Ekspansi Interaktif & Mini-Game Ekosistem
-- Opsional **Tantangan Poin Mini-Game CCL** pada Harta Karun Siklus dan perluasan pulau cadangan Nusantara berikutnya.
+### Fase v1.8b — Perombakan Skala Penuh Gedung Sekolah & Pasar Ekosistem
+- Gedung Sekolah skala penuh dengan koridor kelas langsung di Lantai 1 serta Pasar Ekosistem berupa plaza kios terbuka 360°.
+
+### Fase v1.8c — Sinergi 360° pada 4 Tema Rumah Lainnya & Wujud Skala Penuh Bengkel + Balai Latihan
+- Sinergi pagar keliling, eksplorasi mengalir, & panorama horizon pada 4 tema rumah lainnya (**Perahu Laut**, **Bawah Air**, **Balon Angkasa**, **Gua Basement**) serta wujud skala penuh **Bengkel** & **Balai Latihan**.
+- Opsional **Tantangan Poin Mini-Game CCL** pada Harta Karun Siklus.
 
 ---
 

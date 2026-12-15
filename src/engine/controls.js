@@ -21,23 +21,35 @@ const DEFAULT_FOV = 60;
 const FOV_STEP = 8; // 60 -> 68 -> 76 -> 84 (3 ketukan pas ke Wide FOV 84°)
 
 const WALL_COLLIDERS = [
-  // Pagar depan kiri & kanan (bukaan gerbang di tengah x: -1.75..1.75)
-  { minX: -11.5, maxX: -1.75, minZ: 9.05, maxZ: 9.95 },
-  { minX: 1.75, maxX: 11.5, minZ: 9.05, maxZ: 9.95 },
+  // Pagar depan kiri & kanan (bukaan gerbang lega di tengah x: -1.85..1.85)
+  { minX: -14.6, maxX: -1.85, minZ: 9.05, maxZ: 9.95 },
+  { minX: 1.85, maxX: 14.6, minZ: 9.05, maxZ: 9.95 },
   // Dinding depan rumah kiri & kanan (bukaan pintu lebar x: -1.35..1.35)
   { minX: -6.45, maxX: -1.35, minZ: -0.55, maxZ: 0.55 },
   { minX: 1.35, maxX: 6.45, minZ: -0.55, maxZ: 0.55 },
-  // Dinding samping & belakang rumah
-  { minX: -6.55, maxX: -5.45, minZ: -9.8, maxZ: 0.55 },
-  { minX: 5.45, maxX: 6.55, minZ: -9.8, maxZ: 0.55 },
-  { minX: -6.45, maxX: 6.45, minZ: -9.95, maxZ: -8.85 },
+  // Dinding samping & belakang rumah (memungkinkan jalan 360° memutari rumah tanpa menembus tembok)
+  { minX: -6.55, maxX: -5.45, minZ: -9.85, maxZ: 0.55 },
+  { minX: 5.45, maxX: 6.55, minZ: -9.85, maxZ: 0.55 },
+  { minX: -6.45, maxX: 6.45, minZ: -9.95, maxZ: -8.95 },
 ];
 
-function isBlocked(x, z) {
+// Kolisi garasi samping (hanya aktif saat garasi Rumah Standar tampil, menyisakan koridor luas x: 10.6..13.4)
+const GARAGE_COLLIDER = { minX: 5.8, maxX: 10.65, minZ: -7.15, maxZ: -0.8 };
+
+function isBlocked(x, z, includeGarage = false) {
   for (const box of WALL_COLLIDERS) {
     if (x > box.minX && x < box.maxX && z > box.minZ && z < box.maxZ) {
       return true;
     }
+  }
+  if (
+    includeGarage &&
+    x > GARAGE_COLLIDER.minX &&
+    x < GARAGE_COLLIDER.maxX &&
+    z > GARAGE_COLLIDER.minZ &&
+    z < GARAGE_COLLIDER.maxZ
+  ) {
+    return true;
   }
   return false;
 }
@@ -83,6 +95,7 @@ export function setupControls({
   const keys = new Set();
   let viewMode = 'walk'; // 'walk' | 'drone'
   let navigationMode = 'house'; // 'house' | 'basement'
+  let garageColliderActive = true;
   let floorLevel = 1; // 1 | 2 (Lantai 1 atau Lantai 2 / Loteng)
   let customZoneConfig = null; // Konfigurasi batas & pose kamera khusus Spot Persinggahan
   let yaw = WORLD_CONFIG.startYaw;
@@ -228,7 +241,7 @@ export function setupControls({
       return false;
     }
     if (navigationMode === 'basement' || floorLevel === 2) return false;
-    return isBlocked(x, z);
+    return isBlocked(x, z, garageColliderActive);
   }
 
   function trySetWalkPosition(nextX, nextZ) {
@@ -338,7 +351,16 @@ export function setupControls({
     lastPointerY = e.clientY;
 
     if (Math.hypot(dx, dy) > 1 && transitionTarget) {
-      transitionTarget = null;
+      if (transitionTarget.isFloorTransition) {
+        // Saat transisi naik/turun lantai, biarkan kamera menyelesaikan luncuran vertikal ke lantai tujuan
+        // sambil mengizinkan user menoleh bebas (mencegah kamera berhenti terjebak di dalam pelat lantai/plafon)
+        transitionTarget.freeLook = true;
+      } else {
+        transitionTarget = null;
+        if (viewMode === 'walk') {
+          trySetWalkPosition(camera.position.x, camera.position.z);
+        }
+      }
     }
 
     const sensitivity = e.pointerType === 'touch' ? lookSensitivityTouch : lookSensitivityMouse;
@@ -469,6 +491,8 @@ export function setupControls({
       position: targetPos,
       yaw: 0,
       pitch: -0.05,
+      isFloorTransition: true,
+      freeLook: false,
     };
 
     onUpdatePlayerPosition(targetPos.x, targetPos.z, false, getCurrentFloorBaseY());
@@ -608,26 +632,50 @@ export function setupControls({
       camera.updateProjectionMatrix();
     }
 
-    // 1. Transisi halus Mode Jalan <-> Mode Atas (Drone)
+    // 1. Transisi halus Mode Jalan <-> Mode Atas (Drone) atau Naik/Turun Lantai
     if (transitionTarget) {
       const alpha = 1 - Math.exp(-transitionStrength * dt);
       camera.position.lerp(transitionTarget.position, alpha);
 
-      const yawDiff = normalizeAngleDiff(transitionTarget.yaw, yaw);
-      yaw += yawDiff * alpha;
-      pitch += (transitionTarget.pitch - pitch) * alpha;
-      applyCameraRotation();
+      let rotDist = 0;
+      if (!transitionTarget.freeLook) {
+        const yawDiff = normalizeAngleDiff(transitionTarget.yaw, yaw);
+        yaw += yawDiff * alpha;
+        pitch += (transitionTarget.pitch - pitch) * alpha;
+        applyCameraRotation();
+        rotDist = Math.abs(yawDiff) + Math.abs(transitionTarget.pitch - pitch);
+      }
 
       const posDist = camera.position.distanceTo(transitionTarget.position);
-      const rotDist = Math.abs(yawDiff) + Math.abs(transitionTarget.pitch - pitch);
-      if (posDist < 0.05 && rotDist < 0.015) {
+      if (posDist < 0.05 && (transitionTarget.freeLook || rotDist < 0.015)) {
         camera.position.copy(transitionTarget.position);
-        yaw = transitionTarget.yaw;
-        pitch = transitionTarget.pitch;
-        applyCameraRotation();
+        if (!transitionTarget.freeLook) {
+          yaw = transitionTarget.yaw;
+          pitch = transitionTarget.pitch;
+          applyCameraRotation();
+        }
         transitionTarget = null;
       }
       return;
+    }
+
+    // Jaga agar kamera Mode Jalan (khususnya Lantai 2) tidak pernah berada pada ketinggian/batas ilegal
+    if (viewMode === 'walk') {
+      const expectedY = getCurrentEyeHeight();
+      if (Math.abs(camera.position.y - expectedY) > 0.001) {
+        camera.position.y = expectedY;
+      }
+      const walkBounds = getActiveWalkBounds();
+      if (
+        camera.position.x < walkBounds.minX ||
+        camera.position.x > walkBounds.maxX ||
+        camera.position.z < walkBounds.minZ ||
+        camera.position.z > walkBounds.maxZ
+      ) {
+        const safePos = clampToBounds(camera.position.x, camera.position.z, walkBounds);
+        camera.position.x = safePos.x;
+        camera.position.z = safePos.z;
+      }
     }
 
     // 2. Navigasi Keyboard (WASD / Panah)
@@ -710,11 +758,16 @@ export function setupControls({
     window.removeEventListener('pointercancel', onPointerEnd);
   }
 
+  function setGarageColliderActive(active) {
+    garageColliderActive = Boolean(active);
+  }
+
   return {
     moveTo,
     goToFloor,
     getFloorLevel,
     setNavigationMode,
+    setGarageColliderActive,
     setZoneConfig,
     zoomIn,
     zoomOut,

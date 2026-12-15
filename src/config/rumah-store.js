@@ -59,6 +59,16 @@ import {
   getThemeConfig,
   normalizeThemeId,
 } from '../engine/themes.js';
+import {
+  DEFAULT_WALL_PATTERN,
+  normalizeWallPattern,
+} from '../engine/wall-textures.js';
+import {
+  DEFAULT_HORIZON_THEME,
+  normalizeHorizonTheme,
+} from '../engine/horizon-ring.js';
+
+export const MAX_MURAL_URL_LENGTH = 500;
 
 export const HOUSES_COLLECTION = 'rumah_users';
 export const PRIVATE_ROOMS_SUBCOLLECTION = 'private_rooms';
@@ -215,6 +225,9 @@ export function createDemoHouse(themeId = DEFAULT_THEME_ID) {
     isPublic: true,
     hasIsPublicField: true,
     themeId: themeCfg.id,
+    wallPattern: DEFAULT_WALL_PATTERN,
+    horizonTheme: DEFAULT_HORIZON_THEME,
+    muralUrl: '',
     tema: {
       warnaTembok: '#f1e9da',
       warnaLangit: themeCfg.skyHex || '#93c5fd',
@@ -560,6 +573,12 @@ function normalizeHouseDoc(docId, data) {
     hasNamaLowerField,
     createdAtMs,
     themeId: resolvedThemeId,
+    wallPattern: normalizeWallPattern(data?.wallPattern),
+    horizonTheme: normalizeHorizonTheme(data?.horizonTheme),
+    muralUrl:
+      typeof data?.muralUrl === 'string' && /^https:\/\//i.test(data.muralUrl.trim())
+        ? data.muralUrl.trim().slice(0, MAX_MURAL_URL_LENGTH)
+        : '',
     tema: {
       warnaTembok: isValidHexColor(rawTema.warnaTembok) ? rawTema.warnaTembok : '',
       warnaLangit: isValidHexColor(rawTema.warnaLangit) ? rawTema.warnaLangit : '',
@@ -864,7 +883,17 @@ export async function searchPublicHouses(keyword) {
  * Membuat rumah baru untuk user yang sudah login dengan validasi kuota Tier (`maxHouses`)
  * serta dukungan pilihan tema lingkungan (`themeId`).
  */
-export async function createUserHouse(user, { name, slug, themeId = DEFAULT_THEME_ID }) {
+export async function createUserHouse(
+  user,
+  {
+    name,
+    slug,
+    themeId = DEFAULT_THEME_ID,
+    wallPattern = DEFAULT_WALL_PATTERN,
+    horizonTheme = DEFAULT_HORIZON_THEME,
+    muralUrl = '',
+  }
+) {
   assertFirestoreReady();
   assertWritesAllowed();
   if (!user?.uid) {
@@ -885,6 +914,15 @@ export async function createUserHouse(user, { name, slug, themeId = DEFAULT_THEM
   }
 
   const nextThemeId = normalizeThemeId(themeId);
+  const nextWallPattern = normalizeWallPattern(wallPattern);
+  const nextHorizonTheme = normalizeHorizonTheme(horizonTheme);
+  const muralCheck = validateHttpsUrl(muralUrl, {
+    allowEmpty: true,
+    maxLength: MAX_MURAL_URL_LENGTH,
+  });
+  if (!muralCheck.ok) {
+    throw new Error(`URL Mural Dinding: ${muralCheck.error}`);
+  }
   const tier = resolveUserTier(user);
 
   // Cek batas kuota rumah per user sesuai Tier efektif (`default`, `supporter`, `patron`, `admin`)
@@ -902,15 +940,24 @@ export async function createUserHouse(user, { name, slug, themeId = DEFAULT_THEM
     throw new Error(`Alamat "?rumah=${cleanSlug}" sudah dipakai. Silakan pilih slug lain.`);
   }
 
+  const cleanNamaLower = cleanName.toLowerCase().slice(0, LIMITS.maxHouseNameLength);
+  const safeOwnerName =
+    String(user.displayName || 'Pemilik Rumah')
+      .trim()
+      .slice(0, 120) || 'Pemilik Rumah';
+
   const payload = {
     slug: cleanSlug,
     nama: cleanName,
     name: cleanName,
-    namaLower: cleanName.toLowerCase(),
+    namaLower: cleanNamaLower,
     ownerId: user.uid,
-    ownerName: user.displayName || 'Pemilik Rumah',
+    ownerName: safeOwnerName,
     isPublic: true,
     themeId: nextThemeId,
+    wallPattern: nextWallPattern,
+    horizonTheme: nextHorizonTheme,
+    muralUrl: String(muralCheck.value || ''),
     tema: {},
     slots: {
       'rak-utama': [],
@@ -948,7 +995,12 @@ export async function ensureLegacyHousePublic(house) {
 
   const patch = { updatedAt: serverTimestamp() };
   if (!house.hasIsPublicField) patch.isPublic = true;
-  if (!house.hasNamaLowerField) patch.namaLower = String(house.nama || house.name || '').toLowerCase();
+  if (!house.hasNamaLowerField) {
+    patch.namaLower = String(house.nama || house.name || '')
+      .trim()
+      .toLowerCase()
+      .slice(0, LIMITS.maxHouseNameLength);
+  }
 
   await updateDoc(doc(db, HOUSES_COLLECTION, house.id), patch);
 
@@ -1466,7 +1518,18 @@ export async function updateHouseRoomPrivacy(house, roomId, nextPrivacy, current
  * Memperbarui nama/topik, tema lingkungan (`themeId`), personalisasi warna/emblem,
  * serta opsional tautan Portal Horizon (dengan validasi Strict Theme Matching) di Firestore.
  */
-export async function updateHouseTheme(house, { nama, tema, themeId, portalHorizon = null }) {
+export async function updateHouseTheme(
+  house,
+  {
+    nama,
+    tema,
+    themeId,
+    portalHorizon = null,
+    wallPattern = undefined,
+    horizonTheme = undefined,
+    muralUrl = undefined,
+  }
+) {
   assertFirestoreReady();
   assertWritesAllowed();
   if (!house || house.isDemo) {
@@ -1485,6 +1548,24 @@ export async function updateHouseTheme(house, { nama, tema, themeId, portalHoriz
   const warnaLangit = String(tema?.warnaLangit || '').trim();
   const emblemEmoji = String(tema?.emblemEmoji || '').trim().slice(0, 8);
   const nextThemeId = normalizeThemeId(themeId ?? house.themeId);
+  const nextWallPattern = normalizeWallPattern(
+    wallPattern !== undefined && wallPattern !== null ? wallPattern : house.wallPattern
+  );
+  const nextHorizonTheme = normalizeHorizonTheme(
+    horizonTheme !== undefined && horizonTheme !== null ? horizonTheme : house.horizonTheme
+  );
+  const muralRaw =
+    muralUrl !== undefined && muralUrl !== null
+      ? String(muralUrl).trim()
+      : String(house.muralUrl || '').trim();
+  const muralCheck = validateHttpsUrl(muralRaw, {
+    allowEmpty: true,
+    maxLength: MAX_MURAL_URL_LENGTH,
+  });
+  if (!muralCheck.ok) {
+    throw new Error(`URL Mural Dinding: ${muralCheck.error}`);
+  }
+  const nextMuralUrl = String(muralCheck.value || '');
 
   if (warnaTembok && !isValidHexColor(warnaTembok)) {
     throw new Error('Format warna tembok tidak valid.');
@@ -1502,16 +1583,24 @@ export async function updateHouseTheme(house, { nama, tema, themeId, portalHoriz
     emblemEmoji,
   };
 
-  let nextPortalHorizon = {
-    ...createDefaultPortalHorizon(),
-    ...(house.portalHorizon || {}),
-  };
+  // Bangun peta portalHorizon secara ketat hanya untuk 7 key valid agar tidak membawa key/panjang ilegal dari dokumen lama
+  const nextPortalHorizon = createDefaultPortalHorizon();
+  for (const portalId of Object.keys(HORIZON_PORTAL_META)) {
+    const existing = house.portalHorizon?.[portalId];
+    if (existing && typeof existing === 'object') {
+      nextPortalHorizon[portalId] = {
+        label: String(existing.label || '').trim().slice(0, LIMITS.maxHouseNameLength),
+        slug: sanitizeSlug(existing.slug || ''),
+      };
+    }
+  }
 
   if (portalHorizon && typeof portalHorizon === 'object') {
     for (const portalId of Object.keys(HORIZON_PORTAL_META)) {
       if (!(portalId in portalHorizon)) continue;
       const incoming = portalHorizon[portalId] || {};
-      const prevSlug = sanitizeSlug(house.portalHorizon?.[portalId]?.slug || '');
+      const prevSlug = nextPortalHorizon[portalId].slug;
+      const prevLabel = nextPortalHorizon[portalId].label;
       const nextRawSlug = parseHorizonSlugInput(incoming.slug || '');
       const nextLabel = String(incoming.label || '').trim().slice(0, LIMITS.maxHouseNameLength);
 
@@ -1524,23 +1613,28 @@ export async function updateHouseTheme(house, { nama, tema, themeId, portalHoriz
           throw new Error(check.error);
         }
         nextPortalHorizon[portalId] = {
-          label: nextLabel || check.targetName.slice(0, LIMITS.maxHouseNameLength),
-          slug: check.slug,
+          label: (nextLabel || check.targetName).slice(0, LIMITS.maxHouseNameLength),
+          slug: sanitizeSlug(check.slug),
         };
       } else {
         nextPortalHorizon[portalId] = {
-          label: nextLabel || house.portalHorizon?.[portalId]?.label || '',
+          label: (nextLabel || prevLabel).slice(0, LIMITS.maxHouseNameLength),
           slug: prevSlug,
         };
       }
     }
   }
 
+  const cleanNamaLower = cleanNama.toLowerCase().slice(0, LIMITS.maxHouseNameLength);
+
   await updateDoc(doc(db, HOUSES_COLLECTION, house.id), {
     nama: cleanNama,
     name: cleanNama,
-    namaLower: cleanNama.toLowerCase(),
+    namaLower: cleanNamaLower,
     themeId: nextThemeId,
+    wallPattern: nextWallPattern,
+    horizonTheme: nextHorizonTheme,
+    muralUrl: nextMuralUrl,
     tema: nextTema,
     portalHorizon: nextPortalHorizon,
     updatedAt: serverTimestamp(),
@@ -1552,9 +1646,12 @@ export async function updateHouseTheme(house, { nama, tema, themeId, portalHoriz
     ...house,
     nama: cleanNama,
     name: cleanNama,
-    namaLower: cleanNama.toLowerCase(),
+    namaLower: cleanNamaLower,
     hasNamaLowerField: true,
     themeId: nextThemeId,
+    wallPattern: nextWallPattern,
+    horizonTheme: nextHorizonTheme,
+    muralUrl: nextMuralUrl,
     tema: nextTema,
     portalHorizon: nextPortalHorizon,
   };
@@ -1579,10 +1676,12 @@ export async function updateHouseName(house, newName) {
     throw new Error(`Nama rumah maksimal ${LIMITS.maxHouseNameLength} karakter.`);
   }
 
+  const cleanNameLower = cleanName.toLowerCase().slice(0, LIMITS.maxHouseNameLength);
+
   await updateDoc(doc(db, HOUSES_COLLECTION, house.id), {
     nama: cleanName,
     name: cleanName,
-    namaLower: cleanName.toLowerCase(),
+    namaLower: cleanNameLower,
     updatedAt: serverTimestamp(),
   });
   trackWrite(1);
@@ -1592,7 +1691,7 @@ export async function updateHouseName(house, newName) {
     ...house,
     nama: cleanName,
     name: cleanName,
-    namaLower: cleanName.toLowerCase(),
+    namaLower: cleanNameLower,
     hasNamaLowerField: true,
   };
 }

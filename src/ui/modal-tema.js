@@ -23,6 +23,17 @@ import {
   getThemeConfig,
   normalizeThemeId,
 } from '../engine/themes.js';
+import {
+  DEFAULT_WALL_PATTERN,
+  WALL_PATTERNS,
+  normalizeWallPattern,
+} from '../engine/wall-textures.js';
+import {
+  DEFAULT_HORIZON_THEME,
+  HORIZON_THEMES,
+  normalizeHorizonTheme,
+} from '../engine/horizon-ring.js';
+import { MAX_MURAL_URL_LENGTH } from '../config/rumah-store.js';
 
 let dialogEl = null;
 
@@ -61,7 +72,7 @@ function ensureDialog() {
  * @param {(payload: { nama: string, themeId: string, tema: { warnaTembok: string, warnaLangit: string, emblemEmoji: string }, portalHorizon: object }) => Promise<object>} options.onSaveTema
  * @param {(newName: string) => Promise<object>} [options.onUpdateName]
  */
-export function openModalTema({ house, onSaveTema, onUpdateName = null }) {
+export function openModalTema({ house, muralStatus = null, onSaveTema, onUpdateName = null }) {
   if (!house || house.isDemo) return;
 
   const dialog = ensureDialog();
@@ -73,6 +84,9 @@ export function openModalTema({ house, onSaveTema, onUpdateName = null }) {
   let selectedWall = initial.warnaTembok;
   let selectedSky = initial.warnaLangit;
   let selectedThemeId = normalizeThemeId(house.themeId);
+  let selectedWallPattern = normalizeWallPattern(house.wallPattern);
+  let selectedHorizonTheme = normalizeHorizonTheme(house.horizonTheme);
+  let draftMuralUrl = String(house.muralUrl || '').trim();
   let portalBalonSlug = house?.portalHorizon?.['balon-portal']?.slug || '';
   let portalPerahuSlug = house?.portalHorizon?.['perahu-portal']?.slug || '';
   let portalJalanSlug = house?.portalHorizon?.['ujung-jalan-portal']?.slug || '';
@@ -149,9 +163,53 @@ export function openModalTema({ house, onSaveTema, onUpdateName = null }) {
         </button>`;
     }).join('');
 
+    const wallPatternButtons = WALL_PATTERNS.map((item) => {
+      const active = item.id === selectedWallPattern;
+      return `
+        <button
+          type="button"
+          data-pick-wall-pattern="${item.id}"
+          aria-pressed="${active}"
+          title="${escapeHtml(item.description)}"
+          class="flex cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 py-2 text-left transition active:scale-95 ${
+            active
+              ? 'border-amber-400 bg-amber-500/15 text-white ring-2 ring-amber-400/35'
+              : 'border-slate-700/80 bg-slate-800/60 text-slate-300 hover:border-slate-500 hover:bg-slate-800'
+          }"
+        >
+          <span class="shrink-0 text-sm" aria-hidden="true">${escapeHtml(item.emoji)}</span>
+          <span class="truncate text-[11px] font-medium">${escapeHtml(item.label)}</span>
+        </button>`;
+    }).join('');
+
+    const horizonThemeButtons = HORIZON_THEMES.map((item) => {
+      const active = item.id === selectedHorizonTheme;
+      return `
+        <button
+          type="button"
+          data-pick-horizon-theme="${item.id}"
+          aria-pressed="${active}"
+          title="${escapeHtml(item.description)}"
+          class="flex cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 py-2 text-left transition active:scale-95 ${
+            active
+              ? 'border-emerald-400 bg-emerald-500/15 text-white ring-2 ring-emerald-400/35'
+              : 'border-slate-700/80 bg-slate-800/60 text-slate-300 hover:border-slate-500 hover:bg-slate-800'
+          }"
+        >
+          <span class="shrink-0 text-sm" aria-hidden="true">${escapeHtml(item.emoji)}</span>
+          <span class="truncate text-[11px] font-medium">${escapeHtml(item.label)}</span>
+        </button>`;
+    }).join('');
+
+    const showMuralFallbackNote = Boolean(
+      muralStatus?.status === 'fallback' &&
+        draftMuralUrl &&
+        draftMuralUrl === String(muralStatus.url || '')
+    );
+
     dialog.innerHTML = `
-      <form id="form-atur-tampilan" class="flex max-h-[88dvh] flex-col" novalidate>
-        <header class="flex items-start justify-between gap-4 border-b border-slate-800 px-5 py-4">
+      <form id="form-atur-tampilan" class="flex max-h-[90dvh] flex-col overflow-hidden" novalidate>
+        <header class="flex shrink-0 items-start justify-between gap-4 border-b border-slate-800 px-5 py-4">
           <div class="space-y-1">
             <span class="inline-block rounded-full border border-amber-400/30 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-medium text-amber-300">
               Personalisasi Ringan • Zero-Upload
@@ -173,7 +231,7 @@ export function openModalTema({ house, onSaveTema, onUpdateName = null }) {
           </button>
         </header>
 
-        <div class="space-y-4 overflow-y-auto px-5 py-4">
+        <div class="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4">
           <!-- Pratinjau mini identitas rumah -->
           <div
             class="flex items-center gap-3.5 rounded-2xl border border-slate-700/80 p-3.5 shadow-inner"
@@ -278,6 +336,57 @@ export function openModalTema({ house, onSaveTema, onUpdateName = null }) {
             </div>
           </div>
 
+          <!-- Pilihan 6 Corak Dinding Prosedural (0 CORS, Rumah Standar) -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="text-xs font-semibold text-slate-200">Corak Dinding (Tema Standar)</div>
+              <span class="text-[10px] text-slate-400">6 Corak Prosedural</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              ${wallPatternButtons}
+            </div>
+          </div>
+
+          <!-- Pilihan 3 Panorama Horizon 360° (Tema Standar) -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="text-xs font-semibold text-slate-200">Pemandangan Sekitar (Horizon 360°)</div>
+              <span class="text-[10px] text-slate-400">Tema Standar</span>
+            </div>
+            <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              ${horizonThemeButtons}
+            </div>
+          </div>
+
+          <!-- URL Gambar Mural Dinding Opsional dengan Proteksi Fallback Anti-Error -->
+          <div class="space-y-1.5 rounded-2xl border border-slate-700/80 bg-slate-950/50 p-3.5">
+            <div class="flex items-center justify-between gap-2">
+              <label for="input-tema-mural-url" class="text-xs font-semibold text-slate-200">
+                🖼️ URL Gambar Mural Dinding <span class="font-normal text-slate-400">(Opsional)</span>
+              </label>
+              <span class="text-[10px] text-slate-400">HTTPS • Zero-Upload</span>
+            </div>
+            <input
+              id="input-tema-mural-url"
+              name="muralUrl"
+              type="url"
+              maxlength="${MAX_MURAL_URL_LENGTH}"
+              value="${escapeHtml(draftMuralUrl)}"
+              placeholder="https://contoh-situs-gambar.com/mural.jpg (kosongkan = tanpa mural)"
+              class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/30"
+            />
+            <p class="text-[11px] leading-snug text-slate-400">
+              Jika situs sumber memblokir CORS atau tautan gambar rusak, panel mural otomatis kembali rapi ke corak dinding bawaan tanpa error.
+            </p>
+            ${
+              showMuralFallbackNote
+                ? `<p class="rounded-lg border border-amber-400/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-200">
+                    ℹ️ Status mural saat ini: ${escapeHtml(muralStatus.message || 'Otomatis kembali ke corak dinding bawaan karena CORS/gagal muat.')}
+                  </p>`
+                : ''
+            }
+          </div>
+
           <!-- Pilihan Warna Langit -->
           <div class="space-y-2">
             <div class="text-xs font-semibold text-slate-200">Suasana Langit (Tema Standar)</div>
@@ -368,7 +477,7 @@ export function openModalTema({ house, onSaveTema, onUpdateName = null }) {
           }
         </div>
 
-        <footer class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-slate-900/70 px-5 py-3.5">
+        <footer class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-slate-900/70 px-5 py-3.5">
           <button
             id="btn-reset-auto-tema"
             type="button"
@@ -484,6 +593,27 @@ export function openModalTema({ house, onSaveTema, onUpdateName = null }) {
       });
     });
 
+    dialog.querySelectorAll('[data-pick-wall-pattern]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedWallPattern = normalizeWallPattern(btn.getAttribute('data-pick-wall-pattern'));
+        errorMsg = '';
+        render();
+      });
+    });
+
+    dialog.querySelectorAll('[data-pick-horizon-theme]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedHorizonTheme = normalizeHorizonTheme(btn.getAttribute('data-pick-horizon-theme'));
+        errorMsg = '';
+        render();
+      });
+    });
+
+    dialog.querySelector('#input-tema-mural-url')?.addEventListener('input', (e) => {
+      draftMuralUrl = e.target.value;
+      errorMsg = '';
+    });
+
     dialog.querySelectorAll('[data-pick-sky]').forEach((btn) => {
       btn.addEventListener('click', () => {
         selectedSky = btn.getAttribute('data-pick-sky') || selectedSky;
@@ -497,6 +627,9 @@ export function openModalTema({ house, onSaveTema, onUpdateName = null }) {
       selectedWall = auto.warnaTembok;
       selectedSky = auto.warnaLangit;
       selectedEmblem = auto.emblemEmoji;
+      selectedWallPattern = DEFAULT_WALL_PATTERN;
+      selectedHorizonTheme = DEFAULT_HORIZON_THEME;
+      draftMuralUrl = '';
       errorMsg = '';
       render();
     });
@@ -526,17 +659,20 @@ export function openModalTema({ house, onSaveTema, onUpdateName = null }) {
       try {
         await onSaveTema({
           nama: cleanNama,
-          themeId: selectedThemeId,
+          themeId: normalizeThemeId(selectedThemeId),
+          wallPattern: normalizeWallPattern(selectedWallPattern),
+          horizonTheme: normalizeHorizonTheme(selectedHorizonTheme),
+          muralUrl: String(draftMuralUrl || '').trim(),
           tema: {
-            warnaTembok: selectedWall,
-            warnaLangit: selectedSky,
-            emblemEmoji: selectedEmblem,
+            warnaTembok: String(selectedWall || '').trim(),
+            warnaLangit: String(selectedSky || '').trim(),
+            emblemEmoji: String(selectedEmblem || '').trim(),
           },
           portalHorizon: {
-            'balon-portal': { slug: portalBalonSlug },
-            'perahu-portal': { slug: portalPerahuSlug },
-            'ujung-jalan-portal': { slug: portalJalanSlug },
-            'basement-portal': { slug: portalBasementSlug },
+            'balon-portal': { slug: String(portalBalonSlug || '').trim() },
+            'perahu-portal': { slug: String(portalPerahuSlug || '').trim() },
+            'ujung-jalan-portal': { slug: String(portalJalanSlug || '').trim() },
+            'basement-portal': { slug: String(portalBasementSlug || '').trim() },
           },
         });
         dialog.close();

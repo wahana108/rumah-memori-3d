@@ -33,6 +33,7 @@ export const THEME_TO_INTERIOR_TEMPLATE = Object.freeze({
 export const ROOM_INTERIOR_TEMPLATE_IDS = Object.freeze([
   'interior-kamar',
   'interior-kelas',
+  'interior-loker',
   'interior-bunker',
   'interior-kapal',
   'interior-kapsul',
@@ -407,6 +408,51 @@ export const INTERIOR_TEMPLATES = Object.freeze({
       { id: 'kelas-sudut-papan', position: [-4.0, 0.05, -4.1], areaLabel: 'sudut kiri dekat papan tulis kelas', mountStyle: 'ground' },
       { id: 'kelas-samping-jendela', position: [-4.1, 0.05, 2.8], areaLabel: 'sisi kiri dekat jendela ruang kelas', mountStyle: 'ground' },
       { id: 'kelas-dekat-pintu', position: [3.4, 0.05, 3.6], areaLabel: 'sudut kanan dekat pintu keluar kelas', mountStyle: 'ground' },
+    ]),
+  }),
+
+  'interior-loker': Object.freeze({
+    id: 'interior-loker',
+    name: 'Ruang Loker Murid',
+    emoji: '🗄️',
+    primaryHint: 'Deretan Loker Murid',
+    pinHint: 'Meja Baca Pribadi',
+    exitHint: 'Pintu Keluar',
+    atmosphere: Object.freeze({
+      bgHex: '#e0f2fe',
+      fogHex: '#e2e8f0',
+      fogDensity: 0.011,
+      hemiSky: 0xffffff,
+      hemiGround: 0x64748b,
+      hemiIntensity: 1.0,
+      ambientColor: 0xf8fafc,
+      ambientIntensity: 0.54,
+      keyLightColor: 0xfffbeb,
+      keyLightIntensity: 1.05,
+      keyLightPos: [2.0, 3.7, 1.5],
+    }),
+    camera: Object.freeze({
+      startPosition: new THREE.Vector3(0, 1.65, 3.05),
+      startYaw: 0,
+      startPitch: -0.03,
+      eyeHeight: 1.65,
+      isIndoor: true,
+      walkBounds: Object.freeze({ minX: -4.1, maxX: 4.1, minZ: -3.2, maxZ: 3.7 }),
+      dronePosition: new THREE.Vector3(0, 9.2, 8.0),
+      droneYaw: 0,
+      dronePitch: -0.82,
+      droneBounds: Object.freeze({ minX: -5.8, maxX: 5.8, minZ: -4.8, maxZ: 9.8 }),
+      colliders: Object.freeze([
+        // Deretan loker di dinding depan
+        { minX: -3.6, maxX: 3.6, minZ: -4.5, maxZ: -3.25 },
+        // Meja baca individu di dinding kanan
+        { minX: 2.95, maxX: 4.9, minZ: -2.3, maxZ: 1.9 },
+      ]),
+    }),
+    treasureAnchors: Object.freeze([
+      { id: 'loker-sudut-jendela', position: [-3.6, 0.05, -2.5], areaLabel: 'sudut kiri dekat jendela ruang loker', mountStyle: 'ground' },
+      { id: 'loker-dekat-meja-baca', position: [2.2, 0.05, 2.2], areaLabel: 'dekat kursi meja baca individu', mountStyle: 'ground' },
+      { id: 'loker-dekat-pintu', position: [-2.8, 0.05, 3.1], areaLabel: 'sudut kiri dekat pintu keluar ruang loker', mountStyle: 'ground' },
     ]),
   }),
 
@@ -3948,6 +3994,378 @@ function buildInteriorKelas(walkableObjects, interactiveObjects) {
   };
 }
 
+/**
+ * ============================================================================
+ * TEMPLATE 8: `interior-loker` — Ruang Belajar Pribadi / Loker Murid (Fase v1.8a)
+ * ============================================================================
+ */
+function buildInteriorLoker(walkableObjects, interactiveObjects) {
+  const group = new THREE.Group();
+  group.name = 'interior-template-loker';
+  group.visible = false;
+
+  const disposables = [];
+  const floatingSprites = [];
+
+  const roomW = 9.8;
+  const roomD = 9.0;
+  const roomH = 3.85;
+
+  // Lantai bersih terang ruang loker & belajar
+  const floorTex = createGridFloorTexture('#e2e8f0', '#6366f1', 0.12);
+  disposables.push(floorTex);
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(roomW, roomD),
+    new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.75 })
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.userData.walkable = true;
+  group.add(floor);
+  walkableObjects.push(floor);
+
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.82 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65 });
+  const ceilingGroup = buildRoomShell({
+    group,
+    roomW,
+    roomD,
+    roomH,
+    wallMat,
+    trimMat,
+    ceilingHex: 0xf8fafc,
+  });
+
+  // Lampu panel terang rapi di plafon (otomatis tersembunyi saat Mode Atas)
+  [-1.5, 1.5].forEach((lz) => {
+    const panel = new THREE.Mesh(
+      new THREE.BoxGeometry(3.2, 0.07, 0.36),
+      new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: 0xe0f2fe,
+        emissiveIntensity: 0.9,
+        roughness: 0.2,
+      })
+    );
+    panel.position.set(0, roomH - 0.1, lz);
+    ceilingGroup.add(panel);
+  });
+
+  // Jendela cahaya lembut di dinding kiri
+  const winFrameMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.6 });
+  const winGlassMat = new THREE.MeshStandardMaterial({
+    color: 0xbae6fd,
+    emissive: 0x7dd3fc,
+    emissiveIntensity: 0.45,
+    roughness: 0.2,
+  });
+  [-1.6, 1.5].forEach((wz) => {
+    const wGroup = new THREE.Group();
+    wGroup.position.set(-roomW / 2 + 0.08, 2.05, wz);
+    wGroup.rotation.y = Math.PI / 2;
+    wGroup.add(new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.4, 0.12), winFrameMat));
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.88, 1.18), winGlassMat);
+    glass.position.z = 0.07;
+    wGroup.add(glass);
+    group.add(wGroup);
+  });
+
+  // Bangku istirahat panjang di sisi kiri bawah jendela
+  const benchWoodMat = new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.72 });
+  const benchLegMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.55 });
+  const benchTop = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.09, 3.2), benchWoodMat);
+  benchTop.position.set(-4.1, 0.5, 0);
+  group.add(benchTop);
+  [-1.3, 0, 1.3].forEach((bz) => {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.46, 0.1), benchLegMat);
+    leg.position.set(-4.1, 0.23, bz);
+    group.add(leg);
+  });
+
+  // --- OBJEK INTERAKTIF 1: DERETAN LOKER MURID (Buka Tab 📌 Pin Saya) ---
+  const lockerBankGroup = new THREE.Group();
+  lockerBankGroup.position.set(0, 0, -roomD / 2 + 0.58);
+
+  const lockerColors = [0x0ea5e9, 0x10b981, 0x8b5cf6, 0xf59e0b, 0x06b6d4, 0xec4899];
+  const lockerFrameMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55 });
+  const handleMat = new THREE.MeshStandardMaterial({
+    color: 0xe2e8f0,
+    metalness: 0.55,
+    roughness: 0.3,
+  });
+
+  // Alas deretan loker
+  const lockerPlinth = new THREE.Mesh(new THREE.BoxGeometry(6.5, 0.14, 0.92), lockerFrameMat);
+  lockerPlinth.position.set(0, 0.07, 0);
+  lockerBankGroup.add(lockerPlinth);
+
+  const lockerW = 1.02;
+  const lockerGap = 0.04;
+  const totalSpan = lockerColors.length * lockerW + (lockerColors.length - 1) * lockerGap;
+  lockerColors.forEach((col, i) => {
+    const lx = -totalSpan / 2 + lockerW / 2 + i * (lockerW + lockerGap);
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(lockerW, 2.24, 0.84),
+      new THREE.MeshStandardMaterial({ color: col, roughness: 0.5, metalness: 0.15 })
+    );
+    body.position.set(lx, 1.26, 0);
+    lockerBankGroup.add(body);
+
+    // Pintu loker menonjol tipis + ventilasi + pegangan
+    const door = new THREE.Mesh(
+      new THREE.BoxGeometry(lockerW - 0.1, 2.08, 0.05),
+      new THREE.MeshStandardMaterial({ color: col, roughness: 0.42, metalness: 0.2 })
+    );
+    door.position.set(lx, 1.26, 0.43);
+    lockerBankGroup.add(door);
+
+    // Ventilasi atas
+    [2.05, 1.96, 1.87].forEach((vy) => {
+      const vent = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.035, 0.03), lockerFrameMat);
+      vent.position.set(lx, vy, 0.465);
+      lockerBankGroup.add(vent);
+    });
+
+    // Plat nomor loker & gagang kunci
+    const plate = new THREE.Mesh(
+      new THREE.BoxGeometry(0.26, 0.14, 0.025),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 })
+    );
+    plate.position.set(lx, 1.68, 0.465);
+    lockerBankGroup.add(plate);
+
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.07), handleMat);
+    handle.position.set(lx + 0.34, 1.24, 0.48);
+    lockerBankGroup.add(handle);
+  });
+
+  // Papan judul di atas deretan loker
+  const lockerHeaderTex = createPanelTexture({
+    badge: '🗄️ LOKER PRIBADI MURID',
+    title: 'PIN & CATATAN BELAJAR SAYA',
+    subtitle: 'Klik loker untuk membuka 📌 Pin Saya khusus akun Anda',
+    cta: 'Buka Loker Pribadi',
+    bgTop: '#312e81',
+    bgBottom: '#0f172a',
+    accentHex: '#c084fc',
+    width: 768,
+    height: 224,
+  });
+  disposables.push(lockerHeaderTex);
+  const lockerHeaderMat = new THREE.MeshStandardMaterial({
+    map: lockerHeaderTex,
+    emissive: 0x8b5cf6,
+    emissiveIntensity: 0.2,
+    roughness: 0.38,
+  });
+  const lockerHeaderBoard = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.15), lockerHeaderMat);
+  lockerHeaderBoard.position.set(0, 3.05, 0.1);
+  lockerBankGroup.add(lockerHeaderBoard);
+
+  const lockerLabel = createLabelSprite('🗄️ Deretan Loker Murid — Buka 📌 Pin Saya', '#c084fc', 3.3, 0.58);
+  lockerLabel.position.set(0, 3.55, 0.55);
+  lockerLabel.userData = { baseY: 3.55, phase: 0.4 };
+  lockerBankGroup.add(lockerLabel);
+  floatingSprites.push(lockerLabel);
+
+  registerInteriorInteractive(lockerBankGroup, {
+    id: 'loker-deretan-murid',
+    type: 'interior-primary',
+    label: '🗄️ Deretan Loker Murid (Pin Pribadi Saya)',
+    highlightColor: 0xc084fc,
+  });
+  group.add(lockerBankGroup);
+  interactiveObjects.push(lockerBankGroup);
+
+  // --- OBJEK INTERAKTIF 2: MEJA BACA INDIVIDU + KURSI + LAMPU BACA + PAPAN CATATAN ---
+  const studyCarrelGroup = new THREE.Group();
+  studyCarrelGroup.position.set(roomW / 2 - 0.92, 0, -0.2);
+  studyCarrelGroup.rotation.y = -Math.PI / 2;
+
+  const studyWoodMat = new THREE.MeshStandardMaterial({ color: 0xb07d4f, roughness: 0.65 });
+  const studyFrameMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.58 });
+
+  // Meja baca panjang dengan sekat individu di tengah (2 bilik baca)
+  const studyTop = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.09, 1.0), studyWoodMat);
+  studyTop.position.set(0, 0.8, 0);
+  studyCarrelGroup.add(studyTop);
+
+  // Sekat samping & tengah bergaya bilik baca perpustakaan
+  [-1.72, 0, 1.72].forEach((dx) => {
+    const divider = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.62, 0.96), studyWoodMat);
+    divider.position.set(dx, 1.12, 0);
+    studyCarrelGroup.add(divider);
+  });
+
+  [-1.66, 1.66].forEach((lx) => {
+    [-0.42, 0.42].forEach((lz) => {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.78, 0.07), studyFrameMat);
+      leg.position.set(lx, 0.39, lz);
+      studyCarrelGroup.add(leg);
+    });
+  });
+
+  // 2 Kursi baca, buku catatan & lampu baca hangat
+  const readingLampHeads = [];
+  [-0.86, 0.86].forEach((sx, idx) => {
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.07, 0.52), studyFrameMat);
+    seat.position.set(sx, 0.47, 0.78);
+    studyCarrelGroup.add(seat);
+
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.5, 0.07), studyFrameMat);
+    back.position.set(sx, 0.74, 1.02);
+    studyCarrelGroup.add(back);
+
+    const notebook = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 0.04, 0.3),
+      new THREE.MeshStandardMaterial({ color: idx === 0 ? 0xfef9c3 : 0xe0f2fe, roughness: 0.7 })
+    );
+    notebook.position.set(sx - 0.14, 0.865, 0.08);
+    studyCarrelGroup.add(notebook);
+
+    const lampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.42, 6), studyFrameMat);
+    lampStem.position.set(sx + 0.48, 1.05, -0.24);
+    studyCarrelGroup.add(lampStem);
+
+    const lampHead = new THREE.Mesh(
+      new THREE.ConeGeometry(0.15, 0.18, 10),
+      new THREE.MeshStandardMaterial({
+        color: 0xfef08a,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 0.92,
+        roughness: 0.25,
+      })
+    );
+    lampHead.position.set(sx + 0.42, 1.28, -0.18);
+    lampHead.rotation.z = 0.35;
+    studyCarrelGroup.add(lampHead);
+    readingLampHeads.push(lampHead);
+  });
+
+  // Papan catatan dinding (cork/pin board) di atas meja baca
+  const pinBoardFrame = new THREE.Mesh(
+    new THREE.BoxGeometry(3.2, 1.12, 0.08),
+    new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.68 })
+  );
+  pinBoardFrame.position.set(0, 2.08, -0.52);
+  studyCarrelGroup.add(pinBoardFrame);
+
+  const noteBoardTex = createPanelTexture({
+    badge: '📌 PAPAN CATATAN & MEJA BACA',
+    title: 'CATATAN PRIBADI SAYA',
+    subtitle: 'Simpan tautan belajar, tugas, & clue memori pribadi',
+    cta: 'Buka Tab Pin Saya',
+    bgTop: '#1e1b4b',
+    bgBottom: '#0f172a',
+    accentHex: '#38bdf8',
+    width: 640,
+    height: 256,
+  });
+  disposables.push(noteBoardTex);
+  const noteBoardFace = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.96, 0.94),
+    new THREE.MeshStandardMaterial({
+      map: noteBoardTex,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.16,
+      roughness: 0.4,
+    })
+  );
+  noteBoardFace.position.set(0, 2.08, -0.47);
+  studyCarrelGroup.add(noteBoardFace);
+
+  const studyGem = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.2, 0),
+    new THREE.MeshStandardMaterial({
+      color: 0xf3e8ff,
+      emissive: 0xa855f7,
+      emissiveIntensity: 0.95,
+      roughness: 0.2,
+    })
+  );
+  studyGem.position.set(0, 2.92, -0.35);
+  studyCarrelGroup.add(studyGem);
+
+  const studyLabel = createLabelSprite('📖 Meja Baca & Papan Catatan (📌 Pin Saya)', '#38bdf8', 3.1, 0.56);
+  studyLabel.position.set(0, 3.32, -0.15);
+  studyLabel.userData = { baseY: 3.32, phase: 1.5 };
+  studyCarrelGroup.add(studyLabel);
+  floatingSprites.push(studyLabel);
+
+  registerInteriorInteractive(studyCarrelGroup, {
+    id: 'loker-meja-baca',
+    type: 'interior-pin',
+    label: '📖 Meja Baca Pribadi (Pin Saya)',
+    highlightColor: 0x38bdf8,
+  });
+  group.add(studyCarrelGroup);
+  interactiveObjects.push(studyCarrelGroup);
+
+  // --- OBJEK INTERAKTIF 3: PINTU KELUAR (Kembali ke Lantai 2 Sekolah) ---
+  const exitDoor = createExitDoorGroup({
+    zPos: roomD / 2 - 0.04,
+    accentHex: '#38bdf8',
+    doorHex: 0x475569,
+    signTitle: 'KELUAR RUANG LOKER',
+    signSubtitle: 'Kembali ke Lantai 2 Sekolah',
+  });
+  floatingSprites.push(exitDoor.labelSprite);
+  registerInteriorInteractive(exitDoor.group, {
+    id: 'loker-pintu-keluar',
+    type: 'interior-exit',
+    label: '🚪 Pintu Keluar — Kembali ke Lantai 2 Sekolah',
+    highlightColor: 0x38bdf8,
+  });
+  group.add(exitDoor.group);
+  interactiveObjects.push(exitDoor.group);
+
+  const lockerLight = new THREE.PointLight(0xfef9c3, 1.35, 16);
+  lockerLight.position.set(0, 3.3, -0.3);
+  group.add(lockerLight);
+
+  function configureRoom({
+    roomLabel = 'Ruang Loker Murid',
+    houseName = 'Sekolah',
+  } = {}) {
+    const prevExitMap = exitDoor.signMat.map;
+    exitDoor.signMat.map = createPanelTexture({
+      badge: '↩️ PINTU KELUAR',
+      title: 'KELUAR RUANG LOKER',
+      subtitle: `Kembali ke Lantai 2 ${houseName}`,
+      bgTop: '#0f172a',
+      bgBottom: '#1e293b',
+      accentHex: '#38bdf8',
+      width: 512,
+      height: 192,
+    });
+    exitDoor.signMat.needsUpdate = true;
+    prevExitMap?.dispose();
+    updateLabelSprite(exitDoor.labelSprite, `🚪 Pintu Keluar — Lantai 2 ${houseName}`, '#38bdf8');
+    updateLabelSprite(lockerLabel, `🗄️ ${roomLabel} — Buka 📌 Pin Saya`, '#c084fc');
+  }
+
+  return {
+    group,
+    ceilingGroup,
+    configureRoom,
+    update(elapsedTime) {
+      studyGem.rotation.y = elapsedTime * 1.5;
+      studyGem.position.y = 2.92 + Math.sin(elapsedTime * 2.4) * 0.06;
+      readingLampHeads.forEach((h, i) => {
+        h.material.emissiveIntensity = 0.88 + Math.sin(elapsedTime * 3.0 + i) * 0.1;
+      });
+      for (const sp of floatingSprites) {
+        sp.position.y = sp.userData.baseY + Math.sin(elapsedTime * 2.1 + sp.userData.phase) * 0.06;
+      }
+    },
+    dispose() {
+      disposables.forEach((d) => d?.dispose?.());
+      lockerHeaderMat.map?.dispose();
+      exitDoor.signMat.map?.dispose();
+      floatingSprites.forEach((sp) => sp.material?.map?.dispose());
+    },
+  };
+}
+
 function createInteriorTapMarker() {
   const group = new THREE.Group();
   const ring = new THREE.Mesh(
@@ -4029,6 +4447,7 @@ export function createInteriorsScene() {
   const builders = {
     'interior-kamar': buildInteriorKamar(walkableObjects, interactiveObjects),
     'interior-kelas': buildInteriorKelas(walkableObjects, interactiveObjects),
+    'interior-loker': buildInteriorLoker(walkableObjects, interactiveObjects),
     'interior-bunker': buildInteriorBunker(walkableObjects, interactiveObjects),
     'interior-kapal': buildInteriorKapal(walkableObjects, interactiveObjects),
     'interior-kapsul': buildInteriorKapsul(walkableObjects, interactiveObjects),

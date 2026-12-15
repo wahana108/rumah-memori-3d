@@ -329,6 +329,7 @@ const {
   updateRoomDoors,
   applyHouseTheme,
   resetThemeForIsland,
+  getMuralStatus,
   setTreasureDisplay: setBuildingTreasureDisplay,
   updateVisuals: updateBuildingVisuals,
 } = createHouseScene(container);
@@ -947,15 +948,30 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
     resetThemeForIsland();
 
     if (isRoomInteriorTemplate(activeInteriorContext.templateId)) {
+      const isSchoolLocker = activeInteriorContext.templateId === 'interior-loker';
       const roomDef = getRoomDefinition(activeInteriorContext.roomId);
-      const privacy = getEffectiveRoomPrivacy(currentHouse, activeInteriorContext.roomId);
-      const isPrivate = privacy === 'private';
+      const privacy = isSchoolLocker
+        ? 'public'
+        : getEffectiveRoomPrivacy(currentHouse, activeInteriorContext.roomId);
+      const isPrivate = !isSchoolLocker && privacy === 'private';
       const tplCfg =
         INTERIOR_TEMPLATES[activeInteriorContext.templateId] ||
         INTERIOR_TEMPLATES['interior-kamar'];
 
-      // Guard keamanan: jika pemilik logout saat sedang berada di dalam Kamar Privat, keluarkan ke Rumah
-      if (isPrivate && !ownerMode) {
+      // Guard keamanan:
+      // 1) Jika user logout saat berada di dalam Ruang Loker Murid Sekolah -> keluar ke Lantai 2 Sekolah
+      // 2) Jika pemilik logout saat berada di dalam Kamar Privat rumah biasa -> keluar ke Rumah
+      if (isSchoolLocker && !currentUser) {
+        const returnFloor = activeInteriorContext.returnFloor || 2;
+        activeInteriorContext = null;
+        interiors.hideAll();
+        activeStage = 'building';
+        activeTerritoryId = 'sekolah';
+        if (returnFloor === 2 && controls.getFloorLevel() !== 2) {
+          controls.goToFloor(2);
+        }
+        showToast('🔐 Anda keluar dari Ruang Loker Murid karena sesi login berakhir.', 'info');
+      } else if (isPrivate && !ownerMode) {
         activeInteriorContext = null;
         interiors.hideAll();
         activeStage = 'building';
@@ -963,10 +979,11 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
       } else {
         const isSchoolRoom = activeInteriorContext.territoryId === 'sekolah';
         const schoolDoorLabels = isSchoolRoom ? getTerritoryConfig('sekolah')?.roomDoorLabels : null;
-        const roomLabel =
-          (schoolDoorLabels && schoolDoorLabels[activeInteriorContext.roomId]) ||
-          roomDef?.name ||
-          tplCfg.name;
+        const roomLabel = isSchoolLocker
+          ? 'Ruang Loker Murid'
+          : (schoolDoorLabels && schoolDoorLabels[activeInteriorContext.roomId]) ||
+            roomDef?.name ||
+            tplCfg.name;
         const originDisplayName = isSchoolRoom ? 'Sekolah' : identity.nama;
 
         interiors.setActiveInterior({
@@ -980,10 +997,14 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
           houseEmblemEl.textContent = isPrivate ? '🔒' : tplCfg.emoji;
         }
         houseTitleEl.textContent = roomLabel;
-        houseSubtitleEl.textContent = `${originDisplayName} • ${tplCfg.name} • ${isPrivate ? 'Privat (Pemilik)' : 'Publik'}`;
-        houseStatusDotEl.className = isPrivate
-          ? 'h-2 w-2 shrink-0 rounded-full bg-amber-400'
-          : 'h-2 w-2 shrink-0 rounded-full bg-emerald-400';
+        houseSubtitleEl.textContent = isSchoolLocker
+          ? `${originDisplayName} • Loker Pribadi (${currentUser?.displayName || 'User Login'})`
+          : `${originDisplayName} • ${tplCfg.name} • ${isPrivate ? 'Privat (Pemilik)' : 'Publik'}`;
+        houseStatusDotEl.className = isSchoolLocker
+          ? 'h-2 w-2 shrink-0 rounded-full bg-violet-400'
+          : isPrivate
+            ? 'h-2 w-2 shrink-0 rounded-full bg-amber-400'
+            : 'h-2 w-2 shrink-0 rounded-full bg-emerald-400';
 
         if (returnThemeButton) {
           returnThemeButton.classList.remove('hidden');
@@ -1086,6 +1107,11 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
   // Pastikan seluruh grup Spot 3D tersembunyi saat berada di Rumah atau Peta Pulau
   spots.hideAll();
   controls?.setNavigationMode(activeThemeId === 'gua-basement' ? 'basement' : 'house');
+  controls?.setGarageColliderActive(
+    activeStage === 'building' &&
+      activeThemeId === DEFAULT_THEME_ID &&
+      activeTerritoryId === 'rumah'
+  );
   const islandCfg = getActiveIslandConfig(activeIslandId);
 
   if (activeStage === 'island') {
@@ -1095,7 +1121,7 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
     island.resetIslandAtmosphere();
     island.applyIslandTheme(identity);
   } else {
-    // Kembalikan / terapkan suasana tema rumah aktif & status pintu Publik/Privat secara penuh
+    // Kembalikan / terapkan suasana tema rumah aktif, corak dinding, horizon 360°, mural, & status pintu
     applyHouseTheme(
       identity,
       activeTerritoryId,
@@ -1103,7 +1129,14 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
       activeThemeId,
       currentHouse.portalHorizon,
       currentHouse.roomPrivacy,
-      ownerMode
+      ownerMode,
+      {
+        wallPattern: currentHouse.wallPattern,
+        horizonTheme: currentHouse.horizonTheme,
+        muralUrl: currentHouse.muralUrl,
+        isLoggedIn: Boolean(currentUser),
+        onAsyncVisualReady: () => wakeRenderer({ forceRender: true }),
+      }
     );
     island.applyIslandTheme(identity);
     syncViewModeUI(controls.getViewMode());
@@ -1654,7 +1687,12 @@ function openRoomRakModal(roomId, { initialTab = 'house' } = {}) {
         currentUser
       );
       currentHouse = result.house;
-      updateRoomDoors(currentHouse.roomPrivacy, isCurrentUserOwner(), activeTerritoryId);
+      updateRoomDoors(
+        currentHouse.roomPrivacy,
+        isCurrentUserOwner(),
+        activeTerritoryId,
+        Boolean(currentUser)
+      );
       if (activeStage === 'interior' && isRoomInteriorTemplate(activeInteriorContext?.templateId)) {
         syncHouseVisualsAndHUD();
       }
@@ -1675,17 +1713,101 @@ function openRoomRakModal(roomId, { initialTab = 'house' } = {}) {
   });
 }
 
+function openSchoolLockerPinModal() {
+  if (!currentUser) {
+    showToast(
+      '🔐 Silakan Login Google di pojok kanan atas untuk mengakses Loker Pribadi Murid Anda.',
+      'info'
+    );
+    return;
+  }
+
+  const virtualLockerHouse = {
+    id: 'pulau-bali',
+    slug: 'pulau-bali',
+    nama: 'Sekolah — Ruang Loker Murid',
+    name: 'Sekolah — Ruang Loker Murid',
+    isDemo: true,
+    isPublic: true,
+    ownerName: currentUser.displayName || 'Murid',
+    slots: { 'sekolah-loker': [] },
+  };
+
+  openModalRak({
+    slotId: 'sekolah-loker',
+    house: virtualLockerHouse,
+    isOwner: false,
+    isSpotBoard: true,
+    initialTab: 'pins',
+    featuredConfig,
+    footerNoteOverride:
+      'Loker Pribadi Murid (tersimpan di user_pins milik akun Anda • 0 koleksi baru)',
+    slotMetaOverride: {
+      name: '🗄️ Loker Pribadi Murid',
+      location: 'Sekolah • Ruang Loker Murid (Lantai 2)',
+      accentClass: 'bg-violet-500/15 text-violet-200 border-violet-400/35',
+      description:
+        'Ruang belajar pribadi Anda di Sekolah. Simpan catatan tugas, tautan belajar, dan clue memori di tab 📌 Pin Saya.',
+    },
+    onVisitFeaturedHouse(slug) {
+      navigateToHouseSlug(slug, { pushReturnHistory: true });
+    },
+    currentUser,
+    initialPersonalPins: getCachedUserPins(currentUser?.uid),
+    loadPersonalPins: () => loadUserPinsOnce(currentUser),
+    async onAddPersonalPin(pinPayload) {
+      return addUserPersonalPin(currentUser, pinPayload);
+    },
+    async onDeletePersonalPin(pinId) {
+      return deleteUserPersonalPin(currentUser, pinId);
+    },
+  });
+}
+
 function enterRoomInterior(rawRoomId) {
   const roomId = rawRoomId === 'kamar-privat' ? 'lantai2-privat' : rawRoomId;
   const ownerMode = isCurrentUserOwner();
-  const privacy = getEffectiveRoomPrivacy(currentHouse, roomId);
   const isSchoolTerritory = activeTerritoryId === 'sekolah';
 
+  // Opsi B Sekolah: pintu kedua Lantai 2 (`lantai2-privat`) adalah Ruang Loker Murid terbuka bagi SEMUA user login
+  if (isSchoolTerritory && roomId === 'lantai2-privat') {
+    if (!currentUser) {
+      showToast(
+        '🔐 Ruang Loker Murid terkunci untuk pengunjung tamu. Login Google di pojok kanan atas untuk membuka loker pribadi Anda!',
+        'info'
+      );
+      return;
+    }
+
+    const tplCfg = INTERIOR_TEMPLATES['interior-loker'];
+    activeInteriorContext = {
+      templateId: 'interior-loker',
+      roomId,
+      territoryId: 'sekolah',
+      returnStage: 'building',
+      returnFloor: currentFloorLevel || 2,
+    };
+    activeStage = 'interior';
+    setHoverHintText(null);
+    buildingRaycaster.clearHover();
+    island.clearHover();
+    spotRaycaster.clearHover();
+    interiorRaycaster.clearHover();
+
+    interiorControls.setZoneConfig(tplCfg.camera);
+    interiorControls.resetPosition();
+    syncHouseVisualsAndHUD();
+    showToast(
+      '🗄️ Memasuki Ruang Loker Murid — klik Deretan Loker atau Meja Baca untuk membuka 📌 Pin Saya.',
+      'info'
+    );
+    return;
+  }
+
+  const privacy = getEffectiveRoomPrivacy(currentHouse, roomId);
   if (privacy === 'private' && !ownerMode) {
     showToast(
-      isSchoolTerritory
-        ? '🔒 Ruang Kepala / Arsip Privat terkunci. Hanya pemilik rumah yang dapat membukanya.'
-        : '🔒 Kamar ini bersifat privat dan terkunci. Hanya pemilik rumah yang dapat membukanya.',
+      '🔒 Kamar ini bersifat privat dan terkunci. Hanya pemilik rumah yang dapat membukanya.',
       'info'
     );
     return;
@@ -2077,6 +2199,9 @@ const buildingRaycaster = setupRaycaster({
   onSelectSpot(spotId) {
     navigateToSpot(spotId, { pushReturnHistory: true });
   },
+  onSelectGarage() {
+    navigateToIsland(activeIslandId, { pushReturnHistory: true });
+  },
   onSelectTreasure(interactiveType) {
     handleSelectTreasureObject(interactiveType);
   },
@@ -2117,6 +2242,9 @@ const spotRaycaster = setupRaycaster({
   isBlockedByUI: isSpotInputBlocked,
   onSelectSpot(spotId) {
     navigateToSpot(spotId, { pushReturnHistory: true });
+  },
+  onSelectGarage() {
+    navigateToIsland(activeIslandId, { pushReturnHistory: true });
   },
   onSelectSpotTheme(_id, data) {
     const spotCfg = getSpotConfig(data?.originSpotId || activeSpotId);
@@ -2161,6 +2289,10 @@ const interiorRaycaster = setupRaycaster({
   isBlockedByUI: isInteriorInputBlocked,
   onSelectInteriorPrimary() {
     if (!activeInteriorContext) return;
+    if (activeInteriorContext.templateId === 'interior-loker') {
+      openSchoolLockerPinModal();
+      return;
+    }
     if (isRoomInteriorTemplate(activeInteriorContext.templateId)) {
       openRoomRakModal(activeInteriorContext.roomId, { initialTab: 'house' });
     } else if (activeInteriorContext.templateId === 'interior-cinema') {
@@ -2173,6 +2305,10 @@ const interiorRaycaster = setupRaycaster({
   },
   onSelectInteriorPin() {
     if (!activeInteriorContext) return;
+    if (activeInteriorContext.templateId === 'interior-loker') {
+      openSchoolLockerPinModal();
+      return;
+    }
     if (isRoomInteriorTemplate(activeInteriorContext.templateId)) {
       openRoomRakModal(activeInteriorContext.roomId, { initialTab: 'pins' });
     } else if (activeInteriorContext.templateId === 'interior-cinema') {
@@ -2281,6 +2417,7 @@ const authBar = initAuthBar({
     if (!isCurrentUserOwner()) return;
     openModalTema({
       house: currentHouse,
+      muralStatus: getMuralStatus(),
       async onUpdateName(newName) {
         const updated = await updateHouseName(currentHouse, newName);
         currentHouse = updated;

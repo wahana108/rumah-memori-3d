@@ -67,7 +67,7 @@ export const TERRITORIES = Object.freeze({
     floor1AreaLabel: '👩‍🏫 Ruang Guru & Administrasi',
     roomDoorLabels: Object.freeze({
       'lantai2-publik': 'Ruang Kelas',
-      'lantai2-privat': 'Ruang Kepala / Arsip Privat',
+      'lantai2-privat': 'Ruang Loker Murid',
     }),
     description: 'InsightTest (Tes & Sertifikasi), ilmu pengetahuan, dan CCL E-Book.',
     gateTitle: 'GERBANG SEKOLAH',

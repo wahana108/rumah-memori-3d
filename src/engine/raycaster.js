@@ -96,6 +96,7 @@ export function setupRaycaster({
   onSelectGerbang,
   onSelectLangit = () => {},
   onSelectHorizon = () => {},
+  onSelectGarage = () => {},
   onSelectReturn = () => {},
   onSelectRoom = () => {},
   onSelectVertical = () => {},
@@ -319,6 +320,8 @@ export function setupRaycaster({
         onSelectLangit(interactiveId);
       } else if (interactiveType === 'horizon') {
         onSelectHorizon(interactiveId);
+      } else if (interactiveType === 'garage') {
+        onSelectGarage(interactiveId, interactiveGroup.userData);
       } else if (interactiveType === 'return') {
         onSelectReturn();
       } else if (interactiveType === 'room') {

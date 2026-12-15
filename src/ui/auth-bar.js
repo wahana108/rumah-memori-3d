@@ -35,6 +35,17 @@ import {
   getThemeConfig,
   normalizeThemeId,
 } from '../engine/themes.js';
+import {
+  DEFAULT_WALL_PATTERN,
+  WALL_PATTERNS,
+  normalizeWallPattern,
+} from '../engine/wall-textures.js';
+import {
+  DEFAULT_HORIZON_THEME,
+  HORIZON_THEMES,
+  normalizeHorizonTheme,
+} from '../engine/horizon-ring.js';
+import { MAX_MURAL_URL_LENGTH } from '../config/rumah-store.js';
 
 let createDialogEl = null;
 let myHousesDialogEl = null;
@@ -197,10 +208,18 @@ export function initAuthBar({
       (item) =>
         `<option value="${item.id}">${escapeHtml(item.emoji)} ${escapeHtml(item.label)}</option>`
     ).join('');
+    const wallPatternOptions = WALL_PATTERNS.map(
+      (item) =>
+        `<option value="${item.id}">${escapeHtml(item.emoji)} ${escapeHtml(item.label)}</option>`
+    ).join('');
+    const horizonThemeOptions = HORIZON_THEMES.map(
+      (item) =>
+        `<option value="${item.id}">${escapeHtml(item.emoji)} ${escapeHtml(item.label)}</option>`
+    ).join('');
 
     dialog.innerHTML = `
-      <form id="form-buat-rumah" class="flex max-h-[88dvh] flex-col" novalidate>
-        <header class="flex items-start justify-between gap-3 border-b border-slate-800 px-5 py-4">
+      <form id="form-buat-rumah" class="flex max-h-[90dvh] flex-col overflow-hidden" novalidate>
+        <header class="flex shrink-0 items-start justify-between gap-3 border-b border-slate-800 px-5 py-4">
           <div class="space-y-1">
             <div class="flex flex-wrap items-center gap-1.5">
               <span class="inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${tier.badgeClass}">
@@ -227,7 +246,7 @@ export function initAuthBar({
           </button>
         </header>
 
-        <div class="space-y-3.5 overflow-y-auto px-5 py-4">
+        <div class="min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-5 py-4">
           <div class="space-y-1">
             <label for="input-house-name" class="block text-xs font-semibold text-slate-200">
               Nama Rumah <span class="font-normal text-slate-400">(maks. ${LIMITS.maxHouseNameLength} karakter)</span>
@@ -279,10 +298,56 @@ export function initAuthBar({
             </p>
           </div>
 
+          <!-- Personalisasi Corak Dinding, Horizon 360°, & Mural Opsional (Tema Standar) -->
+          <div class="space-y-2.5 rounded-xl border border-slate-800 bg-slate-950/55 p-3">
+            <div class="grid gap-2.5 sm:grid-cols-2">
+              <div class="space-y-1">
+                <label for="select-create-wall-pattern" class="block text-[11px] font-semibold text-slate-200">
+                  Corak Dinding
+                </label>
+                <select
+                  id="select-create-wall-pattern"
+                  name="wallPattern"
+                  class="w-full cursor-pointer rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/30"
+                >
+                  ${wallPatternOptions}
+                </select>
+              </div>
+              <div class="space-y-1">
+                <label for="select-create-horizon-theme" class="block text-[11px] font-semibold text-slate-200">
+                  Pemandangan Sekitar (Horizon)
+                </label>
+                <select
+                  id="select-create-horizon-theme"
+                  name="horizonTheme"
+                  class="w-full cursor-pointer rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/30"
+                >
+                  ${horizonThemeOptions}
+                </select>
+              </div>
+            </div>
+            <div class="space-y-1">
+              <label for="input-create-mural-url" class="block text-[11px] font-semibold text-slate-200">
+                🖼️ URL Gambar Mural Dinding <span class="font-normal text-slate-400">(Opsional, HTTPS)</span>
+              </label>
+              <input
+                id="input-create-mural-url"
+                name="muralUrl"
+                type="url"
+                maxlength="${MAX_MURAL_URL_LENGTH}"
+                placeholder="https://... (kosong = corak bawaan)"
+                class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/30"
+              />
+              <p class="text-[10px] leading-snug text-slate-400">
+                Otomatis kembali rapi ke corak dinding bawaan bila situs gambar memblokir CORS atau gagal dimuat.
+              </p>
+            </div>
+          </div>
+
           <p id="create-house-error" class="hidden rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-2 text-xs text-rose-200"></p>
         </div>
 
-        <footer class="flex items-center justify-end gap-2.5 border-t border-slate-800 bg-slate-900/70 px-5 py-3.5">
+        <footer class="flex shrink-0 items-center justify-end gap-2.5 border-t border-slate-800 bg-slate-900/70 px-5 py-3.5">
           <button
             type="button"
             data-close-create
@@ -335,6 +400,13 @@ export function initAuthBar({
       const name = String(formData.get('name') || '');
       const slug = String(formData.get('slug') || '');
       const themeId = normalizeThemeId(String(formData.get('themeId') || selectedThemeId));
+      const wallPattern = normalizeWallPattern(
+        String(formData.get('wallPattern') || DEFAULT_WALL_PATTERN)
+      );
+      const horizonTheme = normalizeHorizonTheme(
+        String(formData.get('horizonTheme') || DEFAULT_HORIZON_THEME)
+      );
+      const muralUrl = String(formData.get('muralUrl') || '').trim();
 
       if (errorEl) {
         errorEl.classList.add('hidden');
@@ -345,7 +417,14 @@ export function initAuthBar({
       submitBtn.textContent = 'Menyimpan...';
 
       try {
-        const created = await createUserHouse(currentUser, { name, slug, themeId });
+        const created = await createUserHouse(currentUser, {
+          name,
+          slug,
+          themeId,
+          wallPattern,
+          horizonTheme,
+          muralUrl,
+        });
         userHouses = [created, ...userHouses];
         dialog.close();
         render();
@@ -404,7 +483,7 @@ export function initAuthBar({
           </button>
         </header>
 
-        <div class="space-y-3.5 overflow-y-auto px-5 py-4">
+        <div class="min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain px-5 py-4">
           <div class="rounded-xl border border-slate-700/80 bg-slate-950/60 p-3">
             <div class="flex items-center gap-2.5">
               <span class="text-xl" aria-hidden="true">${escapeHtml(identity.emblemEmoji)}</span>

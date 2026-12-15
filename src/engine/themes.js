@@ -36,7 +36,10 @@ export const ENVIRONMENT_THEMES = Object.freeze([
     hideStandardYard: false,
     treasureAnchors: [
       { id: 'std-taman-kanan', position: [6.8, 0.04, 5.4], areaLabel: 'sisi kanan halaman dekat pepohonan depan', mountStyle: 'ground' },
-      { id: 'std-belakang-papan', position: [-6.6, 0.04, 3.2], areaLabel: 'sudut kiri halaman dekat pagar samping', mountStyle: 'ground' },
+      { id: 'std-belakang-papan', position: [-7.6, 0.04, 3.2], areaLabel: 'sudut kiri halaman dekat pagar samping', mountStyle: 'ground' },
+      { id: 'std-samping-garasi', position: [12.1, 0.04, -3.6], areaLabel: 'jalur samping kanan di luar garasi rumah', mountStyle: 'ground' },
+      { id: 'std-halaman-belakang', position: [0.0, 0.04, -12.6], areaLabel: 'halaman belakang dekat bangku taman', mountStyle: 'ground' },
+      { id: 'std-sudut-pagar-belakang', position: [-10.8, 0.04, -14.2], areaLabel: 'sudut dalam pagar belakang sisi kiri', mountStyle: 'ground' },
       { id: 'std-sudut-ruang-tamu', position: [-4.4, 0.06, -3.2], areaLabel: 'sudut kiri ruang tamu Lantai 1', mountStyle: 'ground' },
       { id: 'std-jendela-belakang', position: [3.6, 0.06, -8.1], areaLabel: 'dekat jendela belakang ruang dalam Lantai 1', mountStyle: 'ground' },
       { id: 'std-loteng-kiri', position: [-3.8, 4.2, -6.4], areaLabel: 'sudut kiri loteng Lantai 2', mountStyle: 'ground' },
