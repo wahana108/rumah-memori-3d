@@ -26,6 +26,19 @@ export const SKY_PALETTE = Object.freeze([
   { id: 'malam-tenang', label: 'Malam Tenang', hex: '#1e293b', fogHex: '#334155' },
 ]);
 
+export const DEFAULT_FENCE_COLOR = '#94a3b8';
+
+export const FENCE_PALETTE = Object.freeze([
+  { id: 'batu-slate', label: 'Abu Batu', hex: '#94a3b8' },
+  { id: 'putih-bersih', label: 'Putih Minimalis', hex: '#e2e8f0' },
+  { id: 'krem-tropis', label: 'Krem Tropis', hex: '#e5d8c3' },
+  { id: 'kayu-jati', label: 'Kayu Jati', hex: '#9a6b43' },
+  { id: 'terakota', label: 'Bata Terakota', hex: '#b5654d' },
+  { id: 'hijau-zaitun', label: 'Hijau Zaitun', hex: '#6b7f6b' },
+  { id: 'arang-modern', label: 'Arang Modern', hex: '#475569' },
+  { id: 'besi-gelap', label: 'Besi Gelap', hex: '#334155' },
+]);
+
 export const EMBLEM_PRESETS = Object.freeze([
   '🏡',
   '🌿',

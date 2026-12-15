@@ -21,9 +21,13 @@ const DEFAULT_FOV = 60;
 const FOV_STEP = 8; // 60 -> 68 -> 76 -> 84 (3 ketukan pas ke Wide FOV 84°)
 
 const WALL_COLLIDERS = [
-  // Pagar depan kiri & kanan (bukaan gerbang lega di tengah x: -1.85..1.85)
-  { minX: -14.6, maxX: -1.85, minZ: 9.05, maxZ: 9.95 },
-  { minX: 1.85, maxX: 14.6, minZ: 9.05, maxZ: 9.95 },
+  // Pagar keliling 4 sisi (kamera tidak menembus pagar, tetapi leluasa keluar-masuk lewat bukaan gerbang depan x: -1.85..1.85
+  // lalu mengitari jalur luar pagar 360° dalam Mode Jalan biasa)
+  { minX: -14.75, maxX: -1.85, minZ: 9.0, maxZ: 10.0 },
+  { minX: 1.85, maxX: 14.75, minZ: 9.0, maxZ: 10.0 },
+  { minX: -14.75, maxX: -13.65, minZ: -17.35, maxZ: 10.0 },
+  { minX: 13.65, maxX: 14.75, minZ: -17.35, maxZ: 10.0 },
+  { minX: -14.75, maxX: 14.75, minZ: -17.35, maxZ: -16.25 },
   // Dinding depan rumah kiri & kanan (bukaan pintu lebar x: -1.35..1.35)
   { minX: -6.45, maxX: -1.35, minZ: -0.55, maxZ: 0.55 },
   { minX: 1.35, maxX: 6.45, minZ: -0.55, maxZ: 0.55 },

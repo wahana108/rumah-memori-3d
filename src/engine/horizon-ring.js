@@ -219,9 +219,11 @@ function buildHorizonPanoramaTexture(themeId = DEFAULT_HORIZON_THEME, isNight = 
 
 /**
  * Membuat cincin panorama horizon 360° (1 mesh silinder poligon rendah).
+ * Radius diperbesar (132m, berada di dalam Sky Dome 148m) agar jauh di luar seluruh
+ * halaman, jalur luar pagar, & dermaga/tower Spot Laut sehingga tidak memotong objek/label.
  */
 export function createHorizonRing() {
-  const geometry = new THREE.CylinderGeometry(86, 86, 26, 36, 1, true);
+  const geometry = new THREE.CylinderGeometry(132, 132, 32, 44, 1, true);
   const initialTex = buildHorizonPanoramaTexture(DEFAULT_HORIZON_THEME, false);
   const material = new THREE.MeshBasicMaterial({
     map: initialTex,
@@ -233,7 +235,7 @@ export function createHorizonRing() {
 
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'standard-horizon-ring-360';
-  mesh.position.set(0, 7.6, -2);
+  mesh.position.set(0, 9.2, -2);
 
   let lastKey = `${DEFAULT_HORIZON_THEME}:false`;
 

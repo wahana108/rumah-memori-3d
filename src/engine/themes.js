@@ -40,6 +40,8 @@ export const ENVIRONMENT_THEMES = Object.freeze([
       { id: 'std-samping-garasi', position: [12.1, 0.04, -3.6], areaLabel: 'jalur samping kanan di luar garasi rumah', mountStyle: 'ground' },
       { id: 'std-halaman-belakang', position: [0.0, 0.04, -12.6], areaLabel: 'halaman belakang dekat bangku taman', mountStyle: 'ground' },
       { id: 'std-sudut-pagar-belakang', position: [-10.8, 0.04, -14.2], areaLabel: 'sudut dalam pagar belakang sisi kiri', mountStyle: 'ground' },
+      { id: 'std-luar-pagar-kiri', position: [-16.4, 0.04, -5.2], areaLabel: 'jalur luar pagar sisi kiri (keluar gerbang lalu belok kiri)', mountStyle: 'ground' },
+      { id: 'std-luar-pagar-belakang', position: [3.2, 0.04, -19.0], areaLabel: 'jalur lingkar luar di belakang pagar rumah', mountStyle: 'ground' },
       { id: 'std-sudut-ruang-tamu', position: [-4.4, 0.06, -3.2], areaLabel: 'sudut kiri ruang tamu Lantai 1', mountStyle: 'ground' },
       { id: 'std-jendela-belakang', position: [3.6, 0.06, -8.1], areaLabel: 'dekat jendela belakang ruang dalam Lantai 1', mountStyle: 'ground' },
       { id: 'std-loteng-kiri', position: [-3.8, 4.2, -6.4], areaLabel: 'sudut kiri loteng Lantai 2', mountStyle: 'ground' },

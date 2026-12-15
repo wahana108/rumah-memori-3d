@@ -67,8 +67,13 @@ import {
   DEFAULT_HORIZON_THEME,
   normalizeHorizonTheme,
 } from '../engine/horizon-ring.js';
+import {
+  getDefaultHouseModel,
+  resolveHouseModel,
+} from './house-models.js';
 
 export const MAX_MURAL_URL_LENGTH = 500;
+export const MAX_FENCE_IMAGE_URL_LENGTH = 500;
 
 export const HOUSES_COLLECTION = 'rumah_users';
 export const PRIVATE_ROOMS_SUBCOLLECTION = 'private_rooms';
@@ -225,9 +230,12 @@ export function createDemoHouse(themeId = DEFAULT_THEME_ID) {
     isPublic: true,
     hasIsPublicField: true,
     themeId: themeCfg.id,
+    houseModel: getDefaultHouseModel(themeCfg.id),
     wallPattern: DEFAULT_WALL_PATTERN,
     horizonTheme: DEFAULT_HORIZON_THEME,
     muralUrl: '',
+    fenceColor: '',
+    fenceImageUrl: '',
     tema: {
       warnaTembok: '#f1e9da',
       warnaLangit: themeCfg.skyHex || '#93c5fd',
@@ -573,11 +581,17 @@ function normalizeHouseDoc(docId, data) {
     hasNamaLowerField,
     createdAtMs,
     themeId: resolvedThemeId,
+    houseModel: resolveHouseModel(resolvedThemeId, data?.houseModel),
     wallPattern: normalizeWallPattern(data?.wallPattern),
     horizonTheme: normalizeHorizonTheme(data?.horizonTheme),
     muralUrl:
       typeof data?.muralUrl === 'string' && /^https:\/\//i.test(data.muralUrl.trim())
         ? data.muralUrl.trim().slice(0, MAX_MURAL_URL_LENGTH)
+        : '',
+    fenceColor: isValidHexColor(data?.fenceColor) ? data.fenceColor.trim() : '',
+    fenceImageUrl:
+      typeof data?.fenceImageUrl === 'string' && /^https:\/\//i.test(data.fenceImageUrl.trim())
+        ? data.fenceImageUrl.trim().slice(0, MAX_FENCE_IMAGE_URL_LENGTH)
         : '',
     tema: {
       warnaTembok: isValidHexColor(rawTema.warnaTembok) ? rawTema.warnaTembok : '',
@@ -889,9 +903,12 @@ export async function createUserHouse(
     name,
     slug,
     themeId = DEFAULT_THEME_ID,
+    houseModel = '',
     wallPattern = DEFAULT_WALL_PATTERN,
     horizonTheme = DEFAULT_HORIZON_THEME,
     muralUrl = '',
+    fenceColor = '',
+    fenceImageUrl = '',
   }
 ) {
   assertFirestoreReady();
@@ -914,6 +931,7 @@ export async function createUserHouse(
   }
 
   const nextThemeId = normalizeThemeId(themeId);
+  const nextHouseModel = resolveHouseModel(nextThemeId, houseModel);
   const nextWallPattern = normalizeWallPattern(wallPattern);
   const nextHorizonTheme = normalizeHorizonTheme(horizonTheme);
   const muralCheck = validateHttpsUrl(muralUrl, {
@@ -922,6 +940,17 @@ export async function createUserHouse(
   });
   if (!muralCheck.ok) {
     throw new Error(`URL Mural Dinding: ${muralCheck.error}`);
+  }
+  const cleanFenceColor = String(fenceColor || '').trim();
+  if (cleanFenceColor && !isValidHexColor(cleanFenceColor)) {
+    throw new Error('Format warna pagar tidak valid.');
+  }
+  const fenceImgCheck = validateHttpsUrl(fenceImageUrl, {
+    allowEmpty: true,
+    maxLength: MAX_FENCE_IMAGE_URL_LENGTH,
+  });
+  if (!fenceImgCheck.ok) {
+    throw new Error(`URL Gambar Pagar: ${fenceImgCheck.error}`);
   }
   const tier = resolveUserTier(user);
 
@@ -955,9 +984,12 @@ export async function createUserHouse(
     ownerName: safeOwnerName,
     isPublic: true,
     themeId: nextThemeId,
+    houseModel: nextHouseModel,
     wallPattern: nextWallPattern,
     horizonTheme: nextHorizonTheme,
     muralUrl: String(muralCheck.value || ''),
+    fenceColor: cleanFenceColor,
+    fenceImageUrl: String(fenceImgCheck.value || ''),
     tema: {},
     slots: {
       'rak-utama': [],
@@ -1524,10 +1556,13 @@ export async function updateHouseTheme(
     nama,
     tema,
     themeId,
+    houseModel = undefined,
     portalHorizon = null,
     wallPattern = undefined,
     horizonTheme = undefined,
     muralUrl = undefined,
+    fenceColor = undefined,
+    fenceImageUrl = undefined,
   }
 ) {
   assertFirestoreReady();
@@ -1548,6 +1583,10 @@ export async function updateHouseTheme(
   const warnaLangit = String(tema?.warnaLangit || '').trim();
   const emblemEmoji = String(tema?.emblemEmoji || '').trim().slice(0, 8);
   const nextThemeId = normalizeThemeId(themeId ?? house.themeId);
+  const nextHouseModel = resolveHouseModel(
+    nextThemeId,
+    houseModel !== undefined && houseModel !== null ? houseModel : house.houseModel
+  );
   const nextWallPattern = normalizeWallPattern(
     wallPattern !== undefined && wallPattern !== null ? wallPattern : house.wallPattern
   );
@@ -1566,6 +1605,27 @@ export async function updateHouseTheme(
     throw new Error(`URL Mural Dinding: ${muralCheck.error}`);
   }
   const nextMuralUrl = String(muralCheck.value || '');
+
+  const nextFenceColor =
+    fenceColor !== undefined && fenceColor !== null
+      ? String(fenceColor).trim()
+      : String(house.fenceColor || '').trim();
+  if (nextFenceColor && !isValidHexColor(nextFenceColor)) {
+    throw new Error('Format warna pagar tidak valid.');
+  }
+
+  const fenceImgRaw =
+    fenceImageUrl !== undefined && fenceImageUrl !== null
+      ? String(fenceImageUrl).trim()
+      : String(house.fenceImageUrl || '').trim();
+  const fenceImgCheck = validateHttpsUrl(fenceImgRaw, {
+    allowEmpty: true,
+    maxLength: MAX_FENCE_IMAGE_URL_LENGTH,
+  });
+  if (!fenceImgCheck.ok) {
+    throw new Error(`URL Gambar Pagar: ${fenceImgCheck.error}`);
+  }
+  const nextFenceImageUrl = String(fenceImgCheck.value || '');
 
   if (warnaTembok && !isValidHexColor(warnaTembok)) {
     throw new Error('Format warna tembok tidak valid.');
@@ -1632,9 +1692,12 @@ export async function updateHouseTheme(
     name: cleanNama,
     namaLower: cleanNamaLower,
     themeId: nextThemeId,
+    houseModel: nextHouseModel,
     wallPattern: nextWallPattern,
     horizonTheme: nextHorizonTheme,
     muralUrl: nextMuralUrl,
+    fenceColor: nextFenceColor,
+    fenceImageUrl: nextFenceImageUrl,
     tema: nextTema,
     portalHorizon: nextPortalHorizon,
     updatedAt: serverTimestamp(),
@@ -1649,9 +1712,12 @@ export async function updateHouseTheme(
     namaLower: cleanNamaLower,
     hasNamaLowerField: true,
     themeId: nextThemeId,
+    houseModel: nextHouseModel,
     wallPattern: nextWallPattern,
     horizonTheme: nextHorizonTheme,
     muralUrl: nextMuralUrl,
+    fenceColor: nextFenceColor,
+    fenceImageUrl: nextFenceImageUrl,
     tema: nextTema,
     portalHorizon: nextPortalHorizon,
   };

@@ -35,6 +35,11 @@ import {
   createHorizonRing,
   normalizeHorizonTheme,
 } from './horizon-ring.js';
+import {
+  DEFAULT_STANDARD_HOUSE_MODEL,
+  resolveHouseModel,
+} from '../config/house-models.js';
+import { DEFAULT_FENCE_COLOR, isValidHexColor } from './identity.js';
 
 export const WORLD_CONFIG = Object.freeze({
   startPosition: new THREE.Vector3(0, 1.65, 12.6),
@@ -56,10 +61,10 @@ export const WORLD_CONFIG = Object.freeze({
     maxY: 8.2,
   },
   bounds: {
-    minX: -13.4,
-    maxX: 13.4,
-    minZ: -16.0,
-    maxZ: 13.6,
+    minX: -17.8,
+    maxX: 17.8,
+    minZ: -20.4,
+    maxZ: 14.4,
   },
   floor2Bounds: {
     minX: -5.0,
@@ -74,9 +79,9 @@ export const WORLD_CONFIG = Object.freeze({
     maxZ: 13.4,
   },
   droneBounds: {
-    minX: -20,
-    maxX: 20,
-    minZ: -18,
+    minX: -24,
+    maxX: 24,
+    minZ: -24,
     maxZ: 24,
   },
 });
@@ -817,22 +822,9 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
     obstacleObjects.push(g);
   });
 
-  // Pilar sudut eksterior & lis fasad modern tropis (berdimensi dari segala arah 360°)
-  const accentTrimMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
-  [
-    [-6.08, 0.08],
-    [6.08, 0.08],
-    [-6.08, -9.58],
-    [6.08, -9.58],
-  ].forEach(([cx, cz]) => {
-    const pilaster = new THREE.Mesh(new THREE.BoxGeometry(0.32, 7.82, 0.32), accentTrimMat);
-    pilaster.position.set(cx, 3.91, cz);
-    house.add(pilaster);
-  });
-
-  // Lis beton tengah antar-lantai & lis atap keliling: 4 strip EKSTERIOR murni (berongga di tengah)
+  // Helper membuat lis sabuk keliling EKSTERIOR murni (4 strip berongga di tengah)
   // agar tidak pernah menembus / z-fighting dengan pelat lantai atau plafon Lantai 2.
-  const addExteriorPerimeterBand = (centerY, bandHeight, protrude) => {
+  const addExteriorPerimeterBandTo = (targetGroup, centerY, bandHeight, protrude, mat) => {
     const outerHalfX = 6.175;
     const outerFrontZ = 0.175;
     const outerBackZ = -9.675;
@@ -842,39 +834,36 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
 
     const frontStrip = new THREE.Mesh(
       new THREE.BoxGeometry(wallSpanX, bandHeight, protrude),
-      accentTrimMat
+      mat
     );
     frontStrip.position.set(0, centerY, outerFrontZ + protrude / 2);
-    house.add(frontStrip);
+    targetGroup.add(frontStrip);
 
     const backStrip = new THREE.Mesh(
       new THREE.BoxGeometry(wallSpanX, bandHeight, protrude),
-      accentTrimMat
+      mat
     );
     backStrip.position.set(0, centerY, outerBackZ - protrude / 2);
-    house.add(backStrip);
+    targetGroup.add(backStrip);
 
     const leftStrip = new THREE.Mesh(
       new THREE.BoxGeometry(protrude, bandHeight, wallSpanZ),
-      accentTrimMat
+      mat
     );
     leftStrip.position.set(-outerHalfX - protrude / 2, centerY, midZ);
-    house.add(leftStrip);
+    targetGroup.add(leftStrip);
 
     const rightStrip = new THREE.Mesh(
       new THREE.BoxGeometry(protrude, bandHeight, wallSpanZ),
-      accentTrimMat
+      mat
     );
     rightStrip.position.set(outerHalfX + protrude / 2, centerY, midZ);
-    house.add(rightStrip);
+    targetGroup.add(rightStrip);
   };
 
-  addExteriorPerimeterBand(4.06, 0.24, 0.14);
-  addExteriorPerimeterBand(7.88, 0.26, 0.24);
-
-  // Teras depan modern berpilar + kanopi teras + balkon Lantai 2 (khusus Rumah Standar)
-  const modernExteriorGroup = new THREE.Group();
-  modernExteriorGroup.name = 'house-modern-tropical-exterior';
+  // Elemen teras dasar & mural yang dipakai bersama oleh seluruh 3 sub-model Rumah Standar
+  const standardHomeSharedGroup = new THREE.Group();
+  standardHomeSharedGroup.name = 'house-standard-shared-exterior';
 
   const porchFloor = new THREE.Mesh(
     new THREE.BoxGeometry(12.3, 0.14, 1.85),
@@ -882,58 +871,8 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
   );
   porchFloor.position.set(0, 0.07, 1.02);
   porchFloor.userData.walkable = true;
-  modernExteriorGroup.add(porchFloor);
+  standardHomeSharedGroup.add(porchFloor);
   walkableObjects.push(porchFloor);
-
-  // 4 Pilar teras ramping (menyisakan bukaan masuk lebar di tengah x: -2.25..2.25)
-  const porchPillarMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
-  [-5.75, -2.35, 2.35, 5.75].forEach((px) => {
-    const pBase = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.42, 0.38), accentTrimMat);
-    pBase.position.set(px, 0.35, 1.72);
-    modernExteriorGroup.add(pBase);
-
-    const pCol = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.55, 0.24), porchPillarMat);
-    pCol.position.set(px, 2.25, 1.72);
-    modernExteriorGroup.add(pCol);
-  });
-
-  // Dak teras / lantai balkon atas
-  const balconyDeck = new THREE.Mesh(
-    new THREE.BoxGeometry(12.55, 0.2, 2.02),
-    accentTrimMat
-  );
-  balconyDeck.position.set(0, 4.06, 0.96);
-  modernExteriorGroup.add(balconyDeck);
-
-  // Pagar balkon atas modern (kiri, kanan, & depan)
-  const railMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
-  const balconyFrontTop = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.09, 0.1), railMat);
-  balconyFrontTop.position.set(0, 5.02, 1.82);
-  modernExteriorGroup.add(balconyFrontTop);
-
-  const balconyGlass = new THREE.Mesh(
-    new THREE.BoxGeometry(11.9, 0.72, 0.05),
-    new THREE.MeshStandardMaterial({
-      color: 0xbae6fd,
-      transparent: true,
-      opacity: 0.32,
-      roughness: 0.2,
-    })
-  );
-  balconyGlass.position.set(0, 4.56, 1.82);
-  modernExteriorGroup.add(balconyGlass);
-
-  [-5.95, 5.95].forEach((rx) => {
-    const sideRail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.09, 1.85), railMat);
-    sideRail.position.set(rx, 5.02, 0.92);
-    modernExteriorGroup.add(sideRail);
-  });
-
-  [-5.95, -2.35, 2.35, 5.95].forEach((px) => {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.92, 0.11), railMat);
-    post.position.set(px, 4.58, 1.82);
-    modernExteriorGroup.add(post);
-  });
 
   // Panel Mural Aksen Eksterior (Depan Lantai 2 Kiri + Belakang Eye-Level, 1 material berbagi)
   const muralPanelGroup = new THREE.Group();
@@ -963,8 +902,350 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
   backMuralFace.rotation.y = Math.PI;
   muralPanelGroup.add(backMuralFace);
 
-  modernExteriorGroup.add(muralPanelGroup);
-  house.add(modernExteriorGroup);
+  standardHomeSharedGroup.add(muralPanelGroup);
+  house.add(standardHomeSharedGroup);
+
+  // =========================================================================
+  // SUB-MODEL 1 (Default): `tropis-modern` — Rumah Tropis Modern 2 Lantai
+  // =========================================================================
+  const accentTrimMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+  const tropisModernGroup = new THREE.Group();
+  tropisModernGroup.name = 'house-model-tropis-modern';
+
+  [
+    [-6.08, 0.08],
+    [6.08, 0.08],
+    [-6.08, -9.58],
+    [6.08, -9.58],
+  ].forEach(([cx, cz]) => {
+    const pilaster = new THREE.Mesh(new THREE.BoxGeometry(0.32, 7.82, 0.32), accentTrimMat);
+    pilaster.position.set(cx, 3.91, cz);
+    tropisModernGroup.add(pilaster);
+  });
+
+  addExteriorPerimeterBandTo(tropisModernGroup, 4.06, 0.24, 0.14, accentTrimMat);
+  addExteriorPerimeterBandTo(tropisModernGroup, 7.88, 0.26, 0.24, accentTrimMat);
+
+  // 4 Pilar teras ramping (menyisakan bukaan masuk lebar di tengah x: -2.25..2.25)
+  const porchPillarMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+  [-5.75, -2.35, 2.35, 5.75].forEach((px) => {
+    const pBase = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.42, 0.38), accentTrimMat);
+    pBase.position.set(px, 0.35, 1.72);
+    tropisModernGroup.add(pBase);
+
+    const pCol = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.55, 0.24), porchPillarMat);
+    pCol.position.set(px, 2.25, 1.72);
+    tropisModernGroup.add(pCol);
+  });
+
+  // Dak teras / lantai balkon atas
+  const balconyDeck = new THREE.Mesh(
+    new THREE.BoxGeometry(12.55, 0.2, 2.02),
+    accentTrimMat
+  );
+  balconyDeck.position.set(0, 4.06, 0.96);
+  tropisModernGroup.add(balconyDeck);
+
+  // Pagar balkon atas modern (kiri, kanan, & depan)
+  const railMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+  const balconyFrontTop = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.09, 0.1), railMat);
+  balconyFrontTop.position.set(0, 5.02, 1.82);
+  tropisModernGroup.add(balconyFrontTop);
+
+  const balconyGlass = new THREE.Mesh(
+    new THREE.BoxGeometry(11.9, 0.72, 0.05),
+    new THREE.MeshStandardMaterial({
+      color: 0xbae6fd,
+      transparent: true,
+      opacity: 0.32,
+      roughness: 0.2,
+    })
+  );
+  balconyGlass.position.set(0, 4.56, 1.82);
+  tropisModernGroup.add(balconyGlass);
+
+  [-5.95, 5.95].forEach((rx) => {
+    const sideRail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.09, 1.85), railMat);
+    sideRail.position.set(rx, 5.02, 0.92);
+    tropisModernGroup.add(sideRail);
+  });
+
+  [-5.95, -2.35, 2.35, 5.95].forEach((px) => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.92, 0.11), railMat);
+    post.position.set(px, 4.58, 1.82);
+    tropisModernGroup.add(post);
+  });
+  house.add(tropisModernGroup);
+
+  // =========================================================================
+  // SUB-MODEL 2: `pendopo-nusantara` — Pendopo / Joglo Nusantara Bertingkat
+  // =========================================================================
+  const pendopoNusantaraGroup = new THREE.Group();
+  pendopoNusantaraGroup.name = 'house-model-pendopo-nusantara';
+  pendopoNusantaraGroup.visible = false;
+
+  const teakDarkMat = new THREE.MeshLambertMaterial({ color: 0x5c3419 });
+  const teakWarmMat = new THREE.MeshLambertMaterial({ color: 0x854d27 });
+  const jogloTileMat = new THREE.MeshLambertMaterial({ color: 0x9a3412 });
+  const jogloCrownTileMat = new THREE.MeshLambertMaterial({ color: 0x7c2d12 });
+  const umpakStoneMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+  const mustakaGoldMat = new THREE.MeshStandardMaterial({
+    color: 0xf59e0b,
+    emissive: 0xb45309,
+    emissiveIntensity: 0.28,
+    roughness: 0.35,
+    metalness: 0.45,
+  });
+
+  // Pilar kayu sudut & lis kayu keliling antar-lantai (eksterior murni)
+  [
+    [-6.1, 0.1],
+    [6.1, 0.1],
+    [-6.1, -9.6],
+    [6.1, -9.6],
+  ].forEach(([cx, cz]) => {
+    const timberCol = new THREE.Mesh(new THREE.BoxGeometry(0.36, 7.82, 0.36), teakDarkMat);
+    timberCol.position.set(cx, 3.91, cz);
+    pendopoNusantaraGroup.add(timberCol);
+  });
+  addExteriorPerimeterBandTo(pendopoNusantaraGroup, 4.06, 0.24, 0.16, teakDarkMat);
+  addExteriorPerimeterBandTo(pendopoNusantaraGroup, 7.88, 0.28, 0.34, teakDarkMat);
+
+  // Atap Limasan/Joglo Tingkat 1 (lebar menjorok jauh memayungi fasad)
+  const jogloSkirtRoof = new THREE.Mesh(new THREE.ConeGeometry(10.8, 2.3, 4), jogloTileMat);
+  jogloSkirtRoof.position.set(0, 9.02, -4.75);
+  jogloSkirtRoof.rotation.y = Math.PI / 4;
+  jogloSkirtRoof.scale.set(1.16, 1, 0.98);
+  pendopoNusantaraGroup.add(jogloSkirtRoof);
+
+  // Balok lis kayu tengah pemisah atap Joglo tingkat 1 & mahkota tajug atas
+  const jogloMidCollar = new THREE.Mesh(new THREE.BoxGeometry(8.1, 0.28, 6.7), teakDarkMat);
+  jogloMidCollar.position.set(0, 10.0, -4.75);
+  pendopoNusantaraGroup.add(jogloMidCollar);
+
+  // Atap Mahkota Joglo Tingkat 2 (curam ikonik tinggi menjulang)
+  const jogloCrownRoof = new THREE.Mesh(new THREE.ConeGeometry(5.85, 3.7, 4), jogloCrownTileMat);
+  jogloCrownRoof.position.set(0, 11.88, -4.75);
+  jogloCrownRoof.rotation.y = Math.PI / 4;
+  jogloCrownRoof.scale.set(1.06, 1, 0.88);
+  pendopoNusantaraGroup.add(jogloCrownRoof);
+
+  // Ornamen Mahkota Atap (Mustaka) keemasan di puncak Joglo
+  const mustakaBase = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.62, 0.28, 8), teakDarkMat);
+  mustakaBase.position.set(0, 13.72, -4.75);
+  pendopoNusantaraGroup.add(mustakaBase);
+
+  const mustakaOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.4, 1), mustakaGoldMat);
+  mustakaOrb.position.set(0, 14.18, -4.75);
+  pendopoNusantaraGroup.add(mustakaOrb);
+
+  const mustakaSpire = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.95, 6), mustakaGoldMat);
+  mustakaSpire.position.set(0, 14.88, -4.75);
+  pendopoNusantaraGroup.add(mustakaSpire);
+
+  // 6 Pilar Pendopo Kayu Jati + Umpak Batu Candi + Konsol Ukiran (bukaan tengah lebar x: -2.25..2.25)
+  [-5.75, -3.95, -2.35, 2.35, 3.95, 5.75].forEach((px) => {
+    const umpak = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.36, 0.48), umpakStoneMat);
+    umpak.position.set(px, 0.32, 1.76);
+    pendopoNusantaraGroup.add(umpak);
+
+    const saka = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.15, 0.28), teakWarmMat);
+    saka.position.set(px, 2.52, 1.76);
+    pendopoNusantaraGroup.add(saka);
+
+    // Konsol penyangga miring kayu di puncak pilar
+    const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.16, 0.22), teakDarkMat);
+    bracket.position.set(px, 4.46, 1.76);
+    pendopoNusantaraGroup.add(bracket);
+  });
+
+  // Balok blandar depan & atap kanopi serambi Pendopo (di atas papan nama rumah y=4.74)
+  const pendopoFrontBeam = new THREE.Mesh(new THREE.BoxGeometry(12.6, 0.22, 0.3), teakDarkMat);
+  pendopoFrontBeam.position.set(0, 4.62, 1.76);
+  pendopoNusantaraGroup.add(pendopoFrontBeam);
+
+  const pendopoVerandaRoof = new THREE.Mesh(new THREE.BoxGeometry(13.1, 0.18, 2.45), jogloTileMat);
+  pendopoVerandaRoof.position.set(0, 4.86, 1.18);
+  pendopoVerandaRoof.rotation.x = 0.2;
+  pendopoNusantaraGroup.add(pendopoVerandaRoof);
+
+  // Pagar serambi kayu klasik kiri & kanan (tengah terbuka lega untuk masuk)
+  [-4.05, 4.05].forEach((rx) => {
+    const topRail = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.1, 0.14), teakDarkMat);
+    topRail.position.set(rx, 0.94, 1.76);
+    pendopoNusantaraGroup.add(topRail);
+
+    const midPanel = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.42, 0.08), teakWarmMat);
+    midPanel.position.set(rx, 0.62, 1.76);
+    pendopoNusantaraGroup.add(midPanel);
+  });
+
+  // Atap Limasan klasik untuk Garasi Samping (posisi lokal relatif rumah = (8.1, 3.36, -4.0))
+  const garageJogloTrim = new THREE.Mesh(new THREE.BoxGeometry(4.7, 0.2, 6.1), teakDarkMat);
+  garageJogloTrim.position.set(8.1, 3.34, -4.0);
+  pendopoNusantaraGroup.add(garageJogloTrim);
+
+  const garageJogloRoof = new THREE.Mesh(new THREE.ConeGeometry(4.0, 1.55, 4), jogloTileMat);
+  garageJogloRoof.position.set(8.1, 4.18, -4.0);
+  garageJogloRoof.rotation.y = Math.PI / 4;
+  garageJogloRoof.scale.set(0.92, 1, 1.2);
+  pendopoNusantaraGroup.add(garageJogloRoof);
+
+  house.add(pendopoNusantaraGroup);
+
+  // =========================================================================
+  // SUB-MODEL 3: `studio-bengkel` — Studio & Bengkel Industrial (Atap Miring Tunggal)
+  // =========================================================================
+  const studioBengkelGroup = new THREE.Group();
+  studioBengkelGroup.name = 'house-model-studio-bengkel';
+  studioBengkelGroup.visible = false;
+
+  const steelDarkMat = new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    roughness: 0.48,
+    metalness: 0.35,
+  });
+  const steelRoofMat = new THREE.MeshStandardMaterial({
+    color: 0x334155,
+    roughness: 0.42,
+    metalness: 0.38,
+  });
+  const safetyAmberMat = new THREE.MeshStandardMaterial({
+    color: 0xf59e0b,
+    emissive: 0xd97706,
+    emissiveIntensity: 0.25,
+    roughness: 0.4,
+  });
+  const studioGlassMat = new THREE.MeshStandardMaterial({
+    color: 0x7dd3fc,
+    emissive: 0x0284c7,
+    emissiveIntensity: 0.22,
+    roughness: 0.22,
+  });
+
+  // Rangka Kolom Baja I-Beam Eksterior (sudut + bay tengah depan/belakang)
+  [
+    [-6.16, 0.14, 9.72],
+    [6.16, 0.14, 9.72],
+    [-2.42, 0.16, 9.72],
+    [2.42, 0.16, 9.72],
+    [-6.16, -9.64, 7.95],
+    [6.16, -9.64, 7.95],
+  ].forEach(([cx, cz, ch]) => {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.34, ch, 0.34), steelDarkMat);
+    beam.position.set(cx, ch / 2, cz);
+    studioBengkelGroup.add(beam);
+  });
+
+  // Sabuk baja eksterior tengah + aksen garis kuning industrial (100% eksterior)
+  addExteriorPerimeterBandTo(studioBengkelGroup, 4.06, 0.26, 0.16, steelDarkMat);
+  addExteriorPerimeterBandTo(studioBengkelGroup, 4.06, 0.08, 0.2, safetyAmberMat);
+
+  // Dinding Clerestory tinggi di sisi depan (y: 7.90..9.72) + jendela pita kaca bengkel
+  const clerestoryWall = new THREE.Mesh(new THREE.BoxGeometry(12.5, 1.82, 0.34), steelDarkMat);
+  clerestoryWall.position.set(0, 8.81, 0);
+  studioBengkelGroup.add(clerestoryWall);
+
+  [-4.1, 0, 4.1].forEach((gx) => {
+    const cGlass = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.92, 0.42), studioGlassMat);
+    cGlass.position.set(gx, 8.82, 0.02);
+    studioBengkelGroup.add(cGlass);
+  });
+
+  // Panel segitiga penutup sisi kiri & kanan atap miring (eksterior x = ±6.05, di atas loftCeiling y = 7.92)
+  const gableShape = new THREE.Shape();
+  gableShape.moveTo(0, 0);
+  gableShape.lineTo(9.7, 0);
+  gableShape.lineTo(9.7, 1.82);
+  gableShape.lineTo(0, 0.14);
+  gableShape.closePath();
+  const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: 0.28, bevelEnabled: false });
+  [-6.18, 5.9].forEach((gx) => {
+    const gableMesh = new THREE.Mesh(gableGeo, steelDarkMat);
+    gableMesh.rotation.y = -Math.PI / 2;
+    gableMesh.position.set(gx, 7.92, -9.6);
+    studioBengkelGroup.add(gableMesh);
+  });
+
+  // Atap Miring Tunggal (Shed / Mono-Pitch Roof) + 7 rusuk baja bergelombang (standing seam)
+  const shedRoofGroup = new THREE.Group();
+  shedRoofGroup.position.set(0, 8.98, -4.75);
+  shedRoofGroup.rotation.x = -0.178;
+
+  const shedRoofPlate = new THREE.Mesh(new THREE.BoxGeometry(13.3, 0.22, 11.4), steelRoofMat);
+  shedRoofGroup.add(shedRoofPlate);
+
+  for (let i = -3; i <= 3; i += 1) {
+    const seam = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 11.45), steelDarkMat);
+    seam.position.set(i * 1.95, 0.16, 0);
+    shedRoofGroup.add(seam);
+  }
+  const frontRoofFascia = new THREE.Mesh(new THREE.BoxGeometry(13.36, 0.28, 0.14), safetyAmberMat);
+  frontRoofFascia.position.set(0, 0.02, 5.72);
+  shedRoofGroup.add(frontRoofFascia);
+  studioBengkelGroup.add(shedRoofGroup);
+
+  // Kisi jendela industrial tinggi (mullion baja) di fasad depan & silang baja X-bracing di sisi luar
+  [-3.9, 3.9].forEach((wx) => {
+    const tallMullion = new THREE.Mesh(new THREE.BoxGeometry(0.1, 4.9, 0.08), steelDarkMat);
+    tallMullion.position.set(wx, 4.1, 0.22);
+    studioBengkelGroup.add(tallMullion);
+  });
+
+  [-1, 1].forEach((dir) => {
+    const sideBrace = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 4.6), steelDarkMat);
+    sideBrace.position.set(-6.24, 5.95, -4.75);
+    sideBrace.rotation.x = dir * 0.64;
+    studioBengkelGroup.add(sideBrace);
+
+    const backBrace = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.12, 0.1), steelDarkMat);
+    backBrace.position.set(3.2, 5.95, -9.74);
+    backBrace.rotation.z = dir * 0.62;
+    studioBengkelGroup.add(backBrace);
+  });
+
+  // Kanopi Pintu Masuk Kantilever Baja + Batang Tarik Diagonal (tanpa pilar depan, papan nama tetap bersih)
+  const entryCanopy = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.16, 2.05), steelDarkMat);
+  entryCanopy.position.set(0, 4.74, 1.18);
+  studioBengkelGroup.add(entryCanopy);
+
+  const entryStripe = new THREE.Mesh(new THREE.BoxGeometry(5.54, 0.07, 0.08), safetyAmberMat);
+  entryStripe.position.set(0, 4.74, 2.22);
+  studioBengkelGroup.add(entryStripe);
+
+  [-2.35, 2.35].forEach((tx) => {
+    const tieRod = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.15, 6), steelDarkMat);
+    tieRod.position.set(tx, 5.45, 1.05);
+    tieRod.rotation.x = 0.78;
+    studioBengkelGroup.add(tieRod);
+  });
+
+  // Kanopi Kerja Garasi Industrial menonjol + strip keselamatan amber + 2 lampu sorot bengkel
+  const garageIndRoof = new THREE.Mesh(new THREE.BoxGeometry(4.65, 0.26, 6.2), steelRoofMat);
+  garageIndRoof.position.set(8.1, 3.45, -4.0);
+  garageIndRoof.rotation.x = -0.07;
+  studioBengkelGroup.add(garageIndRoof);
+
+  const garageIndAwning = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.18, 1.55), steelDarkMat);
+  garageIndAwning.position.set(8.1, 3.32, -0.45);
+  studioBengkelGroup.add(garageIndAwning);
+
+  const garageIndStripe = new THREE.Mesh(new THREE.BoxGeometry(4.84, 0.08, 0.08), safetyAmberMat);
+  garageIndStripe.position.set(8.1, 3.32, 0.34);
+  studioBengkelGroup.add(garageIndStripe);
+
+  const workshopLampMat = new THREE.MeshStandardMaterial({
+    color: 0xfef3c7,
+    emissive: 0xfbbf24,
+    emissiveIntensity: 0.9,
+  });
+  [6.95, 9.25].forEach((lx) => {
+    const wLamp = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.1, 0.24), workshopLampMat);
+    wLamp.position.set(lx, 3.18, -0.2);
+    studioBengkelGroup.add(wLamp);
+  });
+
+  house.add(studioBengkelGroup);
 
   // Plafon Lantai 1 (y: 3.94..4.08) terpisah bersih 2 cm di bawah pelat lantai Lantai 2 (anti z-fighting)
   const ceiling = new THREE.Mesh(
@@ -1243,8 +1524,14 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
     house,
     wallMat,
     roofMat,
+    baseRoof: roof,
     emblemSignMat,
-    modernExteriorGroup,
+    standardHomeSharedGroup,
+    houseModelGroups: {
+      'tropis-modern': tropisModernGroup,
+      'pendopo-nusantara': pendopoNusantaraGroup,
+      'studio-bengkel': studioBengkelGroup,
+    },
     muralPanelGroup,
     muralMat,
     floor2RoomDoors: {
@@ -1772,16 +2059,16 @@ function buildCelestialPortals() {
 function buildStandardHorizonScenery() {
   const group = new THREE.Group();
 
-  // Garis pantai pasir tipis di sisi timur (x = 18..23)
+  // Garis pantai pasir tipis di sisi timur (x = 18.2..24.2, rapi di luar jalur lingkar pagar timur)
   const shore = new THREE.Mesh(
-    new THREE.PlaneGeometry(7, 175),
+    new THREE.PlaneGeometry(6.2, 185),
     new THREE.MeshLambertMaterial({ color: 0xe6d29c })
   );
   shore.rotation.x = -Math.PI / 2;
-  shore.position.set(20.5, -0.035, -4);
+  shore.position.set(21.2, -0.028, -4);
   group.add(shore);
 
-  // Perairan laut tenang di sisi timur (x > 22)
+  // Perairan laut tenang di sisi timur (x > 21.5)
   const seaMat = new THREE.MeshStandardMaterial({
     color: 0x0ea5e9,
     roughness: 0.35,
@@ -1789,7 +2076,7 @@ function buildStandardHorizonScenery() {
   });
   const eastSea = new THREE.Mesh(new THREE.PlaneGeometry(130, 210), seaMat);
   eastSea.rotation.x = -Math.PI / 2;
-  eastSea.position.set(86, -0.03, -4);
+  eastSea.position.set(86.5, -0.024, -4);
   group.add(eastSea);
 
   // Siluet perbukitan low-poly lembut di horizon utara & barat
@@ -2428,13 +2715,13 @@ export function createHouseScene(container) {
   outerGround.position.y = -0.05;
   standardEnvGroup.add(outerGround);
 
-  // 1. Tanah halaman berumput luas 360° (mencakup halaman depan, samping garasi, & halaman belakang)
+  // 1. Tanah halaman berumput luas 360° (mencakup dalam & jalur luar pagar hingga tepi pantai timur x = 18.8)
   const grass = new THREE.Mesh(
-    new THREE.PlaneGeometry(48, 44),
+    new THREE.PlaneGeometry(52, 56),
     new THREE.MeshLambertMaterial({ color: 0x5ea352 })
   );
   grass.rotation.x = -Math.PI / 2;
-  grass.position.set(0, -0.02, -3.5);
+  grass.position.set(-7.2, -0.02, -4.5);
   grass.userData.walkable = true;
   standardEnvGroup.add(grass);
   walkableObjects.push(grass);
@@ -2458,7 +2745,7 @@ export function createHouseScene(container) {
     standardEnvGroup.add(stripe);
   }
 
-  // Jalur setapak dari gerbang ke pintu rumah + jalan setapak keliling 360° (semua walkable)
+  // Jalur setapak dari gerbang ke pintu rumah + jalan setapak keliling dalam & luar pagar (semua walkable)
   const pathMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
   const pathway = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.04, 10.6), pathMat);
   pathway.position.set(0, 0.01, 5.2);
@@ -2466,7 +2753,7 @@ export function createHouseScene(container) {
   standardEnvGroup.add(pathway);
   walkableObjects.push(pathway);
 
-  // Jalan setapak keliling (kanan luar garasi, halaman belakang, kiri samping, & penghubung depan)
+  // Jalan setapak keliling DALAM pagar
   [
     [1.6, 17.8, 12.0, -3.8],   // sisi kanan luar garasi
     [22.2, 1.6, 1.7, -12.6],   // halaman belakang
@@ -2481,39 +2768,80 @@ export function createHouseScene(container) {
     walkableObjects.push(loopPath);
   });
 
-  // Pagar keliling utuh 4 sisi (depan kiri/kanan, samping kiri/kanan, & pagar belakang)
-  const fenceMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
-  const fencePostMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
-  [-8.1, 8.1].forEach((fx) => {
-    const fenceRail = new THREE.Mesh(new THREE.BoxGeometry(12.2, 0.95, 0.22), fenceMat);
-    fenceRail.position.set(fx, 0.48, 9.5);
-    standardEnvGroup.add(fenceRail);
-    obstacleObjects.push(fenceRail);
+  // Jalan lingkar LUAR pagar 360° (terhubung mulus dari jalan aspal depan mengelilingi sisi kiri, belakang, & kanan luar pagar)
+  const outerPathMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+  [
+    [2.4, 31.2, -16.6, -4.8], // jalur luar sisi barat (kiri)
+    [2.4, 31.2, 16.6, -4.8],  // jalur luar sisi timur (kanan)
+    [35.6, 2.4, 0, -19.2],    // jalur luar sisi utara (belakang)
+  ].forEach(([pw, pd, px, pz]) => {
+    const outerPath = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.03, pd), outerPathMat);
+    outerPath.position.set(px, 0.006, pz);
+    outerPath.userData.walkable = true;
+    standardEnvGroup.add(outerPath);
+    walkableObjects.push(outerPath);
   });
 
-  [-14.2, 14.2].forEach((fx) => {
-    const sideFence = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.95, 26.3), fenceMat);
-    sideFence.position.set(fx, 0.48, -3.65);
-    standardEnvGroup.add(sideFence);
-    obstacleObjects.push(sideFence);
-  });
+  // Pagar keliling tinggi & elegan (~1.65m) 4 sisi dengan panel personalisasi warna/gambar anti-CORS + lis & pilar rapi
+  const fencePanelMat = new THREE.MeshLambertMaterial({ color: DEFAULT_FENCE_COLOR });
+  const fenceTrimMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+  const fenceCapMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
 
-  const backFence = new THREE.Mesh(new THREE.BoxGeometry(28.6, 0.95, 0.22), fenceMat);
-  backFence.position.set(0, 0.48, -16.8);
-  standardEnvGroup.add(backFence);
-  obstacleObjects.push(backFence);
+  const addFenceWallSegment = (w, d, x, z) => {
+    // Plinth dasar pagar (y: 0..0.28)
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(w, 0.28, d), fenceTrimMat);
+    plinth.position.set(x, 0.14, z);
+    standardEnvGroup.add(plinth);
+    obstacleObjects.push(plinth);
 
-  // Tiang sudut pagar keliling
+    // Panel utama pagar yang dapat dikustom warna/gambar (y: 0.28..1.58)
+    const panel = new THREE.Mesh(new THREE.BoxGeometry(w, 1.3, d), fencePanelMat);
+    panel.position.set(x, 0.93, z);
+    standardEnvGroup.add(panel);
+    obstacleObjects.push(panel);
+
+    // Lis topi atas pagar (y: 1.58..1.68)
+    const isHorizontal = w >= d;
+    const coping = new THREE.Mesh(
+      new THREE.BoxGeometry(isHorizontal ? w + 0.06 : w + 0.1, 0.1, isHorizontal ? d + 0.1 : d + 0.06),
+      fenceCapMat
+    );
+    coping.position.set(x, 1.63, z);
+    standardEnvGroup.add(coping);
+  };
+
+  // Depan kiri & kanan (bukaan gerbang lega di tengah x: -2.0..+2.0)
+  addFenceWallSegment(12.2, 0.24, -8.1, 9.5);
+  addFenceWallSegment(12.2, 0.24, 8.1, 9.5);
+  // Samping kiri & kanan
+  addFenceWallSegment(0.24, 26.3, -14.2, -3.65);
+  addFenceWallSegment(0.24, 26.3, 14.2, -3.65);
+  // Pagar belakang
+  addFenceWallSegment(28.6, 0.24, 0, -16.8);
+
+  // Tiang sudut & pilar penyangga ritmis pagar keliling (tinggi ~1.88m)
   [
     [-14.2, 9.5],
+    [-8.1, 9.5],
+    [8.1, 9.5],
     [14.2, 9.5],
+    [-14.2, 1.0],
+    [-14.2, -8.0],
+    [14.2, 1.0],
+    [14.2, -8.0],
     [-14.2, -16.8],
-    [14.2, -16.8],
+    [-7.1, -16.8],
     [0, -16.8],
+    [7.1, -16.8],
+    [14.2, -16.8],
   ].forEach(([px, pz]) => {
-    const post = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.25, 0.45), fencePostMat);
-    post.position.set(px, 0.62, pz);
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.84, 0.46), fenceTrimMat);
+    post.position.set(px, 0.92, pz);
     standardEnvGroup.add(post);
+
+    const postCap = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.1, 0.56), fenceCapMat);
+    postCap.position.set(px, 1.88, pz);
+    standardEnvGroup.add(postCap);
   });
 
   // Bangku taman halaman belakang ringan (x: 0, z: -14.8)
@@ -2534,12 +2862,17 @@ export function createHouseScene(container) {
   });
   standardEnvGroup.add(backBenchGroup);
 
-  // Dekorasi pohon & semak low-poly ringan di 4 sudut pagar keliling (bebas jalur jalan 360°)
+  // Dekorasi pohon & semak low-poly ringan di dalam & luar sudut pagar (bebas jalur jalan 360°)
   standardEnvGroup.add(createLowPolyTree(-11.8, 6.8, 1.15));
   standardEnvGroup.add(createLowPolyTree(12.2, 6.9, 1.05));
   standardEnvGroup.add(createLowPolyTree(-11.8, -3.5, 1.2));
   standardEnvGroup.add(createLowPolyTree(-11.6, -14.2, 1.25));
   standardEnvGroup.add(createLowPolyTree(11.6, -14.2, 1.18));
+  standardEnvGroup.add(createLowPolyTree(-20.4, 5.2, 1.25));
+  standardEnvGroup.add(createLowPolyTree(-20.6, -11.8, 1.3));
+  standardEnvGroup.add(createLowPolyTree(-18.8, -22.8, 1.2));
+  standardEnvGroup.add(createLowPolyTree(0, -23.2, 1.15));
+  standardEnvGroup.add(createLowPolyTree(16.2, -22.8, 1.2));
   standardEnvGroup.add(createBush(-5.8, 8.3, 0.55));
   standardEnvGroup.add(createBush(5.8, 8.2, 0.52));
   standardEnvGroup.add(createBush(-6.2, -14.8, 0.56));
@@ -2561,13 +2894,15 @@ export function createHouseScene(container) {
     registerInteractiveGroup
   );
 
-  // 3. Bangunan Rumah 2 Lantai (Lantai 1 + Lantai 2 / Loteng + 2 Pintu Kamar + Panah Atas/Turun + Modern Exterior)
+  // 3. Bangunan Rumah 2 Lantai + 3 Sub-Model Daratan Kontras (`tropis-modern`, `pendopo-nusantara`, `studio-bengkel`)
   const {
     house,
     wallMat,
     roofMat,
+    baseRoof,
     emblemSignMat,
-    modernExteriorGroup,
+    standardHomeSharedGroup,
+    houseModelGroups,
     muralPanelGroup,
     muralMat,
     floor2RoomDoors,
@@ -2950,7 +3285,7 @@ export function createHouseScene(container) {
   let activeTerritoryIdForDoors = 'rumah';
   let activeIsLoggedInForDoors = false;
 
-  // State corak dinding & panel mural anti-error (WebGL-safe dengan dispose bersih)
+  // State corak dinding, panel mural, & personalisasi pagar anti-error (WebGL-safe dengan dispose bersih)
   let lastWallTexKey = '';
   let activeWallTexture = null;
   let activeMuralTexture = null;
@@ -2959,10 +3294,179 @@ export function createHouseScene(container) {
   let muralLoadStatus = { status: 'none', url: '', message: '' };
   let lastMuralRequestedUrl = '';
 
+  let activeFenceTexture = null;
+  let fenceLoadToken = 0;
+  let fenceTimeoutId = null;
+  let fenceImageStatus = { status: 'none', url: '', message: '' };
+  let lastFenceRequestedUrl = '';
+  let currentFenceFallbackColor = DEFAULT_FENCE_COLOR;
+
+  // Kontrol visibilitas cincin horizon agar otomatis tersembunyi di Mode Atas (`drone` / `top`)
+  let isHorizonAllowedByEnv = true;
+  let isTopViewActive = false;
+
+  function syncHorizonRingVisibility() {
+    horizonRing.mesh.visible = isHorizonAllowedByEnv && !isTopViewActive;
+  }
+
+  function setTopViewMode(isTopView) {
+    isTopViewActive = Boolean(isTopView);
+    syncHorizonRingVisibility();
+  }
+
   function clearMuralTimeout() {
     if (muralTimeoutId !== null) {
       window.clearTimeout(muralTimeoutId);
       muralTimeoutId = null;
+    }
+  }
+
+  function clearFenceTimeout() {
+    if (fenceTimeoutId !== null) {
+      window.clearTimeout(fenceTimeoutId);
+      fenceTimeoutId = null;
+    }
+  }
+
+  function resetFenceToColorFallback(
+    colorHex = currentFenceFallbackColor,
+    statusInfo = { status: 'none', url: '', message: '' }
+  ) {
+    const safeColor = isValidHexColor(colorHex) ? colorHex : DEFAULT_FENCE_COLOR;
+    currentFenceFallbackColor = safeColor;
+    const prevFenceTex = activeFenceTexture;
+    activeFenceTexture = null;
+    fencePanelMat.map = null;
+    fencePanelMat.color.set(safeColor);
+    fencePanelMat.needsUpdate = true;
+    prevFenceTex?.dispose();
+    fenceImageStatus = statusInfo;
+  }
+
+  function applyFenceStyle(rawFenceColor = '', rawFenceImageUrl = '', { allowImage = true, onReady = null } = {}) {
+    const safeColor = isValidHexColor(rawFenceColor) ? rawFenceColor : DEFAULT_FENCE_COLOR;
+    currentFenceFallbackColor = safeColor;
+    const cleanUrl = String(rawFenceImageUrl || '').trim();
+    clearFenceTimeout();
+
+    if (!allowImage || !cleanUrl || !/^https:\/\//i.test(cleanUrl)) {
+      fenceLoadToken += 1;
+      lastFenceRequestedUrl = '';
+      resetFenceToColorFallback(safeColor, { status: 'none', url: '', message: '' });
+      return;
+    }
+
+    // Jika URL gambar pagar sama & sudah berhasil dimuat, langsung pertahankan tanpa muat ulang
+    if (cleanUrl === lastFenceRequestedUrl && activeFenceTexture && fenceImageStatus.status === 'loaded') {
+      fencePanelMat.color.setHex(0xffffff);
+      fencePanelMat.map = activeFenceTexture;
+      fencePanelMat.needsUpdate = true;
+      return;
+    }
+
+    lastFenceRequestedUrl = cleanUrl;
+    const token = ++fenceLoadToken;
+    // Pastikan selama proses muat pagar tampil rapi dengan warna fallback (tidak pernah hitam)
+    resetFenceToColorFallback(safeColor, {
+      status: 'loading',
+      url: cleanUrl,
+      message: 'Memuat tekstur gambar pagar...',
+    });
+
+    const fallbackQuietly = (reason) => {
+      clearFenceTimeout();
+      if (token !== fenceLoadToken) return;
+      resetFenceToColorFallback(currentFenceFallbackColor, {
+        status: 'fallback',
+        url: cleanUrl,
+        message: reason,
+      });
+      onReady?.();
+    };
+
+    try {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.referrerPolicy = 'no-referrer';
+
+      fenceTimeoutId = window.setTimeout(() => {
+        img.onload = null;
+        img.onerror = null;
+        fallbackQuietly('Gambar pagar melebihi batas waktu muat (6 detik) — kembali ke warna pagar bawaan.');
+      }, 6000);
+
+      img.onload = () => {
+        clearFenceTimeout();
+        if (token !== fenceLoadToken) return;
+        try {
+          const nw = img.naturalWidth || 0;
+          const nh = img.naturalHeight || 0;
+          if (nw <= 0 || nh <= 0) {
+            fallbackQuietly('URL pagar bukan gambar valid — kembali ke warna pagar bawaan.');
+            return;
+          }
+
+          const cw = 512;
+          const ch = 256;
+          const canvas = document.createElement('canvas');
+          canvas.width = cw;
+          canvas.height = ch;
+          const ctx = canvas.getContext('2d');
+
+          const imgRatio = nw / nh;
+          const canvasRatio = cw / ch;
+          let sx = 0;
+          let sy = 0;
+          let sw = nw;
+          let sh = nh;
+          if (imgRatio > canvasRatio) {
+            sw = nh * canvasRatio;
+            sx = (nw - sw) / 2;
+          } else {
+            sh = nw / canvasRatio;
+            sy = (nh - sh) / 2;
+          }
+          ctx.drawImage(img, sx, sy, sw, sh, 0, 0, cw, ch);
+
+          // Verifikasi anti-tainted canvas (CORS check) sebelum diunggah ke WebGL
+          ctx.getImageData(0, 0, 1, 1);
+
+          const tex = new THREE.CanvasTexture(canvas);
+          tex.colorSpace = THREE.SRGBColorSpace;
+          tex.wrapS = THREE.RepeatWrapping;
+          tex.wrapT = THREE.RepeatWrapping;
+          tex.repeat.set(3, 1);
+          tex.needsUpdate = true;
+
+          const prevFenceTex = activeFenceTexture;
+          activeFenceTexture = tex;
+          fencePanelMat.color.setHex(0xffffff);
+          fencePanelMat.map = tex;
+          fencePanelMat.needsUpdate = true;
+          prevFenceTex?.dispose();
+
+          fenceImageStatus = {
+            status: 'loaded',
+            url: cleanUrl,
+            message: 'Gambar panel pagar aktif.',
+          };
+          onReady?.();
+        } catch {
+          fallbackQuietly(
+            'Situs gambar pagar memblokir CORS atau format tidak didukung — otomatis kembali ke warna pagar.'
+          );
+        }
+      };
+
+      img.onerror = () => {
+        fallbackQuietly(
+          'Gambar pagar gagal dimuat (404 / diblokir CORS) — otomatis kembali ke warna pagar.'
+        );
+      };
+
+      img.src = cleanUrl;
+    } catch {
+      fallbackQuietly('URL gambar pagar tidak dapat dimuat — otomatis kembali ke warna pagar.');
     }
   }
 
@@ -3227,9 +3731,12 @@ export function createHouseScene(container) {
     roomPrivacy = null,
     isOwner = false,
     {
+      houseModel = DEFAULT_STANDARD_HOUSE_MODEL,
       wallPattern = DEFAULT_WALL_PATTERN,
       horizonTheme = DEFAULT_HORIZON_THEME,
       muralUrl = '',
+      fenceColor = '',
+      fenceImageUrl = '',
       isLoggedIn = false,
       onAsyncVisualReady = null,
     } = {}
@@ -3241,12 +3748,26 @@ export function createHouseScene(container) {
     const isSpecialEnv = Boolean(envTheme.hideStandardYard);
     const hideHouse = Boolean(envTheme.hideMainHouse);
     const isStandardHome = !isSpecialEnv && !hideHouse && territory.id === 'rumah';
+    const resolvedModelId = isStandardHome
+      ? resolveHouseModel(envTheme.id, houseModel)
+      : DEFAULT_STANDARD_HOUSE_MODEL;
 
     standardEnvGroup.visible = !isSpecialEnv;
+    isHorizonAllowedByEnv = !isSpecialEnv;
+    syncHorizonRingVisibility();
     horizonPortals.container.visible = !isSpecialEnv;
     house.visible = !hideHouse;
-    modernExteriorGroup.visible = isStandardHome;
+    standardHomeSharedGroup.visible = isStandardHome;
     garageGroup.visible = isStandardHome;
+
+    // Tampilkan tepat 1 sub-model arsitektur untuk Rumah Standar (non-rumah memakai atap dasar teritori)
+    for (const [modelId, modelGroup] of Object.entries(houseModelGroups)) {
+      modelGroup.visible = isStandardHome && modelId === resolvedModelId;
+    }
+    baseRoof.visible =
+      !hideHouse && (!isStandardHome || resolvedModelId === DEFAULT_STANDARD_HOUSE_MODEL);
+    garageRoofTrim.visible = isStandardHome && resolvedModelId === DEFAULT_STANDARD_HOUSE_MODEL;
+
     gerbang.visible = !hideHouse;
     rakUtama.visible = !hideHouse;
     mejaKerja.visible = !hideHouse;
@@ -3286,6 +3807,10 @@ export function createHouseScene(container) {
     applyProceduralWallTexture(effectiveWallPattern, effectiveWallColor);
     applySafeMuralUrl(isStandardHome ? muralUrl : '', {
       showPanel: isStandardHome,
+      onReady: onAsyncVisualReady,
+    });
+    applyFenceStyle(isStandardHome ? fenceColor : '', isStandardHome ? fenceImageUrl : '', {
+      allowImage: isStandardHome,
       onReady: onAsyncVisualReady,
     });
 
@@ -3423,10 +3948,17 @@ export function createHouseScene(container) {
     themeEnvironments.hideAll();
     treasureProps.setDisplay({ mode: 'none' });
     standardEnvGroup.visible = true;
+    isHorizonAllowedByEnv = false;
+    syncHorizonRingVisibility();
     horizonPortals.container.visible = false;
     schoolDecorGroup.visible = false;
     marketDecorGroup.visible = false;
     garageGroup.visible = false;
+    standardHomeSharedGroup.visible = false;
+    for (const modelGroup of Object.values(houseModelGroups)) {
+      modelGroup.visible = false;
+    }
+    baseRoof.visible = true;
     muralPanelGroup.visible = false;
     house.visible = true;
     gerbang.visible = true;
@@ -3467,14 +3999,18 @@ export function createHouseScene(container) {
     updateRoomDoors,
     applyHouseTheme,
     resetThemeForIsland,
+    setTopViewMode,
     getMuralStatus: () => ({ ...muralLoadStatus }),
+    getFenceImageStatus: () => ({ ...fenceImageStatus }),
     setTreasureDisplay: treasureProps.setDisplay,
     updateVisuals,
     dispose() {
       clearMuralTimeout();
+      clearFenceTimeout();
       window.removeEventListener('resize', handleResize);
       activeWallTexture?.dispose();
       activeMuralTexture?.dispose();
+      activeFenceTexture?.dispose();
       horizonRing.dispose();
       garageSignLabel.material.map?.dispose();
       emblemSignMat.map?.dispose();

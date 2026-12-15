@@ -12,7 +12,9 @@
 
 import { LIMITS } from '../config/limits.js';
 import {
+  DEFAULT_FENCE_COLOR,
   EMBLEM_PRESETS,
+  FENCE_PALETTE,
   SKY_PALETTE,
   WALL_PALETTE,
   generateAutoIdentity,
@@ -24,6 +26,11 @@ import {
   normalizeThemeId,
 } from '../engine/themes.js';
 import {
+  getDefaultHouseModel,
+  getHouseModelsForTheme,
+  resolveHouseModel,
+} from '../config/house-models.js';
+import {
   DEFAULT_WALL_PATTERN,
   WALL_PATTERNS,
   normalizeWallPattern,
@@ -33,7 +40,10 @@ import {
   HORIZON_THEMES,
   normalizeHorizonTheme,
 } from '../engine/horizon-ring.js';
-import { MAX_MURAL_URL_LENGTH } from '../config/rumah-store.js';
+import {
+  MAX_FENCE_IMAGE_URL_LENGTH,
+  MAX_MURAL_URL_LENGTH,
+} from '../config/rumah-store.js';
 
 let dialogEl = null;
 
@@ -72,7 +82,13 @@ function ensureDialog() {
  * @param {(payload: { nama: string, themeId: string, tema: { warnaTembok: string, warnaLangit: string, emblemEmoji: string }, portalHorizon: object }) => Promise<object>} options.onSaveTema
  * @param {(newName: string) => Promise<object>} [options.onUpdateName]
  */
-export function openModalTema({ house, muralStatus = null, onSaveTema, onUpdateName = null }) {
+export function openModalTema({
+  house,
+  muralStatus = null,
+  fenceImageStatus = null,
+  onSaveTema,
+  onUpdateName = null,
+}) {
   if (!house || house.isDemo) return;
 
   const dialog = ensureDialog();
@@ -84,9 +100,12 @@ export function openModalTema({ house, muralStatus = null, onSaveTema, onUpdateN
   let selectedWall = initial.warnaTembok;
   let selectedSky = initial.warnaLangit;
   let selectedThemeId = normalizeThemeId(house.themeId);
+  let selectedHouseModel = resolveHouseModel(selectedThemeId, house.houseModel);
   let selectedWallPattern = normalizeWallPattern(house.wallPattern);
   let selectedHorizonTheme = normalizeHorizonTheme(house.horizonTheme);
   let draftMuralUrl = String(house.muralUrl || '').trim();
+  let selectedFenceColor = String(house.fenceColor || '').trim() || DEFAULT_FENCE_COLOR;
+  let draftFenceImageUrl = String(house.fenceImageUrl || '').trim();
   let portalBalonSlug = house?.portalHorizon?.['balon-portal']?.slug || '';
   let portalPerahuSlug = house?.portalHorizon?.['perahu-portal']?.slug || '';
   let portalJalanSlug = house?.portalHorizon?.['ujung-jalan-portal']?.slug || '';
@@ -98,10 +117,38 @@ export function openModalTema({ house, muralStatus = null, onSaveTema, onUpdateN
 
   function render() {
     const activeEnvTheme = getThemeConfig(selectedThemeId);
+    const availableModels = getHouseModelsForTheme(selectedThemeId);
+    selectedHouseModel = resolveHouseModel(selectedThemeId, selectedHouseModel);
+    const activeModelCfg =
+      availableModels.find((m) => m.id === selectedHouseModel) || availableModels[0];
     const themeOptions = ENVIRONMENT_THEMES.map(
       (item) =>
         `<option value="${item.id}" ${item.id === selectedThemeId ? 'selected' : ''}>${escapeHtml(item.emoji)} ${escapeHtml(item.label)}</option>`
     ).join('');
+    const houseModelCards = availableModels
+      .map((model) => {
+        const active = model.id === selectedHouseModel;
+        return `
+          <button
+            type="button"
+            data-pick-house-model="${escapeHtml(model.id)}"
+            aria-pressed="${active}"
+            class="flex cursor-pointer flex-col gap-1 rounded-xl border p-2.5 text-left transition active:scale-[0.98] ${
+              active
+                ? 'border-emerald-400 bg-emerald-500/15 text-white ring-2 ring-emerald-400/35'
+                : 'border-slate-700/80 bg-slate-800/60 text-slate-300 hover:border-slate-500 hover:bg-slate-800'
+            }"
+          >
+            <div class="flex items-center gap-1.5 text-xs font-bold">
+              <span aria-hidden="true">${escapeHtml(model.emoji)}</span>
+              <span class="truncate">${escapeHtml(model.shortLabel)}</span>
+            </div>
+            <p class="line-clamp-2 text-[10px] leading-snug text-slate-400">
+              ${escapeHtml(model.description)}
+            </p>
+          </button>`;
+      })
+      .join('');
     const emojiButtons = EMBLEM_PRESETS.map((emoji) => {
       const active = emoji === selectedEmblem;
       return `
@@ -201,10 +248,38 @@ export function openModalTema({ house, muralStatus = null, onSaveTema, onUpdateN
         </button>`;
     }).join('');
 
+    const fenceColorButtons = FENCE_PALETTE.map((item) => {
+      const active = item.hex.toLowerCase() === selectedFenceColor.toLowerCase();
+      return `
+        <button
+          type="button"
+          data-pick-fence-color="${item.hex}"
+          aria-pressed="${active}"
+          title="${escapeHtml(item.label)}"
+          class="flex cursor-pointer items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition active:scale-95 ${
+            active
+              ? 'border-emerald-400 bg-emerald-500/15 text-white ring-2 ring-emerald-400/35'
+              : 'border-slate-700/80 bg-slate-800/60 text-slate-300 hover:border-slate-500 hover:bg-slate-800'
+          }"
+        >
+          <span
+            class="h-4 w-4 shrink-0 rounded-full border border-slate-950/40 shadow-inner"
+            style="background-color: ${item.hex};"
+          ></span>
+          <span class="truncate text-[11px] font-medium">${escapeHtml(item.label)}</span>
+        </button>`;
+    }).join('');
+
     const showMuralFallbackNote = Boolean(
       muralStatus?.status === 'fallback' &&
         draftMuralUrl &&
         draftMuralUrl === String(muralStatus.url || '')
+    );
+
+    const showFenceFallbackNote = Boolean(
+      fenceImageStatus?.status === 'fallback' &&
+        draftFenceImageUrl &&
+        draftFenceImageUrl === String(fenceImageStatus.url || '')
     );
 
     dialog.innerHTML = `
@@ -263,7 +338,7 @@ export function openModalTema({ house, muralStatus = null, onSaveTema, onUpdateN
             </div>
           </div>
 
-          <!-- Dropdown Pilihan Tema Lingkungan Modular (v1.3) -->
+          <!-- Dropdown Pilihan Tema Lingkungan Modular (Lapis 1) -->
           <div class="space-y-1.5">
             <label for="select-tema-lingkungan" class="block text-xs font-semibold text-slate-200">
               Tema Lingkungan 3D
@@ -278,6 +353,24 @@ export function openModalTema({ house, muralStatus = null, onSaveTema, onUpdateN
             <p class="text-[11px] leading-snug text-slate-400">
               ${escapeHtml(activeEnvTheme.description)}
             </p>
+          </div>
+
+          <!-- Pilihan Bentuk / Sub-Model Bangunan Dinamis (Lapis 2 — v1.8b) -->
+          <div class="space-y-2 rounded-2xl border border-slate-700/80 bg-slate-950/50 p-3.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="text-xs font-semibold text-emerald-200">🏗️ Bentuk / Model Bangunan</div>
+              <span class="text-[10px] text-slate-400">${availableModels.length > 1 ? `${availableModels.length} Pilihan Arsitektur` : 'Model Bawaan Tema'}</span>
+            </div>
+            ${
+              availableModels.length > 1
+                ? `<div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    ${houseModelCards}
+                  </div>`
+                : `<div class="rounded-xl border border-slate-700/70 bg-slate-900/70 px-3 py-2 text-[11px] text-slate-300">
+                    <span class="font-semibold text-white">${escapeHtml(activeModelCfg?.emoji || '🏡')} ${escapeHtml(activeModelCfg?.label || 'Model Standar')}</span>
+                    — ${escapeHtml(activeModelCfg?.description || '')}
+                  </div>`
+            }
           </div>
 
           <!-- Input Nama / Topik Rumah (maks 60 karakter, slug tetap utuh) -->
@@ -385,6 +478,41 @@ export function openModalTema({ house, muralStatus = null, onSaveTema, onUpdateN
                   </p>`
                 : ''
             }
+          </div>
+
+          <!-- Personalisasi Warna & Gambar Pagar Keliling Anti-CORS (Tema Standar) -->
+          <div class="space-y-2.5 rounded-2xl border border-slate-700/80 bg-slate-950/50 p-3.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="text-xs font-semibold text-emerald-200">🧱 Personalisasi Pagar Keliling (Tema Standar)</div>
+              <span class="text-[10px] text-slate-400">Anti-CORS • Fallback Aman</span>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+              ${fenceColorButtons}
+            </div>
+            <div class="space-y-1">
+              <label for="input-tema-fence-image-url" class="block text-[11px] font-semibold text-slate-200">
+                🖼️ URL Gambar Pagar <span class="font-normal text-slate-400">(Opsional, HTTPS)</span>
+              </label>
+              <input
+                id="input-tema-fence-image-url"
+                name="fenceImageUrl"
+                type="url"
+                maxlength="${MAX_FENCE_IMAGE_URL_LENGTH}"
+                value="${escapeHtml(draftFenceImageUrl)}"
+                placeholder="https://contoh-situs-gambar.com/tekstur-pagar.jpg (kosong = warna pagar)"
+                class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/30"
+              />
+              <p class="text-[11px] leading-snug text-slate-400">
+                Jika tautan gambar diblokir CORS atau rusak, pagar otomatis kembali rapi ke warna pagar pilihan Anda tanpa error.
+              </p>
+              ${
+                showFenceFallbackNote
+                  ? `<p class="rounded-lg border border-amber-400/35 bg-amber-500/10 px-2.5 py-1.5 text-[11px] text-amber-200">
+                      ℹ️ Status gambar pagar: ${escapeHtml(fenceImageStatus.message || 'Otomatis kembali ke warna pagar karena CORS/gagal muat.')}
+                    </p>`
+                  : ''
+              }
+            </div>
           </div>
 
           <!-- Pilihan Warna Langit -->
@@ -510,8 +638,33 @@ export function openModalTema({ house, muralStatus = null, onSaveTema, onUpdateN
     const themeSelect = dialog.querySelector('#select-tema-lingkungan');
     themeSelect?.addEventListener('change', () => {
       selectedThemeId = normalizeThemeId(themeSelect.value);
+      selectedHouseModel = getDefaultHouseModel(selectedThemeId);
       errorMsg = '';
       render();
+    });
+
+    dialog.querySelectorAll('[data-pick-house-model]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedHouseModel = resolveHouseModel(
+          selectedThemeId,
+          btn.getAttribute('data-pick-house-model')
+        );
+        errorMsg = '';
+        render();
+      });
+    });
+
+    dialog.querySelectorAll('[data-pick-fence-color]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedFenceColor = btn.getAttribute('data-pick-fence-color') || DEFAULT_FENCE_COLOR;
+        errorMsg = '';
+        render();
+      });
+    });
+
+    dialog.querySelector('#input-tema-fence-image-url')?.addEventListener('input', (e) => {
+      draftFenceImageUrl = e.target.value;
+      errorMsg = '';
     });
 
     dialog.querySelector('#input-portal-balon-slug')?.addEventListener('input', (e) => {
@@ -627,9 +780,12 @@ export function openModalTema({ house, muralStatus = null, onSaveTema, onUpdateN
       selectedWall = auto.warnaTembok;
       selectedSky = auto.warnaLangit;
       selectedEmblem = auto.emblemEmoji;
+      selectedHouseModel = getDefaultHouseModel(selectedThemeId);
       selectedWallPattern = DEFAULT_WALL_PATTERN;
       selectedHorizonTheme = DEFAULT_HORIZON_THEME;
       draftMuralUrl = '';
+      selectedFenceColor = DEFAULT_FENCE_COLOR;
+      draftFenceImageUrl = '';
       errorMsg = '';
       render();
     });
@@ -660,9 +816,12 @@ export function openModalTema({ house, muralStatus = null, onSaveTema, onUpdateN
         await onSaveTema({
           nama: cleanNama,
           themeId: normalizeThemeId(selectedThemeId),
+          houseModel: resolveHouseModel(selectedThemeId, selectedHouseModel),
           wallPattern: normalizeWallPattern(selectedWallPattern),
           horizonTheme: normalizeHorizonTheme(selectedHorizonTheme),
           muralUrl: String(draftMuralUrl || '').trim(),
+          fenceColor: String(selectedFenceColor || '').trim(),
+          fenceImageUrl: String(draftFenceImageUrl || '').trim(),
           tema: {
             warnaTembok: String(selectedWall || '').trim(),
             warnaLangit: String(selectedSky || '').trim(),

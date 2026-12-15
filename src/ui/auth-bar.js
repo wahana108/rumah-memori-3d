@@ -45,6 +45,11 @@ import {
   HORIZON_THEMES,
   normalizeHorizonTheme,
 } from '../engine/horizon-ring.js';
+import {
+  getDefaultHouseModel,
+  getHouseModelsForTheme,
+  resolveHouseModel,
+} from '../config/house-models.js';
 import { MAX_MURAL_URL_LENGTH } from '../config/rumah-store.js';
 
 let createDialogEl = null;
@@ -203,6 +208,15 @@ export function initAuthBar({
     );
     const defaultSlug = generateSuggestedSlug(currentUser.displayName);
     let selectedThemeId = DEFAULT_THEME_ID;
+    let selectedHouseModel = getDefaultHouseModel(selectedThemeId);
+
+    const buildModelOptionsHtml = (themeId, activeModelId) =>
+      getHouseModelsForTheme(themeId)
+        .map(
+          (m) =>
+            `<option value="${m.id}" ${m.id === activeModelId ? 'selected' : ''}>${escapeHtml(m.emoji)} ${escapeHtml(m.label)}</option>`
+        )
+        .join('');
 
     const themeOptions = ENVIRONMENT_THEMES.map(
       (item) =>
@@ -298,6 +312,22 @@ export function initAuthBar({
             </p>
           </div>
 
+          <div class="space-y-1">
+            <label for="select-create-house-model" class="block text-xs font-semibold text-slate-200">
+              Bentuk / Model Bangunan
+            </label>
+            <select
+              id="select-create-house-model"
+              name="houseModel"
+              class="w-full cursor-pointer rounded-xl border border-slate-700 bg-slate-950/90 px-3.5 py-2 text-xs text-white focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/30"
+            >
+              ${buildModelOptionsHtml(selectedThemeId, selectedHouseModel)}
+            </select>
+            <p id="create-house-model-desc" class="text-[11px] leading-snug text-slate-400">
+              ${escapeHtml(getHouseModelsForTheme(selectedThemeId)[0]?.description || '')}
+            </p>
+          </div>
+
           <!-- Personalisasi Corak Dinding, Horizon 360°, & Mural Opsional (Tema Standar) -->
           <div class="space-y-2.5 rounded-xl border border-slate-800 bg-slate-950/55 p-3">
             <div class="grid gap-2.5 sm:grid-cols-2">
@@ -371,6 +401,8 @@ export function initAuthBar({
     const slugPreview = dialog.querySelector('#slug-preview');
     const themeSelect = dialog.querySelector('#select-create-theme');
     const themeDescEl = dialog.querySelector('#create-theme-desc');
+    const modelSelect = dialog.querySelector('#select-create-house-model');
+    const modelDescEl = dialog.querySelector('#create-house-model-desc');
     const errorEl = dialog.querySelector('#create-house-error');
     const submitBtn = dialog.querySelector('#btn-submit-create-house');
 
@@ -383,8 +415,27 @@ export function initAuthBar({
 
     themeSelect?.addEventListener('change', () => {
       selectedThemeId = normalizeThemeId(themeSelect.value);
+      selectedHouseModel = getDefaultHouseModel(selectedThemeId);
       if (themeDescEl) {
         themeDescEl.textContent = getThemeConfig(selectedThemeId).description;
+      }
+      if (modelSelect) {
+        modelSelect.innerHTML = buildModelOptionsHtml(selectedThemeId, selectedHouseModel);
+        modelSelect.value = selectedHouseModel;
+      }
+      if (modelDescEl) {
+        const models = getHouseModelsForTheme(selectedThemeId);
+        modelDescEl.textContent = models[0]?.description || '';
+      }
+    });
+
+    modelSelect?.addEventListener('change', () => {
+      selectedHouseModel = resolveHouseModel(selectedThemeId, modelSelect.value);
+      if (modelDescEl) {
+        const matched = getHouseModelsForTheme(selectedThemeId).find(
+          (m) => m.id === selectedHouseModel
+        );
+        modelDescEl.textContent = matched?.description || '';
       }
     });
 
@@ -400,6 +451,10 @@ export function initAuthBar({
       const name = String(formData.get('name') || '');
       const slug = String(formData.get('slug') || '');
       const themeId = normalizeThemeId(String(formData.get('themeId') || selectedThemeId));
+      const houseModel = resolveHouseModel(
+        themeId,
+        String(formData.get('houseModel') || selectedHouseModel)
+      );
       const wallPattern = normalizeWallPattern(
         String(formData.get('wallPattern') || DEFAULT_WALL_PATTERN)
       );
@@ -421,6 +476,7 @@ export function initAuthBar({
           name,
           slug,
           themeId,
+          houseModel,
           wallPattern,
           horizonTheme,
           muralUrl,

@@ -1,0 +1,142 @@
+/**
+ * Registri Modular Sub-Model Bangunan 2 Lapis (`Tema Lingkungan × houseModel`) — Fase v1.8b.
+ *
+ * Prinsip skalabilitas:
+ * - Lapis 1: `themeId` (Tema Lingkungan: daratan standar, balon angkasa, perahu laut, gua basement, bawah air, dll.)
+ * - Lapis 2: `houseModel` (Bentuk / Sub-Model arsitektur bangunan di atas lingkungan tersebut).
+ * - Penambahan sub-model atau tema baru cukup didaftarkan di file ini + builder 3D di `src/engine/`,
+ *   tanpa perlu mengubah `firestore.rules` (validasi regex slug `^[a-z0-9-]{2,32}$`).
+ */
+
+import { DEFAULT_THEME_ID, normalizeThemeId } from '../engine/themes.js';
+
+export const HOUSE_MODEL_SLUG_REGEX = /^[a-z0-9-]{2,32}$/;
+
+export const DEFAULT_STANDARD_HOUSE_MODEL = 'tropis-modern';
+
+export const HOUSE_MODELS_BY_THEME = Object.freeze({
+  standar: Object.freeze([
+    Object.freeze({
+      id: 'tropis-modern',
+      label: 'Tropis Modern 2 Lantai',
+      shortLabel: 'Tropis Modern',
+      emoji: '🏡',
+      description:
+        'Rumah 2 lantai modern tropis dengan teras berpilar, balkon kaca atas, lis beton tegas, dan garasi samping.',
+    }),
+    Object.freeze({
+      id: 'pendopo-nusantara',
+      label: 'Pendopo / Joglo Nusantara',
+      shortLabel: 'Pendopo Joglo',
+      emoji: '🏛️',
+      description:
+        'Arsitektur tradisional megah beratap limasan/joglo bertingkat, mahkota mustaka, pilar kayu hangat, dan serambi klasik.',
+    }),
+    Object.freeze({
+      id: 'studio-bengkel',
+      label: 'Studio & Bengkel Industrial',
+      shortLabel: 'Studio Industrial',
+      emoji: '🏗️',
+      description:
+        'Siluet industrial loft tegas beratap miring tunggal (mono-pitch), rangka baja gelap, jendela tinggi, dan kanopi kerja.',
+    }),
+  ]),
+  'balon-angkasa': Object.freeze([
+    Object.freeze({
+      id: 'kabin-balon-klasik',
+      label: 'Kabin Balon Klasik',
+      shortLabel: 'Kabin Balon',
+      emoji: '🎈',
+      description:
+        'Kabin rumah udara 2 lantai di atas dek melayang dengan balon udara besar penopang utama.',
+    }),
+  ]),
+  'perahu-laut': Object.freeze([
+    Object.freeze({
+      id: 'kapal-layar-klasik',
+      label: 'Kapal Layar Klasik',
+      shortLabel: 'Kapal Layar',
+      emoji: '⛵',
+      description:
+        'Kabin kayu di atas lambung kapal layar tenang dengan dek terbuka dan akses selam.',
+    }),
+  ]),
+  'gua-basement': Object.freeze([
+    Object.freeze({
+      id: 'lorong-gua-batu',
+      label: 'Lorong Gua Batu',
+      shortLabel: 'Lorong Gua',
+      emoji: '🪨',
+      description:
+        'Lorong bawah tanah berlapis batu hangat dengan 4 pintu ruang arsip publik dan brankas privat.',
+    }),
+  ]),
+  'bawah-air': Object.freeze([
+    Object.freeze({
+      id: 'kubah-kaca-klasik',
+      label: 'Kubah Kaca Klasik',
+      shortLabel: 'Kubah Kaca',
+      emoji: '🫧',
+      description:
+        'Stasiun kubah kaca transparan di dasar laut biru lengkap dengan dek observasi dan gelembung.',
+    }),
+  ]),
+});
+
+/**
+ * Mengembalikan daftar sub-model bangunan yang tersedia untuk sebuah `themeId`.
+ * @param {string} themeId
+ */
+export function getHouseModelsForTheme(themeId = DEFAULT_THEME_ID) {
+  const cleanTheme = normalizeThemeId(themeId);
+  return HOUSE_MODELS_BY_THEME[cleanTheme] || HOUSE_MODELS_BY_THEME[DEFAULT_THEME_ID];
+}
+
+/**
+ * Mengembalikan ID sub-model bawaan untuk `themeId` tertentu.
+ * @param {string} themeId
+ * @returns {string}
+ */
+export function getDefaultHouseModel(themeId = DEFAULT_THEME_ID) {
+  const list = getHouseModelsForTheme(themeId);
+  return list[0]?.id || DEFAULT_STANDARD_HOUSE_MODEL;
+}
+
+/**
+ * Validasi format slug `houseModel` agar selaras dengan `firestore.rules`.
+ * @param {unknown} raw
+ * @returns {boolean}
+ */
+export function isValidHouseModelSlug(raw) {
+  const clean = String(raw || '').trim().toLowerCase();
+  return HOUSE_MODEL_SLUG_REGEX.test(clean);
+}
+
+/**
+ * Menyelesaikan `houseModel` yang valid untuk `themeId` aktif.
+ * Jika kosong atau tidak dikenal (mis. rumah lama pra-v1.8b atau setelah ganti tema),
+ * otomatis jatuh aman ke model default tema tersebut.
+ *
+ * @param {string} themeId
+ * @param {unknown} rawHouseModel
+ * @returns {string}
+ */
+export function resolveHouseModel(themeId = DEFAULT_THEME_ID, rawHouseModel = '') {
+  const models = getHouseModelsForTheme(themeId);
+  const clean = String(rawHouseModel || '').trim().toLowerCase();
+  if (clean && models.some((m) => m.id === clean)) {
+    return clean;
+  }
+  return models[0]?.id || DEFAULT_STANDARD_HOUSE_MODEL;
+}
+
+/**
+ * Mengembalikan objek metadata sub-model bangunan yang aktif untuk `themeId`.
+ * @param {string} themeId
+ * @param {unknown} rawHouseModel
+ */
+export function getHouseModelConfig(themeId = DEFAULT_THEME_ID, rawHouseModel = '') {
+  const models = getHouseModelsForTheme(themeId);
+  const resolvedId = resolveHouseModel(themeId, rawHouseModel);
+  return models.find((m) => m.id === resolvedId) || models[0];
+}

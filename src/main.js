@@ -329,7 +329,9 @@ const {
   updateRoomDoors,
   applyHouseTheme,
   resetThemeForIsland,
+  setTopViewMode,
   getMuralStatus,
+  getFenceImageStatus,
   setTreasureDisplay: setBuildingTreasureDisplay,
   updateVisuals: updateBuildingVisuals,
 } = createHouseScene(container);
@@ -1131,13 +1133,17 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
       currentHouse.roomPrivacy,
       ownerMode,
       {
+        houseModel: currentHouse.houseModel,
         wallPattern: currentHouse.wallPattern,
         horizonTheme: currentHouse.horizonTheme,
         muralUrl: currentHouse.muralUrl,
+        fenceColor: currentHouse.fenceColor,
+        fenceImageUrl: currentHouse.fenceImageUrl,
         isLoggedIn: Boolean(currentUser),
         onAsyncVisualReady: () => wakeRenderer({ forceRender: true }),
       }
     );
+    setTopViewMode(controls.getViewMode() === 'drone');
     island.applyIslandTheme(identity);
     syncViewModeUI(controls.getViewMode());
     syncFloorUI(controls.getFloorLevel());
@@ -2013,7 +2019,11 @@ const controls = setupControls({
   tapMarker,
   isBlockedByUI: isBuildingInputBlocked,
   onModeChange(mode) {
-    if (activeStage === 'building') syncViewModeUI(mode);
+    setTopViewMode(mode === 'drone' || mode === 'top');
+    if (activeStage === 'building') {
+      syncViewModeUI(mode);
+      wakeRenderer({ forceRender: true });
+    }
   },
   onFloorChange(floor) {
     syncFloorUI(floor);
@@ -2418,6 +2428,7 @@ const authBar = initAuthBar({
     openModalTema({
       house: currentHouse,
       muralStatus: getMuralStatus(),
+      fenceImageStatus: getFenceImageStatus(),
       async onUpdateName(newName) {
         const updated = await updateHouseName(currentHouse, newName);
         currentHouse = updated;
