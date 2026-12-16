@@ -1292,41 +1292,79 @@ function buildFacilityNavigationPortals(interactiveObjects) {
   container.add(balonPortal);
   interactiveObjects.push(balonPortal);
 
-  // 4. Portal / Papan Penunjuk Ujung Jalan (`jalan-portal`) di tepi jalan sebelum melengkung ke bukit
+  // 4. Portal / Gapura Ujung Jalan (`jalan-portal`) tepat di tengah & melintang di atas badan jalan
+  // sebelum jalan melengkung menghilang di balik bukit (berlaku seragam untuk keempat fasilitas publik)
   const jalanGroup = new THREE.Group();
-  jalanGroup.position.set(4.9, 0, 23.6);
-  jalanGroup.rotation.y = Math.PI - 0.22;
+  const roadTangentAngle = Math.atan2(6.8 - 1.6, 37.5 - 27.5);
+  jalanGroup.position.set(3.8, 0, 32.5);
+  jalanGroup.rotation.y = roadTangentAngle + Math.PI;
 
   const postMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65, fog: false });
-  [-1.65, 1.65].forEach((px) => {
-    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.36, 3.2, 0.36), postMat.clone());
-    pillar.position.set(px, 1.6, 0);
-    jalanGroup.add(pillar);
+  const pillarBaseMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.72, fog: false });
+  const archAccentMat = new THREE.MeshStandardMaterial({
+    color: 0x34d399,
+    emissive: 0x10b981,
+    emissiveIntensity: 0.75,
+    roughness: 0.25,
+    fog: false,
   });
 
-  const topBeam = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.34, 0.42), postMat.clone());
-  topBeam.position.set(0, 3.28, 0);
+  // Dua pilar kokoh mengapit bahu jalan kiri & kanan (lebar jalan 4.5m + bahu 5.6m)
+  [-2.95, 2.95].forEach((px) => {
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.42, 0.82), pillarBaseMat.clone());
+    plinth.position.set(px, 0.21, 0);
+    jalanGroup.add(plinth);
+
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.54, 4.1, 0.54), postMat.clone());
+    pillar.position.set(px, 2.25, 0);
+    jalanGroup.add(pillar);
+
+    const sideLamp = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.26, 0),
+      new THREE.MeshStandardMaterial({
+        color: 0xa7f3d0,
+        emissive: 0x10b981,
+        emissiveIntensity: 0.9,
+        roughness: 0.2,
+        fog: false,
+      })
+    );
+    sideLamp.position.set(px, 4.62, 0);
+    jalanGroup.add(sideLamp);
+  });
+
+  // Balok gapura melintang di atas badan jalan + strip cahaya emerald
+  const topBeam = new THREE.Mesh(new THREE.BoxGeometry(6.6, 0.44, 0.68), postMat.clone());
+  topBeam.position.set(0, 4.26, 0);
   jalanGroup.add(topBeam);
 
-  const jalanBeacon = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.42, 0),
-    new THREE.MeshStandardMaterial({
-      color: 0x34d399,
-      emissive: 0x10b981,
-      emissiveIntensity: 0.85,
-      roughness: 0.2,
-      fog: false,
-    })
-  );
-  jalanBeacon.position.set(0, 3.92, 0);
-  jalanGroup.add(jalanBeacon);
+  const glowStrip = new THREE.Mesh(new THREE.BoxGeometry(6.7, 0.14, 0.74), archAccentMat);
+  glowStrip.position.set(0, 4.54, 0);
+  jalanGroup.add(glowStrip);
 
+  // Tirai energi portal transparan tepat melintang di atas badan jalan (hitbox besar ramah HP & desktop)
+  const portalCurtainMat = new THREE.MeshStandardMaterial({
+    color: 0x34d399,
+    emissive: 0x10b981,
+    emissiveIntensity: 0.45,
+    transparent: true,
+    opacity: 0.22,
+    side: THREE.DoubleSide,
+    roughness: 0.2,
+    depthWrite: false,
+    fog: false,
+  });
+  const portalCurtain = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 3.85), portalCurtainMat);
+  portalCurtain.position.set(0, 2.02, 0);
+  jalanGroup.add(portalCurtain);
+
+  // Papan nama gapura 2 sisi memakai `drawFittedSignText`
   const jalanSignTex = createSignBoardTexture({
     title: '🛣️ PORTAL UJUNG JALAN',
     subtitle: 'Jelajah Publik • Juara Siklus • Rumah Acak',
     bgHex: '#064e3b',
     borderHex: '#34d399',
-    width: 640,
+    width: 768,
     height: 192,
   });
   disposables.push(jalanSignTex);
@@ -1334,19 +1372,39 @@ function buildFacilityNavigationPortals(interactiveObjects) {
     map: jalanSignTex,
     roughness: 0.38,
     emissive: 0x10b981,
-    emissiveIntensity: 0.14,
+    emissiveIntensity: 0.16,
     fog: false,
   });
-  const jalanSignFront = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 0.88), jalanSignMat);
-  jalanSignFront.position.set(0, 2.42, 0.12);
+  const jalanSignBacking = new THREE.Mesh(
+    new THREE.BoxGeometry(5.2, 1.38, 0.24),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.7, fog: false })
+  );
+  jalanSignBacking.position.set(0, 5.26, 0);
+  jalanGroup.add(jalanSignBacking);
+
+  const jalanSignFront = new THREE.Mesh(new THREE.PlaneGeometry(4.95, 1.22), jalanSignMat);
+  jalanSignFront.position.set(0, 5.26, 0.14);
   jalanGroup.add(jalanSignFront);
-  const jalanSignBack = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 0.88), jalanSignMat.clone());
-  jalanSignBack.position.set(0, 2.42, -0.12);
+  const jalanSignBack = new THREE.Mesh(new THREE.PlaneGeometry(4.95, 1.22), jalanSignMat.clone());
+  jalanSignBack.position.set(0, 5.26, -0.14);
   jalanSignBack.rotation.y = Math.PI;
   jalanGroup.add(jalanSignBack);
 
-  const jalanLabel = createFloatingPillSprite('🛣️ Portal Ujung Jalan', '#34d399', 6.4, 1.35);
-  jalanLabel.position.set(0, 5.05, 0);
+  const jalanBeacon = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.46, 0),
+    new THREE.MeshStandardMaterial({
+      color: 0x6ee7b7,
+      emissive: 0x10b981,
+      emissiveIntensity: 0.92,
+      roughness: 0.2,
+      fog: false,
+    })
+  );
+  jalanBeacon.position.set(0, 6.45, 0);
+  jalanGroup.add(jalanBeacon);
+
+  const jalanLabel = createFloatingPillSprite('🛣️ Portal Ujung Jalan', '#34d399', 7.4, 1.55);
+  jalanLabel.position.set(0, 7.65, 0);
   jalanGroup.add(jalanLabel);
   disposables.push(jalanLabel.material.map);
 
@@ -1367,7 +1425,8 @@ function buildFacilityNavigationPortals(interactiveObjects) {
       balonVisual.position.y = Math.sin(elapsedTime * 1.15) * 0.65;
       balonVisual.rotation.y = Math.sin(elapsedTime * 0.55) * 0.12;
       jalanBeacon.rotation.y = elapsedTime * 1.6;
-      jalanBeacon.position.y = 3.92 + Math.sin(elapsedTime * 2.4) * 0.1;
+      jalanBeacon.position.y = 6.45 + Math.sin(elapsedTime * 2.4) * 0.12;
+      portalCurtainMat.opacity = 0.19 + Math.sin(elapsedTime * 2.0) * 0.04;
     },
     dispose() {
       disposables.forEach((tex) => tex?.dispose?.());

@@ -1213,7 +1213,7 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
 
   // Pastikan seluruh grup Spot 3D tersembunyi saat berada di Rumah atau Peta Pulau
   spots.hideAll();
-  controls?.setNavigationMode(activeThemeId === 'gua-basement' ? 'basement' : 'house');
+  controls?.setThemeProfile(activeThemeId);
   controls?.setGarageColliderActive(
     activeStage === 'building' &&
       activeThemeId === DEFAULT_THEME_ID &&
@@ -1387,8 +1387,8 @@ function enterTerritory(territoryId) {
   spotRaycaster.clearHover();
   interiorRaycaster.clearHover();
   facilityRaycaster.clearHover();
-  // Sinkronkan mode navigasi kamera SEBELUM resetPosition agar tidak mewarisi koordinat gua-basement
-  controls.setNavigationMode(getActiveThemeId() === 'gua-basement' ? 'basement' : 'house');
+  // Sinkronkan profil navigasi & kolisi tema SEBELUM resetPosition agar batas dek 360° presisi
+  controls.setThemeProfile(getActiveThemeId());
   controls.resetPosition();
   syncHouseVisualsAndHUD();
   showToast(`Memasuki ${territory.emoji} ${territory.name} (${territory.direction})`, 'info');
@@ -2518,6 +2518,7 @@ const buildingRaycaster = setupRaycaster({
         return updated;
       },
       onVisitSlug: (slug) => navigateToHouseSlug(slug, { pushReturnHistory: true }),
+      onVisitDemoTheme: (themeId) => navigateToDemoTheme(themeId, { pushReturnHistory: true }),
       onOpenJelajah: openJelajahModal,
     });
   },
@@ -2718,6 +2719,7 @@ const facilityRaycaster = setupRaycaster({
       isPublicFacilityMode: true,
       featuredConfig,
       onVisitSlug: (slug) => navigateToHouseSlug(slug, { pushReturnHistory: true }),
+      onVisitDemoTheme: (themeId) => navigateToDemoTheme(themeId, { pushReturnHistory: true }),
       onOpenJelajah: openJelajahModal,
       onOpenNusantara: openNusantaraModal,
     });

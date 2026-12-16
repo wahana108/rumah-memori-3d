@@ -26,24 +26,26 @@ Dokumen ini mencatat tahapan pengembangan **Rumah Memori 3D** secara kronologis 
 - **v1.7c (`feat/v1.7c-unique-buildings-school` — Selesai):** 7 arsitektur landmark 3D low-poly unik di Peta 3D 4 Pulau (Sekolah, Balai Latihan Pendopo, Pasar Kanopi Bergaris, Cinema Marquee & Karpet Merah, Taman Lentera, Hanggar Arcade Neon, Bengkel Rolling Door & Rambu), template interior baru **`interior-kelas` (Ruang Kelas 3D)** lengkap dengan Papan Tulis, Meja Guru, bangku siswa, & Lemari Arsip Pin, serta konteks visual/label Sekolah (**Ruang Guru & Administrasi** + tiang bendera) dan Pasar (kanopi tenda) yang terisolasi bersih dari Rumah Standar.
 - **v1.8a (`feat/v1.8a-house-360-locker-personalization` — Selesai):** Ruang Loker Murid Sekolah (`interior-loker`) untuk semua user login terhubung ke `user_pins`, perombakan eksterior Rumah Standar tropis modern + Garasi Samping interaktif + pagar keliling 360° + eksplorasi belakang rumah, 6 corak dinding prosedural (`wall-textures.js`), cincin panorama horizon 360° (`horizon-ring.js`), Panel Mural URL anti-CORS, fix z-fighting Lantai 2 (lis eksterior berongga + transisi lantai aman), serta validasi `affectedKeys()` diff-safe pada `firestore.rules`.
 - **v1.8b (`feat/v1.8b-horizon-fix-outer-fence-house-models` — Selesai):** Dokumentasi Master Blueprint v2.0, fix cincin horizon di Mode Atas (`horizonRing.visible = false` + radius luas), pagar keliling ~1.65m + jalur jelajah luar pagar 360° (Mode Jalan) & 2 `treasureAnchors` luar pagar, personalisasi `fenceColor` & `fenceImageUrl` anti-CORS dengan fallback aman, arsitektur 2 lapis skalabel `themeId × houseModel` (`src/config/house-models.js`) dengan 3 sub-model daratan kontras (`tropis-modern`, `pendopo-nusantara`, `studio-bengkel`), serta penguncian skema skalabel terakhir pada `firestore.rules`.
+- **v1.8c (`feat/v1.8c-fullscale-public-facilities` — Selesai):** Wujud skala penuh 4 Fasilitas Publik Nusantara (`src/engine/facility-scenes.js`: `bali-sekolah`, `bali-pasar`, `bali-balai-latihan`, `sulawesi-bengkel`) dengan stage `'facility'`, 360° scenery & portal langit/jalan, routing pulang mulus dari interior Sekolah (`interior-kelas` & `interior-loker`), konfirmasi hapus universal, serta pembersihan sisa dekorasi Sekolah/Pasar dari Rumah Standar.
 
 ---
 
-## Fase v1.8c (Sekarang — Wujud Skala Penuh 4 Fasilitas Publik Nusantara)
-**Branch:** `feat/v1.8c-fullscale-public-facilities`
-**Fokus:** Pembangunan scene 3D prosedural modular skala penuh di sisi klien (`src/engine/facility-scenes.js`) untuk 4 fasilitas publik utama Nusantara (0 operasi Read/Write Firestore baru, tanpa mengubah `firestore.rules` maupun `src/config/rumah-store.js`), integrasi stage `'facility'`, alur pulang mulus dari interior Sekolah (`interior-kelas` & `interior-loker`), serta pembersihan sisa dekorasi Sekolah/Pasar dari Rumah Standar.
+## Fase v1.9a (Sekarang — Fix Portal Ujung Jalan Fasilitas, Sinergi 360° 4 Tema Rumah, & Ekspansi Tema `luar-angkasa`)
+**Branch:** `feat/v1.9a-themes-360-space-portal-fix`
+**Fokus:** Memperbaiki posisi Portal Ujung Jalan pada 4 fasilitas publik agar tepat di tengah badan jalan, meningkatkan sinergi pagar tematik & jelajah mengalir 360° pada 4 tema non-daratan (`perahu-laut`, `bawah-air`, `balon-angkasa`, `gua-basement`), serta menghadirkan tema lingkungan baru **`luar-angkasa` (🚀 Stasiun Luar Angkasa / Kubah Bulan)** + interior modular **`interior-orbit`** — murni di sisi klien tanpa mengubah `firestore.rules` dan 0 operasi Read/Write Firestore baru.
 
-1. **Mesin Scene Fasilitas Publik Skala Penuh (`src/engine/facility-scenes.js`):**
-   - **`bali-sekolah` — Gedung Sekolah:** Gedung memanjang 1 lantai bergaya Nusantara dengan koridor teras berpilar, atap pelana genteng, halaman upacara + tiang bendera Merah Putih berkibar lembut, pagar keliling 360°, serta objek interaktif langsung di Lantai 1 (Ruang Guru & Administrasi 3 tab + Admin edit, pintu Ruang Kelas 3D `interior-kelas`, pintu Ruang Loker Murid `interior-loker` Opsi B, & gerbang keluar ke Pulau Bali).
-   - **`bali-pasar` — Pasar Ekosistem:** Plaza pasar terbuka berpaving 360°, gerbang lengkung, deretan kios tenda bergaris hangat dengan meja pajangan & lampu gantung, serta objek interaktif Kios Utama (3 tab + Admin edit), Lapak Pin Pengunjung (tab `📌 Pin Saya`), Papan Jejak Pengunjung Pasar (tab `👣 Jejak Publik`), & gerbang keluar ke Pulau Bali.
-   - **`bali-balai-latihan` — Balai Latihan & Meditasi:** Taman asri berlatar horizon `sawah`, jalan setapak batu, kolam refleksi, pagar bambu/kayu rendah 360°, Pendopo kayu terbuka beratap limasan bertingkat + *mustaka* dengan 8 pilar & alas latihan, Meja Panduan Latihan (CCL + 3 tab + Admin edit), Sudut Catatan Pribadi, & gerbang keluar ke Pulau Bali.
-   - **`sulawesi-bengkel` — Bengkel & Garasi:** Bangunan bengkel industrial berlatar horizon `kota`, pintu gulung (*rolling door*), kanopi servis, kendaraan/motor low-poly & rak perkakas, tiang rambu lalu lintas, pagar bengkel keliling 360°, Meja Kerja / Papan Referensi Bengkel (CCL + 3 tab + Admin edit), Lemari Perkakas Pin, & gerbang keluar ke Pulau Sulawesi.
-2. **Integrasi Navigasi Stage `'facility'`, Routing Interior Sekolah, & Isolasi Atmosfer:**
-   - Dukungan stage `'facility'` dan query URL `?fasilitas=bali-sekolah|bali-pasar|bali-balai-latihan|sulawesi-bengkel` (kompatibel dengan tautan lama).
-   - Transisi mulus **Pulau ↔ Fasilitas Publik ↔ Interior Sekolah (`interior-kelas` / `interior-loker`)**, dengan alur pulang dari interior Sekolah (Pintu Keluar, tombol HUD `↩ Ke Sekolah`, & *auto-exit* saat logout) tepat ke koridor depan Gedung Sekolah skala penuh.
-   - Isolasi penuh langit, kabut, pencahayaan, `horizon-ring` (sembunyi di Mode Atas), kontrol HUD PC/HP, Mode Jalan 360° + kolisi aman, Mode Atas, Wide FOV `84°`, Smart Eco Mode, dan `treasureAnchors` modular.
-3. **Pembersihan Scene Rumah Standar (`src/engine/scene.js`):**
-   - Menghapus sisa dekorasi Sekolah (tiang bendera) dan Pasar (kanopi) dari Rumah Standar agar ketiga sub-model (`tropis-modern`, `pendopo-nusantara`, `studio-bengkel`) 100% bersih & terisolasi.
+1. **Fix Posisi Portal Ujung Jalan 4 Fasilitas Publik (`src/engine/facility-scenes.js`):**
+   - Memindahkan `jalan-portal` pada `bali-sekolah`, `bali-pasar`, `bali-balai-latihan`, dan `sulawesi-bengkel` agar berada tepat di tengah / melintang di atas badan jalan pada ujung jalan sebelum melengkung menghilang ke bukit, lengkap dengan gapura bercahaya, label `drawFittedSignText`, dan *hitbox* nyaman untuk HP & desktop.
+2. **Sinergi Pagar Tematik & Eksplorasi Mengalir 360° pada 4 Tema Rumah (`src/engine/themes.js`, `src/engine/controls.js`):**
+   - **`perahu-laut`:** Dek keliling 360° mengelilingi kabin (haluan → sisi kiri/kanan → buritan) berpagar rel kayu & tali kapal + batas kolisi aman + variasi `treasureAnchors`.
+   - **`bawah-air`:** Dek observasi keliling 360° di sekitar kapsul utama berpagar rel logam & panel kaca observasi + batas kolisi aman + variasi `treasureAnchors`.
+   - **`balon-angkasa`:** Dek/balkon langit keliling 360° berpagar keranjang & balustrade udara + batas kolisi aman + variasi `treasureAnchors`.
+   - **`gua-basement`:** Jalur jalan mengalir mengelilingi gua/ruang bawah tanah berpagar pembatas batu & tiang lentera gua + batas kolisi aman + variasi `treasureAnchors`.
+3. **Ekspansi Tema Baru `luar-angkasa` & Interior `interior-orbit` (0 ubah `firestore.rules`, 0 query DB baru):**
+   - Registrasi tema `'luar-angkasa'` (`🚀 Stasiun Luar Angkasa`, sub-model default `'kubah-bulan'`) pada klien (`house-models.js`, `rumah-store.js`, `themes.js`, `modal-tema.js`, `auth-bar.js`).
+   - Scene 3D permukaan bulan berkawah lembut, langit kosmos berbintang (`THREE.Points` statis/ringan) + siluet Bumi/planet, Kubah Observatorium & modul stasiun berpanel surya, pagar dek orbit keliling 360°, seluruh slot standar & 3+ `treasureAnchors`, serta isolasi atmosfer penuh.
+   - Template interior modular **`interior-orbit`** untuk Ruang Publik & Ruang Privat (`lantai2-publik` / `lantai2-privat`), lengkap dengan jendela panorama kosmos, Konsol Riset Kosmos, Loker Memori Orbit (`📌 Pin Pribadi Saya`), plafon *cutaway* Mode Atas, Wide FOV `84°`, & Pintu Airlock Keluar.
+   - Akses demo instan `?demoTema=luar-angkasa` + pintasan **🚀 Demo Stasiun Luar Angkasa** pada modal portal benda langit (`modal-langit.js`).
 
 ---
 
@@ -57,15 +59,15 @@ Dokumen ini mencatat tahapan pengembangan **Rumah Memori 3D** secara kronologis 
    - Aset komunitas bersama di 4 Pulau Nusantara (Sekolah, Pasar Ekosistem, Balai Latihan, Cinema/Arcade, Taman Lentera, Bengkel, dll.) yang tautannya dikurasi Admin tanpa mencampur data rumah pribadi user, tetap ramah kuota (1× baca/sesi + *lazy-load* jejak publik).
 
 ### Arsitektur Rumah 2 Lapis Skalabel (`Lingkungan × houseModel`)
-- **Lapis 1 — Tema Lingkungan (`themeId`):** Menentukan dunia sekitar, atmosfer langit/kabut, daratan/lautan/awan/gua, dan portal kontekstual (`standar`, `balon-angkasa`, `perahu-laut`, `gua-basement`, `bawah-air`, siap diperluas ke `luar-angkasa` dsb.).
-- **Lapis 2 — Sub-Model Bangunan (`houseModel`):** Menentukan wujud arsitektur bangunan di atas lingkungan tersebut (mis. `tropis-modern`, `pendopo-nusantara`, `studio-bengkel` pada `standar`).
+- **Lapis 1 — Tema Lingkungan (`themeId`):** Menentukan dunia sekitar, atmosfer langit/kabut, daratan/lautan/awan/gua/orbit, dan portal kontekstual (`standar`, `balon-angkasa`, `perahu-laut`, `gua-basement`, `bawah-air`, `luar-angkasa`).
+- **Lapis 2 — Sub-Model Bangunan (`houseModel`):** Menentukan wujud arsitektur bangunan di atas lingkungan tersebut (mis. `tropis-modern`, `pendopo-nusantara`, `studio-bengkel` pada `standar`; `kubah-bulan` pada `luar-angkasa`).
 - Keduanya divalidasi dengan pola slug aman `^[a-z0-9-]{2,32}$` di `firestore.rules` sehingga penambahan tema atau sub-model baru ke depan cukup dilakukan di kode klien (`src/config/house-models.js` & `src/engine/`) **tanpa perlu mengubah `firestore.rules` lagi**.
 
 ### Peta Tahapan Menuju v2.0
 1. **v1.8b (Selesai):** Master Blueprint v2.0, fix horizon Mode Atas, pagar tinggi + jelajah luar pagar 360° + personalisasi pagar anti-CORS, skema 2 lapis `themeId × houseModel` + 3 model daratan kontras, & penguncian skema skalabel `firestore.rules`.
-2. **v1.8c (Sekarang) — Wujud Skala Penuh Fasilitas Publik:** Perombakan skala penuh **Gedung Sekolah** (koridor kelas & loker langsung di Lantai 1), **Pasar Ekosistem** (plaza kios terbuka 360°), **Balai Latihan & Meditasi** (Pendopo + sawah 360°), dan **Bengkel & Garasi** (workshop + kota 360°).
-3. **v1.9a — Sinergi 360° Lintas Tema & Ekspansi Lingkungan Baru:** Sinergi pagar/dek keliling, jelajah 360°, & variasi sub-model pada 4 tema rumah lainnya (`perahu-laut`, `bawah-air`, `balon-angkasa`, `gua-basement`) + opsi tema lingkungan baru (seperti **Luar Angkasa / Stasiun Orbit**).
-4. **v1.9b — Siklus Waktu Dinamis & Audio Prosedural Opsional:** Siklus suasana **Siang / Sore / Malam berbintang** yang halus serta audio prosedural ultra-ringan Web Audio API (burung, jangkrik, langkah kaki, ombak — *mute* default/opsional, 0 file MP3 berat, patuh penuh pada Smart Eco Idle & tab tersembunyi).
+2. **v1.8c (Selesai):** Wujud skala penuh 4 Fasilitas Publik Nusantara (**Gedung Sekolah**, **Pasar Ekosistem**, **Balai Latihan & Meditasi**, dan **Bengkel & Garasi**), 360° scenery & portal, routing pulang interior Sekolah, & konfirmasi hapus universal.
+3. **v1.9a (Sekarang) — Fix Portal Ujung Jalan, Sinergi 360° Lintas Tema, & Tema Baru `luar-angkasa`:** Perbaikan posisi `jalan-portal` tepat di tengah jalan pada 4 fasilitas publik, sinergi pagar & jelajah mengalir 360° pada 4 tema rumah lainnya (`perahu-laut`, `bawah-air`, `balon-angkasa`, `gua-basement`), serta ekspansi tema **`luar-angkasa`** + interior **`interior-orbit`** tanpa mengubah `firestore.rules`.
+4. **v1.9b (Tahap Terakhir Menuju v2.0) — Siklus Waktu Dinamis & Audio Prosedural Opsional:** Siklus suasana **Siang / Sore / Malam berbintang** yang halus serta audio prosedural ultra-ringan Web Audio API (burung, jangkrik, langkah kaki, ombak — *mute* default/opsional, 0 file MP3 berat, patuh penuh pada Smart Eco Idle & tab tersembunyi).
 5. **v2.0 — Production Ready:** Audit performa menyeluruh PC/HP, pemolesan aksesibilitas & UX onboarding, dokumentasi rilis penuh, dan stabilisasi produksi berbiaya Rp 0.
 
 ---

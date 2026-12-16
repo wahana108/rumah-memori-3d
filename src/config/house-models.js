@@ -81,6 +81,16 @@ export const HOUSE_MODELS_BY_THEME = Object.freeze({
         'Stasiun kubah kaca transparan di dasar laut biru lengkap dengan dek observasi dan gelembung.',
     }),
   ]),
+  'luar-angkasa': Object.freeze([
+    Object.freeze({
+      id: 'kubah-bulan',
+      label: 'Kubah Observatorium Bulan',
+      shortLabel: 'Kubah Bulan',
+      emoji: '🛸',
+      description:
+        'Kubah observatorium & modul stasiun orbit berpanel surya dengan pagar dek keliling 360° di permukaan bulan.',
+    }),
+  ]),
 });
 
 /**

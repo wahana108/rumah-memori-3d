@@ -126,6 +126,7 @@ export function openModalLangit({
   featuredConfig = null,
   onSavePortal = null,
   onVisitSlug = () => {},
+  onVisitDemoTheme = null,
   onOpenJelajah = () => {},
   onOpenNusantara = null,
 }) {
@@ -257,6 +258,30 @@ export function openModalLangit({
         </div>
       </div>`;
 
+    const spaceDemoShortcutMarkup =
+      typeof onVisitDemoTheme === 'function'
+        ? `
+      <div class="rounded-2xl border border-indigo-400/35 bg-indigo-950/35 p-3">
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div class="min-w-0 space-y-0.5">
+            <div class="text-[11px] font-bold text-indigo-200">
+              🚀 Destinasi Orbit Instan (Tanpa Login)
+            </div>
+            <p class="text-[11px] leading-snug text-slate-300">
+              Cicipi tema baru Kubah Observatorium Bulan &amp; interior Stasiun Orbit.
+            </p>
+          </div>
+          <button
+            id="btn-langit-demo-space"
+            type="button"
+            class="shrink-0 cursor-pointer rounded-xl border border-indigo-400/50 bg-indigo-500/25 px-3.5 py-2 text-xs font-bold text-indigo-100 transition hover:bg-indigo-500/35 active:scale-95"
+          >
+            🚀 Demo Stasiun Luar Angkasa
+          </button>
+        </div>
+      </div>`
+        : '';
+
     const ownerFormMarkup = effectiveIsOwner
       ? `
       <section class="overflow-hidden rounded-2xl border border-slate-700/80 bg-slate-950/60">
@@ -354,6 +379,7 @@ export function openModalLangit({
           class="modal-landscape-body modal-scroll-body flex-1 min-h-0 space-y-3 overflow-y-auto overscroll-contain px-5 py-4${performance.now() < guardUntil ? ' pointer-events-none' : ''}"
         >
           ${destinationBlock}
+          ${spaceDemoShortcutMarkup}
           ${
             feedbackMsg
               ? `<p class="rounded-xl border px-3 py-2 text-xs ${feedbackClass}" role="status">${escapeHtml(feedbackMsg)}</p>`
@@ -408,6 +434,11 @@ export function openModalLangit({
     dialog.querySelector('#btn-langit-open-nusantara')?.addEventListener('click', () => {
       dialog.close();
       onOpenNusantara?.();
+    });
+
+    dialog.querySelector('#btn-langit-demo-space')?.addEventListener('click', () => {
+      dialog.close();
+      onVisitDemoTheme?.('luar-angkasa');
     });
 
     dialog.querySelector('#btn-langit-random-house')?.addEventListener('click', async () => {

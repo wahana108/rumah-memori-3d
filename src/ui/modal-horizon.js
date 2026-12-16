@@ -450,22 +450,30 @@ export function openModalHorizon({
             <div class="flex items-center justify-between gap-2">
               <span class="text-[11px] font-semibold text-slate-300">Eksplorasi Cepat Demo Tema Lain</span>
             </div>
-            <div class="grid grid-cols-2 gap-1.5">
+            <div class="grid grid-cols-3 gap-1.5">
               <button
                 type="button"
                 data-quick-demo-theme="gua-basement"
-                class="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-amber-400/35 bg-amber-500/10 px-2.5 py-2 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/20"
+                class="flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-amber-400/35 bg-amber-500/10 px-2 py-2 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/20"
               >
                 <span>🪨</span>
-                <span>Demo Gua</span>
+                <span class="truncate">Demo Gua</span>
               </button>
               <button
                 type="button"
                 data-quick-demo-theme="bawah-air"
-                class="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-teal-400/35 bg-teal-500/10 px-2.5 py-2 text-[11px] font-semibold text-teal-200 transition hover:bg-teal-500/20"
+                class="flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-teal-400/35 bg-teal-500/10 px-2 py-2 text-[11px] font-semibold text-teal-200 transition hover:bg-teal-500/20"
               >
                 <span>🫧</span>
-                <span>Demo Bawah Air</span>
+                <span class="truncate">Bawah Air</span>
+              </button>
+              <button
+                type="button"
+                data-quick-demo-theme="luar-angkasa"
+                class="flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-indigo-400/40 bg-indigo-500/15 px-2 py-2 text-[11px] font-semibold text-indigo-200 transition hover:bg-indigo-500/25"
+              >
+                <span>🚀</span>
+                <span class="truncate">Luar Angkasa</span>
               </button>
             </div>
           </div>`
@@ -710,12 +718,12 @@ export function openModalHorizon({
           return;
         }
         // Fallback ramah jika belum ada rumah publik lain: pilih acak salah satu demo tema khusus
-        const demoThemes = ['balon-angkasa', 'perahu-laut', 'gua-basement', 'bawah-air'];
+        const demoThemes = ['balon-angkasa', 'perahu-laut', 'gua-basement', 'bawah-air', 'luar-angkasa'];
         const chosen = demoThemes[Math.floor(Math.random() * demoThemes.length)];
         dialog.close();
         onVisitDemoTheme(chosen);
       } catch {
-        const demoThemes = ['balon-angkasa', 'perahu-laut', 'gua-basement', 'bawah-air'];
+        const demoThemes = ['balon-angkasa', 'perahu-laut', 'gua-basement', 'bawah-air', 'luar-angkasa'];
         const chosen = demoThemes[Math.floor(Math.random() * demoThemes.length)];
         dialog.close();
         onVisitDemoTheme(chosen);
@@ -821,13 +829,15 @@ export function openModalSpotTheme({
     'border-cyan-400/40',
     'border-emerald-400/40',
     'border-amber-400/40',
-    'border-teal-400/40'
+    'border-teal-400/40',
+    'border-indigo-400/40'
   );
   const borderByTheme = {
     'perahu-laut': 'border-cyan-400/40',
     'bawah-air': 'border-teal-400/40',
     'gua-basement': 'border-amber-400/40',
     'balon-angkasa': 'border-sky-400/40',
+    'luar-angkasa': 'border-indigo-400/40',
   };
   dialog.classList.add(borderByTheme[themeCfg.id] || 'border-sky-400/40');
 

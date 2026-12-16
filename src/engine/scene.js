@@ -3635,7 +3635,9 @@ export function createHouseScene(container) {
       modelGroup.visible = isStandardHome && modelId === resolvedModelId;
     }
     baseRoof.visible =
-      !hideHouse && (!isStandardHome || resolvedModelId === DEFAULT_STANDARD_HOUSE_MODEL);
+      !hideHouse &&
+      envTheme.id !== 'luar-angkasa' &&
+      (!isStandardHome || resolvedModelId === DEFAULT_STANDARD_HOUSE_MODEL);
     garageRoofTrim.visible = isStandardHome && resolvedModelId === DEFAULT_STANDARD_HOUSE_MODEL;
 
     gerbang.visible = !hideHouse;
@@ -3777,20 +3779,30 @@ export function createHouseScene(container) {
       oldMaps.forEach((tex) => tex.dispose());
     }
 
-    // Perbarui ID slot & label melayang 3 objek penyimpanan sesuai teritori aktif
+    // Perbarui ID slot & label melayang 3 objek penyimpanan sesuai teritori & tema aktif
+    const spaceSlotLabels =
+      envTheme.id === 'luar-angkasa' && territory.id === 'rumah'
+        ? {
+            'rak-utama': { label: 'Rak Arsip Orbit', shortLabel: 'Rak Utama Orbit', accent: '#38bdf8' },
+            'meja-kerja': { label: 'Meja Kontrol Stasiun', shortLabel: 'Meja Kontrol', accent: '#818cf8' },
+            'papan-taman': { label: 'Papan Log Stasiun', shortLabel: 'Log Stasiun', accent: '#34d399' },
+          }
+        : null;
+
     for (const [baseKey, group] of Object.entries(slotGroupsByBaseKey)) {
       const slotCfg = territory.slots[baseKey];
       if (!slotCfg) continue;
 
+      const customSpace = spaceSlotLabels?.[baseKey] || null;
       group.userData.interactiveId = slotCfg.id;
-      group.userData.label = slotCfg.label;
+      group.userData.label = customSpace?.label || slotCfg.label;
 
       const sprite = group.userData.labelSprite;
       if (sprite?.material) {
         const prevSpriteMap = sprite.material.map;
         sprite.material.map = createFloatingLabelTexture(
-          slotCfg.shortLabel || slotCfg.label,
-          territory.accentHex || group.userData.labelAccent
+          customSpace?.shortLabel || slotCfg.shortLabel || slotCfg.label,
+          customSpace?.accent || territory.accentHex || group.userData.labelAccent
         );
         sprite.material.needsUpdate = true;
         prevSpriteMap?.dispose();

@@ -20,33 +20,105 @@ const MAX_DRONE_FOV = 76; // Batas nyaman untuk Mode Pandangan Atas
 const DEFAULT_FOV = 60;
 const FOV_STEP = 8; // 60 -> 68 -> 76 -> 84 (3 ketukan pas ke Wide FOV 84°)
 
-const WALL_COLLIDERS = [
-  // Pagar keliling 4 sisi (kamera tidak menembus pagar, tetapi leluasa keluar-masuk lewat bukaan gerbang depan x: -1.85..1.85
-  // lalu mengitari jalur luar pagar 360° dalam Mode Jalan biasa)
+// Kolisi dinding utama kabin/rumah (4 sisi dengan bukaan pintu depan lebar x: -1.35..1.35)
+// Dipakai bersama oleh tema `standar`, `perahu-laut`, `bawah-air`, `balon-angkasa`, dan `luar-angkasa`
+// agar pengguna dapat berjalan mengalir 360° mengelilingi bangunan tanpa menembus dinding.
+const HOUSE_CABIN_COLLIDERS = Object.freeze([
+  // Dinding depan kiri & kanan (bukaan pintu lebar x: -1.35..1.35)
+  { minX: -6.45, maxX: -1.35, minZ: -0.55, maxZ: 0.55 },
+  { minX: 1.35, maxX: 6.45, minZ: -0.55, maxZ: 0.55 },
+  // Dinding samping & belakang bangunan
+  { minX: -6.55, maxX: -5.45, minZ: -9.85, maxZ: 0.55 },
+  { minX: 5.45, maxX: 6.55, minZ: -9.85, maxZ: 0.55 },
+  { minX: -6.45, maxX: 6.45, minZ: -9.95, maxZ: -8.95 },
+]);
+
+// Kolisi pagar keliling 4 sisi khusus tema `standar` (gerbang terbuka x: -1.85..1.85 untuk jelajah luar pagar 360°)
+const STANDARD_FENCE_COLLIDERS = Object.freeze([
   { minX: -14.75, maxX: -1.85, minZ: 9.0, maxZ: 10.0 },
   { minX: 1.85, maxX: 14.75, minZ: 9.0, maxZ: 10.0 },
   { minX: -14.75, maxX: -13.65, minZ: -17.35, maxZ: 10.0 },
   { minX: 13.65, maxX: 14.75, minZ: -17.35, maxZ: 10.0 },
   { minX: -14.75, maxX: 14.75, minZ: -17.35, maxZ: -16.25 },
-  // Dinding depan rumah kiri & kanan (bukaan pintu lebar x: -1.35..1.35)
-  { minX: -6.45, maxX: -1.35, minZ: -0.55, maxZ: 0.55 },
-  { minX: 1.35, maxX: 6.45, minZ: -0.55, maxZ: 0.55 },
-  // Dinding samping & belakang rumah (memungkinkan jalan 360° memutari rumah tanpa menembus tembok)
-  { minX: -6.55, maxX: -5.45, minZ: -9.85, maxZ: 0.55 },
-  { minX: 5.45, maxX: 6.55, minZ: -9.85, maxZ: 0.55 },
-  { minX: -6.45, maxX: 6.45, minZ: -9.95, maxZ: -8.95 },
-];
+]);
+
+const WALL_COLLIDERS = [...STANDARD_FENCE_COLLIDERS, ...HOUSE_CABIN_COLLIDERS];
 
 // Kolisi garasi samping (hanya aktif saat garasi Rumah Standar tampil, menyisakan koridor luas x: 10.6..13.4)
 const GARAGE_COLLIDER = { minX: 5.8, maxX: 10.65, minZ: -7.15, maxZ: -0.8 };
 
-function isBlocked(x, z, includeGarage = false) {
-  for (const box of WALL_COLLIDERS) {
+// Profil batas gerak & kolisi 360° per tema lingkungan (Fase v1.9a)
+const THEME_NAVIGATION_PROFILES = Object.freeze({
+  standar: Object.freeze({
+    walkBounds: WORLD_CONFIG.bounds,
+    colliders: WALL_COLLIDERS,
+    allowGarage: true,
+    isAlwaysIndoor: false,
+  }),
+  'perahu-laut': Object.freeze({
+    // Dek perahu 22.6m × 29.2m (x: -11.3..11.3, z: -14.4..14.8) — keliling 360° haluan -> kiri/kanan -> buritan
+    walkBounds: Object.freeze({ minX: -10.2, maxX: 10.2, minZ: -13.3, maxZ: 13.6 }),
+    colliders: Object.freeze([
+      ...HOUSE_CABIN_COLLIDERS,
+      // Pangkal tiang layar di sudut buritan kanan
+      { minX: 7.75, maxX: 9.45, minZ: -13.25, maxZ: -11.55 },
+    ]),
+    allowGarage: false,
+    isAlwaysIndoor: false,
+  }),
+  'bawah-air': Object.freeze({
+    // Dek observasi bawah air 23.4m × 29.6m dengan pagar kaca 360°
+    walkBounds: Object.freeze({ minX: -10.5, maxX: 10.5, minZ: -13.5, maxZ: 13.8 }),
+    colliders: HOUSE_CABIN_COLLIDERS,
+    allowGarage: false,
+    isAlwaysIndoor: false,
+  }),
+  'balon-angkasa': Object.freeze({
+    // Dek/balkon langit 23.6m × 29.6m dengan pagar keranjang & balustrade udara 360°
+    walkBounds: Object.freeze({ minX: -10.5, maxX: 10.5, minZ: -13.5, maxZ: 13.8 }),
+    colliders: HOUSE_CABIN_COLLIDERS,
+    allowGarage: false,
+    isAlwaysIndoor: false,
+  }),
+  'gua-basement': Object.freeze({
+    // Aula & jalur lingkar gua bawah tanah 360° mengelilingi dinding kamar arsip
+    walkBounds: Object.freeze({ minX: -10.3, maxX: 10.3, minZ: -14.8, maxZ: 13.6 }),
+    colliders: Object.freeze([
+      // Blok dinding batu kamar kiri & kanan lorong tengah (menyisakan lorong tengah + jalur lingkar kiri/kanan/belakang)
+      { minX: -6.5, maxX: -4.45, minZ: -8.0, maxZ: 7.8 },
+      { minX: 4.45, maxX: 6.5, minZ: -8.0, maxZ: 7.8 },
+      // Pangkal tangga batu naik keluar di area depan kiri
+      { minX: -4.35, maxX: -1.95, minZ: 10.85, maxZ: 13.75 },
+    ]),
+    allowGarage: false,
+    isAlwaysIndoor: true,
+  }),
+  'luar-angkasa': Object.freeze({
+    // Landasan orbit & dek keliling 360° Kubah Observatorium Bulan
+    walkBounds: Object.freeze({ minX: -10.5, maxX: 10.5, minZ: -13.4, maxZ: 13.8 }),
+    colliders: HOUSE_CABIN_COLLIDERS,
+    allowGarage: false,
+    isAlwaysIndoor: false,
+  }),
+});
+
+function isBlockedByBoxes(x, z, boxes) {
+  if (!Array.isArray(boxes) || boxes.length === 0) return false;
+  for (const box of boxes) {
     if (x > box.minX && x < box.maxX && z > box.minZ && z < box.maxZ) {
       return true;
     }
   }
+  return false;
+}
+
+function isBlocked(x, z, includeGarage = false, themeProfileId = 'standar') {
+  const profile = THEME_NAVIGATION_PROFILES[themeProfileId] || THEME_NAVIGATION_PROFILES.standar;
+  if (isBlockedByBoxes(x, z, profile.colliders)) {
+    return true;
+  }
   if (
+    profile.allowGarage &&
     includeGarage &&
     x > GARAGE_COLLIDER.minX &&
     x < GARAGE_COLLIDER.maxX &&
@@ -99,6 +171,7 @@ export function setupControls({
   const keys = new Set();
   let viewMode = 'walk'; // 'walk' | 'drone'
   let navigationMode = 'house'; // 'house' | 'basement'
+  let activeThemeProfile = 'standar';
   let garageColliderActive = true;
   let floorLevel = 1; // 1 | 2 (Lantai 1 atau Lantai 2 / Loteng)
   let customZoneConfig = null; // Konfigurasi batas & pose kamera khusus Spot Persinggahan
@@ -194,9 +267,13 @@ export function setupControls({
 
   function getActiveWalkBounds() {
     if (customZoneConfig?.walkBounds) return customZoneConfig.walkBounds;
-    if (navigationMode === 'basement') return WORLD_CONFIG.basementBounds;
+    if (navigationMode === 'basement' || activeThemeProfile === 'gua-basement') {
+      return THEME_NAVIGATION_PROFILES['gua-basement'].walkBounds;
+    }
     if (floorLevel === 2) return WORLD_CONFIG.floor2Bounds;
-    return WORLD_CONFIG.bounds;
+    const profile =
+      THEME_NAVIGATION_PROFILES[activeThemeProfile] || THEME_NAVIGATION_PROFILES.standar;
+    return profile.walkBounds;
   }
 
   function getActiveDroneBounds() {
@@ -235,17 +312,12 @@ export function setupControls({
 
   function isWalkPointBlocked(x, z) {
     if (customZoneConfig) {
-      const colliders = customZoneConfig.colliders;
-      if (!Array.isArray(colliders) || colliders.length === 0) return false;
-      for (const box of colliders) {
-        if (x > box.minX && x < box.maxX && z > box.minZ && z < box.maxZ) {
-          return true;
-        }
-      }
-      return false;
+      return isBlockedByBoxes(x, z, customZoneConfig.colliders);
     }
-    if (navigationMode === 'basement' || floorLevel === 2) return false;
-    return isBlocked(x, z, garageColliderActive);
+    if (floorLevel === 2) return false;
+    const profileId =
+      navigationMode === 'basement' ? 'gua-basement' : activeThemeProfile;
+    return isBlocked(x, z, garageColliderActive, profileId);
   }
 
   function trySetWalkPosition(nextX, nextZ) {
@@ -511,9 +583,39 @@ export function setupControls({
     const normalized = nextNavMode === 'basement' ? 'basement' : 'house';
     if (normalized === navigationMode) return;
     navigationMode = normalized;
+    if (navigationMode === 'basement') {
+      activeThemeProfile = 'gua-basement';
+      if (floorLevel !== 1) {
+        floorLevel = 1;
+        onFloorChange(1);
+      }
+    } else if (activeThemeProfile === 'gua-basement') {
+      activeThemeProfile = 'standar';
+    }
+  }
+
+  function setThemeProfile(themeId = 'standar') {
+    const clean = String(themeId || 'standar').trim().toLowerCase();
+    const resolved = THEME_NAVIGATION_PROFILES[clean] ? clean : 'standar';
+    activeThemeProfile = resolved;
+    navigationMode = resolved === 'gua-basement' ? 'basement' : 'house';
+
     if (navigationMode === 'basement' && floorLevel !== 1) {
       floorLevel = 1;
       onFloorChange(1);
+    }
+
+    // Pastikan posisi kamera Mode Jalan segera aman di dalam batas dek & bebas kolisi saat berganti tema
+    if (viewMode === 'walk' && !customZoneConfig) {
+      const safeClamped = clampToBounds(camera.position.x, camera.position.z, getActiveWalkBounds());
+      if (isWalkPointBlocked(safeClamped.x, safeClamped.z)) {
+        const startPose = getStartPose();
+        camera.position.set(startPose.position.x, getCurrentEyeHeight(), startPose.position.z);
+        savedWalkPose.position.copy(camera.position);
+      } else {
+        camera.position.set(safeClamped.x, getCurrentEyeHeight(), safeClamped.z);
+      }
+      onUpdatePlayerPosition(camera.position.x, camera.position.z, false, getCurrentFloorBaseY());
     }
   }
 
@@ -803,6 +905,7 @@ export function setupControls({
     goToFloor,
     getFloorLevel,
     setNavigationMode,
+    setThemeProfile,
     setGarageColliderActive,
     setZoneConfig,
     setPose,
