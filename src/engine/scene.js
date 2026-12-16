@@ -332,6 +332,8 @@ function registerInteractiveGroup(
         child.userData.baseEmissiveIntensity = child.material.emissiveIntensity ?? 0;
         group.userData.highlightMeshes.push(child);
       }
+    } else if (child.isSprite) {
+      child.userData.interactiveGroup = group;
     }
   });
 
@@ -1361,125 +1363,197 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
   house.add(lantai2PrivatDoor);
   interactiveObjects.push(lantai2PrivatDoor);
 
-  // Penanda Panah Atas (Lantai 1 -> Lantai 2) di dalam ruangan sisi kiri depan
-  const upArrowGroup = new THREE.Group();
-  upArrowGroup.position.set(-4.2, 0.05, -2.2);
+  // Helper pembangun Tabung Teleportasi Vertikal low-poly ringan (Fase v1.9b):
+  // cincin alas berpendar, silinder cahaya vertikal semi-transparan, cincin pulsa bergerak,
+  // simbol panah naik (⬆) / turun (⬇) familiar di pusat, & label `drawFittedSignText`.
+  function buildVerticalTeleportTube({
+    direction = 'up',
+    position,
+    id,
+    labelText,
+    interactiveLabel,
+    primaryHex = 0x34d399,
+    ringHex = 0xfbbf24,
+    labelAccent = '#34d399',
+    phase = 0.9,
+  }) {
+    const isUp = direction === 'up';
+    const tubeGroup = new THREE.Group();
+    tubeGroup.position.copy(position);
 
-  const upBase = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.62, 0.78, 0.24, 8),
-    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65 })
-  );
-  upBase.position.y = 0.12;
-  upArrowGroup.add(upBase);
+    // 1. Pedestal alas ramping & cincin alas berpendar
+    const baseMat = new THREE.MeshStandardMaterial({
+      color: 0x1e293b,
+      roughness: 0.52,
+      metalness: 0.42,
+    });
+    const basePad = new THREE.Mesh(new THREE.CylinderGeometry(0.74, 0.86, 0.16, 16), baseMat);
+    basePad.position.y = 0.08;
+    tubeGroup.add(basePad);
 
-  const upRing = new THREE.Mesh(
-    new THREE.TorusGeometry(0.55, 0.07, 8, 20),
-    new THREE.MeshStandardMaterial({
-      color: 0x38bdf8,
-      emissive: 0x0ea5e9,
-      emissiveIntensity: 0.85,
+    const ringMat = new THREE.MeshStandardMaterial({
+      color: ringHex,
+      emissive: ringHex,
+      emissiveIntensity: 0.88,
       roughness: 0.2,
-    })
-  );
-  upRing.rotation.x = Math.PI / 2;
-  upRing.position.y = 0.26;
-  upArrowGroup.add(upRing);
+    });
+    const bottomRing = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.06, 8, 24), ringMat);
+    bottomRing.rotation.x = Math.PI / 2;
+    bottomRing.position.y = 0.18;
+    tubeGroup.add(bottomRing);
 
-  const upCone = new THREE.Mesh(
-    new THREE.ConeGeometry(0.36, 0.72, 6),
-    new THREE.MeshStandardMaterial({
-      color: 0x34d399,
-      emissive: 0x10b981,
+    const topRingMat = ringMat.clone();
+    const topRing = new THREE.Mesh(new THREE.TorusGeometry(0.64, 0.05, 8, 24), topRingMat);
+    topRing.rotation.x = Math.PI / 2;
+    topRing.position.y = 2.54;
+    tubeGroup.add(topRing);
+
+    // 3 Tiang tipis penyangga visual tabung (tetap sangat terbuka dan lega dilihat)
+    const strutMat = new THREE.MeshStandardMaterial({
+      color: 0x64748b,
+      roughness: 0.45,
+      metalness: 0.45,
+    });
+    for (let i = 0; i < 3; i += 1) {
+      const a = (i / 3) * Math.PI * 2 + Math.PI / 6;
+      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 2.36, 6), strutMat);
+      strut.position.set(Math.cos(a) * 0.68, 1.36, Math.sin(a) * 0.68);
+      tubeGroup.add(strut);
+    }
+
+    // 2. Silinder cahaya vertikal semi-transparan (hitbox sentuh nyaman HP/desktop, tidak menghalangi ruangan)
+    const shellMat = new THREE.MeshStandardMaterial({
+      color: primaryHex,
+      emissive: primaryHex,
+      emissiveIntensity: 0.48,
+      transparent: true,
+      opacity: 0.17,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      roughness: 0.15,
+    });
+    const outerTube = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.62, 0.62, 2.36, 16, 1, true),
+      shellMat
+    );
+    outerTube.position.y = 1.36;
+    tubeGroup.add(outerTube);
+
+    const coreBeamMat = new THREE.MeshStandardMaterial({
+      color: ringHex,
+      emissive: primaryHex,
+      emissiveIntensity: 0.62,
+      transparent: true,
+      opacity: 0.09,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      roughness: 0.15,
+    });
+    const coreBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.36, 0.36, 2.28, 12, 1, true),
+      coreBeamMat
+    );
+    coreBeam.position.y = 1.36;
+    tubeGroup.add(coreBeam);
+
+    // Cincin pulsa energi tipis yang bergerak vertikal di dalam tabung
+    const pulseRingMat = new THREE.MeshStandardMaterial({
+      color: primaryHex,
+      emissive: primaryHex,
+      emissiveIntensity: 0.92,
+      transparent: true,
+      opacity: 0.72,
+      roughness: 0.2,
+    });
+    const pulseRing = new THREE.Mesh(new THREE.TorusGeometry(0.54, 0.028, 6, 20), pulseRingMat);
+    pulseRing.rotation.x = Math.PI / 2;
+    pulseRing.position.y = 1.35;
+    tubeGroup.add(pulseRing);
+
+    // 3. Simbol Panah Naik (⬆) / Turun (⬇) familiar di pusat tabung
+    const arrowPivot = new THREE.Group();
+    arrowPivot.position.y = 1.34;
+
+    const arrowMat = new THREE.MeshStandardMaterial({
+      color: primaryHex,
+      emissive: primaryHex,
       emissiveIntensity: 0.95,
       roughness: 0.2,
-    })
-  );
-  upCone.position.y = 1.28;
-  upArrowGroup.add(upCone);
+    });
+    const arrowCone = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.56, 6), arrowMat);
+    const arrowStemMat = new THREE.MeshStandardMaterial({
+      color: ringHex,
+      emissive: primaryHex,
+      emissiveIntensity: 0.78,
+      roughness: 0.22,
+    });
+    const arrowStem = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.44, 6), arrowStemMat);
 
-  const upStem = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.14, 0.14, 0.52, 6),
-    new THREE.MeshStandardMaterial({
-      color: 0x6ee7b7,
-      emissive: 0x10b981,
-      emissiveIntensity: 0.75,
-      roughness: 0.25,
-    })
-  );
-  upStem.position.y = 0.74;
-  upArrowGroup.add(upStem);
+    if (isUp) {
+      arrowCone.position.y = 0.24;
+      arrowStem.position.y = -0.22;
+    } else {
+      arrowCone.rotation.x = Math.PI;
+      arrowCone.position.y = -0.24;
+      arrowStem.position.y = 0.22;
+    }
+    arrowPivot.add(arrowCone);
+    arrowPivot.add(arrowStem);
+    tubeGroup.add(arrowPivot);
 
-  const upLabel = createFloatingLabel('⬆️ Naik ke Lantai 2', '#34d399');
-  upLabel.position.set(0, 2.25, 0);
-  upLabel.userData.baseY = 2.25;
-  upLabel.userData.phase = 0.9;
-  upArrowGroup.add(upLabel);
-  floatingSprites.push(upLabel);
+    // 4. Label melayang `drawFittedSignText`
+    const labelSprite = createFloatingLabel(labelText, labelAccent);
+    labelSprite.position.set(0, 2.94, 0);
+    labelSprite.userData.baseY = 2.94;
+    labelSprite.userData.phase = phase;
+    tubeGroup.add(labelSprite);
+    floatingSprites.push(labelSprite);
 
-  const naikLantai2Portal = registerInteractiveGroup(upArrowGroup, {
+    const portal = registerInteractiveGroup(tubeGroup, {
+      id,
+      type: 'vertical',
+      label: interactiveLabel,
+      highlightColor: primaryHex,
+      isInterior: true,
+    });
+    portal.userData.direction = direction;
+    portal.userData.arrowPivot = arrowPivot;
+    portal.userData.pulseRing = pulseRing;
+    portal.userData.labelSprite = labelSprite;
+    portal.userData.tubeMaterials = {
+      ringMats: [ringMat, topRingMat, arrowStemMat],
+      primaryMats: [shellMat, coreBeamMat, pulseRingMat, arrowMat],
+    };
+    return portal;
+  }
+
+  // Tabung Teleportasi Vertikal Naik (Lantai 1 -> Lantai 2) di sisi kiri depan ruang utama
+  const naikLantai2Portal = buildVerticalTeleportTube({
+    direction: 'up',
+    position: new THREE.Vector3(-4.2, 0.05, -2.2),
     id: 'naik-lantai2',
-    type: 'vertical',
-    label: '⬆️ Naik ke Lantai 2 (Loteng)',
-    highlightColor: 0x10b981,
-    isInterior: true,
+    labelText: '⬆️ Teleport Lantai 2',
+    interactiveLabel: '⬆️ Tabung Teleportasi ke Lantai 2 (Loteng)',
+    primaryHex: 0x34d399,
+    ringHex: 0xfbbf24,
+    labelAccent: '#34d399',
+    phase: 0.9,
   });
-  naikLantai2Portal.userData.arrowHead = upCone;
-  naikLantai2Portal.userData.labelSprite = upLabel;
   house.add(naikLantai2Portal);
   interactiveObjects.push(naikLantai2Portal);
 
-  // Penanda Panah Turun (Lantai 2 -> Lantai 1) di ruang loteng depan tengah
-  const downArrowGroup = new THREE.Group();
-  downArrowGroup.position.set(0, 4.2, -1.4);
-
-  const downBase = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.58, 0.74, 0.2, 8),
-    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65 })
-  );
-  downBase.position.y = 0.1;
-  downArrowGroup.add(downBase);
-
-  const downCone = new THREE.Mesh(
-    new THREE.ConeGeometry(0.34, 0.68, 6),
-    new THREE.MeshStandardMaterial({
-      color: 0x38bdf8,
-      emissive: 0x0284c7,
-      emissiveIntensity: 0.95,
-      roughness: 0.2,
-    })
-  );
-  downCone.rotation.x = Math.PI;
-  downCone.position.y = 0.82;
-  downArrowGroup.add(downCone);
-
-  const downStem = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.13, 0.13, 0.46, 6),
-    new THREE.MeshStandardMaterial({
-      color: 0x7dd3fc,
-      emissive: 0x0ea5e9,
-      emissiveIntensity: 0.75,
-      roughness: 0.25,
-    })
-  );
-  downStem.position.y = 1.32;
-  downArrowGroup.add(downStem);
-
-  const downLabel = createFloatingLabel('⬇️ Turun ke Lantai 1', '#38bdf8');
-  downLabel.position.set(0, 2.2, 0);
-  downLabel.userData.baseY = 2.2;
-  downLabel.userData.phase = 2.4;
-  downArrowGroup.add(downLabel);
-  floatingSprites.push(downLabel);
-
-  const turunLantai1Portal = registerInteractiveGroup(downArrowGroup, {
+  // Tabung Teleportasi Vertikal Turun (Lantai 2 -> Lantai 1) di ruang loteng depan tengah
+  const turunLantai1Portal = buildVerticalTeleportTube({
+    direction: 'down',
+    position: new THREE.Vector3(0, 4.2, -1.4),
     id: 'turun-lantai1',
-    type: 'vertical',
-    label: '⬇️ Turun ke Lantai 1',
-    highlightColor: 0x38bdf8,
-    isInterior: true,
+    labelText: '⬇️ Teleport Lantai 1',
+    interactiveLabel: '⬇️ Tabung Teleportasi ke Lantai 1',
+    primaryHex: 0x34d399,
+    ringHex: 0xfbbf24,
+    labelAccent: '#34d399',
+    phase: 2.4,
   });
-  turunLantai1Portal.userData.arrowHead = downCone;
-  turunLantai1Portal.userData.labelSprite = downLabel;
   house.add(turunLantai1Portal);
   interactiveObjects.push(turunLantai1Portal);
 
@@ -3087,15 +3161,25 @@ export function createHouseScene(container) {
       }
     }
 
-    // Animasi Panah Vertikal Lantai 1 <-> Lantai 2
+    // Animasi Tabung Teleportasi Vertikal Lantai 1 <-> Lantai 2 (patuh Smart Eco Mode)
     if (house.visible) {
-      if (naikLantai2Portal.userData.arrowHead) {
-        naikLantai2Portal.userData.arrowHead.position.y = 1.28 + Math.sin(elapsedTime * 3.0) * 0.08;
-        naikLantai2Portal.userData.arrowHead.rotation.y = elapsedTime * 1.5;
+      const upPhase = (elapsedTime * 0.55) % 1;
+      if (naikLantai2Portal.userData.arrowPivot) {
+        naikLantai2Portal.userData.arrowPivot.position.y = 1.34 + Math.sin(elapsedTime * 2.8) * 0.1;
+        naikLantai2Portal.userData.arrowPivot.rotation.y = elapsedTime * 1.2;
       }
-      if (turunLantai1Portal.userData.arrowHead) {
-        turunLantai1Portal.userData.arrowHead.position.y = 0.82 - Math.sin(elapsedTime * 3.0) * 0.08;
-        turunLantai1Portal.userData.arrowHead.rotation.y = -elapsedTime * 1.5;
+      if (naikLantai2Portal.userData.pulseRing) {
+        naikLantai2Portal.userData.pulseRing.position.y = 0.34 + upPhase * 2.08;
+        naikLantai2Portal.userData.pulseRing.material.opacity = Math.sin(upPhase * Math.PI) * 0.78;
+      }
+      if (turunLantai1Portal.userData.arrowPivot) {
+        turunLantai1Portal.userData.arrowPivot.position.y = 1.34 - Math.sin(elapsedTime * 2.8) * 0.1;
+        turunLantai1Portal.userData.arrowPivot.rotation.y = -elapsedTime * 1.2;
+      }
+      if (turunLantai1Portal.userData.pulseRing) {
+        const downPhase = (elapsedTime * 0.55 + 0.5) % 1;
+        turunLantai1Portal.userData.pulseRing.position.y = 2.42 - downPhase * 2.08;
+        turunLantai1Portal.userData.pulseRing.material.opacity = Math.sin(downPhase * Math.PI) * 0.78;
       }
     }
 
@@ -3645,24 +3729,71 @@ export function createHouseScene(container) {
     mejaKerja.visible = !hideHouse;
     papanTaman.visible = !hideHouse;
     returnPortal.visible = isSpecialEnv && !hideHouse;
+    // Distribusi portal kembali di `luar-angkasa` agar tidak menumpuk di depan pintu masuk
+    if (envTheme.id === 'luar-angkasa') {
+      returnPortal.position.set(-8.8, 0, 3.6);
+      returnPortal.rotation.y = Math.PI / 2;
+    } else {
+      returnPortal.position.set(4.1, 0, 5.6);
+      returnPortal.rotation.y = -0.42;
+    }
     themeEnvironments.setActiveTheme(envTheme.id);
 
-    // Perbarui label panah naik ke Lantai 2 sesuai konteks wilayah (Sekolah -> Ruang Kelas)
-    if (naikLantai2Portal?.userData?.labelSprite?.material) {
-      const upText =
-        territory.id === 'sekolah' ? '⬆️ Naik ke Ruang Kelas (Lt. 2)' : '⬆️ Naik ke Lantai 2';
-      naikLantai2Portal.userData.label =
-        territory.id === 'sekolah'
-          ? '⬆️ Naik ke Ruang Kelas (Lantai 2)'
-          : '⬆️ Naik ke Lantai 2 (Loteng)';
-      const prevUpMap = naikLantai2Portal.userData.labelSprite.material.map;
-      naikLantai2Portal.userData.labelSprite.material.map = createFloatingLabelTexture(
-        upText,
-        territory.id === 'sekolah' ? '#38bdf8' : '#34d399'
-      );
-      naikLantai2Portal.userData.labelSprite.material.needsUpdate = true;
-      prevUpMap?.dispose();
-    }
+    // Warna aksen Tabung Teleportasi Vertikal adaptif mengikuti tema rumah aktif
+    const tubePaletteByTheme = {
+      standar: { primaryHex: 0x34d399, ringHex: 0xfbbf24, labelHex: '#34d399' },
+      'luar-angkasa': { primaryHex: 0x38bdf8, ringHex: 0x67e8f9, labelHex: '#38bdf8' },
+      'bawah-air': { primaryHex: 0x22d3ee, ringHex: 0x67e8f9, labelHex: '#22d3ee' },
+      'perahu-laut': { primaryHex: 0xf59e0b, ringHex: 0xfde68a, labelHex: '#fbbf24' },
+      'balon-angkasa': { primaryHex: 0xf59e0b, ringHex: 0xfde68a, labelHex: '#fbbf24' },
+      'gua-basement': { primaryHex: 0xf59e0b, ringHex: 0xfde68a, labelHex: '#fbbf24' },
+    };
+    const activeTubePalette =
+      tubePaletteByTheme[envTheme.id] || tubePaletteByTheme.standar;
+
+    const applyTubePalette = (tubePortal, labelText, interactiveLabel) => {
+      if (!tubePortal?.userData) return;
+      tubePortal.userData.highlightColor = activeTubePalette.primaryHex;
+      tubePortal.userData.label = interactiveLabel;
+      const mats = tubePortal.userData.tubeMaterials;
+      if (mats) {
+        mats.primaryMats.forEach((m) => {
+          m.color.setHex(activeTubePalette.primaryHex);
+          m.emissive.setHex(activeTubePalette.primaryHex);
+        });
+        mats.ringMats.forEach((m) => {
+          m.color.setHex(activeTubePalette.ringHex);
+          m.emissive.setHex(activeTubePalette.ringHex);
+        });
+      }
+      tubePortal.userData.highlightMeshes?.forEach((mesh) => {
+        if (mesh.material?.emissive) {
+          mesh.userData.baseEmissive = mesh.material.emissive.clone();
+        }
+      });
+      if (tubePortal.userData.labelSprite?.material) {
+        const prevMap = tubePortal.userData.labelSprite.material.map;
+        tubePortal.userData.labelSprite.material.map = createFloatingLabelTexture(
+          labelText,
+          territory.id === 'sekolah' ? '#38bdf8' : activeTubePalette.labelHex
+        );
+        tubePortal.userData.labelSprite.material.needsUpdate = true;
+        prevMap?.dispose();
+      }
+    };
+
+    applyTubePalette(
+      naikLantai2Portal,
+      territory.id === 'sekolah' ? '⬆️ Teleport Ruang Kelas (Lt. 2)' : '⬆️ Teleport Lantai 2',
+      territory.id === 'sekolah'
+        ? '⬆️ Tabung Teleportasi ke Ruang Kelas (Lantai 2)'
+        : '⬆️ Tabung Teleportasi ke Lantai 2 (Loteng)'
+    );
+    applyTubePalette(
+      turunLantai1Portal,
+      '⬇️ Teleport Lantai 1',
+      '⬇️ Tabung Teleportasi ke Lantai 1'
+    );
 
     // Portal benda langit disembunyikan di dalam gua tertutup / tabung bawah air agar atmosfer utuh
     const showCelestials = envTheme.id !== 'gua-basement' && envTheme.id !== 'bawah-air';

@@ -30,6 +30,25 @@ export const FULLSCALE_FACILITY_IDS = Object.freeze([
   'sulawesi-bengkel',
 ]);
 
+/**
+ * Menghasilkan 5 kotak kolisi rapi untuk pagar keliling 4 sisi dengan bukaan gerbang depan
+ * sehingga pengguna dapat berjalan keluar-masuk lewat gerbang dan mengitari luar pagar 360°
+ * dalam Mode Jalan tanpa menembus tembok pagar (selaras Rumah Standar v1.8b).
+ */
+function buildFacilityFenceColliders({ minX, maxX, minZ, maxZ, gateHalfWidth = 2.7 }) {
+  const pad = 0.55;
+  const gateOpenHalf = Math.max(1.85, gateHalfWidth - 0.35);
+  return [
+    // Pagar depan kiri & kanan (bukaan gerbang depan terbuka lega)
+    { minX: minX - pad, maxX: -gateOpenHalf, minZ: maxZ - pad, maxZ: maxZ + pad },
+    { minX: gateOpenHalf, maxX: maxX + pad, minZ: maxZ - pad, maxZ: maxZ + pad },
+    // Pagar sisi kiri, sisi kanan, & belakang
+    { minX: minX - pad, maxX: minX + pad, minZ: minZ - pad, maxZ: maxZ + pad },
+    { minX: maxX - pad, maxX: maxX + pad, minZ: minZ - pad, maxZ: maxZ + pad },
+    { minX: minX - pad, maxX: maxX + pad, minZ: minZ - pad, maxZ: minZ + pad },
+  ];
+}
+
 export const FACILITY_CONFIGS = Object.freeze({
   'bali-sekolah': Object.freeze({
     id: 'bali-sekolah',
@@ -65,12 +84,20 @@ export const FACILITY_CONFIGS = Object.freeze({
       startYaw: 0,
       startPitch: -0.02,
       eyeHeight: 1.7,
-      walkBounds: Object.freeze({ minX: -15.4, maxX: 15.4, minZ: -13.4, maxZ: 12.2 }),
+      walkBounds: Object.freeze({ minX: -20.4, maxX: 20.4, minZ: -18.8, maxZ: 18.6 }),
       dronePosition: new THREE.Vector3(0, 23.5, 25.5),
       droneYaw: 0,
       dronePitch: -0.68,
-      droneBounds: Object.freeze({ minX: -24, maxX: 24, minZ: -20, maxZ: 30 }),
+      droneBounds: Object.freeze({ minX: -28, maxX: 28, minZ: -25, maxZ: 34 }),
       colliders: Object.freeze([
+        // Pagar keliling 4 sisi (gerbang depan terbuka agar bisa keluar-masuk mengitari luar pagar 360°)
+        ...buildFacilityFenceColliders({
+          minX: -16.2,
+          maxX: 16.2,
+          minZ: -14.2,
+          maxZ: 13.0,
+          gateHalfWidth: 2.7,
+        }),
         // Badan utama Gedung Sekolah (menyisakan koridor depan z > -3.35 & keliling 360° di kiri/kanan/belakang)
         { minX: -11.6, maxX: 11.6, minZ: -9.6, maxZ: -3.35 },
         // Podium tiang bendera di sisi kiri halaman upacara
@@ -113,6 +140,18 @@ export const FACILITY_CONFIGS = Object.freeze({
         areaLabel: 'sudut kiri belakang kompleks Gedung Sekolah',
         mountStyle: 'ground',
       },
+      {
+        id: 'sekolah-luar-pagar-kiri',
+        position: [-18.4, 0.05, -3.5],
+        areaLabel: 'jalur setapak luar pagar sisi kiri Gedung Sekolah (keluar gerbang lalu belok kiri)',
+        mountStyle: 'ground',
+      },
+      {
+        id: 'sekolah-luar-pagar-belakang',
+        position: [2.4, 0.05, -16.8],
+        areaLabel: 'jalur keliling luar pagar belakang utara Gedung Sekolah',
+        mountStyle: 'ground',
+      },
     ]),
   }),
 
@@ -150,12 +189,19 @@ export const FACILITY_CONFIGS = Object.freeze({
       startYaw: 0,
       startPitch: -0.02,
       eyeHeight: 1.7,
-      walkBounds: Object.freeze({ minX: -14.8, maxX: 14.8, minZ: -13.8, maxZ: 12.2 }),
+      walkBounds: Object.freeze({ minX: -20.0, maxX: 20.0, minZ: -18.8, maxZ: 18.6 }),
       dronePosition: new THREE.Vector3(0, 23.5, 25.5),
       droneYaw: 0,
       dronePitch: -0.68,
-      droneBounds: Object.freeze({ minX: -24, maxX: 24, minZ: -20, maxZ: 30 }),
+      droneBounds: Object.freeze({ minX: -28, maxX: 28, minZ: -25, maxZ: 34 }),
       colliders: Object.freeze([
+        ...buildFacilityFenceColliders({
+          minX: -15.6,
+          maxX: 15.6,
+          minZ: -14.6,
+          maxZ: 13.4,
+          gateHalfWidth: 2.8,
+        }),
         // Kios Utama utara (masih bisa dikitari lewat jalur belakang z < -10.8)
         { minX: -4.2, maxX: 4.2, minZ: -10.4, maxZ: -6.9 },
         // Deretan kios tenda kiri (masih bisa dikitari lewat jalur kiri x < -11.6)
@@ -197,6 +243,18 @@ export const FACILITY_CONFIGS = Object.freeze({
         areaLabel: 'sudut kanan depan plaza dekat pohon pasar',
         mountStyle: 'ground',
       },
+      {
+        id: 'pasar-luar-pagar-kanan',
+        position: [17.9, 0.05, 1.5],
+        areaLabel: 'jalur setapak luar pagar sisi kanan Pasar Ekosistem',
+        mountStyle: 'ground',
+      },
+      {
+        id: 'pasar-luar-pagar-belakang',
+        position: [-3.2, 0.05, -17.0],
+        areaLabel: 'jalur keliling luar pagar belakang Pasar Ekosistem',
+        mountStyle: 'ground',
+      },
     ]),
   }),
 
@@ -234,12 +292,19 @@ export const FACILITY_CONFIGS = Object.freeze({
       startYaw: 0,
       startPitch: -0.02,
       eyeHeight: 1.7,
-      walkBounds: Object.freeze({ minX: -14.8, maxX: 14.8, minZ: -13.8, maxZ: 12.2 }),
+      walkBounds: Object.freeze({ minX: -20.0, maxX: 20.0, minZ: -18.8, maxZ: 18.6 }),
       dronePosition: new THREE.Vector3(0, 23.0, 25.0),
       droneYaw: 0,
       dronePitch: -0.68,
-      droneBounds: Object.freeze({ minX: -24, maxX: 24, minZ: -20, maxZ: 30 }),
+      droneBounds: Object.freeze({ minX: -28, maxX: 28, minZ: -25, maxZ: 34 }),
       colliders: Object.freeze([
+        ...buildFacilityFenceColliders({
+          minX: -15.6,
+          maxX: 15.6,
+          minZ: -14.5,
+          maxZ: 13.4,
+          gateHalfWidth: 2.7,
+        }),
         // Kolam refleksi kiri & kanan halaman taman
         { minX: -11.4, maxX: -5.4, minZ: 4.1, maxZ: 8.5 },
         { minX: 5.4, maxX: 11.4, minZ: 4.1, maxZ: 8.5 },
@@ -276,6 +341,18 @@ export const FACILITY_CONFIGS = Object.freeze({
         id: 'balai-tepi-kolam-kanan',
         position: [12.6, 0.05, 6.2],
         areaLabel: 'sisi luar kolam refleksi kanan dekat pagar bambu',
+        mountStyle: 'ground',
+      },
+      {
+        id: 'balai-luar-pagar-sawah-kiri',
+        position: [-17.9, 0.05, -2.6],
+        areaLabel: 'jalur pematang luar pagar kiri Balai Latihan menghadap sawah',
+        mountStyle: 'ground',
+      },
+      {
+        id: 'balai-luar-pagar-sawah-kanan',
+        position: [17.9, 0.05, -9.2],
+        areaLabel: 'jalur luar pagar kanan belakang Balai Latihan di tepi sawah',
         mountStyle: 'ground',
       },
     ]),
@@ -315,12 +392,19 @@ export const FACILITY_CONFIGS = Object.freeze({
       startYaw: 0,
       startPitch: -0.02,
       eyeHeight: 1.7,
-      walkBounds: Object.freeze({ minX: -14.8, maxX: 14.8, minZ: -13.8, maxZ: 12.2 }),
+      walkBounds: Object.freeze({ minX: -20.0, maxX: 20.0, minZ: -18.8, maxZ: 18.6 }),
       dronePosition: new THREE.Vector3(0, 23.5, 25.5),
       droneYaw: 0,
       dronePitch: -0.68,
-      droneBounds: Object.freeze({ minX: -24, maxX: 24, minZ: -20, maxZ: 30 }),
+      droneBounds: Object.freeze({ minX: -28, maxX: 28, minZ: -25, maxZ: 34 }),
       colliders: Object.freeze([
+        ...buildFacilityFenceColliders({
+          minX: -15.6,
+          maxX: 15.6,
+          minZ: -14.6,
+          maxZ: 13.4,
+          gateHalfWidth: 2.8,
+        }),
         // Bangunan utama Bengkel (menyisakan koridor kanopi z > -3.15 & keliling 360° kiri/kanan/belakang)
         { minX: -9.8, maxX: 9.8, minZ: -10.2, maxZ: -3.15 },
         // Mobil servis low-poly di sisi kiri halaman kerja
@@ -358,6 +442,18 @@ export const FACILITY_CONFIGS = Object.freeze({
         id: 'bengkel-dekat-rambu-kanan',
         position: [11.6, 0.05, 8.8],
         areaLabel: 'sudut kanan depan halaman dekat rambu petunjuk',
+        mountStyle: 'ground',
+      },
+      {
+        id: 'bengkel-luar-pagar-kiri',
+        position: [-17.9, 0.05, -2.5],
+        areaLabel: 'jalur setapak luar pagar sisi kiri Bengkel & Garasi',
+        mountStyle: 'ground',
+      },
+      {
+        id: 'bengkel-luar-pagar-belakang',
+        position: [-2.8, 0.05, -17.0],
+        areaLabel: 'jalur keliling luar pagar belakang Bengkel & Garasi',
         mountStyle: 'ground',
       },
     ]),
@@ -838,7 +934,8 @@ function buildExitGateProp({
   signBacking.position.set(0, 4.82, 0);
   group.add(signBacking);
 
-  // Portal energi tipis di bukaan gerbang agar klik/tap di HP sangat mudah
+  // Portal energi bagian atas bukaan gerbang (mudah diklik/tap untuk keluar ke Pulau,
+  // sekaligus menyisakan lantai bawah terbuka agar Tap-to-Go keluar ke jalur luar pagar 360° tetap lancar)
   const portalMat = new THREE.MeshStandardMaterial({
     color: accentInt,
     emissive: accentInt,
@@ -848,8 +945,8 @@ function buildExitGateProp({
     side: THREE.DoubleSide,
     roughness: 0.2,
   });
-  const portalPlane = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 3.2), portalMat);
-  portalPlane.position.set(0, 1.72, 0);
+  const portalPlane = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 2.0), portalMat);
+  portalPlane.position.set(0, 2.65, 0);
   group.add(portalPlane);
 
   const pill = createFloatingPillSprite(pillLabel, accentHex, 3.9, 0.76);
@@ -866,6 +963,171 @@ function buildExitGateProp({
     label: pillLabel,
     highlightColor: accentInt,
   });
+}
+
+/**
+ * Membangun jalur setapak keliling luar pagar 360° (Limitless Feel — Fase v1.9b)
+ * agar pengunjung dapat keluar lewat bukaan gerbang depan lalu mengitari seluruh sisi luar
+ * pagar fasilitas dalam Mode Jalan biasa.
+ */
+function buildOuterPerimeterWalkway({
+  minX,
+  maxX,
+  minZ,
+  maxZ,
+  pathHex = 0xcbd5e1,
+  walkableObjects,
+}) {
+  const pathGroup = new THREE.Group();
+  pathGroup.name = 'facility-outer-perimeter-walkway';
+
+  const offset = 2.35;
+  const pathW = 2.45;
+  const mat = new THREE.MeshLambertMaterial({ color: pathHex });
+
+  const leftX = minX - offset;
+  const rightX = maxX + offset;
+  const backZ = minZ - offset;
+  const frontZ = maxZ + offset;
+  const totalW = rightX - leftX + pathW;
+  const totalD = frontZ - backZ + pathW;
+
+  const segments = [
+    // Jalur luar sisi depan (menyambung kiri-kanan ke jalan keluar gerbang)
+    [0, frontZ, totalW, pathW],
+    // Jalur luar sisi belakang
+    [0, backZ, totalW, pathW],
+    // Jalur luar sisi kiri
+    [leftX, (frontZ + backZ) / 2, pathW, totalD],
+    // Jalur luar sisi kanan
+    [rightX, (frontZ + backZ) / 2, pathW, totalD],
+    // Penyambung mulus gerbang depan ke jalur luar depan
+    [0, maxZ + offset / 2, 4.6, offset + 0.8],
+  ];
+
+  segments.forEach(([px, pz, pw, pd]) => {
+    const seg = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.05, pd), mat);
+    seg.position.set(px, -0.015, pz);
+    seg.userData.walkable = true;
+    pathGroup.add(seg);
+    walkableObjects.push(seg);
+  });
+
+  return pathGroup;
+}
+
+/**
+ * Portal Pintas / Landasan Transit tematik yang ditempatkan di sisi samping/belakang fasilitas
+ * (anti-menumpuk di depan pintu masuk) menuju Peta Nusantara atau Spot Persinggahan relevan.
+ */
+function buildFacilityTransitPortal({
+  id,
+  x,
+  z,
+  rotationY = 0,
+  title,
+  subtitle,
+  pillLabel,
+  transitTarget = 'nusantara', // 'nusantara' | 'spot-dermaga' | 'spot-airship'
+  accentHex = '#38bdf8',
+  accentInt = 0x38bdf8,
+  disposables,
+  floatingSprites,
+}) {
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  group.rotation.y = rotationY;
+
+  const padMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.62 });
+  const pillarMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.58 });
+  const glowMat = new THREE.MeshStandardMaterial({
+    color: accentInt,
+    emissive: accentInt,
+    emissiveIntensity: 0.78,
+    roughness: 0.22,
+  });
+
+  // Landasan pad oktagonal
+  const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.75, 0.2, 8), padMat);
+  pad.position.y = 0.1;
+  group.add(pad);
+
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.32, 0.075, 8, 24), glowMat);
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.22;
+  group.add(ring);
+
+  // Dua tiang lengkung samping & balok atas
+  [-1.25, 1.25].forEach((px) => {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.85, 0.24), pillarMat.clone());
+    col.position.set(px, 1.52, 0);
+    group.add(col);
+  });
+  const archTop = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.26, 0.34), pillarMat.clone());
+  archTop.position.set(0, 2.98, 0);
+  group.add(archTop);
+
+  // Tirai cahaya tipis untuk hitbox sentuh HP/desktop yang nyaman
+  const curtain = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.25, 2.55),
+    new THREE.MeshStandardMaterial({
+      color: accentInt,
+      emissive: accentInt,
+      emissiveIntensity: 0.42,
+      transparent: true,
+      opacity: 0.24,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      roughness: 0.2,
+    })
+  );
+  curtain.position.set(0, 1.52, 0);
+  group.add(curtain);
+
+  // Papan informasi 2 sisi memakai `drawFittedSignText`
+  const signTex = createSignBoardTexture({
+    title,
+    subtitle,
+    bgHex: '#0f172a',
+    borderHex: accentHex,
+    width: 640,
+    height: 192,
+  });
+  disposables.push(signTex);
+  const signMat = new THREE.MeshStandardMaterial({
+    map: signTex,
+    roughness: 0.38,
+    emissive: accentInt,
+    emissiveIntensity: 0.14,
+  });
+  const signFront = new THREE.Mesh(new THREE.PlaneGeometry(2.65, 0.8), signMat);
+  signFront.position.set(0, 3.55, 0.08);
+  group.add(signFront);
+  const signBack = new THREE.Mesh(new THREE.PlaneGeometry(2.65, 0.8), signMat.clone());
+  signBack.position.set(0, 3.55, -0.08);
+  signBack.rotation.y = Math.PI;
+  group.add(signBack);
+
+  const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.28, 0), glowMat.clone());
+  beacon.position.set(0, 4.35, 0);
+  group.add(beacon);
+
+  const pill = createFloatingPillSprite(pillLabel, accentHex, 3.8, 0.74);
+  pill.position.set(0, 5.15, 0);
+  pill.userData = { baseY: 5.15, phase: 1.7 };
+  group.add(pill);
+  floatingSprites.push(pill);
+  disposables.push(pill.material.map);
+
+  const registered = registerFacilityInteractive(group, {
+    id,
+    type: 'facility-transit',
+    transitTarget,
+    label: pillLabel,
+    highlightColor: accentInt,
+  });
+  registered.userData.beaconMesh = beacon;
+  return registered;
 }
 
 /**
@@ -1444,14 +1706,28 @@ function buildSchoolFacility(walkableObjects, interactiveObjects) {
   const disposables = [];
   const floatingSprites = [];
 
-  // Daratan rumput luas hingga horizon
+  // Daratan rumput luas hingga horizon (walkable untuk eksplorasi luar pagar 360°)
   const outerGround = new THREE.Mesh(
     new THREE.CircleGeometry(138, 36),
     new THREE.MeshLambertMaterial({ color: 0x5c9b52 })
   );
   outerGround.rotation.x = -Math.PI / 2;
   outerGround.position.y = -0.06;
+  outerGround.userData.walkable = true;
   group.add(outerGround);
+  walkableObjects.push(outerGround);
+
+  // Jalur setapak keliling luar pagar 360° (Limitless Feel)
+  group.add(
+    buildOuterPerimeterWalkway({
+      minX: -16.2,
+      maxX: 16.2,
+      minZ: -14.2,
+      maxZ: 13.0,
+      pathHex: 0xdbe3ec,
+      walkableObjects,
+    })
+  );
 
   // Kompleks halaman dalam pagar (walkable)
   const yardLawn = new THREE.Mesh(
@@ -1990,6 +2266,24 @@ function buildSchoolFacility(walkableObjects, interactiveObjects) {
   group.add(exitGate);
   interactiveObjects.push(exitGate);
 
+  // Portal Pintas / Pos Transit Nusantara di sisi luar pagar kanan (tidak menumpuk di depan)
+  const schoolTransitPortal = buildFacilityTransitPortal({
+    id: 'facility-transit-sekolah-nusantara',
+    x: 18.6,
+    z: -5.8,
+    rotationY: -Math.PI / 2,
+    title: '🧭 POS TRANSIT NUSANTARA',
+    subtitle: 'Buka Peta Nusantara & Lintas 8 Pulau',
+    pillLabel: '🧭 Pos Transit Nusantara',
+    transitTarget: 'nusantara',
+    accentHex: '#38bdf8',
+    accentInt: 0x38bdf8,
+    disposables,
+    floatingSprites,
+  });
+  group.add(schoolTransitPortal);
+  interactiveObjects.push(schoolTransitPortal);
+
   // Midground 360° + Jalan melengkung keluar menuju perbukitan
   group.add(
     buildFacilityMidgroundAndRoad({
@@ -2007,6 +2301,9 @@ function buildSchoolFacility(walkableObjects, interactiveObjects) {
       // Kibaran lembut bendera Merah Putih
       flagPivot.rotation.y = Math.sin(elapsedTime * 2.5) * 0.16;
       flagPivot.rotation.z = Math.sin(elapsedTime * 1.8) * 0.03;
+      if (schoolTransitPortal.userData.beaconMesh) {
+        schoolTransitPortal.userData.beaconMesh.rotation.y = elapsedTime * 1.5;
+      }
 
       for (const sp of floatingSprites) {
         if (sp.userData?.baseY !== undefined) {
@@ -2031,14 +2328,28 @@ function buildMarketFacility(walkableObjects, interactiveObjects) {
   const floatingSprites = [];
   const lanternOrbs = [];
 
-  // Daratan luar luas
+  // Daratan luar luas (walkable untuk eksplorasi luar pagar 360°)
   const outerGround = new THREE.Mesh(
     new THREE.CircleGeometry(138, 36),
     new THREE.MeshLambertMaterial({ color: 0x6b9e49 })
   );
   outerGround.rotation.x = -Math.PI / 2;
   outerGround.position.y = -0.06;
+  outerGround.userData.walkable = true;
   group.add(outerGround);
+  walkableObjects.push(outerGround);
+
+  // Jalur setapak keliling luar pagar 360° (Limitless Feel)
+  group.add(
+    buildOuterPerimeterWalkway({
+      minX: -15.6,
+      maxX: 15.6,
+      minZ: -14.6,
+      maxZ: 13.4,
+      pathHex: 0xe7d9be,
+      walkableObjects,
+    })
+  );
 
   // Plaza pasar terbuka berpaving hangat (walkable)
   const plazaFloor = new THREE.Mesh(
@@ -2419,6 +2730,24 @@ function buildMarketFacility(walkableObjects, interactiveObjects) {
   group.add(exitGate);
   interactiveObjects.push(exitGate);
 
+  // Portal Pintas Dermaga Pasar di sisi luar pagar kiri (menuju Spot Dermaga & Mercusuar)
+  const marketTransitPortal = buildFacilityTransitPortal({
+    id: 'facility-transit-pasar-dermaga',
+    x: -18.0,
+    z: -6.2,
+    rotationY: Math.PI / 2,
+    title: '⚓ DERMAGA PINTAS PASAR',
+    subtitle: 'Berlayar ke Spot Dermaga & Mercusuar',
+    pillLabel: '⚓ Transit Spot Dermaga',
+    transitTarget: 'spot-dermaga',
+    accentHex: '#22d3ee',
+    accentInt: 0x06b6d4,
+    disposables,
+    floatingSprites,
+  });
+  group.add(marketTransitPortal);
+  interactiveObjects.push(marketTransitPortal);
+
   // Midground 360° + Jalan melengkung keluar menuju perbukitan
   group.add(
     buildFacilityMidgroundAndRoad({
@@ -2432,6 +2761,9 @@ function buildMarketFacility(walkableObjects, interactiveObjects) {
   return {
     group,
     update(elapsedTime) {
+      if (marketTransitPortal.userData.beaconMesh) {
+        marketTransitPortal.userData.beaconMesh.rotation.y = elapsedTime * 1.5;
+      }
       for (const orb of lanternOrbs) {
         const phase = orb.userData?.phase || 0;
         orb.scale.setScalar(1 + Math.sin(elapsedTime * 2.4 + phase) * 0.08);
@@ -2458,14 +2790,28 @@ function buildTrainingHallFacility(walkableObjects, interactiveObjects) {
   const disposables = [];
   const floatingSprites = [];
 
-  // Hamparan tanah hijau luas menuju horizon sawah
+  // Hamparan tanah hijau luas menuju horizon sawah (walkable untuk eksplorasi luar pagar 360°)
   const outerGround = new THREE.Mesh(
     new THREE.CircleGeometry(138, 36),
     new THREE.MeshLambertMaterial({ color: 0x65a30d })
   );
   outerGround.rotation.x = -Math.PI / 2;
   outerGround.position.y = -0.06;
+  outerGround.userData.walkable = true;
   group.add(outerGround);
+  walkableObjects.push(outerGround);
+
+  // Jalur pematang batu keliling luar pagar 360° menyusuri tepi sawah
+  group.add(
+    buildOuterPerimeterWalkway({
+      minX: -15.6,
+      maxX: 15.6,
+      minZ: -14.5,
+      maxZ: 13.4,
+      pathHex: 0xd6d3d1,
+      walkableObjects,
+    })
+  );
 
   // Halaman taman asri dalam pagar bambu 360° (walkable)
   const gardenLawn = new THREE.Mesh(
@@ -2854,6 +3200,24 @@ function buildTrainingHallFacility(walkableObjects, interactiveObjects) {
   group.add(exitGate);
   interactiveObjects.push(exitGate);
 
+  // Landasan Transit Udara di jalur luar pagar belakang menghadap hamparan sawah (menuju Spot Airship)
+  const balaiTransitPortal = buildFacilityTransitPortal({
+    id: 'facility-transit-balai-airship',
+    x: 0,
+    z: -16.9,
+    rotationY: 0,
+    title: '🛩️ LANDASAN TRANSIT UDARA',
+    subtitle: 'Terbang ke Spot Airship & Pegunungan',
+    pillLabel: '🛩️ Transit Spot Airship',
+    transitTarget: 'spot-airship',
+    accentHex: '#2dd4bf',
+    accentInt: 0x14b8a6,
+    disposables,
+    floatingSprites,
+  });
+  group.add(balaiTransitPortal);
+  interactiveObjects.push(balaiTransitPortal);
+
   // Midground 360° bernuansa sawah & perbukitan hijau + Jalan melengkung menuju bukit
   group.add(
     buildFacilityMidgroundAndRoad({
@@ -2869,6 +3233,9 @@ function buildTrainingHallFacility(walkableObjects, interactiveObjects) {
   return {
     group,
     update(elapsedTime) {
+      if (balaiTransitPortal.userData.beaconMesh) {
+        balaiTransitPortal.userData.beaconMesh.rotation.y = elapsedTime * 1.5;
+      }
       guideOrb.rotation.y = elapsedTime * 1.3;
       guideOrb.position.y = 1.92 + Math.sin(elapsedTime * 2.2) * 0.08;
       mustakaSpire.rotation.y = elapsedTime * 0.6;
@@ -2895,14 +3262,28 @@ function buildWorkshopFacility(walkableObjects, interactiveObjects) {
   const disposables = [];
   const floatingSprites = [];
 
-  // Daratan luar luas
+  // Daratan luar luas (walkable untuk eksplorasi luar pagar 360°)
   const outerGround = new THREE.Mesh(
     new THREE.CircleGeometry(138, 36),
     new THREE.MeshLambertMaterial({ color: 0x64748b })
   );
   outerGround.rotation.x = -Math.PI / 2;
   outerGround.position.y = -0.06;
+  outerGround.userData.walkable = true;
   group.add(outerGround);
+  walkableObjects.push(outerGround);
+
+  // Jalur keliling aspal luar pagar 360° Bengkel & Garasi
+  group.add(
+    buildOuterPerimeterWalkway({
+      minX: -15.6,
+      maxX: 15.6,
+      minZ: -14.6,
+      maxZ: 13.4,
+      pathHex: 0x94a3b8,
+      walkableObjects,
+    })
+  );
 
   // Halaman kerja beton / aspal workshop 360° (walkable)
   const yardConcrete = new THREE.Mesh(
@@ -3313,6 +3694,24 @@ function buildWorkshopFacility(walkableObjects, interactiveObjects) {
   group.add(exitGate);
   interactiveObjects.push(exitGate);
 
+  // Pos Transit Pelabuhan di sisi luar pagar kanan Bengkel Sulawesi (menuju Spot Dermaga & Mercusuar)
+  const workshopTransitPortal = buildFacilityTransitPortal({
+    id: 'facility-transit-bengkel-dermaga',
+    x: 18.0,
+    z: -5.8,
+    rotationY: -Math.PI / 2,
+    title: '⚓ POS TRANSIT PELABUHAN',
+    subtitle: 'Menuju Spot Dermaga & Mercusuar Nusantara',
+    pillLabel: '⚓ Transit Spot Dermaga',
+    transitTarget: 'spot-dermaga',
+    accentHex: '#f97316',
+    accentInt: 0xf97316,
+    disposables,
+    floatingSprites,
+  });
+  group.add(workshopTransitPortal);
+  interactiveObjects.push(workshopTransitPortal);
+
   // Midground 360° + Jalan aspal keluar melengkung menuju perbukitan
   group.add(
     buildFacilityMidgroundAndRoad({
@@ -3326,6 +3725,9 @@ function buildWorkshopFacility(walkableObjects, interactiveObjects) {
   return {
     group,
     update(elapsedTime) {
+      if (workshopTransitPortal.userData.beaconMesh) {
+        workshopTransitPortal.userData.beaconMesh.rotation.y = elapsedTime * 1.5;
+      }
       for (const sp of floatingSprites) {
         if (sp.userData?.baseY !== undefined) {
           sp.position.y = sp.userData.baseY + Math.sin(elapsedTime * 2.1 + (sp.userData.phase || 0)) * 0.08;

@@ -2619,6 +2619,76 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
   group.add(orbitGatePortal);
   interactiveObjects.push(orbitGatePortal);
 
+  // 7. Pad Transit Orbit di sisi kanan dek 360° (distribusi portal samping agar tidak menumpuk di depan)
+  const transitPadGroup = new THREE.Group();
+  transitPadGroup.position.set(8.8, 0, -4.6);
+  transitPadGroup.rotation.y = -Math.PI / 2;
+
+  const transitBase = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.38, 1.56, 0.2, 8),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.5 })
+  );
+  transitBase.position.y = 0.1;
+  transitPadGroup.add(transitBase);
+
+  const transitRing = new THREE.Mesh(
+    new THREE.TorusGeometry(1.16, 0.075, 8, 24),
+    new THREE.MeshStandardMaterial({
+      color: 0x818cf8,
+      emissive: 0x6366f1,
+      emissiveIntensity: 0.88,
+      roughness: 0.2,
+      fog: false,
+    })
+  );
+  transitRing.rotation.x = Math.PI / 2;
+  transitRing.position.y = 0.22;
+  transitPadGroup.add(transitRing);
+
+  const transitTube = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.82, 0.82, 2.25, 14, 1, true),
+    new THREE.MeshStandardMaterial({
+      color: 0x818cf8,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.48,
+      transparent: true,
+      opacity: 0.2,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      fog: false,
+    })
+  );
+  transitTube.position.y = 1.32;
+  transitPadGroup.add(transitTube);
+
+  const transitCore = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.34, 0),
+    new THREE.MeshStandardMaterial({
+      color: 0xc7d2fe,
+      emissive: 0x818cf8,
+      emissiveIntensity: 0.95,
+      roughness: 0.2,
+      fog: false,
+    })
+  );
+  transitCore.position.y = 1.55;
+  transitPadGroup.add(transitCore);
+
+  const transitLabel = createThemeLabelSprite('🧭 Pad Transit Orbit (Peta Nusantara)', '#818cf8', 4.4, 0.88, false);
+  transitLabel.position.set(0, 3.1, 0);
+  transitPadGroup.add(transitLabel);
+
+  const transitPadPortal = registerInteractive(transitPadGroup, {
+    id: 'orbit-transit-nusantara',
+    type: 'facility-transit',
+    label: '🧭 Pad Transit Orbit (Buka Peta Nusantara)',
+    highlightColor: 0x818cf8,
+    isInterior: false,
+  });
+  transitPadPortal.userData.transitTarget = 'nusantara';
+  group.add(transitPadPortal);
+  interactiveObjects.push(transitPadPortal);
+
   return {
     group,
     portals: {},
@@ -2629,6 +2699,8 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
       domeBeacon.rotation.y = elapsedTime * 1.3;
       orbitBeacon.rotation.y = elapsedTime * 1.6;
       orbitBeacon.position.y = 4.32 + Math.sin(elapsedTime * 2.2) * 0.1;
+      transitCore.rotation.y = -elapsedTime * 1.5;
+      transitCore.position.y = 1.55 + Math.sin(elapsedTime * 2.3) * 0.1;
       for (const wing of solarArrayPivots) {
         wing.rotation.x = 0.22 + Math.sin(elapsedTime * 0.35) * 0.06;
       }
@@ -2637,6 +2709,7 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
       starGeo.dispose();
       starMat.dispose();
       orbitGateLabel.material?.map?.dispose();
+      transitLabel.material?.map?.dispose();
     },
   };
 }

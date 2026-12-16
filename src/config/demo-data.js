@@ -48,6 +48,20 @@ export const ECOSYSTEM_LINKS = Object.freeze({
     description: 'Daftar putar pembelajaran terkurasi untuk belajar sambil menyimak.',
     url: 'https://ccl-gaming-v2.vercel.app/games/ccl-playlist',
   }),
+  cclLatihan: Object.freeze({
+    id: 'eco-ccl-latihan',
+    title: '🧘 CCL Latihan — Modul Latihan & Fokus Harian',
+    category: 'Latihan',
+    description: 'Latihan terstruktur untuk fokus, refleksi, dan kebiasaan belajar harian.',
+    url: 'https://ccl-gaming-v2.vercel.app/games/ccl-latihan',
+  }),
+  cclGamingHub: Object.freeze({
+    id: 'eco-ccl-gaming',
+    title: '🎮 CCL Gaming Hub — Mini-Game Edukasi Interaktif',
+    category: 'Game',
+    description: 'Kumpulan mini-game interaktif ekosistem CCL yang dapat dimainkan langsung dalam frame.',
+    url: 'https://ccl-gaming-v2.vercel.app/',
+  }),
   inspiraBetterWorldYoutube: Object.freeze({
     id: 'eco-yt-inspirabetterworld',
     title: '🎬 Channel YouTube: InspiraBetterWorld',
@@ -80,10 +94,27 @@ export const PLATFORM_HELP_SLOT = Object.freeze({
 
 /**
  * Membangun objek `slots` default untuk Rumah Demo fallback dengan tautan ekosistem nyata.
+ * Seluruh 4 slot publik utama (`papan-taman`, `rak-utama`, `meja-kerja` / alias `meja-tamu`,
+ * dan `lantai2-publik`) terisi lengkap untuk semua 6 tema demo.
  */
 export function buildFallbackDemoSlots() {
+  const mejaLinks = [
+    { ...ECOSYSTEM_LINKS.mindmapper, id: 'demo-meja-mindmapper' },
+    { ...ECOSYSTEM_LINKS.cclLatihan, id: 'demo-meja-ccl-latihan' },
+    { ...ECOSYSTEM_LINKS.cclPlaylist, id: 'demo-meja-ccl-playlist' },
+    { ...ECOSYSTEM_LINKS.inspiraBetterWorldYoutube, id: 'demo-meja-yt-inspirabetterworld' },
+    {
+      id: 'demo-meja-wiki',
+      title: 'Referensi Method of Loci (Wikipedia)',
+      category: 'Referensi',
+      description: 'Penjelasan ringkas teknik Istana Memori untuk daya ingat spasial.',
+      url: 'https://en.wikipedia.org/wiki/Method_of_loci',
+    },
+  ];
+
   return {
     'rak-utama': [
+      { ...ECOSYSTEM_LINKS.cclEbook, id: 'demo-rak-ccl-ebook' },
       { ...ECOSYSTEM_LINKS.mindmapper, id: 'demo-rak-mindmapper' },
       { ...ECOSYSTEM_LINKS.insighttest, id: 'demo-rak-insighttest' },
       { ...ECOSYSTEM_LINKS.motherEarthMarket, id: 'demo-rak-market' },
@@ -96,24 +127,10 @@ export function buildFallbackDemoSlots() {
         url: 'https://threejs.org/docs/',
       },
     ],
-    'meja-kerja': [
-      { ...ECOSYSTEM_LINKS.mindmapper, id: 'demo-meja-mindmapper' },
-      {
-        id: 'demo-meja-threejs',
-        title: 'Dokumentasi Resmi Three.js',
-        category: 'Referensi Web',
-        description: 'Panduan geometri, kamera, dan optimasi performa WebGL.',
-        url: 'https://threejs.org/docs/',
-      },
-      {
-        id: 'demo-meja-wiki',
-        title: 'Referensi Method of Loci (Wikipedia)',
-        category: 'Referensi',
-        description: 'Penjelasan ringkas teknik Istana Memori untuk daya ingat spasial.',
-        url: 'https://en.wikipedia.org/wiki/Method_of_loci',
-      },
-    ],
+    'meja-kerja': mejaLinks,
+    'meja-tamu': mejaLinks.map((item) => ({ ...item })),
     'papan-taman': [
+      { ...ECOSYSTEM_LINKS.cclEbook, id: 'demo-papan-ccl-ebook' },
       { ...ECOSYSTEM_LINKS.mindmapper, id: 'demo-papan-mindmapper' },
       { ...ECOSYSTEM_LINKS.insighttest, id: 'demo-papan-insighttest' },
       { ...ECOSYSTEM_LINKS.motherEarthMarket, id: 'demo-papan-market' },
@@ -173,14 +190,21 @@ export function buildFallbackDemoSlots() {
       { ...ECOSYSTEM_LINKS.mindmapper, id: 'demo-bengkel-mindmapper' },
     ],
     'lantai2-publik': [
+      { ...ECOSYSTEM_LINKS.cclGamingHub, id: 'demo-lt2-ccl-gaming' },
+      { ...ECOSYSTEM_LINKS.cclPlaylist, id: 'demo-lt2-ccl-playlist' },
       { ...ECOSYSTEM_LINKS.mindmapper, id: 'demo-lt2-mindmapper' },
       { ...ECOSYSTEM_LINKS.insighttest, id: 'demo-lt2-insighttest' },
+      { ...ECOSYSTEM_LINKS.inspiraBetterWorldYoutube, id: 'demo-lt2-yt-inspirabetterworld' },
     ],
     'basement-kiri-1': [
       { ...ECOSYSTEM_LINKS.mindmapper, id: 'demo-bsm-mindmapper' },
+      { ...ECOSYSTEM_LINKS.cclEbook, id: 'demo-bsm-ccl-ebook' },
+      { ...ECOSYSTEM_LINKS.inspiraBetterWorldYoutube, id: 'demo-bsm-yt-inspirabetterworld' },
     ],
     'basement-kiri-2': [
       { ...ECOSYSTEM_LINKS.motherEarthMarket, id: 'demo-bsm-market' },
+      { ...ECOSYSTEM_LINKS.cclLatihan, id: 'demo-bsm-ccl-latihan' },
+      { ...ECOSYSTEM_LINKS.insighttest, id: 'demo-bsm-insighttest' },
     ],
   };
 }

@@ -10,6 +10,8 @@ import { createIslandScene } from './engine/island-scene.js';
 import {
   DEFAULT_ISLAND_ID,
   getActiveIslandConfig,
+  getDemoHouseBoardBySlotId,
+  getDemoHouseBoardMeta,
   getNeighborIslands,
   getNextActiveIsland,
   getPublicFacilityBoardByTerritory,
@@ -17,6 +19,7 @@ import {
   hasCustomPublicBoard,
   isValidActiveIslandId,
   normalizeActiveIslandId,
+  resolveDemoHouseBoardLinks,
   resolveLandmarkCollectionLinks,
   resolvePublicBoardLinks,
 } from './config/islands.js';
@@ -356,22 +359,107 @@ function openJelajahModal() {
   });
 }
 
-function buildFacilityBoardAdapter(boardKey, labelName, landmark = null) {
+function buildFacilityBoardAdapter(boardKey, labelName, landmark = null, { entityLabel = 'Fasilitas' } = {}) {
   if (!boardKey) return null;
   return {
     boardKey,
+    entityLabel,
     isAdmin: isCurrentUserAdmin(),
     isCustomized: hasCustomPublicBoard(boardKey),
-    resolveLinks: () => resolveLandmarkCollectionLinks(landmark, { boardKey }),
+    resolveLinks: () =>
+      getDemoHouseBoardMeta(boardKey)
+        ? resolveDemoHouseBoardLinks(boardKey)
+        : resolveLandmarkCollectionLinks(landmark, { boardKey }),
     async onSaveLinks(key, nextLinks) {
       await updatePublicBoardLinks(key, nextLinks, currentUser);
+      const demoMeta = getDemoHouseBoardMeta(key);
+      if (demoMeta && isCurrentHouseFeaturedDemo()) {
+        currentHouse = {
+          ...currentHouse,
+          slots: {
+            ...(currentHouse.slots || {}),
+            [demoMeta.slotId]: resolveDemoHouseBoardLinks(demoMeta.boardKey),
+          },
+        };
+      }
       showToast(`✅ Tautan ${labelName} disimpan ke system_config/public_boards.`, 'success');
     },
     async onResetLinks(key) {
       await resetPublicBoardLinks(key, currentUser);
+      const demoMeta = getDemoHouseBoardMeta(key);
+      if (demoMeta && isCurrentHouseFeaturedDemo()) {
+        currentHouse = {
+          ...currentHouse,
+          slots: {
+            ...(currentHouse.slots || {}),
+            [demoMeta.slotId]: resolveDemoHouseBoardLinks(demoMeta.boardKey),
+          },
+        };
+      }
       showToast(`↺ Tautan ${labelName} dikembalikan ke daftar bawaan.`, 'info');
     },
   };
+}
+
+function openDemoHouseBoardModal(demoBoard, { initialTab = 'house' } = {}) {
+  if (!demoBoard) return;
+  const resolvedLinks = resolveDemoHouseBoardLinks(demoBoard.boardKey);
+  const footprintBoardId = demoBoard.footprintBoardId || 'house-demo';
+  const virtualDemoHouse = {
+    id: 'demo',
+    slug: 'demo',
+    nama: 'Rumah Demo (Ekosistem)',
+    name: 'Rumah Demo (Ekosistem)',
+    isDemo: true,
+    isPublic: true,
+    ownerName: 'Rumah Memori 3D',
+    slots: { [demoBoard.slotId]: resolvedLinks },
+  };
+
+  openModalRak({
+    slotId: demoBoard.slotId,
+    house: virtualDemoHouse,
+    isOwner: false,
+    isSpotBoard: false,
+    isCollectionBoard: true,
+    initialTab,
+    footerNoteOverride: isCurrentUserAdmin()
+      ? `Rumah Demo (${demoBoard.boardKey}) • Mode Admin Aktif (Edit di Tempat)`
+      : 'Rumah Demo Publik • Gunakan tab Tautan, Pin Saya & Jejak Publik',
+    featuredConfig,
+    isHybridDemoBoard: demoBoard.slotId === 'papan-taman',
+    footprintBoardId,
+    loadFootprints: footprintBoardId
+      ? ({ forceRefresh = false } = {}) => loadPublicFootprintsOnce(footprintBoardId, { forceRefresh })
+      : null,
+    onAddFootprint: footprintBoardId
+      ? (boardId, message) => addPublicFootprint(currentUser, boardId, message)
+      : null,
+    onDeleteFootprint: footprintBoardId
+      ? (boardId, entryId) => deletePublicFootprintEntry(currentUser, boardId, entryId)
+      : null,
+    facilityBoard: buildFacilityBoardAdapter(demoBoard.boardKey, demoBoard.name, null, {
+      entityLabel: 'Rumah Demo',
+    }),
+    onVisitFeaturedHouse(slug) {
+      navigateToHouseSlug(slug, { pushReturnHistory: true });
+    },
+    slotMetaOverride: {
+      name: `${demoBoard.emoji} ${demoBoard.name}`,
+      location: demoBoard.location,
+      accentClass: demoBoard.accentClass,
+      description: demoBoard.description,
+    },
+    currentUser,
+    initialPersonalPins: getCachedUserPins(currentUser?.uid),
+    loadPersonalPins: () => loadUserPinsOnce(currentUser),
+    async onAddPersonalPin(pinPayload) {
+      return addUserPersonalPin(currentUser, pinPayload);
+    },
+    async onDeletePersonalPin(pinId) {
+      return deleteUserPersonalPin(currentUser, pinId);
+    },
+  });
 }
 
 function openIslandCollectionBoardModal(landmark, islandCfg, { initialTab = 'house' } = {}) {
@@ -436,12 +524,30 @@ function openIslandCollectionBoardModal(landmark, islandCfg, { initialTab = 'hou
 }
 
 function openPublicFacilityBoardByKey(boardKey, { initialTab = 'house' } = {}) {
+  const demoMeta = getDemoHouseBoardMeta(boardKey);
+  if (demoMeta) {
+    openDemoHouseBoardModal(demoMeta, { initialTab });
+    return;
+  }
   const meta = getPublicFacilityBoardMeta(boardKey);
   if (!meta?.landmark || !meta?.island) {
     showToast('Fasilitas publik tidak ditemukan.', 'error');
     return;
   }
   openIslandCollectionBoardModal(meta.landmark, meta.island, { initialTab });
+}
+
+function handleSelectTransitPortal(data) {
+  const target = String(data?.transitTarget || 'nusantara').trim().toLowerCase();
+  if (target === 'nusantara') {
+    openNusantaraModal();
+    return;
+  }
+  if (isValidSpotId(target)) {
+    navigateToSpot(target, { pushReturnHistory: true });
+    return;
+  }
+  openNusantaraModal();
 }
 
 function handleSelectNeighborIsland(neighbor) {
@@ -544,11 +650,9 @@ function handleSelectIslandLandmark(landmark, islandCfg, { fromModal = false } =
   }
 
   if (action.type === 'nusantara-port') {
-    if (fromModal) {
-      navigateToSpot(action.fallbackSpotId || 'spot-dermaga', { pushReturnHistory: true });
-    } else {
-      openNusantaraModal();
-    }
+    navigateToSpot(action.spotId || action.fallbackSpotId || 'spot-dermaga', {
+      pushReturnHistory: true,
+    });
   }
 }
 
@@ -1897,6 +2001,13 @@ function openRoomRakModal(roomId, { initialTab = 'house' } = {}) {
       schoolFacility &&
       (fromSchoolFacility || !ownerMode || isCurrentHouseFeaturedDemo())
   );
+  const demoRoomBoard =
+    !useSharedSchoolBoard &&
+    isCurrentHouseFeaturedDemo() &&
+    effectiveTerritoryId === 'rumah' &&
+    privacy !== 'private'
+      ? getDemoHouseBoardBySlotId(roomId)
+      : null;
 
   let effectiveHouse = currentHouse;
   let facilityBoardAdapter = null;
@@ -1928,6 +2039,21 @@ function openRoomRakModal(roomId, { initialTab = 'house' } = {}) {
         schoolFacility.landmark
       );
     }
+  } else if (demoRoomBoard) {
+    effectiveHouse = {
+      ...currentHouse,
+      slots: {
+        ...(currentHouse?.slots || {}),
+        [roomId]: resolveDemoHouseBoardLinks(demoRoomBoard.boardKey),
+      },
+    };
+    footprintBoardId = demoRoomBoard.footprintBoardId;
+    facilityBoardAdapter = buildFacilityBoardAdapter(
+      demoRoomBoard.boardKey,
+      demoRoomBoard.name,
+      null,
+      { entityLabel: 'Rumah Demo' }
+    );
   } else if (isSchoolContext && roomId === 'lantai2-privat') {
     slotMetaOverride = {
       name: '🔒 Ruang Kepala / Arsip Privat',
@@ -1937,13 +2063,20 @@ function openRoomRakModal(roomId, { initialTab = 'house' } = {}) {
     };
   }
 
+  const usePublicBoardMode = Boolean(useSharedSchoolBoard || demoRoomBoard);
+
   openModalRak({
     slotId: roomId,
     house: effectiveHouse,
-    isOwner: useSharedSchoolBoard ? false : ownerMode,
-    isRoom: !useSharedSchoolBoard,
-    isCollectionBoard: useSharedSchoolBoard,
+    isOwner: usePublicBoardMode ? false : ownerMode,
+    isRoom: !usePublicBoardMode,
+    isCollectionBoard: usePublicBoardMode,
     facilityBoard: facilityBoardAdapter,
+    footerNoteOverride: demoRoomBoard
+      ? isCurrentUserAdmin()
+        ? `Rumah Demo (${demoRoomBoard.boardKey}) • Mode Admin Aktif (Edit di Tempat)`
+        : 'Rumah Demo Publik • Gunakan tab Tautan, Pin Saya & Jejak Publik'
+      : '',
     slotMetaOverride,
     roomPrivacy: privacy,
     initialTab,
@@ -2422,6 +2555,7 @@ const buildingRaycaster = setupRaycaster({
     let effectiveHouse = currentHouse;
     let effectiveFootprintBoardId = '';
     let facilityBoardAdapter = null;
+    let demoHouseBoard = null;
 
     if (useSharedFacilityBoard && territoryFacility) {
       const resolvedLinks = resolvePublicBoardLinks(territoryFacility.boardKey);
@@ -2444,18 +2578,46 @@ const buildingRaycaster = setupRaycaster({
       effectiveFootprintBoardId = buildFootprintBoardId({
         facilityKey: territoryFacility.boardKey,
       });
+    } else if (isCurrentHouseFeaturedDemo() && activeTerritoryId === 'rumah') {
+      demoHouseBoard = getDemoHouseBoardBySlotId(slotId);
+      if (demoHouseBoard) {
+        const resolvedDemoLinks = resolveDemoHouseBoardLinks(demoHouseBoard.boardKey);
+        effectiveHouse = {
+          ...currentHouse,
+          slots: {
+            ...(currentHouse?.slots || {}),
+            [slotId]: resolvedDemoLinks,
+          },
+        };
+        effectiveFootprintBoardId = demoHouseBoard.footprintBoardId;
+        facilityBoardAdapter = buildFacilityBoardAdapter(
+          demoHouseBoard.boardKey,
+          demoHouseBoard.name,
+          null,
+          { entityLabel: 'Rumah Demo' }
+        );
+      } else if (slotId === 'papan-taman') {
+        effectiveFootprintBoardId = buildFootprintBoardId({ houseSlug: 'demo' });
+      }
     } else if (slotId === 'papan-taman' && currentHouse && currentHouse.isPublic !== false) {
       effectiveFootprintBoardId = buildFootprintBoardId({
         houseSlug: currentHouse.isDemo ? 'demo' : currentHouse.slug,
       });
     }
 
+    const usePublicBoardView = Boolean(useSharedFacilityBoard || demoHouseBoard);
+
     openModalRak({
       slotId,
       house: effectiveHouse,
-      isOwner: useSharedFacilityBoard ? false : ownerMode,
-      isCollectionBoard: useSharedFacilityBoard,
+      isOwner: usePublicBoardView ? false : ownerMode,
+      isCollectionBoard: usePublicBoardView,
       facilityBoard: facilityBoardAdapter,
+      footerNoteOverride: demoHouseBoard
+        ? isCurrentUserAdmin()
+          ? `Rumah Demo (${demoHouseBoard.boardKey}) • Mode Admin Aktif (Edit di Tempat)`
+          : 'Rumah Demo Publik • Gunakan tab Tautan, Pin Saya & Jejak Publik'
+        : '',
       featuredConfig,
       isHybridDemoBoard: isHybridDemoSlot(slotId),
       treasureStage1Card: buildStage1MapCardIfMatch(slotId),
@@ -2552,6 +2714,9 @@ const buildingRaycaster = setupRaycaster({
   },
   onSelectGarage() {
     navigateToIsland(activeIslandId, { pushReturnHistory: true });
+  },
+  onSelectFacilityTransit(_id, data) {
+    handleSelectTransitPortal(data);
   },
   onSelectTreasure(interactiveType) {
     handleSelectTreasureObject(interactiveType);
@@ -2710,6 +2875,9 @@ const facilityRaycaster = setupRaycaster({
     const facCfg = getFacilityConfig(activeFacilityId);
     const targetIslandId = data?.targetIslandId || facCfg?.islandId || activeIslandId;
     navigateToIsland(targetIslandId, { pushReturnHistory: false });
+  },
+  onSelectFacilityTransit(_id, data) {
+    handleSelectTransitPortal(data);
   },
   onSelectLangit(portalId) {
     openModalLangit({

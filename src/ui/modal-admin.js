@@ -54,8 +54,10 @@ import {
 } from '../config/rumah-store.js';
 import { DEFAULT_PLATFORM_HELP_URL } from '../config/demo-data.js';
 import {
+  DEMO_HOUSE_BOARDS,
   PUBLIC_FACILITY_BOARDS,
   hasCustomPublicBoard,
+  resolveDemoHouseBoardLinks,
   resolvePublicBoardLinks,
 } from '../config/islands.js';
 import { confirmDeleteAction } from './modal-confirm.js';
@@ -913,6 +915,57 @@ export function openModalAdmin({
                             type="button"
                             data-admin-open-facility="${escapeHtml(fac.boardKey)}"
                             class="shrink-0 cursor-pointer rounded-lg border border-sky-400/40 bg-sky-500/15 px-2.5 py-1.5 text-[11px] font-bold text-sky-100 transition hover:bg-sky-400 hover:text-slate-950 active:scale-95"
+                          >
+                            ✏ Buka
+                          </button>`
+                        : ''
+                    }
+                  </li>`;
+              }).join('')}
+            </ul>
+          </section>
+
+          <!-- 6. Kelola Tautan Rumah Demo (4 Slot Publik di system_config/public_boards — v1.9b) -->
+          <section class="space-y-2.5 rounded-2xl border border-emerald-400/30 bg-slate-900/50 p-3.5">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-200">
+                  🏡 Kelola Tautan Rumah Demo (4 Slot)
+                </h3>
+                <p class="mt-0.5 text-[11px] text-slate-300/90">
+                  Kelola isi bawaan 4 papan publik Rumah Demo lintas 6 tema (Papan Taman, Rak Utama, Meja Tamu/Belajar, &amp; Ruang Publik Lt. 2) di <code class="text-amber-300">system_config/public_boards</code>.
+                </p>
+              </div>
+              <span class="shrink-0 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-200">
+                ${DEMO_HOUSE_BOARDS.filter((d) => hasCustomPublicBoard(d.boardKey)).length} / ${DEMO_HOUSE_BOARDS.length} kustom
+              </span>
+            </div>
+
+            <ul class="grid gap-2 sm:grid-cols-2">
+              ${DEMO_HOUSE_BOARDS.map((demoBoard) => {
+                const isCustom = hasCustomPublicBoard(demoBoard.boardKey);
+                const resolvedCount = resolveDemoHouseBoardLinks(demoBoard.boardKey).length;
+                return `
+                  <li class="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-950/65 px-3 py-2">
+                    <div class="min-w-0 flex-1">
+                      <div class="flex items-center gap-1.5">
+                        <span aria-hidden="true">${escapeHtml(demoBoard.emoji)}</span>
+                        <span class="truncate text-xs font-bold text-white">${escapeHtml(demoBoard.name)}</span>
+                      </div>
+                      <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-400">
+                        <span class="font-mono text-emerald-200/80">${escapeHtml(demoBoard.boardKey)}</span>
+                        <span>•</span>
+                        <span class="${isCustom ? 'font-semibold text-amber-300' : 'text-slate-300'}">
+                          ${isCustom ? `✨ Kustom (${resolvedCount})` : `Bawaan (${resolvedCount})`}
+                        </span>
+                      </div>
+                    </div>
+                    ${
+                      typeof onOpenPublicFacilityBoard === 'function'
+                        ? `<button
+                            type="button"
+                            data-admin-open-facility="${escapeHtml(demoBoard.boardKey)}"
+                            class="shrink-0 cursor-pointer rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1.5 text-[11px] font-bold text-emerald-100 transition hover:bg-emerald-400 hover:text-slate-950 active:scale-95"
                           >
                             ✏ Buka
                           </button>`

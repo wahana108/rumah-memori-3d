@@ -709,6 +709,7 @@ export function openModalRak({
       })
       .join('');
 
+    const adminBoardEntityLabel = String(facilityBoard?.entityLabel || 'Fasilitas').trim() || 'Fasilitas';
     const adminFacilityFormMarkup =
       activeTab === 'house' && canAdminEditFacility
         ? `
@@ -723,10 +724,10 @@ export function openModalRak({
             <span aria-hidden="true">⚙️</span>
             <span>${
               editingFacilityIdx >= 0
-                ? 'Edit Tautan Fasilitas (Admin)'
+                ? `Edit Tautan ${escapeHtml(adminBoardEntityLabel)} (Admin)`
                 : isAdminFacilityFormOpen
                   ? 'Tutup Form Kelola Admin'
-                  : '+ Tambah Tautan Fasilitas (Admin)'
+                  : `+ Tambah Tautan ${escapeHtml(adminBoardEntityLabel)} (Admin)`
             }</span>
             <span aria-hidden="true">${isAdminFacilityFormOpen ? '▴' : '▾'}</span>
           </button>
@@ -772,7 +773,7 @@ export function openModalRak({
                             required
                             maxlength="${MAX_PUBLIC_BOARD_TITLE_LENGTH}"
                             value="${escapeHtml(facilityDraftTitle)}"
-                            placeholder="Judul tautan fasilitas (maks. ${MAX_PUBLIC_BOARD_TITLE_LENGTH} kar)"
+                            placeholder="Judul tautan ${escapeHtml(adminBoardEntityLabel.toLowerCase())} (maks. ${MAX_PUBLIC_BOARD_TITLE_LENGTH} kar)"
                             class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none focus:ring-2 focus:ring-amber-400/30"
                           />
                           <input

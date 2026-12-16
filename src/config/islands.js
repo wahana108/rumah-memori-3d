@@ -14,7 +14,7 @@
  */
 
 import { getCachedCclCatalog, getCachedPublicBoards } from './rumah-store.js';
-import { ECOSYSTEM_LINKS } from './demo-data.js';
+import { ECOSYSTEM_LINKS, buildFallbackDemoSlots } from './demo-data.js';
 
 export const DEFAULT_ISLAND_ID = 'bali';
 export const MAX_LANDMARKS_PER_ISLAND = 4;
@@ -506,13 +506,13 @@ export const ISLANDS_CONFIG = Object.freeze({
         shortName: 'Pelabuhan Nusantara',
         emoji: '⚓',
         direction: QUADRANTS.SE.direction,
-        subtitle: 'Lintas Pulau & Spot Dermaga',
-        description: 'Gerbang pelayaran untuk membuka Peta Nusantara atau berlayar langsung ke Spot Dermaga.',
+        subtitle: 'Spot Dermaga & Mercusuar (0 DB)',
+        description: 'Gerbang pelayaran Nusantara yang langsung menghubungkan Pulau Sulawesi ke Spot Dermaga & Mercusuar.',
         accentHex: '#0ea5e9',
         roofHex: '#0369a1',
         modelKind: 'pelabuhan',
         quadrantPos: QUADRANTS.SE,
-        action: Object.freeze({ type: 'nusantara-port', fallbackSpotId: 'spot-dermaga' }),
+        action: Object.freeze({ type: 'spot', spotId: 'spot-dermaga' }),
       }),
     ]),
   }),
@@ -785,7 +785,117 @@ export function resolveLandmarkCollectionLinks(landmark, { boardKey = '' } = {})
     : [];
 }
 
+export const DEMO_HOUSE_BOARDS = Object.freeze([
+  Object.freeze({
+    boardKey: 'demo-papan-taman',
+    slotId: 'papan-taman',
+    aliases: Object.freeze(['papan-taman']),
+    name: 'Papan Informasi Taman (Demo)',
+    shortName: 'Papan Taman',
+    emoji: '📋',
+    location: 'Rumah Demo • Halaman Depan / Log Stasiun',
+    description:
+      'Papan pengumuman publik utama Rumah Demo lintas 6 tema (Standar, Laut, Bawah Air, Balon, Gua, Luar Angkasa).',
+    accentClass: 'bg-purple-500/15 text-purple-200 border-purple-400/35',
+    footprintBoardId: 'house-demo',
+  }),
+  Object.freeze({
+    boardKey: 'demo-rak-utama',
+    slotId: 'rak-utama',
+    aliases: Object.freeze(['rak-utama']),
+    name: 'Rak Buku Utama (Demo)',
+    shortName: 'Rak Utama',
+    emoji: '📚',
+    location: 'Rumah Demo • Ruang Dalam / Rak Orbit',
+    description:
+      'Rak koleksi utama Rumah Demo berisi bacaan ekosistem, E-Book CCL, MindMapper, & tautan kurasi Admin.',
+    accentClass: 'bg-emerald-500/15 text-emerald-200 border-emerald-400/35',
+    footprintBoardId: 'facility-demo-rak-utama',
+  }),
+  Object.freeze({
+    boardKey: 'demo-meja-tamu',
+    slotId: 'meja-kerja',
+    aliases: Object.freeze(['meja-kerja', 'meja-tamu']),
+    name: 'Meja Belajar / Meja Tamu (Demo)',
+    shortName: 'Meja Tamu / Belajar',
+    emoji: '🖥️',
+    location: 'Rumah Demo • Ruang Dalam / Meja Kontrol',
+    description:
+      'Meja belajar & ruang tamu interaktif Rumah Demo untuk modul latihan, catatan, dan referensi cepat.',
+    accentClass: 'bg-amber-500/15 text-amber-200 border-amber-400/35',
+    footprintBoardId: 'facility-demo-meja-tamu',
+  }),
+  Object.freeze({
+    boardKey: 'demo-lantai2-publik',
+    slotId: 'lantai2-publik',
+    aliases: Object.freeze(['lantai2-publik']),
+    name: 'Ruang Publik Lantai 2 (Demo)',
+    shortName: 'Ruang Publik Lt. 2',
+    emoji: '🚪',
+    location: 'Rumah Demo • Lantai 2 / Interior Tematik',
+    description:
+      'Koleksi tautan publik untuk Kamar Tidur, Kabin Kapal, Kapsul Laut, Dek Langit, & Stasiun Orbit di Rumah Demo.',
+    accentClass: 'bg-sky-500/15 text-sky-200 border-sky-400/35',
+    footprintBoardId: 'facility-demo-lantai2-publik',
+  }),
+]);
+
+export function getDemoHouseBoardMeta(boardKey) {
+  const clean = String(boardKey || '').trim().toLowerCase();
+  return DEMO_HOUSE_BOARDS.find((item) => item.boardKey === clean) || null;
+}
+
+export function getDemoHouseBoardBySlotId(slotId) {
+  const clean = String(slotId || '').trim().toLowerCase();
+  return (
+    DEMO_HOUSE_BOARDS.find(
+      (item) => item.slotId === clean || item.aliases.includes(clean)
+    ) || null
+  );
+}
+
+/**
+ * Resolusi tautan 1 slot Rumah Demo (0 Read Firestore tambahan):
+ * 1. Jika Admin sudah menyimpan override di `system_config/public_boards` (`demo-<slot>`), gunakan itu.
+ * 2. Jika belum dikustomisasi Admin, kembalikan daftar fallback bawaan dari `demo-data.js`.
+ */
+export function resolveDemoHouseBoardLinks(boardKeyOrSlotId) {
+  const meta =
+    getDemoHouseBoardMeta(boardKeyOrSlotId) || getDemoHouseBoardBySlotId(boardKeyOrSlotId);
+  if (!meta) return [];
+
+  const cachedBoards = getCachedPublicBoards()?.boards || {};
+  if (Object.prototype.hasOwnProperty.call(cachedBoards, meta.boardKey)) {
+    const adminList = Array.isArray(cachedBoards[meta.boardKey])
+      ? cachedBoards[meta.boardKey]
+      : [];
+    return adminList
+      .filter((item) => item && item.title && item.url)
+      .map((item) => ({
+        id: item.id,
+        title: item.title,
+        url: item.url,
+        description: item.note || '',
+        note: item.note || '',
+        category: 'Kurasi Admin',
+      }));
+  }
+
+  const fallbackSlots = buildFallbackDemoSlots();
+  const list = fallbackSlots[meta.slotId] || [];
+  return list
+    .filter((item) => item && item.title && item.url)
+    .map((item) => ({
+      ...item,
+      note: item.note || item.description || '',
+    }));
+}
+
 export function resolvePublicBoardLinks(boardKey) {
+  const demoMeta = getDemoHouseBoardMeta(boardKey);
+  if (demoMeta) {
+    return resolveDemoHouseBoardLinks(demoMeta.boardKey);
+  }
   const meta = getPublicFacilityBoardMeta(boardKey);
   return resolveLandmarkCollectionLinks(meta?.landmark || null, { boardKey });
 }
