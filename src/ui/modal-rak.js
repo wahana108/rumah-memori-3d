@@ -40,6 +40,7 @@ import {
   openModalYoutube,
 } from './modal-youtube.js';
 import { isAllowedCclEmbedUrl, openModalCclEmbed } from './modal-ccl-embed.js';
+import { confirmDeleteAction } from './modal-confirm.js';
 
 const OPEN_CLICK_GUARD_MS = 350;
 
@@ -1835,6 +1836,17 @@ export function openModalRak({
         btn.addEventListener('click', async () => {
           const idx = Number(btn.getAttribute('data-facility-delete-index'));
           if (idx < 0 || idx >= visibleLinks.length || isSavingFacility) return;
+          const targetItem = visibleLinks[idx];
+          const targetTitle = targetItem?.title || targetItem?.url || 'tautan ini';
+          const confirmed = await confirmDeleteAction({
+            title: 'Hapus Tautan Fasilitas Publik?',
+            itemLabel: targetTitle,
+            message: `Yakin ingin menghapus tautan "${targetTitle}" dari ${meta.name}? Tindakan ini tidak dapat dibatalkan.`,
+            confirmText: 'Ya, Hapus',
+            cancelText: 'Batal',
+          });
+          if (!confirmed || !dialog.open) return;
+
           isSavingFacility = true;
           feedbackMsg = '';
           render();
@@ -1870,6 +1882,16 @@ export function openModalRak({
 
       dialog.querySelector('#btn-reset-facility-board')?.addEventListener('click', async () => {
         if (isSavingFacility || typeof facilityBoard.onResetLinks !== 'function') return;
+        const confirmed = await confirmDeleteAction({
+          title: 'Kembalikan Daftar Tautan ke Bawaan?',
+          itemLabel: meta.name,
+          message: `Yakin ingin menghapus seluruh kurasi kustom pada "${meta.name}" dan mengembalikannya ke daftar bawaan / Katalog CCL?`,
+          confirmText: 'Ya, Kembalikan',
+          cancelText: 'Batal',
+          tone: 'warning',
+        });
+        if (!confirmed || !dialog.open) return;
+
         isSavingFacility = true;
         feedbackMsg = '';
         render();
@@ -2082,6 +2104,21 @@ export function openModalRak({
         btn.addEventListener('click', async () => {
           const linkId = btn.getAttribute('data-delete-link');
           const idx = Number(btn.getAttribute('data-delete-index'));
+          const currentLinks = getActiveLinks();
+          const targetItem =
+            currentLinks.find((item) => String(item?.id || '') === String(linkId || '')) ||
+            currentLinks[idx];
+          const targetTitle = targetItem?.title || targetItem?.url || 'tautan ini';
+
+          const confirmed = await confirmDeleteAction({
+            title: 'Hapus Tautan?',
+            itemLabel: targetTitle,
+            message: `Yakin ingin menghapus tautan "${targetTitle}"? Tindakan ini tidak dapat dibatalkan.`,
+            confirmText: 'Ya, Hapus',
+            cancelText: 'Batal',
+          });
+          if (!confirmed || !dialog.open) return;
+
           btn.disabled = true;
           btn.textContent = '...';
 
@@ -2178,6 +2215,18 @@ export function openModalRak({
         btn.addEventListener('click', async () => {
           const pinId = btn.getAttribute('data-delete-pin');
           if (!pinId) return;
+          const targetPin = allPersonalPins.find((p) => String(p?.id || '') === String(pinId));
+          const pinTitle = targetPin?.title || targetPin?.note || 'Pin Pribadi ini';
+
+          const confirmed = await confirmDeleteAction({
+            title: 'Hapus Pin Pribadi?',
+            itemLabel: pinTitle,
+            message: `Yakin ingin menghapus Pin Pribadi "${pinTitle}"? Tindakan ini tidak dapat dibatalkan.`,
+            confirmText: 'Ya, Hapus',
+            cancelText: 'Batal',
+          });
+          if (!confirmed || !dialog.open) return;
+
           btn.disabled = true;
           btn.textContent = '...';
 
@@ -2235,6 +2284,20 @@ export function openModalRak({
         btn.addEventListener('click', async () => {
           const entryId = btn.getAttribute('data-delete-footprint');
           if (!entryId) return;
+          const targetEntry = footprintEntries.find((e) => String(e?.id || '') === String(entryId));
+          const author = targetEntry?.authorName || 'Pengunjung';
+          const snippet = String(targetEntry?.message || '').trim().slice(0, 72);
+          const itemLabel = snippet ? `${author}: "${snippet}"` : `Catatan dari ${author}`;
+
+          const confirmed = await confirmDeleteAction({
+            title: 'Hapus Jejak Publik?',
+            itemLabel,
+            message: `Yakin ingin menghapus catatan Jejak Publik ${itemLabel}? Tindakan ini tidak dapat dibatalkan.`,
+            confirmText: 'Ya, Hapus',
+            cancelText: 'Batal',
+          });
+          if (!confirmed || !dialog.open) return;
+
           btn.disabled = true;
           btn.textContent = '...';
           try {
@@ -2297,6 +2360,11 @@ export function openModalRak({
           render();
         }
       });
+  }
+
+  // Lazy-load Jejak Publik jika modal langsung dibuka pada tab 'footprints'
+  if (activeTab === 'footprints' && showFootprintsTab && !hasLoadedFootprints) {
+    triggerLazyLoadFootprints(false);
   }
 }
 

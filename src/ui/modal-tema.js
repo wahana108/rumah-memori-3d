@@ -40,6 +40,7 @@ import {
   HORIZON_THEMES,
   normalizeHorizonTheme,
 } from '../engine/horizon-ring.js';
+import { confirmDeleteAction } from './modal-confirm.js';
 import {
   MAX_FENCE_IMAGE_URL_LENGTH,
   MAX_MURAL_URL_LENGTH,
@@ -775,7 +776,18 @@ export function openModalTema({
       });
     });
 
-    dialog.querySelector('#btn-reset-auto-tema')?.addEventListener('click', () => {
+    dialog.querySelector('#btn-reset-auto-tema')?.addEventListener('click', async () => {
+      const confirmed = await confirmDeleteAction({
+        title: 'Reset Tampilan ke Otomatis?',
+        itemLabel: house.nama || house.name || house.slug || 'Rumah Saya',
+        message:
+          'Yakin ingin mereset warna tembok, langit, corak dinding, horizon, mural URL, dan pagar ke pengaturan otomatis?',
+        confirmText: 'Ya, Reset',
+        cancelText: 'Batal',
+        tone: 'warning',
+      });
+      if (!confirmed || !dialog.open) return;
+
       const auto = generateAutoIdentity(house.slug || house.ownerId || 'demo');
       selectedWall = auto.warnaTembok;
       selectedSky = auto.warnaLangit;

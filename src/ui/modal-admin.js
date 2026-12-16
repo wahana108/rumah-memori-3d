@@ -58,6 +58,7 @@ import {
   hasCustomPublicBoard,
   resolvePublicBoardLinks,
 } from '../config/islands.js';
+import { confirmDeleteAction } from './modal-confirm.js';
 import {
   DEFAULT_THEME_ID,
   ENVIRONMENT_THEMES,
@@ -1541,6 +1542,19 @@ export function openModalAdmin({
 
       dialog.querySelector('#btn-reset-featured-winner')?.addEventListener('click', async () => {
         if (isSavingFeatured || isResettingWinner) return;
+        const winnerName =
+          currentFeatured?.winner?.houseName ||
+          currentFeatured?.winner?.houseSlug ||
+          'Juara Siklus Aktif';
+        const confirmed = await confirmDeleteAction({
+          title: 'Reset Spotlight Pemenang Siklus?',
+          itemLabel: winnerName,
+          message: `Yakin ingin mereset Spotlight Juara Siklus ("${winnerName}") menjadi kosong di Firestore?`,
+          confirmText: 'Ya, Reset',
+          cancelText: 'Batal',
+          tone: 'warning',
+        });
+        if (!confirmed || !dialog.open) return;
 
         isResettingWinner = true;
         feedbackMsg = '';
@@ -1562,17 +1576,26 @@ export function openModalAdmin({
         }
       });
 
-      dialog.querySelector('#btn-admin-reset-local-hunt')?.addEventListener('click', () => {
-        if (typeof currentTreasureDebug?.onResetProgress === 'function') {
-          const next = currentTreasureDebug.onResetProgress();
-          if (next) {
-            currentTreasureDebug = { ...currentTreasureDebug, ...next };
-          }
-          feedbackMsg = '🧭 Progres perburuan lokal Anda berhasil direset ke Tahap 0/3.';
-          feedbackTone = 'success';
-          onToast(feedbackMsg, 'info');
-          render();
+      dialog.querySelector('#btn-admin-reset-local-hunt')?.addEventListener('click', async () => {
+        if (typeof currentTreasureDebug?.onResetProgress !== 'function') return;
+        const confirmed = await confirmDeleteAction({
+          title: 'Reset Progres Perburuan Lokal?',
+          itemLabel: 'Progres Perburuan Tahap Lokal (0/3)',
+          message: 'Yakin ingin mengembalikan progres perburuan lokal Anda di browser ini ke Tahap 0/3?',
+          confirmText: 'Ya, Reset',
+          cancelText: 'Batal',
+          tone: 'warning',
+        });
+        if (!confirmed || !dialog.open) return;
+
+        const next = currentTreasureDebug.onResetProgress();
+        if (next) {
+          currentTreasureDebug = { ...currentTreasureDebug, ...next };
         }
+        feedbackMsg = '🧭 Progres perburuan lokal Anda berhasil direset ke Tahap 0/3.';
+        feedbackTone = 'success';
+        onToast(feedbackMsg, 'info');
+        render();
       });
 
       const readBudgetEl = dialog.querySelector('#limits-read-budget');
@@ -1597,7 +1620,17 @@ export function openModalAdmin({
         draftObsWrites = obsWritesEl.value;
       });
 
-      dialog.querySelector('#btn-reset-observed-today')?.addEventListener('click', () => {
+      dialog.querySelector('#btn-reset-observed-today')?.addEventListener('click', async () => {
+        const confirmed = await confirmDeleteAction({
+          title: 'Reset Angka Pemakaian Hari Ini?',
+          itemLabel: 'Counter Reads & Writes Hari Ini → 0',
+          message: 'Yakin ingin mereset angka pemakaian Read/Write hari ini di formulir Circuit Breaker ke 0?',
+          confirmText: 'Ya, Reset ke 0',
+          cancelText: 'Batal',
+          tone: 'warning',
+        });
+        if (!confirmed || !dialog.open) return;
+
         draftObsReads = '0';
         draftObsWrites = '0';
         if (obsReadsEl) obsReadsEl.value = '0';
@@ -1920,9 +1953,20 @@ export function openModalAdmin({
         });
 
         itemsListEl.querySelectorAll('[data-ccl-delete-id]').forEach((btn) => {
-          btn.addEventListener('click', () => {
+          btn.addEventListener('click', async () => {
             const targetId = btn.getAttribute('data-ccl-delete-id');
             if (!targetId) return;
+            const targetItem = draftCclItems.find((item) => item.id === targetId);
+            const itemTitle = targetItem?.title || targetItem?.url || 'Item Katalog CCL';
+            const confirmed = await confirmDeleteAction({
+              title: 'Hapus Item Katalog CCL?',
+              itemLabel: targetItem?.category ? `[${targetItem.category}] ${itemTitle}` : itemTitle,
+              message: `Yakin ingin menghapus tautan CCL "${itemTitle}" dari draft katalog?`,
+              confirmText: 'Ya, Hapus',
+              cancelText: 'Batal',
+            });
+            if (!confirmed || !dialog.open) return;
+
             draftCclItems = draftCclItems.filter((item) => item.id !== targetId);
             if (editingCclItemId === targetId) {
               editingCclItemId = '';
@@ -2023,9 +2067,18 @@ export function openModalAdmin({
       });
 
       dialog.querySelectorAll('[data-ccl-remove-origin]').forEach((btn) => {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', async () => {
           const targetOrigin = btn.getAttribute('data-ccl-remove-origin');
           if (!targetOrigin) return;
+          const confirmed = await confirmDeleteAction({
+            title: 'Hapus Domain Embed CCL?',
+            itemLabel: targetOrigin,
+            message: `Yakin ingin menghapus domain "${targetOrigin}" dari daftar izin iframe CCL?`,
+            confirmText: 'Ya, Hapus',
+            cancelText: 'Batal',
+          });
+          if (!confirmed || !dialog.open) return;
+
           draftCclOrigins = draftCclOrigins.filter((origin) => origin !== targetOrigin);
           cclCatalogDirty = true;
           feedbackMsg = `Domain "${targetOrigin}" dihapus dari draft. Klik "💾 Simpan Perubahan Katalog" untuk menerapkan.`;

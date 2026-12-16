@@ -107,6 +107,12 @@ export function setupRaycaster({
   onSelectInteriorPrimary = () => {},
   onSelectInteriorPin = () => {},
   onSelectInteriorExit = () => {},
+  onSelectFacilityBoard = () => {},
+  onSelectFacilityPin = () => {},
+  onSelectFacilityFootprints = () => {},
+  onSelectFacilitySchoolClass = () => {},
+  onSelectFacilitySchoolLocker = () => {},
+  onSelectFacilityExit = () => {},
   onSelectTreasure = () => {},
   onTapFloor,
   onHoverChange = () => {},
@@ -342,6 +348,18 @@ export function setupRaycaster({
         onSelectInteriorPin(interactiveId, interactiveGroup.userData);
       } else if (interactiveType === 'interior-exit') {
         onSelectInteriorExit(interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'facility-board') {
+        onSelectFacilityBoard(interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'facility-pin') {
+        onSelectFacilityPin(interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'facility-footprints') {
+        onSelectFacilityFootprints(interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'facility-school-class') {
+        onSelectFacilitySchoolClass(interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'facility-school-locker') {
+        onSelectFacilitySchoolLocker(interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'facility-exit') {
+        onSelectFacilityExit(interactiveId, interactiveGroup.userData);
       } else if (
         interactiveType === 'treasure-stage1' ||
         interactiveType === 'treasure-stage2' ||

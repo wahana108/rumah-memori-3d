@@ -3901,19 +3901,19 @@ function buildInteriorKelas(walkableObjects, interactiveObjects) {
   group.add(archiveGroup);
   interactiveObjects.push(archiveGroup);
 
-  // --- OBJEK INTERAKTIF 3: PINTU KELUAR (Kembali ke Lantai 2 Sekolah) ---
+  // --- OBJEK INTERAKTIF 3: PINTU KELUAR (Kembali ke Koridor Sekolah) ---
   const exitDoor = createExitDoorGroup({
     zPos: roomD / 2 - 0.04,
     accentHex: '#38bdf8',
     doorHex: 0x7c4a2d,
     signTitle: 'KELUAR KELAS',
-    signSubtitle: 'Kembali ke Lantai 2 Sekolah',
+    signSubtitle: 'Kembali ke Koridor Sekolah',
   });
   floatingSprites.push(exitDoor.labelSprite);
   registerInteriorInteractive(exitDoor.group, {
     id: 'kelas-pintu-keluar',
     type: 'interior-exit',
-    label: '🚪 Pintu Keluar — Kembali ke Lantai 2 Sekolah',
+    label: '🚪 Pintu Keluar — Kembali ke Koridor Sekolah',
     highlightColor: 0x38bdf8,
   });
   group.add(exitDoor.group);
@@ -3961,7 +3961,7 @@ function buildInteriorKelas(walkableObjects, interactiveObjects) {
     exitDoor.signMat.map = createPanelTexture({
       badge: '↩️ PINTU KELUAR',
       title: 'KELUAR KELAS',
-      subtitle: `Kembali ke Lantai 2 ${houseName}`,
+      subtitle: `Kembali ke Koridor ${houseName}`,
       bgTop: '#0f172a',
       bgBottom: '#1e293b',
       accentHex: '#38bdf8',
@@ -3970,7 +3970,7 @@ function buildInteriorKelas(walkableObjects, interactiveObjects) {
     });
     exitDoor.signMat.needsUpdate = true;
     prevExitMap?.dispose();
-    updateLabelSprite(exitDoor.labelSprite, `🚪 Pintu Keluar — Lantai 2 ${houseName}`, '#38bdf8');
+    updateLabelSprite(exitDoor.labelSprite, `🚪 Pintu Keluar — Koridor ${houseName}`, '#38bdf8');
   }
 
   return {
@@ -4300,19 +4300,19 @@ function buildInteriorLoker(walkableObjects, interactiveObjects) {
   group.add(studyCarrelGroup);
   interactiveObjects.push(studyCarrelGroup);
 
-  // --- OBJEK INTERAKTIF 3: PINTU KELUAR (Kembali ke Lantai 2 Sekolah) ---
+  // --- OBJEK INTERAKTIF 3: PINTU KELUAR (Kembali ke Koridor Sekolah) ---
   const exitDoor = createExitDoorGroup({
     zPos: roomD / 2 - 0.04,
     accentHex: '#38bdf8',
     doorHex: 0x475569,
     signTitle: 'KELUAR RUANG LOKER',
-    signSubtitle: 'Kembali ke Lantai 2 Sekolah',
+    signSubtitle: 'Kembali ke Koridor Sekolah',
   });
   floatingSprites.push(exitDoor.labelSprite);
   registerInteriorInteractive(exitDoor.group, {
     id: 'loker-pintu-keluar',
     type: 'interior-exit',
-    label: '🚪 Pintu Keluar — Kembali ke Lantai 2 Sekolah',
+    label: '🚪 Pintu Keluar — Kembali ke Koridor Sekolah',
     highlightColor: 0x38bdf8,
   });
   group.add(exitDoor.group);
@@ -4330,7 +4330,7 @@ function buildInteriorLoker(walkableObjects, interactiveObjects) {
     exitDoor.signMat.map = createPanelTexture({
       badge: '↩️ PINTU KELUAR',
       title: 'KELUAR RUANG LOKER',
-      subtitle: `Kembali ke Lantai 2 ${houseName}`,
+      subtitle: `Kembali ke Koridor ${houseName}`,
       bgTop: '#0f172a',
       bgBottom: '#1e293b',
       accentHex: '#38bdf8',
@@ -4339,7 +4339,7 @@ function buildInteriorLoker(walkableObjects, interactiveObjects) {
     });
     exitDoor.signMat.needsUpdate = true;
     prevExitMap?.dispose();
-    updateLabelSprite(exitDoor.labelSprite, `🚪 Pintu Keluar — Lantai 2 ${houseName}`, '#38bdf8');
+    updateLabelSprite(exitDoor.labelSprite, `🚪 Pintu Keluar — Koridor ${houseName}`, '#38bdf8');
     updateLabelSprite(lockerLabel, `🗄️ ${roomLabel} — Buka 📌 Pin Saya`, '#c084fc');
   }
 

@@ -578,6 +578,38 @@ export function setupControls({
     return viewMode;
   }
 
+  function setPose({ position, yaw: nextYaw = 0, pitch: nextPitch = -0.02 } = {}) {
+    clearMoveTarget();
+    onClearStepTrail();
+    transitionTarget = null;
+    keys.clear();
+
+    if (floorLevel !== 1) {
+      floorLevel = 1;
+      onFloorChange(1);
+    }
+
+    if (viewMode !== 'walk') {
+      viewMode = 'walk';
+      onModeChange('walk');
+    }
+
+    const startPose = getStartPose();
+    const targetPos = position ? position.clone() : startPose.position.clone();
+    const clamped = clampToBounds(targetPos.x, targetPos.z, getActiveWalkBounds());
+    targetPos.set(clamped.x, getCurrentEyeHeight(), clamped.z);
+
+    savedWalkPose.position.copy(targetPos);
+    savedWalkPose.yaw = nextYaw;
+    savedWalkPose.pitch = nextPitch;
+
+    camera.position.copy(targetPos);
+    yaw = nextYaw;
+    pitch = nextPitch;
+    applyCameraRotation();
+    onUpdatePlayerPosition(camera.position.x, camera.position.z, false, getCurrentFloorBaseY());
+  }
+
   /**
    * Mengembalikan kamera & FOV ke posisi awal di depan gerbang menghadap rumah (Mode Jalan).
    */
@@ -773,6 +805,7 @@ export function setupControls({
     setNavigationMode,
     setGarageColliderActive,
     setZoneConfig,
+    setPose,
     zoomIn,
     zoomOut,
     getFovState,

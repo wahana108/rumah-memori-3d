@@ -461,6 +461,7 @@ export function openModalNusantara({
   activeIslandId = DEFAULT_ISLAND_ID,
   activeThemeId = 'standar',
   activeSpotId = '',
+  activeFacilityId = '',
   onEnterIsland = () => {},
   onSelectIslandLandmark = () => {},
 } = {}) {
@@ -547,24 +548,30 @@ export function openModalNusantara({
                 .map((landmark) => {
                   const isSpotActive =
                     landmark.action?.type === 'spot' && activeSpotId === landmark.action.spotId;
+                  const isFacilityActive =
+                    landmark.action?.type === 'facility' &&
+                    activeFacilityId === landmark.action.facilityId;
                   const isThemeActive =
                     landmark.action?.type === 'theme-picker' &&
                     !activeSpotId &&
+                    !activeFacilityId &&
                     !isOnIslandStage &&
                     activeThemeId === landmark.action.themeId;
-                  const isHighlighted = isSpotActive || isThemeActive;
+                  const isHighlighted = isSpotActive || isFacilityActive || isThemeActive;
                   const actionHint =
                     landmark.interior?.templateId
                       ? 'Masuk Interior 3D'
-                      : landmark.action?.type === 'spot'
-                        ? 'Masuk Spot 3D'
-                        : landmark.action?.type === 'theme-picker'
-                          ? 'Pilih Rumah / Demo'
-                          : landmark.action?.type === 'collection-board'
-                            ? 'Buka Koleksi'
-                            : landmark.action?.type === 'nusantara-port'
-                              ? 'Ke Spot Dermaga'
-                              : 'Masuk Wilayah';
+                      : landmark.action?.type === 'facility'
+                        ? 'Masuk Fasilitas 3D'
+                        : landmark.action?.type === 'spot'
+                          ? 'Masuk Spot 3D'
+                          : landmark.action?.type === 'theme-picker'
+                            ? 'Pilih Rumah / Demo'
+                            : landmark.action?.type === 'collection-board'
+                              ? 'Buka Koleksi'
+                              : landmark.action?.type === 'nusantara-port'
+                                ? 'Ke Spot Dermaga'
+                                : 'Masuk Wilayah';
 
                   return `
                     <button

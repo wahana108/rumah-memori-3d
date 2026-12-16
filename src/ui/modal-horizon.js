@@ -109,12 +109,16 @@ export function openModalHorizon({
   portalId,
   house,
   isOwner = false,
+  isPublicFacilityMode = false,
   featuredConfig = null,
+  originIslandName = '',
   onSaveHorizon = null,
   onVisitSlug = () => {},
   onVisitDemoTheme = () => {},
   onVisitSpot = null,
   onOpenJelajah = () => {},
+  onOpenNusantara = null,
+  onOpenIsland = null,
 }) {
   const meta = HORIZON_PORTAL_META[portalId] || HORIZON_PORTAL_META['balon-portal'];
   const requiredTheme = meta.requiredThemeId ? getThemeConfig(meta.requiredThemeId) : null;
@@ -148,7 +152,9 @@ export function openModalHorizon({
           ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
           : 'border-slate-700 bg-slate-800/80 text-slate-200';
 
+    const effectiveIsOwner = Boolean(isOwner && !isPublicFacilityMode);
     const isRoadPortal = portalId === 'ujung-jalan-portal';
+    const isBalonPortal = portalId === 'balon-portal';
     const roadWinner =
       isRoadPortal && isActiveFeaturedWinner(featuredConfig)
         ? featuredConfig.winner
@@ -237,9 +243,11 @@ export function openModalHorizon({
           </p>
           <p class="text-[11px] text-slate-400">
             ${
-              isOwner
+              effectiveIsOwner
                 ? `Anda belum menautkan rumah khusus bertema ${escapeHtml(requiredTheme?.shortLabel || '')}. Pengunjung tetap dapat menjelajahi Rumah Demo bertema ini:`
-                : 'Pemilik belum menautkan rumah khusus di portal ini. Anda tetap bisa langsung mencoba suasana temanya melalui Rumah Demo:'
+                : isPublicFacilityMode
+                  ? `Terbang langsung dari fasilitas publik menuju Spot Udara, Rumah Demo ${escapeHtml(requiredTheme?.shortLabel || 'Balon Angkasa')}, atau Jelajah Nusantara:`
+                  : 'Pemilik belum menautkan rumah khusus di portal ini. Anda tetap bisa langsung mencoba suasana temanya melalui Rumah Demo:'
             }
           </p>
           <button
@@ -360,6 +368,81 @@ export function openModalHorizon({
           </div>`
         : '';
 
+    const extraAirSpotShortcut =
+      isBalonPortal && (typeof onVisitSpot === 'function' || typeof onOpenNusantara === 'function')
+        ? `
+          <div class="space-y-2 rounded-xl border border-sky-400/35 bg-sky-500/10 p-3">
+            <div class="text-[11px] font-semibold text-sky-200">
+              🛩️ Jalur Udara &amp; Eksplorasi Nusantara
+            </div>
+            ${
+              typeof onVisitSpot === 'function'
+                ? `<button
+                    id="btn-horizon-via-airship-spot"
+                    type="button"
+                    class="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-sky-300/50 bg-slate-900/75 px-3 py-2 text-xs font-semibold text-sky-100 transition hover:bg-sky-500/20 active:scale-[0.99]"
+                  >
+                    <span>🛩️</span>
+                    <span>Masuk Spot Airship (Persinggahan Udara • 0 DB)</span>
+                  </button>`
+                : ''
+            }
+            <div class="grid ${typeof onOpenNusantara === 'function' ? 'grid-cols-2' : 'grid-cols-1'} gap-1.5">
+              ${
+                typeof onOpenNusantara === 'function'
+                  ? `<button
+                      id="btn-horizon-open-nusantara"
+                      type="button"
+                      class="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-2 text-[11px] font-semibold text-emerald-100 transition hover:bg-emerald-500/25 active:scale-95"
+                    >
+                      <span>🗺️</span>
+                      <span>Peta Nusantara</span>
+                    </button>`
+                  : ''
+              }
+              <button
+                id="btn-horizon-open-jelajah"
+                type="button"
+                class="flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-sky-400/45 bg-sky-500/15 px-2.5 py-2 text-[11px] font-semibold text-sky-200 transition hover:bg-sky-500/25 active:scale-95"
+              >
+                <span>🌐</span>
+                <span>Jelajah Publik</span>
+              </button>
+            </div>
+          </div>`
+        : '';
+
+    const extraRoadMapShortcuts =
+      isRoadPortal && (typeof onOpenIsland === 'function' || typeof onOpenNusantara === 'function')
+        ? `
+          <div class="grid ${typeof onOpenIsland === 'function' && typeof onOpenNusantara === 'function' ? 'grid-cols-2' : 'grid-cols-1'} gap-1.5">
+            ${
+              typeof onOpenIsland === 'function'
+                ? `<button
+                    id="btn-horizon-open-island"
+                    type="button"
+                    class="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-teal-400/45 bg-teal-500/15 px-3 py-2 text-xs font-semibold text-teal-100 transition hover:bg-teal-500/25 active:scale-95"
+                  >
+                    <span>🏝️</span>
+                    <span class="truncate">${escapeHtml(originIslandName ? `Peta ${originIslandName}` : 'Peta Pulau')}</span>
+                  </button>`
+                : ''
+            }
+            ${
+              typeof onOpenNusantara === 'function'
+                ? `<button
+                    id="btn-horizon-open-nusantara"
+                    type="button"
+                    class="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-emerald-400/45 bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-100 transition hover:bg-emerald-500/25 active:scale-95"
+                  >
+                    <span>🗺️</span>
+                    <span>Peta Nusantara</span>
+                  </button>`
+                : ''
+            }
+          </div>`
+        : '';
+
     const extraRoadShortcuts =
       isRoadPortal
         ? `
@@ -392,7 +475,7 @@ export function openModalHorizon({
       ? 'Atur Portal Next House'
       : 'Atur Tautan Portal';
 
-    const ownerFormMarkup = isOwner
+    const ownerFormMarkup = effectiveIsOwner
       ? `
       <section class="rounded-2xl border border-slate-700/80 bg-slate-950/60 overflow-hidden">
         <button
@@ -498,6 +581,8 @@ export function openModalHorizon({
         >
           ${primarySection}
           ${extraDiveSpotShortcut}
+          ${extraAirSpotShortcut}
+          ${extraRoadMapShortcuts}
           ${extraRoadShortcuts}
           ${
             feedbackMsg
@@ -509,7 +594,13 @@ export function openModalHorizon({
 
         <footer class="modal-landscape-footer flex shrink-0 items-center justify-between gap-3 border-t border-slate-800 bg-slate-900/70 px-5 py-3.5">
           <span class="truncate text-[11px] text-slate-400">
-            ${isOwner ? 'Mode Pemilik • Tersimpan di Firestore' : 'Eksplorasi Horizon'}
+            ${
+              effectiveIsOwner
+                ? 'Mode Pemilik • Tersimpan di Firestore'
+                : isPublicFacilityMode
+                  ? 'Portal Fasilitas Publik • Jelajah Bebas'
+                  : 'Eksplorasi Horizon'
+            }
           </span>
           <button
             type="button"
@@ -553,6 +644,21 @@ export function openModalHorizon({
     dialog.querySelector('#btn-horizon-via-sub-spot')?.addEventListener('click', () => {
       dialog.close();
       onVisitSpot?.('spot-kapal-selam');
+    });
+
+    dialog.querySelector('#btn-horizon-via-airship-spot')?.addEventListener('click', () => {
+      dialog.close();
+      onVisitSpot?.('spot-airship');
+    });
+
+    dialog.querySelector('#btn-horizon-open-nusantara')?.addEventListener('click', () => {
+      dialog.close();
+      onOpenNusantara?.();
+    });
+
+    dialog.querySelector('#btn-horizon-open-island')?.addEventListener('click', () => {
+      dialog.close();
+      onOpenIsland?.();
     });
 
     dialog.querySelectorAll('[data-quick-demo-theme]').forEach((btn) => {
@@ -618,7 +724,7 @@ export function openModalHorizon({
       }
     });
 
-    if (isOwner) {
+    if (effectiveIsOwner) {
       dialog.querySelector('#btn-toggle-owner-portal-form')?.addEventListener('click', () => {
         isOwnerFormExpanded = !isOwnerFormExpanded;
         render();
@@ -631,7 +737,7 @@ export function openModalHorizon({
       });
     }
 
-    if (isOwner && onSaveHorizon && isOwnerFormExpanded) {
+    if (effectiveIsOwner && onSaveHorizon && isOwnerFormExpanded) {
       const form = dialog.querySelector('#form-portal-horizon');
       const saveBtn = dialog.querySelector('#btn-save-portal-horizon');
 

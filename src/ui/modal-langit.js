@@ -12,6 +12,8 @@
 import { LIMITS } from '../config/limits.js';
 import {
   extractLocalRumahSlug,
+  isActiveFeaturedWinner,
+  pickRandomPublicHouse,
   validatePortalTarget,
   verifyLinkWithServer,
 } from '../config/rumah-store.js';
@@ -120,9 +122,12 @@ export function openModalLangit({
   portalId,
   house,
   isOwner = false,
+  isPublicFacilityMode = false,
+  featuredConfig = null,
   onSavePortal = null,
   onVisitSlug = () => {},
   onOpenJelajah = () => {},
+  onOpenNusantara = null,
 }) {
   const meta = PORTAL_META[portalId] || PORTAL_META['bulan-portal'];
   const dialog = ensureDialog();
@@ -133,6 +138,7 @@ export function openModalLangit({
   let feedbackMsg = '';
   let feedbackTone = 'info';
   let isOwnerFormExpanded = false;
+  let isPickingRandom = false;
 
   function render() {
     const entry = activeHouse?.portalLangit?.[portalId] || { label: '', target: '' };
@@ -147,6 +153,9 @@ export function openModalLangit({
         : feedbackTone === 'success'
           ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
           : 'border-slate-700 bg-slate-800/80 text-slate-200';
+
+    const effectiveIsOwner = Boolean(isOwner && !isPublicFacilityMode);
+    const activeWinner = isActiveFeaturedWinner(featuredConfig) ? featuredConfig.winner : null;
 
     const destinationBlock = hasDestination
       ? `
@@ -189,22 +198,66 @@ export function openModalLangit({
         </p>
         <p class="text-[11px] text-slate-400">
           ${
-            isOwner
+            effectiveIsOwner
               ? 'Portal langit ini belum dihubungkan. Isi formulir di bawah untuk menautkan rumah berikutnya.'
-              : 'Pemilik belum menautkan rumah tujuan pada benda langit ini.'
+              : isPublicFacilityMode
+                ? 'Terbang langsung dari fasilitas publik menuju Juara Siklus, Rumah Publik Acak, atau Jelajah Nusantara:'
+                : 'Pemilik belum menautkan rumah tujuan pada benda langit ini.'
           }
         </p>
-        <button
-          id="btn-shortcut-jelajah"
-          type="button"
-          class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-sky-400/50 bg-sky-500/15 px-4 py-2 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25 active:scale-95"
-        >
-          <span>🌐</span>
-          <span>Jelajah Publik</span>
-        </button>
+        <div class="flex flex-col gap-2">
+          ${
+            activeWinner
+              ? `<button
+                  id="btn-langit-visit-winner"
+                  type="button"
+                  data-winner-slug="${escapeHtml(activeWinner.houseSlug)}"
+                  class="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 to-yellow-300 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-md transition hover:brightness-110 active:scale-[0.99]"
+                >
+                  <span>🏆</span>
+                  <span class="truncate">Juara Siklus: ${escapeHtml(activeWinner.houseName || activeWinner.houseSlug)}</span>
+                </button>`
+              : ''
+          }
+          <div class="grid ${isPublicFacilityMode || activeWinner ? 'grid-cols-2' : 'grid-cols-1'} gap-2">
+            ${
+              isPublicFacilityMode || activeWinner
+                ? `<button
+                    id="btn-langit-random-house"
+                    type="button"
+                    ${isPickingRandom ? 'disabled' : ''}
+                    class="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-emerald-400/45 bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-100 transition hover:bg-emerald-500/25 active:scale-95 disabled:opacity-60"
+                  >
+                    <span>🎲</span>
+                    <span>${isPickingRandom ? 'Mencari...' : 'Rumah Acak'}</span>
+                  </button>`
+                : ''
+            }
+            <button
+              id="btn-shortcut-jelajah"
+              type="button"
+              class="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-sky-400/50 bg-sky-500/15 px-4 py-2 text-xs font-semibold text-sky-200 transition hover:bg-sky-500/25 active:scale-95"
+            >
+              <span>🌐</span>
+              <span>Jelajah Publik</span>
+            </button>
+          </div>
+          ${
+            isPublicFacilityMode && typeof onOpenNusantara === 'function'
+              ? `<button
+                  id="btn-langit-open-nusantara"
+                  type="button"
+                  class="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-teal-400/45 bg-teal-500/15 px-3.5 py-2 text-xs font-semibold text-teal-100 transition hover:bg-teal-500/25 active:scale-95"
+                >
+                  <span>🗺️</span>
+                  <span>Buka Peta Nusantara</span>
+                </button>`
+              : ''
+          }
+        </div>
       </div>`;
 
-    const ownerFormMarkup = isOwner
+    const ownerFormMarkup = effectiveIsOwner
       ? `
       <section class="overflow-hidden rounded-2xl border border-slate-700/80 bg-slate-950/60">
         <button
@@ -275,9 +328,11 @@ export function openModalLangit({
                 ${meta.emoji} Portal Benda Langit
               </span>
               ${
-                isOwner
+                effectiveIsOwner
                   ? '<span class="rounded-full border border-emerald-400/40 bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-200">Mode Edit</span>'
-                  : ''
+                  : isPublicFacilityMode
+                    ? '<span class="rounded-full border border-sky-400/40 bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-sky-200">Jelajah Publik</span>'
+                    : ''
               }
             </div>
             <h2 id="modal-langit-title" class="truncate text-lg font-bold tracking-tight text-white">
@@ -309,7 +364,13 @@ export function openModalLangit({
 
         <footer class="modal-landscape-footer flex shrink-0 items-center justify-between gap-3 border-t border-slate-800 bg-slate-900/70 px-5 py-3.5">
           <span class="truncate text-[11px] text-slate-400">
-            ${isOwner ? 'Mode Pemilik • Tersimpan di Firestore' : 'Mode Baca (Read-Only)'}
+            ${
+              effectiveIsOwner
+                ? 'Mode Pemilik • Tersimpan di Firestore'
+                : isPublicFacilityMode
+                  ? 'Portal Fasilitas Publik • Jelajah Bebas'
+                  : 'Mode Baca (Read-Only)'
+            }
           </span>
           <button
             type="button"
@@ -337,7 +398,41 @@ export function openModalLangit({
       onOpenJelajah();
     });
 
-    if (isOwner) {
+    dialog.querySelector('#btn-langit-visit-winner')?.addEventListener('click', (e) => {
+      const winnerSlug = e.currentTarget?.getAttribute('data-winner-slug');
+      if (!winnerSlug) return;
+      dialog.close();
+      onVisitSlug(winnerSlug);
+    });
+
+    dialog.querySelector('#btn-langit-open-nusantara')?.addEventListener('click', () => {
+      dialog.close();
+      onOpenNusantara?.();
+    });
+
+    dialog.querySelector('#btn-langit-random-house')?.addEventListener('click', async () => {
+      if (isPickingRandom) return;
+      isPickingRandom = true;
+      feedbackMsg = '';
+      render();
+      try {
+        const randomHouse = await pickRandomPublicHouse(activeHouse?.isDemo ? '' : activeHouse?.slug);
+        if (randomHouse?.slug) {
+          dialog.close();
+          onVisitSlug(randomHouse.slug);
+          return;
+        }
+        dialog.close();
+        onOpenJelajah();
+      } catch {
+        dialog.close();
+        onOpenJelajah();
+      } finally {
+        isPickingRandom = false;
+      }
+    });
+
+    if (effectiveIsOwner) {
       dialog.querySelector('#btn-toggle-owner-langit-form')?.addEventListener('click', () => {
         isOwnerFormExpanded = !isOwnerFormExpanded;
         render();
@@ -350,7 +445,7 @@ export function openModalLangit({
       });
     }
 
-    if (isOwner && onSavePortal && isOwnerFormExpanded) {
+    if (effectiveIsOwner && onSavePortal && isOwnerFormExpanded) {
       const form = dialog.querySelector('#form-portal-langit');
       const saveBtn = dialog.querySelector('#btn-save-portal-langit');
 

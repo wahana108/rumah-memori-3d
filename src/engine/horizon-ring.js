@@ -65,38 +65,38 @@ function buildHorizonPanoramaTexture(themeId = DEFAULT_HORIZON_THEME, isNight = 
 
   ctx.clearRect(0, 0, w, h);
 
-  // Horizon line berada di y = 166 agar menyatu lembut dengan tanah & Sky Dome
-  const horizonY = 166;
+  // Horizon line berada di y = 176 agar siluet bukit/kota/sawah tampil jelas di atas pagar & menyatu dengan Sky Dome
+  const horizonY = 176;
 
   if (theme === 'pantai') {
     // Pita laut tenang di bawah garis horizon
     const seaGrad = ctx.createLinearGradient(0, horizonY - 4, 0, h);
     if (isNight) {
-      seaGrad.addColorStop(0, 'rgba(14, 116, 144, 0.72)');
-      seaGrad.addColorStop(0.55, 'rgba(12, 74, 110, 0.92)');
-      seaGrad.addColorStop(1, 'rgba(15, 23, 42, 0.96)');
+      seaGrad.addColorStop(0, 'rgba(14, 116, 144, 0.84)');
+      seaGrad.addColorStop(0.55, 'rgba(12, 74, 110, 0.95)');
+      seaGrad.addColorStop(1, 'rgba(15, 23, 42, 0.98)');
     } else {
-      seaGrad.addColorStop(0, 'rgba(56, 189, 248, 0.78)');
-      seaGrad.addColorStop(0.55, 'rgba(14, 165, 233, 0.92)');
-      seaGrad.addColorStop(1, 'rgba(3, 105, 161, 0.96)');
+      seaGrad.addColorStop(0, 'rgba(56, 189, 248, 0.88)');
+      seaGrad.addColorStop(0.55, 'rgba(14, 165, 233, 0.95)');
+      seaGrad.addColorStop(1, 'rgba(3, 105, 161, 0.98)');
     }
     ctx.fillStyle = seaGrad;
     ctx.fillRect(0, horizonY, w, h - horizonY);
 
     // Garis pantai / kilau ombak lembut
-    ctx.fillStyle = isNight ? 'rgba(186, 230, 253, 0.22)' : 'rgba(240, 249, 255, 0.55)';
+    ctx.fillStyle = isNight ? 'rgba(186, 230, 253, 0.25)' : 'rgba(240, 249, 255, 0.65)';
     for (let x = 0; x < w; x += 64) {
-      ctx.fillRect(x + 8, horizonY + 18 + (x % 3) * 4, 34, 2.5);
-      ctx.fillRect(x + 26, horizonY + 42, 24, 2);
+      ctx.fillRect(x + 8, horizonY + 14 + (x % 3) * 4, 34, 2.5);
+      ctx.fillRect(x + 26, horizonY + 34, 24, 2);
     }
 
-    // Siluet 5 gugusan pulau tropis & bukit melingkar 360°
+    // Siluet 5 gugusan pulau tropis & bukit melingkar 360° (tegas & jelas)
     const islands = [
-      { cx: 110, rw: 120, rh: 36, c: isNight ? '#1e3a5f' : '#2d6a4f' },
-      { cx: 310, rw: 155, rh: 52, c: isNight ? '#172554' : '#1b4332' },
-      { cx: 560, rw: 140, rh: 44, c: isNight ? '#1e3a5f' : '#2d6a4f' },
-      { cx: 790, rw: 165, rh: 58, c: isNight ? '#172554' : '#245842' },
-      { cx: 965, rw: 95, rh: 30, c: isNight ? '#1e3a5f' : '#357a5b' },
+      { cx: 110, rw: 125, rh: 54, c: isNight ? '#1e3a5f' : '#2d6a4f' },
+      { cx: 310, rw: 160, rh: 74, c: isNight ? '#172554' : '#1b4332' },
+      { cx: 560, rw: 148, rh: 64, c: isNight ? '#1e3a5f' : '#2d6a4f' },
+      { cx: 790, rw: 170, rh: 82, c: isNight ? '#172554' : '#245842' },
+      { cx: 965, rw: 105, rh: 48, c: isNight ? '#1e3a5f' : '#357a5b' },
     ];
     islands.forEach((isl) => {
       ctx.fillStyle = isl.c;
@@ -108,87 +108,118 @@ function buildHorizonPanoramaTexture(themeId = DEFAULT_HORIZON_THEME, isNight = 
       ctx.fill();
 
       // Garis pasir pantai tipis di kaki pulau
-      ctx.fillStyle = isNight ? 'rgba(203, 213, 225, 0.28)' : 'rgba(253, 230, 138, 0.72)';
-      ctx.fillRect(isl.cx - isl.rw * 0.88, horizonY - 2, isl.rw * 1.76, 4);
+      ctx.fillStyle = isNight ? 'rgba(203, 213, 225, 0.32)' : 'rgba(253, 230, 138, 0.8)';
+      ctx.fillRect(isl.cx - isl.rw * 0.88, horizonY - 2, isl.rw * 1.76, 4.5);
     });
   } else if (theme === 'sawah') {
-    // Lapisan bukit pegunungan sejuk jauh di belakang
-    const farHillGrad = ctx.createLinearGradient(0, horizonY - 78, 0, horizonY + 8);
-    farHillGrad.addColorStop(0, isNight ? '#1e293b' : '#4d7c6f');
-    farHillGrad.addColorStop(1, isNight ? '#1e3a34' : '#3f6212');
-    ctx.fillStyle = farHillGrad;
+    // Lapisan puncak pegunungan biru-hijau di latar paling jauh (memberi kedalaman dramatis)
+    const peakGrad = ctx.createLinearGradient(0, horizonY - 128, 0, horizonY);
+    peakGrad.addColorStop(0, isNight ? '#1e293b' : '#4f8a7b');
+    peakGrad.addColorStop(1, isNight ? '#1e3a34' : '#3f7356');
+    ctx.fillStyle = peakGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, horizonY + 2);
+    for (let x = 0; x <= w; x += 32) {
+      const m = 56 + Math.sin((x / w) * Math.PI * 6 + 0.5) * 34 + Math.cos((x / w) * Math.PI * 10) * 18;
+      ctx.lineTo(x, horizonY - m);
+    }
+    ctx.lineTo(w, horizonY + 2);
+    ctx.closePath();
+    ctx.fill();
+
+    // Lapisan perbukitan hijau menengah di depan pegunungan
+    const midHillGrad = ctx.createLinearGradient(0, horizonY - 74, 0, horizonY + 4);
+    midHillGrad.addColorStop(0, isNight ? '#14532d' : '#3f7d40');
+    midHillGrad.addColorStop(1, isNight ? '#166534' : '#2f6832');
+    ctx.fillStyle = midHillGrad;
     ctx.beginPath();
     ctx.moveTo(0, horizonY + 4);
-    for (let x = 0; x <= w; x += 64) {
-      const peak = 26 + Math.sin((x / w) * Math.PI * 6) * 20 + Math.cos((x / w) * Math.PI * 10) * 12;
+    for (let x = 0; x <= w; x += 32) {
+      const peak = 28 + Math.sin((x / w) * Math.PI * 8 + 1.8) * 18 + Math.cos((x / w) * Math.PI * 14) * 10;
       ctx.lineTo(x, horizonY - peak);
     }
     ctx.lineTo(w, horizonY + 4);
     ctx.closePath();
     ctx.fill();
 
-    // Hamparan terasering sawah hijau berlapis di bawah garis horizon
+    // Hamparan terasering sawah hijau segar berlapis di bawah garis horizon
     const terraceColors = isNight
       ? ['#14532d', '#166534', '#15803d', '#1e3a28']
-      : ['#65a30d', '#84cc16', '#4d7c0f', '#6b9e49'];
+      : ['#65a30d', '#84cc16', '#4d7c0f', '#5ea352'];
     terraceColors.forEach((col, i) => {
-      const ty = horizonY + i * 22;
+      const ty = horizonY + i * 20;
       ctx.fillStyle = col;
-      ctx.fillRect(0, ty, w, 24);
-      // Pematang sawah tipis
-      ctx.fillStyle = isNight ? 'rgba(15, 23, 42, 0.35)' : 'rgba(254, 243, 199, 0.35)';
-      ctx.fillRect(0, ty, w, 2);
+      ctx.fillRect(0, ty, w, 22);
+      // Pematang sawah hangat
+      ctx.fillStyle = isNight ? 'rgba(15, 23, 42, 0.35)' : 'rgba(254, 243, 199, 0.48)';
+      ctx.fillRect(0, ty, w, 2.5);
     });
 
-    // Garis petak sawah vertikal lembut & siluet pohon kelapa/sawah
-    ctx.strokeStyle = isNight ? 'rgba(15, 23, 42, 0.25)' : 'rgba(254, 249, 195, 0.28)';
+    // Garis petak sawah miring perspektif
+    ctx.strokeStyle = isNight ? 'rgba(15, 23, 42, 0.25)' : 'rgba(254, 249, 195, 0.36)';
     ctx.lineWidth = 2;
-    for (let x = 0; x < w; x += 96) {
+    for (let x = 0; x < w; x += 84) {
       ctx.beginPath();
       ctx.moveTo(x, horizonY);
       ctx.lineTo(x + 28, h);
       ctx.stroke();
     }
 
-    // Siluet rumpun pepohonan desa di tepi sawah
+    // Siluet rumpun pepohonan desa & kelapa di tepi sawah
     ctx.fillStyle = isNight ? '#0f291e' : '#166534';
-    for (let x = 40; x < w; x += 128) {
+    for (let x = 32; x < w; x += 96) {
       ctx.beginPath();
-      ctx.arc(x, horizonY - 4, 16, Math.PI, 0);
-      ctx.arc(x + 18, horizonY - 2, 13, Math.PI, 0);
+      ctx.arc(x, horizonY - 4, 18, Math.PI, 0);
+      ctx.arc(x + 20, horizonY - 2, 14, Math.PI, 0);
       ctx.fill();
     }
   } else {
-    // Tema `kota`: Siluet perkotaan tenang + taman hijau di bawah + jendela hangat
+    // Tema `kota`: Perbukitan hijau di belakang + siluet perkotaan tenang + taman hijau di kaki gedung
+    const hillBackGrad = ctx.createLinearGradient(0, horizonY - 118, 0, horizonY + 4);
+    hillBackGrad.addColorStop(0, isNight ? '#1e293b' : '#4b836b');
+    hillBackGrad.addColorStop(1, isNight ? '#1e3a34' : '#3d6f56');
+    ctx.fillStyle = hillBackGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, horizonY + 4);
+    for (let x = 0; x <= w; x += 32) {
+      const mh = 52 + Math.sin((x / w) * Math.PI * 6 + 0.9) * 32 + Math.cos((x / w) * Math.PI * 10) * 16;
+      ctx.lineTo(x, horizonY - mh);
+    }
+    ctx.lineTo(w, horizonY + 4);
+    ctx.closePath();
+    ctx.fill();
+
+    // Dasar daratan taman/kota di bawah garis horizon
     const groundGrad = ctx.createLinearGradient(0, horizonY, 0, h);
-    groundGrad.addColorStop(0, isNight ? '#1e293b' : '#475569');
-    groundGrad.addColorStop(1, isNight ? '#0f172a' : '#334155');
+    groundGrad.addColorStop(0, isNight ? '#1e293b' : '#4b7c48');
+    groundGrad.addColorStop(0.55, isNight ? '#172536' : '#588c50');
+    groundGrad.addColorStop(1, isNight ? '#0f172a' : '#4a7a44');
     ctx.fillStyle = groundGrad;
     ctx.fillRect(0, horizonY, w, h - horizonY);
 
-    // Lapisan gedung belakang (siluet lebih lembut)
+    // Lapisan gedung belakang (siluet biru-abu perkotaan lembut)
     let bx = 0;
     let idx = 0;
     while (bx < w) {
       const bw = 28 + ((idx * 19) % 34);
-      const bh = 28 + ((idx * 37) % 68);
+      const bh = 38 + ((idx * 37) % 72);
       ctx.fillStyle = isNight ? '#1e293b' : '#64748b';
       ctx.fillRect(bx, horizonY - bh, bw - 3, bh + 4);
       bx += bw;
       idx += 1;
     }
 
-    // Lapisan gedung depan + jendela hangat lembut
+    // Lapisan gedung depan + jendela hangat
     bx = 12;
     idx = 0;
     while (bx < w) {
       const bw = 26 + ((idx * 23) % 30);
-      const bh = 22 + ((idx * 29) % 52);
-      ctx.fillStyle = isNight ? '#0f172a' : '#475569';
+      const bh = 28 + ((idx * 29) % 56);
+      ctx.fillStyle = isNight ? '#0f172a' : '#334155';
       ctx.fillRect(bx, horizonY - bh + 4, bw - 4, bh + 2);
 
       // Titik jendela gedung
-      ctx.fillStyle = isNight ? 'rgba(253, 224, 71, 0.72)' : 'rgba(224, 242, 254, 0.45)';
+      ctx.fillStyle = isNight ? 'rgba(253, 224, 71, 0.78)' : 'rgba(224, 242, 254, 0.62)';
       for (let wy = horizonY - bh + 10; wy < horizonY - 8; wy += 9) {
         for (let wx = bx + 4; wx < bx + bw - 9; wx += 7) {
           if ((wx + wy) % 3 !== 0) {
@@ -200,11 +231,11 @@ function buildHorizonPanoramaTexture(themeId = DEFAULT_HORIZON_THEME, isNight = 
       idx += 1;
     }
 
-    // Jalur pepohonan taman kota di kaki gedung
-    ctx.fillStyle = isNight ? '#14532d' : '#15803d';
-    for (let x = 0; x < w; x += 36) {
+    // Jalur pepohonan taman kota rindang di kaki gedung
+    ctx.fillStyle = isNight ? '#14532d' : '#166534';
+    for (let x = 0; x < w; x += 34) {
       ctx.beginPath();
-      ctx.arc(x + 12, horizonY + 4, 12 + (x % 5), Math.PI, 0);
+      ctx.arc(x + 12, horizonY + 4, 14 + (x % 6), Math.PI, 0);
       ctx.fill();
     }
   }
@@ -223,19 +254,19 @@ function buildHorizonPanoramaTexture(themeId = DEFAULT_HORIZON_THEME, isNight = 
  * halaman, jalur luar pagar, & dermaga/tower Spot Laut sehingga tidak memotong objek/label.
  */
 export function createHorizonRing() {
-  const geometry = new THREE.CylinderGeometry(132, 132, 32, 44, 1, true);
+  const geometry = new THREE.CylinderGeometry(132, 132, 46, 48, 1, true);
   const initialTex = buildHorizonPanoramaTexture(DEFAULT_HORIZON_THEME, false);
   const material = new THREE.MeshBasicMaterial({
     map: initialTex,
     side: THREE.BackSide,
     transparent: true,
     depthWrite: false,
-    fog: true,
+    fog: false,
   });
 
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = 'standard-horizon-ring-360';
-  mesh.position.set(0, 9.2, -2);
+  mesh.position.set(0, 12.5, -2);
 
   let lastKey = `${DEFAULT_HORIZON_THEME}:false`;
 
