@@ -82,6 +82,8 @@ export const ENVIRONMENT_THEMES = Object.freeze([
       { id: 'balon-koridor-kanan-belakang', position: [8.9, 0.02, -6.5], areaLabel: 'koridor kanan dek udara di samping dinding kabin', mountStyle: 'ground' },
       { id: 'balon-ruang-dalam', position: [-4.2, 0.06, -3.4], areaLabel: 'sudut kiri dalam ruang kabin balon', mountStyle: 'ground' },
       { id: 'balon-loteng', position: [3.5, 4.2, -6.2], areaLabel: 'sudut kanan loteng Lantai 2', mountStyle: 'ground' },
+      { id: 'balon-skywalk-kanan', position: [14.8, 0.04, -5.8], areaLabel: 'jembatan langit (skywalk) luar pagar sisi kanan di atas awan', mountStyle: 'ground' },
+      { id: 'balon-skywalk-belakang', position: [-3.8, 0.04, -17.7], areaLabel: 'jembatan langit (skywalk) luar pagar di belakang balon udara', mountStyle: 'ground' },
       { id: 'balon-udara-melayang', position: [-10.4, 4.2, 7.2], areaLabel: 'melayang di luar tepi kiri dek bersama balon mini', mountStyle: 'balloon' },
       { id: 'balon-tebing-awan', position: [12.6, 2.2, 8.8], areaLabel: 'melayang di pinggir horizon kanan dek balon', mountStyle: 'cliff' },
     ],
@@ -117,7 +119,9 @@ export const ENVIRONMENT_THEMES = Object.freeze([
       { id: 'perahu-buritan-tengah', position: [0.0, 0.04, -12.1], areaLabel: 'dek buritan belakang kabin dekat kemudi laut', mountStyle: 'ground' },
       { id: 'perahu-buritan-kiri', position: [-8.6, 0.04, -11.5], areaLabel: 'sudut kiri buritan dekat pagar rel kayu', mountStyle: 'ground' },
       { id: 'perahu-dalam-kabin', position: [-4.1, 0.06, -3.5], areaLabel: 'sudut kiri dalam ruang kabin perahu', mountStyle: 'ground' },
-      { id: 'perahu-sampan-kanan', position: [14.4, -0.44, 4.6], areaLabel: 'mengapung di laut kanan dek di atas perahu kayu mini', mountStyle: 'boat' },
+      { id: 'perahu-pontoon-kiri', position: [-14.6, 0.04, -5.2], areaLabel: 'jalur dermaga apung luar pagar sisi kiri kapal', mountStyle: 'ground' },
+      { id: 'perahu-pontoon-buritan', position: [2.8, 0.04, -17.7], areaLabel: 'jalur dermaga apung luar pagar di belakang buritan kapal', mountStyle: 'ground' },
+      { id: 'perahu-sampan-kanan', position: [19.4, -0.44, 4.6], areaLabel: 'mengapung di laut kanan dermaga apung di atas perahu kayu mini', mountStyle: 'boat' },
       { id: 'perahu-balon-haluan', position: [-9.4, 4.4, 8.2], areaLabel: 'melayang di langit kiri haluan digantung balon mini', mountStyle: 'balloon' },
     ],
   },
@@ -189,6 +193,8 @@ export const ENVIRONMENT_THEMES = Object.freeze([
       { id: 'air-sudut-belakang-kanan', position: [8.8, 0.02, -11.6], areaLabel: 'sudut kanan belakang dek observasi dekat pagar kaca', mountStyle: 'ground' },
       { id: 'air-ruang-dalam', position: [-4.2, 0.06, -3.5], areaLabel: 'sudut kiri dalam ruangan kubah bawah air', mountStyle: 'ground' },
       { id: 'air-loteng', position: [3.4, 4.2, -6.0], areaLabel: 'sudut kanan loteng Lantai 2', mountStyle: 'ground' },
+      { id: 'air-cincin-luar-kiri', position: [-14.8, 0.04, -6.4], areaLabel: 'cincin observasi luar pagar sisi kiri di dasar laut', mountStyle: 'ground' },
+      { id: 'air-cincin-luar-belakang', position: [-3.4, 0.04, -17.7], areaLabel: 'cincin observasi luar pagar di belakang kapsul bawah air', mountStyle: 'ground' },
       { id: 'air-karang-tebing', position: [0.0, 2.1, 10.6], areaLabel: 'di puncak tonjolan karang dekat kaca depan kubah', mountStyle: 'cliff' },
     ],
   },
@@ -224,6 +230,8 @@ export const ENVIRONMENT_THEMES = Object.freeze([
       { id: 'space-sudut-depan-kiri', position: [-8.5, 0.04, 10.8], areaLabel: 'sudut kiri depan landasan stasiun dekat pagar orbit', mountStyle: 'ground' },
       { id: 'space-dalam-stasiun', position: [-4.1, 0.06, -3.4], areaLabel: 'sudut kiri dalam ruang kontrol Lantai 1 stasiun', mountStyle: 'ground' },
       { id: 'space-dek-atas', position: [3.5, 4.2, -6.2], areaLabel: 'sudut kanan dek atas Lantai 2 Kubah Observatorium', mountStyle: 'ground' },
+      { id: 'space-eva-kiri', position: [-14.8, 0.04, 2.2], areaLabel: 'jalur EVA permukaan bulan di luar pagar sisi kiri dekat rover', mountStyle: 'ground' },
+      { id: 'space-eva-belakang', position: [4.2, 0.04, -17.7], areaLabel: 'jalur EVA permukaan bulan di belakang kubah observatorium', mountStyle: 'ground' },
       { id: 'space-kawah-luar', position: [12.4, 1.3, -8.8], areaLabel: 'di tepi bibir kawah bulan luar di sisi kanan stasiun', mountStyle: 'cliff' },
     ],
   },
@@ -795,6 +803,389 @@ function buildThemePerimeterRailing({
 }
 
 /**
+ * Helper modular pembangun jalur keliling luar pagar 360° + jembatan/gerbang penghubung
+ * untuk 4 tema non-daratan (Fase v1.9c):
+ * - `'pontoon'`   (`perahu-laut`)   : dermaga apung kayu + pelampung bawah + gangplank gerbang depan
+ * - `'aqua-ring'` (`bawah-air`)     : cincin observasi logam/kaca cyan + tiang dasar laut + airlock depan
+ * - `'skywalk'`   (`balon-angkasa`) : jembatan langit kayu-kuningan ringan + penopang diagonal + lentera sudut
+ * - `'eva-lunar'` (`luar-angkasa`)  : jalur EVA permukaan bulan + pijakan bercahaya tipis + gerbang EVA
+ */
+function buildThemeOuterLoop({
+  style = 'pontoon',
+  gateZ = 14.75,
+  gateHalfWidth = 2.1,
+  sideCenterX = 14.8,
+  stripWidth = 3.8,
+  frontCenterZ = 18.3,
+  backCenterZ = -17.7,
+  walkableObjects = [],
+}) {
+  const loopGroup = new THREE.Group();
+  loopGroup.name = `theme-outer-loop-${style}`;
+
+  const outerHalfX = sideCenterX + stripWidth / 2;
+  const outerFrontZ = frontCenterZ + stripWidth / 2;
+  const outerBackZ = backCenterZ - stripWidth / 2;
+  const totalDepth = outerFrontZ - outerBackZ;
+  const midZ = (outerFrontZ + outerBackZ) / 2;
+  const totalWidth = outerHalfX * 2;
+  const bridgeDepth = Math.max(2.4, frontCenterZ - stripWidth / 2 - gateZ + 1.2);
+  const bridgeCenterZ = (gateZ + (frontCenterZ - stripWidth / 2)) / 2;
+
+  const addWalkableSlab = (x, y, z, w, h, d, mat) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(x, y, z);
+    mesh.userData.walkable = true;
+    loopGroup.add(mesh);
+    walkableObjects.push(mesh);
+    return mesh;
+  };
+
+  if (style === 'pontoon') {
+    const woodMat = new THREE.MeshLambertMaterial({ color: 0x9a6b3f });
+    const plankMat = new THREE.MeshLambertMaterial({ color: 0xc99663 });
+    const curbMat = new THREE.MeshLambertMaterial({ color: 0x78350f });
+    const floatMat = new THREE.MeshStandardMaterial({ color: 0xea580c, roughness: 0.55 });
+    const floatStripeMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.45 });
+    const lanternMat = new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.9,
+      roughness: 0.25,
+    });
+
+    // 4 sisi cincin dermaga apung (walkable)
+    addWalkableSlab(-sideCenterX, -0.19, midZ, stripWidth, 0.34, totalDepth, woodMat);
+    addWalkableSlab(sideCenterX, -0.19, midZ, stripWidth, 0.34, totalDepth, woodMat);
+    addWalkableSlab(0, -0.19, frontCenterZ, totalWidth, 0.34, stripWidth, woodMat);
+    addWalkableSlab(0, -0.19, backCenterZ, totalWidth, 0.34, stripWidth, woodMat);
+
+    // Papan jalur tengah dermaga apung
+    [
+      [-sideCenterX, midZ, 1.65, totalDepth - 2.2],
+      [sideCenterX, midZ, 1.65, totalDepth - 2.2],
+      [0, frontCenterZ, totalWidth - 2.2, 1.65],
+      [0, backCenterZ, totalWidth - 2.2, 1.65],
+    ].forEach(([px, pz, pw, pd]) => {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.03, pd), plankMat);
+      strip.position.set(px, 0.0, pz);
+      loopGroup.add(strip);
+    });
+
+    // Jembatan gangplank penghubung dek kapal <-> dermaga apung depan (walkable)
+    addWalkableSlab(0, -0.09, bridgeCenterZ, gateHalfWidth * 2 + 0.2, 0.22, bridgeDepth, plankMat);
+    [-0.55, 0.0, 0.55].forEach((offsetZ) => {
+      const cleat = new THREE.Mesh(new THREE.BoxGeometry(gateHalfWidth * 1.85, 0.04, 0.14), curbMat);
+      cleat.position.set(0, 0.025, bridgeCenterZ + offsetZ);
+      loopGroup.add(cleat);
+    });
+
+    // Tiang gerbang akses gangplank + lentera pemandu
+    [-gateHalfWidth, gateHalfWidth].forEach((gx) => {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.75, 0.24), curbMat);
+      post.position.set(gx, 0.86, gateZ);
+      loopGroup.add(post);
+      const lamp = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), lanternMat);
+      lamp.position.set(gx, 1.9, gateZ);
+      loopGroup.add(lamp);
+    });
+
+    // Tambatan & drum pelampung oranye-putih di bawah sudut & sisi dermaga apung
+    [
+      [-sideCenterX, backCenterZ],
+      [sideCenterX, backCenterZ],
+      [-sideCenterX, frontCenterZ],
+      [sideCenterX, frontCenterZ],
+      [-sideCenterX, 0],
+      [sideCenterX, 0],
+      [0, backCenterZ],
+      [0, frontCenterZ],
+    ].forEach(([fx, fz]) => {
+      const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.72, 8), floatMat);
+      drum.position.set(fx, -0.5, fz);
+      loopGroup.add(drum);
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 0.16, 8), floatStripeMat);
+      ring.position.set(fx, -0.44, fz);
+      loopGroup.add(ring);
+    });
+
+    // Tonggak tambat kayu + lentera hangat di 4 sudut luar dermaga apung
+    [
+      [-outerHalfX + 0.35, outerBackZ + 0.35],
+      [outerHalfX - 0.35, outerBackZ + 0.35],
+      [-outerHalfX + 0.35, outerFrontZ - 0.35],
+      [outerHalfX - 0.35, outerFrontZ - 0.35],
+    ].forEach(([bx, bz]) => {
+      const bollard = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 1.05, 8), curbMat);
+      bollard.position.set(bx, 0.5, bz);
+      loopGroup.add(bollard);
+      const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), lanternMat);
+      orb.position.set(bx, 1.15, bz);
+      loopGroup.add(orb);
+    });
+
+    // Lis pengaman tepi luar rendah
+    [
+      [-outerHalfX + 0.08, midZ, 0.16, totalDepth],
+      [outerHalfX - 0.08, midZ, 0.16, totalDepth],
+      [0, outerFrontZ - 0.08, totalWidth, 0.16],
+      [0, outerBackZ + 0.08, totalWidth, 0.16],
+    ].forEach(([cx, cz, cw, cd]) => {
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(cw, 0.16, cd), curbMat);
+      curb.position.set(cx, 0.04, cz);
+      loopGroup.add(curb);
+    });
+  } else if (style === 'aqua-ring') {
+    const metalMat = new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      roughness: 0.42,
+      metalness: 0.48,
+    });
+    const glassInlayMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.32,
+      transparent: true,
+      opacity: 0.72,
+      roughness: 0.18,
+    });
+    const cyanTrimMat = new THREE.MeshStandardMaterial({
+      color: 0x67e8f9,
+      emissive: 0x06b6d4,
+      emissiveIntensity: 0.82,
+      roughness: 0.2,
+    });
+
+    // 4 sisi cincin jalur observasi bawah laut (walkable)
+    addWalkableSlab(-sideCenterX, -0.19, midZ, stripWidth, 0.34, totalDepth, metalMat);
+    addWalkableSlab(sideCenterX, -0.19, midZ, stripWidth, 0.34, totalDepth, metalMat);
+    addWalkableSlab(0, -0.19, frontCenterZ, totalWidth, 0.34, stripWidth, metalMat);
+    addWalkableSlab(0, -0.19, backCenterZ, totalWidth, 0.34, stripWidth, metalMat);
+
+    // Panel kaca observasi berbingkai cyan lembut di sepanjang cincin
+    [
+      [-sideCenterX, midZ, 1.8, totalDepth - 2.0],
+      [sideCenterX, midZ, 1.8, totalDepth - 2.0],
+      [0, frontCenterZ, totalWidth - 2.0, 1.8],
+      [0, backCenterZ, totalWidth - 2.0, 1.8],
+    ].forEach(([px, pz, pw, pd]) => {
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.04, pd), glassInlayMat);
+      panel.position.set(px, 0.0, pz);
+      loopGroup.add(panel);
+    });
+
+    // Jembatan penghubung dek kapsul <-> cincin observasi depan (walkable)
+    addWalkableSlab(0, -0.09, bridgeCenterZ, gateHalfWidth * 2 + 0.2, 0.22, bridgeDepth, metalMat);
+    const bridgeGlass = new THREE.Mesh(
+      new THREE.BoxGeometry(gateHalfWidth * 1.4, 0.04, bridgeDepth - 0.2),
+      glassInlayMat
+    );
+    bridgeGlass.position.set(0, 0.03, bridgeCenterZ);
+    loopGroup.add(bridgeGlass);
+
+    // Bingkai gerbang airlock depan beraksen cyan lembut
+    [-gateHalfWidth, gateHalfWidth].forEach((gx) => {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.35, 0.24), metalMat);
+      pillar.position.set(gx, 1.18, gateZ);
+      loopGroup.add(pillar);
+    });
+    const archBar = new THREE.Mesh(new THREE.BoxGeometry(gateHalfWidth * 2 + 0.45, 0.16, 0.26), metalMat);
+    archBar.position.set(0, 2.38, gateZ);
+    loopGroup.add(archBar);
+    const archGlow = new THREE.Mesh(new THREE.BoxGeometry(gateHalfWidth * 1.85, 0.08, 0.12), cyanTrimMat);
+    archGlow.position.set(0, 2.26, gateZ);
+    loopGroup.add(archGlow);
+
+    // Tiang penyangga dasar laut & lampu penanda kedalaman di sudut
+    [
+      [-sideCenterX, backCenterZ],
+      [sideCenterX, backCenterZ],
+      [-sideCenterX, frontCenterZ],
+      [sideCenterX, frontCenterZ],
+      [-sideCenterX, 0],
+      [sideCenterX, 0],
+    ].forEach(([px, pz]) => {
+      const pylon = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 0.9, 8), metalMat);
+      pylon.position.set(px, -0.62, pz);
+      loopGroup.add(pylon);
+    });
+
+    // Lis tepi luar bercahaya cyan lembut
+    [
+      [-outerHalfX + 0.08, midZ, 0.12, totalDepth],
+      [outerHalfX - 0.08, midZ, 0.12, totalDepth],
+      [0, outerFrontZ - 0.08, totalWidth, 0.12],
+      [0, outerBackZ + 0.08, totalWidth, 0.12],
+    ].forEach(([cx, cz, cw, cd]) => {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(cw, 0.14, cd), cyanTrimMat);
+      strip.position.set(cx, 0.03, cz);
+      loopGroup.add(strip);
+    });
+  } else if (style === 'skywalk') {
+    const woodMat = new THREE.MeshLambertMaterial({ color: 0xd4a373 });
+    const trimWoodMat = new THREE.MeshLambertMaterial({ color: 0x7c4a2d });
+    const brassMat = new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      roughness: 0.35,
+      metalness: 0.55,
+    });
+    const lanternMat = new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.92,
+      roughness: 0.2,
+    });
+    const cloudPodMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+
+    // 4 sisi cincin jembatan langit / skywalk ringan (walkable)
+    addWalkableSlab(-sideCenterX, -0.18, midZ, stripWidth, 0.32, totalDepth, woodMat);
+    addWalkableSlab(sideCenterX, -0.18, midZ, stripWidth, 0.32, totalDepth, woodMat);
+    addWalkableSlab(0, -0.18, frontCenterZ, totalWidth, 0.32, stripWidth, woodMat);
+    addWalkableSlab(0, -0.18, backCenterZ, totalWidth, 0.32, stripWidth, woodMat);
+
+    // Lis kayu-kuningan sepanjang tepi luar & dalam skywalk
+    [
+      [-outerHalfX + 0.08, midZ, 0.14, totalDepth],
+      [outerHalfX - 0.08, midZ, 0.14, totalDepth],
+      [0, outerFrontZ - 0.08, totalWidth, 0.14],
+      [0, outerBackZ + 0.08, totalWidth, 0.14],
+    ].forEach(([cx, cz, cw, cd]) => {
+      const brassRim = new THREE.Mesh(new THREE.BoxGeometry(cw, 0.16, cd), brassMat);
+      brassRim.position.set(cx, 0.03, cz);
+      loopGroup.add(brassRim);
+    });
+
+    // Jembatan skywalk penghubung gerbang keranjang balon <-> cincin luar (walkable)
+    addWalkableSlab(0, -0.09, bridgeCenterZ, gateHalfWidth * 2 + 0.2, 0.22, bridgeDepth, woodMat);
+    [-gateHalfWidth, gateHalfWidth].forEach((gx) => {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.25, 0.22), trimWoodMat);
+      post.position.set(gx, 1.12, gateZ);
+      loopGroup.add(post);
+      const cap = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), lanternMat);
+      cap.position.set(gx, 2.38, gateZ);
+      loopGroup.add(cap);
+    });
+    const brassArch = new THREE.Mesh(
+      new THREE.BoxGeometry(gateHalfWidth * 2 + 0.4, 0.14, 0.2),
+      brassMat
+    );
+    brassArch.position.set(0, 2.24, gateZ);
+    loopGroup.add(brassArch);
+
+    // Gumpalan awan penopang ringan + lentera sudut kuningan di 4 sudut skywalk
+    [
+      [-outerHalfX + 0.35, outerBackZ + 0.35],
+      [outerHalfX - 0.35, outerBackZ + 0.35],
+      [-outerHalfX + 0.35, outerFrontZ - 0.35],
+      [outerHalfX - 0.35, outerFrontZ - 0.35],
+    ].forEach(([cx, cz]) => {
+      const pod = new THREE.Mesh(new THREE.IcosahedronGeometry(1.15, 1), cloudPodMat);
+      pod.scale.set(1.2, 0.55, 1.2);
+      pod.position.set(cx * 0.92, -0.78, cz * 0.92);
+      loopGroup.add(pod);
+
+      const cornerPost = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 1.45, 6), brassMat);
+      cornerPost.position.set(cx, 0.72, cz);
+      loopGroup.add(cornerPost);
+
+      const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), lanternMat);
+      orb.position.set(cx, 1.56, cz);
+      loopGroup.add(orb);
+    });
+  } else {
+    // 'eva-lunar' (`luar-angkasa`): jalur EVA permukaan bulan berpola pijakan bercahaya tipis
+    const lunarPathMat = new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      roughness: 0.72,
+      metalness: 0.25,
+    });
+    const padBorderMat = new THREE.MeshStandardMaterial({
+      color: 0x64748b,
+      roughness: 0.45,
+      metalness: 0.45,
+    });
+    const stepGlowMat = new THREE.MeshStandardMaterial({
+      color: 0x67e8f9,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.65,
+      roughness: 0.25,
+    });
+    const indigoBeaconMat = new THREE.MeshStandardMaterial({
+      color: 0xc7d2fe,
+      emissive: 0x818cf8,
+      emissiveIntensity: 0.9,
+      roughness: 0.2,
+    });
+
+    // 4 sisi jalur EVA permukaan bulan (walkable, menapak mantap di permukaan bulan)
+    addWalkableSlab(-sideCenterX, -0.24, midZ, stripWidth, 0.44, totalDepth, lunarPathMat);
+    addWalkableSlab(sideCenterX, -0.24, midZ, stripWidth, 0.44, totalDepth, lunarPathMat);
+    addWalkableSlab(0, -0.24, frontCenterZ, totalWidth, 0.44, stripWidth, lunarPathMat);
+    addWalkableSlab(0, -0.24, backCenterZ, totalWidth, 0.44, stripWidth, lunarPathMat);
+
+    // Ramp/jembatan EVA penghubung gerbang dek orbit <-> jalur EVA permukaan bulan (walkable)
+    addWalkableSlab(0, -0.1, bridgeCenterZ, gateHalfWidth * 2 + 0.2, 0.24, bridgeDepth, padBorderMat);
+
+    // Gerbang EVA Airlock di bukaan pagar depan
+    [-gateHalfWidth, gateHalfWidth].forEach((gx) => {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.26, 2.5, 0.26), padBorderMat);
+      pillar.position.set(gx, 1.25, gateZ);
+      loopGroup.add(pillar);
+      const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), indigoBeaconMat);
+      beacon.position.set(gx, 2.66, gateZ);
+      loopGroup.add(beacon);
+    });
+    const evaLintel = new THREE.Mesh(
+      new THREE.BoxGeometry(gateHalfWidth * 2 + 0.52, 0.18, 0.28),
+      padBorderMat
+    );
+    evaLintel.position.set(0, 2.48, gateZ);
+    loopGroup.add(evaLintel);
+    const evaGlowBar = new THREE.Mesh(
+      new THREE.BoxGeometry(gateHalfWidth * 1.8, 0.08, 0.12),
+      stepGlowMat
+    );
+    evaGlowBar.position.set(0, 2.36, gateZ);
+    loopGroup.add(evaGlowBar);
+
+    // Pola pijakan EVA bercahaya tipis sepanjang jalur sisi kiri/kanan & depan/belakang
+    for (let z = backCenterZ; z <= frontCenterZ; z += 3.0) {
+      [-sideCenterX, sideCenterX].forEach((sx) => {
+        const stepPad = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.03, 0.95), stepGlowMat);
+        stepPad.position.set(sx, 0.0, z);
+        loopGroup.add(stepPad);
+      });
+    }
+    for (let x = -sideCenterX + 3.0; x <= sideCenterX - 3.0; x += 3.0) {
+      [frontCenterZ, backCenterZ].forEach((sz) => {
+        const stepPad = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.03, 1.75), stepGlowMat);
+        stepPad.position.set(x, 0.0, sz);
+        loopGroup.add(stepPad);
+      });
+    }
+
+    // Tonggak penanda batas jalur EVA di sudut & pertengahan luar
+    [
+      [-outerHalfX + 0.3, outerBackZ + 0.3],
+      [outerHalfX - 0.3, outerBackZ + 0.3],
+      [-outerHalfX + 0.3, outerFrontZ - 0.3],
+      [outerHalfX - 0.3, outerFrontZ - 0.3],
+      [-outerHalfX + 0.3, 0],
+      [outerHalfX - 0.3, 0],
+    ].forEach(([px, pz]) => {
+      const markerPost = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 0.95, 6), padBorderMat);
+      markerPost.position.set(px, 0.45, pz);
+      loopGroup.add(markerPost);
+      const tip = new THREE.Mesh(new THREE.OctahedronGeometry(0.15, 0), indigoBeaconMat);
+      tip.position.set(px, 1.02, pz);
+      loopGroup.add(tip);
+    });
+  }
+
+  return loopGroup;
+}
+
+/**
  * 1. Lingkungan Tema `balon-angkasa`:
  * Platform melayang, balon udara raksasa di atas atap rumah, tali pengikat, & hamparan awan.
  */
@@ -818,7 +1209,7 @@ function buildBalonAngkasaEnvironment(walkableObjects, interactiveObjects, regis
   underHull.rotation.y = Math.PI / 8;
   group.add(underHull);
 
-  // Pagar keranjang & balustrade udara keliling 360° yang rapi & aman di atas awan
+  // Pagar keranjang & balustrade udara keliling 360° dengan bukaan gerbang depan menuju skywalk luar
   const ropeMat = new THREE.MeshLambertMaterial({ color: 0xfef3c7 });
   group.add(
     buildThemePerimeterRailing({
@@ -827,6 +1218,21 @@ function buildBalonAngkasaEnvironment(walkableObjects, interactiveObjects, regis
       minZ: -14.35,
       maxZ: 14.75,
       style: 'sky-balustrade',
+      frontGaps: [[-2.1, 2.1]],
+    })
+  );
+
+  // Cincin jembatan langit / skywalk ringan kayu-kuningan di luar pagar (keliling 360° di atas awan)
+  group.add(
+    buildThemeOuterLoop({
+      style: 'skywalk',
+      gateZ: 14.75,
+      gateHalfWidth: 2.1,
+      sideCenterX: 14.8,
+      stripWidth: 3.8,
+      frontCenterZ: 18.3,
+      backCenterZ: -17.7,
+      walkableObjects,
     })
   );
 
@@ -1099,20 +1505,20 @@ function buildPerahuLautEnvironment(walkableObjects, interactiveObjects, registe
   seaPlane.position.y = -0.52;
   group.add(seaPlane);
 
-  // Cincin riak air tipis di sekeliling perahu
+  // Cincin riak air tipis di sekeliling perahu & dermaga apung luar
   const wakeRing = new THREE.Mesh(
-    new THREE.RingGeometry(16.4, 17.7, 32),
+    new THREE.RingGeometry(21.4, 22.8, 36),
     new THREE.MeshBasicMaterial({
       color: 0xe0f2fe,
       transparent: true,
-      opacity: 0.38,
+      opacity: 0.34,
       side: THREE.DoubleSide,
       depthWrite: false,
     })
   );
   wakeRing.rotation.x = -Math.PI / 2;
-  wakeRing.position.set(0, -0.46, 0.6);
-  wakeRing.scale.set(0.92, 1.38, 1);
+  wakeRing.position.set(0, -0.46, 0.2);
+  wakeRing.scale.set(0.95, 1.15, 1);
   group.add(wakeRing);
 
   // Dek perahu kayu utama 360° (walkable, menyambung rapi haluan -> kiri/kanan -> buritan)
@@ -1152,7 +1558,7 @@ function buildPerahuLautEnvironment(walkableObjects, interactiveObjects, registe
     group.add(stripe);
   });
 
-  // Pagar rel kayu & tali kapal sinergis keliling 360° (dengan bukaan untuk titik selam & dermaga)
+  // Pagar rel kayu & tali kapal sinergis keliling 360° (dengan bukaan gerbang gangplank depan + titik selam/dermaga)
   group.add(
     buildThemePerimeterRailing({
       minX: -11.15,
@@ -1160,17 +1566,32 @@ function buildPerahuLautEnvironment(walkableObjects, interactiveObjects, registe
       minZ: -14.15,
       maxZ: 14.55,
       style: 'nautical',
+      frontGaps: [[-2.1, 2.1]],
       leftGaps: [[4.3, 6.5]],
       rightGaps: [[4.3, 6.5]],
     })
   );
 
-  // Haluan runcing di bagian depan (z > 14.8) & papan buritan kokoh di belakang (z < -14.4)
-  const bow = new THREE.Mesh(new THREE.ConeGeometry(11.6, 8.8, 4), hullMat);
+  // Jalur dermaga apung (floating pontoon ring) keliling luar pagar 360° + gangplank depan
+  group.add(
+    buildThemeOuterLoop({
+      style: 'pontoon',
+      gateZ: 14.55,
+      gateHalfWidth: 2.1,
+      sideCenterX: 14.6,
+      stripWidth: 3.8,
+      frontCenterZ: 18.1,
+      backCenterZ: -17.7,
+      walkableObjects,
+    })
+  );
+
+  // Haluan rendah di bagian depan bawah gangplank & papan buritan kokoh di belakang (z < -14.4)
+  const bow = new THREE.Mesh(new THREE.ConeGeometry(11.4, 3.6, 4), hullMat);
   bow.rotation.x = Math.PI / 2;
   bow.rotation.y = Math.PI / 4;
-  bow.scale.set(1.36, 1.0, 0.14);
-  bow.position.set(0, -0.1, 19.0);
+  bow.scale.set(1.36, 1.0, 0.09);
+  bow.position.set(0, -0.34, 15.6);
   group.add(bow);
 
   const stern = new THREE.Mesh(new THREE.BoxGeometry(23.2, 1.25, 1.4), hullMat);
@@ -1359,7 +1780,7 @@ function buildPerahuLautEnvironment(walkableObjects, interactiveObjects, registe
   dockAccessGroup.add(dockBeacon);
 
   const tenderBoat = new THREE.Group();
-  tenderBoat.position.set(3.4, -0.35, 0.4);
+  tenderBoat.position.set(9.6, -0.35, 0.4);
   tenderBoat.rotation.y = 0.25;
   const tenderHull = new THREE.Mesh(
     new THREE.BoxGeometry(1.3, 0.42, 2.8),
@@ -1383,9 +1804,9 @@ function buildPerahuLautEnvironment(walkableObjects, interactiveObjects, registe
   group.add(dockAccessPortal);
   interactiveObjects.push(dockAccessPortal);
 
-  // Kapal Selam mengapung di sisi kiri perahu -> langsung masuk `spot-kapal-selam`
+  // Kapal Selam mengapung di sisi luar kiri dermaga apung -> langsung masuk `spot-kapal-selam`
   const subSideGroup = new THREE.Group();
-  subSideGroup.position.set(-14.6, -0.38, -2.2);
+  subSideGroup.position.set(-19.8, -0.38, -2.2);
   subSideGroup.rotation.y = 0.32;
 
   const subVisual = new THREE.Group();
@@ -1439,8 +1860,8 @@ function buildPerahuLautEnvironment(walkableObjects, interactiveObjects, registe
       const wave = Math.sin(elapsedTime * 1.45);
       seaPlane.position.y = -0.52 + wave * 0.06;
       wakeRing.position.y = -0.45 + wave * 0.05;
-      const wakeScale = 1 + Math.sin(elapsedTime * 1.6) * 0.03;
-      wakeRing.scale.set(0.95 * wakeScale, 1.28 * wakeScale, 1);
+      const wakeScale = 1 + Math.sin(elapsedTime * 1.6) * 0.025;
+      wakeRing.scale.set(0.95 * wakeScale, 1.15 * wakeScale, 1);
       pennant.rotation.y = Math.sin(elapsedTime * 3.4) * 0.22;
       sailMesh.rotation.y = Math.sin(elapsedTime * 1.2) * 0.06;
 
@@ -1872,7 +2293,7 @@ function buildBawahAirEnvironment(walkableObjects, interactiveObjects, registerI
     walkableObjects.push(p);
   });
 
-  // Pagar rel logam & panel kaca observasi keliling 360° yang selaras dengan suasana laut dalam
+  // Pagar rel logam & panel kaca observasi keliling 360° dengan bukaan gerbang akses ke cincin luar
   group.add(
     buildThemePerimeterRailing({
       minX: -11.45,
@@ -1880,6 +2301,21 @@ function buildBawahAirEnvironment(walkableObjects, interactiveObjects, registerI
       minZ: -14.35,
       maxZ: 14.75,
       style: 'aqua-glass',
+      frontGaps: [[-2.1, 2.1]],
+    })
+  );
+
+  // Cincin jalur observasi luar (logam/kaca berbingkai cyan lembut) mengelilingi luar pagar kapsul
+  group.add(
+    buildThemeOuterLoop({
+      style: 'aqua-ring',
+      gateZ: 14.75,
+      gateHalfWidth: 2.1,
+      sideCenterX: 14.8,
+      stripWidth: 3.8,
+      frontCenterZ: 18.3,
+      backCenterZ: -17.7,
+      walkableObjects,
     })
   );
 
@@ -2203,14 +2639,14 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
     group.add(pit);
   });
 
-  // Bongkahan batuan meteorit bulan low-poly di kejauhan
+  // Bongkahan batuan meteorit bulan low-poly di kejauhan (bebas dari jalur EVA luar pagar)
   [
-    [-19, -15, 1.3],
-    [20, -14, 1.5],
+    [-20.5, -15, 1.3],
+    [21.2, -14, 1.5],
     [-22, 13, 1.2],
     [21, 15, 1.4],
-    [13.8, -9.2, 1.6],
-    [-15.4, -18.5, 1.7],
+    [20.6, -9.2, 1.6],
+    [-20.8, -21.5, 1.7],
   ].forEach(([rx, rz, sc]) => {
     const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95 * sc, 0), moonRockMat);
     boulder.position.set(rx, 0.32 * sc - 0.5, rz);
@@ -2380,7 +2816,7 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
     walkableObjects.push(p);
   });
 
-  // Pagar rel pengaman dek orbit keliling 360° (bukaan utara untuk Portal Ujung Jalur Orbit)
+  // Pagar rel pengaman dek orbit keliling 360° (bukaan depan untuk jalur EVA & bukaan utara untuk Portal Orbit)
   group.add(
     buildThemePerimeterRailing({
       minX: -11.55,
@@ -2388,7 +2824,22 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
       minZ: -14.35,
       maxZ: 14.75,
       style: 'orbit-rail',
+      frontGaps: [[-2.1, 2.1]],
       backGaps: [[-2.5, 2.5]],
+    })
+  );
+
+  // Jalur penjelajahan permukaan bulan (EVA Lunar Path) berpola pijakan bercahaya tipis mengelilingi luar pagar
+  group.add(
+    buildThemeOuterLoop({
+      style: 'eva-lunar',
+      gateZ: 14.75,
+      gateHalfWidth: 2.1,
+      sideCenterX: 14.8,
+      stripWidth: 3.8,
+      frontCenterZ: 18.3,
+      backCenterZ: -17.7,
+      walkableObjects,
     })
   );
 
@@ -2531,9 +2982,9 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
   dishGroup.add(dishPivot);
   group.add(dishGroup);
 
-  // Siluet Rover Bulan mini di luar pagar sisi kiri (dekorasi stasiun)
+  // Siluet Rover Bulan mini terparkir di luar jalur EVA sisi kiri (dekorasi stasiun)
   const rover = new THREE.Group();
-  rover.position.set(-15.5, -0.35, 3.2);
+  rover.position.set(-19.2, -0.35, 3.2);
   rover.rotation.y = 0.45;
   const roverBody = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.65, 2.2), hullSilverMat);
   roverBody.position.y = 0.65;

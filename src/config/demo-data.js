@@ -208,3 +208,94 @@ export function buildFallbackDemoSlots() {
     ],
   };
 }
+
+/**
+ * Daftar tautan fallback bawaan ekosistem untuk seluruh 3 Spot Persinggahan 3D
+ * (`spot-dermaga`, `spot-kapal-selam`, `spot-airship`) — Fase v1.9c.
+ * Digunakan otomatis apabila Admin belum menyimpan kurasi kustom pada `system_config/public_boards`.
+ */
+export const SPOT_FALLBACK_LINKS = Object.freeze({
+  'spot-dermaga': Object.freeze([
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.motherEarthMarket,
+      id: 'spot-dermaga-market',
+    }),
+    Object.freeze({
+      id: 'spot-dermaga-ccl-karang',
+      title: '🪸 CCL Karang — Ekosistem Terumbu & Ketahanan Laut',
+      category: 'Karang',
+      description:
+        'Mini-game edukasi bertema pelestarian terumbu karang dan jalur laut Nusantara.',
+      url: 'https://ccl-gaming-v2.vercel.app/games/ccl-karang',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.cclEbook,
+      id: 'spot-dermaga-ebook',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.mindmapper,
+      id: 'spot-dermaga-mindmapper',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.inspiraBetterWorldYoutube,
+      id: 'spot-dermaga-yt',
+    }),
+  ]),
+  'spot-kapal-selam': Object.freeze([
+    Object.freeze({
+      id: 'spot-sub-ccl-karang',
+      title: '🪸 CCL Karang — Eksplorasi Laut Dalam & Terumbu',
+      category: 'Karang',
+      description:
+        'Selami keterhubungan ekosistem terumbu karang dan ketahanan laut dalam lewat mini-game CCL.',
+      url: 'https://ccl-gaming-v2.vercel.app/games/ccl-karang',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.cclLatihan,
+      id: 'spot-sub-latihan',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.cclPlaylist,
+      id: 'spot-sub-playlist',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.mindmapper,
+      id: 'spot-sub-mindmapper',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.motherEarthMarket,
+      id: 'spot-sub-market',
+    }),
+  ]),
+  'spot-airship': Object.freeze([
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.cclGamingHub,
+      id: 'spot-airship-gaming',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.insighttest,
+      id: 'spot-airship-insighttest',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.cclEbook,
+      id: 'spot-airship-ebook',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.mindmapper,
+      id: 'spot-airship-mindmapper',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.inspiraBetterWorldYoutube,
+      id: 'spot-airship-yt',
+    }),
+  ]),
+});
+
+export function buildFallbackSpotLinks(spotId) {
+  const clean = String(spotId || '').trim().toLowerCase();
+  const list = SPOT_FALLBACK_LINKS[clean] || [];
+  return list.map((item) => ({
+    ...item,
+    note: item.note || item.description || '',
+  }));
+}

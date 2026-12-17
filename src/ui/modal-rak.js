@@ -274,7 +274,9 @@ export function openModalRak({
 
     const rawLinks = getActiveLinks();
     const maxVisibleLinks =
-      isCollectionBoard || canAdminEditFacility ? MAX_PUBLIC_BOARD_LINKS : LIMITS.maxLinksPerSlot;
+      isCollectionBoard || isSpotBoard || canAdminEditFacility
+        ? MAX_PUBLIC_BOARD_LINKS
+        : LIMITS.maxLinksPerSlot;
     const visibleLinks = rawLinks.slice(0, maxVisibleLinks);
     const isQuotaFull = visibleLinks.length >= LIMITS.maxLinksPerSlot;
     const isFacilityQuotaFull = visibleLinks.length >= MAX_PUBLIC_BOARD_LINKS;
@@ -1426,7 +1428,7 @@ export function openModalRak({
               <span class="rounded-full border border-slate-700 bg-slate-800/80 px-2.5 py-0.5 text-[11px] text-slate-300">
                 ${
                   isSpotBoard
-                    ? `📌 ${slotPins.length} pin di spot ini`
+                    ? `📚 ${visibleLinks.length} tautan • 📌 ${slotPins.length} pin`
                     : isCollectionBoard
                       ? `📚 ${visibleLinks.length} koleksi • 📌 ${slotPins.length} pin`
                       : `${visibleLinks.length} / ${LIMITS.maxLinksPerSlot} tautan`
@@ -1840,7 +1842,7 @@ export function openModalRak({
           const targetItem = visibleLinks[idx];
           const targetTitle = targetItem?.title || targetItem?.url || 'tautan ini';
           const confirmed = await confirmDeleteAction({
-            title: 'Hapus Tautan Fasilitas Publik?',
+            title: `Hapus Tautan ${adminBoardEntityLabel}?`,
             itemLabel: targetTitle,
             message: `Yakin ingin menghapus tautan "${targetTitle}" dari ${meta.name}? Tindakan ini tidak dapat dibatalkan.`,
             confirmText: 'Ya, Hapus',
@@ -1869,10 +1871,11 @@ export function openModalRak({
               facilityDraftNote = '';
             }
             refreshFacilitySlotFromResolver();
-            feedbackMsg = 'Tautan fasilitas publik berhasil dihapus & disimpan.';
+            feedbackMsg = `Tautan ${adminBoardEntityLabel.toLowerCase()} berhasil dihapus & disimpan.`;
             feedbackTone = 'info';
           } catch (err) {
-            feedbackMsg = err?.message || 'Gagal menghapus tautan fasilitas publik.';
+            feedbackMsg =
+              err?.message || `Gagal menghapus tautan ${adminBoardEntityLabel.toLowerCase()}.`;
             feedbackTone = 'error';
           } finally {
             isSavingFacility = false;
@@ -1904,10 +1907,11 @@ export function openModalRak({
           facilityDraftUrl = '';
           facilityDraftNote = '';
           refreshFacilitySlotFromResolver();
-          feedbackMsg = '↺ Tautan fasilitas dikembalikan ke daftar bawaan / Katalog CCL.';
+          feedbackMsg = `↺ Tautan ${adminBoardEntityLabel.toLowerCase()} dikembalikan ke daftar bawaan / Katalog CCL.`;
           feedbackTone = 'success';
         } catch (err) {
-          feedbackMsg = err?.message || 'Gagal mengembalikan daftar bawaan fasilitas.';
+          feedbackMsg =
+            err?.message || `Gagal mengembalikan daftar bawaan ${adminBoardEntityLabel.toLowerCase()}.`;
           feedbackTone = 'error';
         } finally {
           isSavingFacility = false;
@@ -1929,7 +1933,7 @@ export function openModalRak({
         facilityDraftNote = rawNote;
 
         if (!rawTitle) {
-          feedbackMsg = 'Judul tautan fasilitas wajib diisi.';
+          feedbackMsg = `Judul tautan ${adminBoardEntityLabel.toLowerCase()} wajib diisi.`;
           feedbackTone = 'error';
           render();
           return;
@@ -1990,11 +1994,12 @@ export function openModalRak({
           facilityDraftNote = '';
           refreshFacilitySlotFromResolver();
           feedbackMsg = isEdit
-            ? '✅ Perubahan tautan fasilitas publik berhasil disimpan!'
-            : '✅ Tautan baru berhasil ditambahkan ke fasilitas publik!';
+            ? `✅ Perubahan tautan ${adminBoardEntityLabel.toLowerCase()} berhasil disimpan!`
+            : `✅ Tautan baru berhasil ditambahkan ke ${adminBoardEntityLabel.toLowerCase()}!`;
           feedbackTone = 'success';
         } catch (err) {
-          feedbackMsg = err?.message || 'Gagal menyimpan tautan fasilitas publik.';
+          feedbackMsg =
+            err?.message || `Gagal menyimpan tautan ${adminBoardEntityLabel.toLowerCase()}.`;
           feedbackTone = 'error';
         } finally {
           isSavingFacility = false;

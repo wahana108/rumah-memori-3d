@@ -56,9 +56,11 @@ import { DEFAULT_PLATFORM_HELP_URL } from '../config/demo-data.js';
 import {
   DEMO_HOUSE_BOARDS,
   PUBLIC_FACILITY_BOARDS,
+  SPOT_PUBLIC_BOARDS,
   hasCustomPublicBoard,
   resolveDemoHouseBoardLinks,
   resolvePublicBoardLinks,
+  resolveSpotBoardLinks,
 } from '../config/islands.js';
 import { confirmDeleteAction } from './modal-confirm.js';
 import {
@@ -136,6 +138,7 @@ export function openModalAdmin({
   const dialog = ensureDialog();
 
   let activeTab = 'overview'; // 'overview' | 'users' | 'ccl'
+  let activePublicBoardGroup = 'all'; // 'all' | 'facilities' | 'demo' | 'spots'
   let ownedHouses = Array.isArray(userHouses) ? [...userHouses] : [];
   let currentFeatured = featuredConfig || getCachedFeaturedConfig();
   let currentTreasureDebug = treasureDebug;
@@ -874,107 +877,199 @@ export function openModalAdmin({
             </form>
           </section>
 
-          <!-- 5. Ringkasan & Pintasan Kelola Tautan Fasilitas Publik (system_config/public_boards — v1.7b) -->
-          <section class="space-y-2.5 rounded-2xl border border-sky-400/30 bg-slate-900/50 p-3.5">
+          <!-- 5. Kelola Seluruh Papan Publik — 14 Area dalam 3 Kelompok (system_config/public_boards — v1.9c) -->
+          ${(() => {
+            const facCustomCount = PUBLIC_FACILITY_BOARDS.filter((f) =>
+              hasCustomPublicBoard(f.boardKey)
+            ).length;
+            const demoCustomCount = DEMO_HOUSE_BOARDS.filter((d) =>
+              hasCustomPublicBoard(d.boardKey)
+            ).length;
+            const spotCustomCount = SPOT_PUBLIC_BOARDS.filter((s) =>
+              hasCustomPublicBoard(s.boardKey)
+            ).length;
+            const totalAreas =
+              PUBLIC_FACILITY_BOARDS.length +
+              DEMO_HOUSE_BOARDS.length +
+              SPOT_PUBLIC_BOARDS.length;
+            const totalCustomCount = facCustomCount + demoCustomCount + spotCustomCount;
+
+            const groups = [
+              {
+                id: 'facilities',
+                emoji: '🏛️',
+                title: `Fasilitas Publik (${PUBLIC_FACILITY_BOARDS.length} Area)`,
+                shortLabel: `🏛️ Fasilitas (${PUBLIC_FACILITY_BOARDS.length})`,
+                subtitle: 'Sekolah, Balai Latihan, Pasar, Cinema, Taman Lentera, Hanggar Arcade, Bengkel.',
+                customCount: facCustomCount,
+                totalCount: PUBLIC_FACILITY_BOARDS.length,
+                borderClass: 'border-sky-400/25 bg-slate-950/45',
+                titleClass: 'text-sky-200',
+                badgeClass: 'border-sky-400/35 bg-sky-500/15 text-sky-200',
+                btnClass:
+                  'border-sky-400/40 bg-sky-500/15 text-sky-100 hover:bg-sky-400 hover:text-slate-950',
+                items: PUBLIC_FACILITY_BOARDS.map((fac) => ({
+                  boardKey: fac.boardKey,
+                  emoji: fac.emoji,
+                  name: fac.name,
+                  metaLabel: fac.islandShortName,
+                  isCustom: hasCustomPublicBoard(fac.boardKey),
+                  count: resolvePublicBoardLinks(fac.boardKey).length,
+                })),
+              },
+              {
+                id: 'demo',
+                emoji: '🏡',
+                title: `Rumah Demo (${DEMO_HOUSE_BOARDS.length} Slot)`,
+                shortLabel: `🏡 Rumah Demo (${DEMO_HOUSE_BOARDS.length})`,
+                subtitle: 'Papan Taman, Rak Utama, Meja Kerja/Tamu, & Ruang Publik Lantai 2 lintas 6 tema.',
+                customCount: demoCustomCount,
+                totalCount: DEMO_HOUSE_BOARDS.length,
+                borderClass: 'border-emerald-400/25 bg-slate-950/45',
+                titleClass: 'text-emerald-200',
+                badgeClass: 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200',
+                btnClass:
+                  'border-emerald-400/40 bg-emerald-500/15 text-emerald-100 hover:bg-emerald-400 hover:text-slate-950',
+                items: DEMO_HOUSE_BOARDS.map((demoBoard) => ({
+                  boardKey: demoBoard.boardKey,
+                  emoji: demoBoard.emoji,
+                  name: demoBoard.shortName || demoBoard.name,
+                  metaLabel: demoBoard.boardKey,
+                  isCustom: hasCustomPublicBoard(demoBoard.boardKey),
+                  count: resolveDemoHouseBoardLinks(demoBoard.boardKey).length,
+                })),
+              },
+              {
+                id: 'spots',
+                emoji: '🧭',
+                title: `Spot Persinggahan (${SPOT_PUBLIC_BOARDS.length} Lokasi)`,
+                shortLabel: `🧭 Spot (${SPOT_PUBLIC_BOARDS.length})`,
+                subtitle: 'Dermaga & Mercusuar, Airship / Dek Udara, & Spot Laut / Kapal Selam.',
+                customCount: spotCustomCount,
+                totalCount: SPOT_PUBLIC_BOARDS.length,
+                borderClass: 'border-cyan-400/25 bg-slate-950/45',
+                titleClass: 'text-cyan-200',
+                badgeClass: 'border-cyan-400/35 bg-cyan-500/15 text-cyan-200',
+                btnClass:
+                  'border-cyan-400/40 bg-cyan-500/15 text-cyan-100 hover:bg-cyan-400 hover:text-slate-950',
+                items: SPOT_PUBLIC_BOARDS.map((spotBoard) => ({
+                  boardKey: spotBoard.boardKey,
+                  emoji: spotBoard.emoji,
+                  name: spotBoard.shortName || spotBoard.name,
+                  metaLabel: spotBoard.location,
+                  isCustom: hasCustomPublicBoard(spotBoard.boardKey),
+                  count: resolveSpotBoardLinks(spotBoard.spotId).length,
+                })),
+              },
+            ];
+
+            const visibleGroups =
+              activePublicBoardGroup === 'all'
+                ? groups
+                : groups.filter((g) => g.id === activePublicBoardGroup);
+
+            const filterButtonsHtml = [
+              { id: 'all', label: `Semua (${totalAreas})` },
+              ...groups.map((g) => ({
+                id: g.id,
+                label: g.shortLabel,
+              })),
+            ]
+              .map((opt) => {
+                const isSelected = activePublicBoardGroup === opt.id;
+                return `<button
+                  type="button"
+                  data-admin-board-group="${opt.id}"
+                  aria-pressed="${isSelected}"
+                  class="cursor-pointer rounded-lg border px-2.5 py-1 text-[11px] font-bold transition active:scale-95 ${
+                    isSelected
+                      ? 'border-sky-400/60 bg-sky-500/25 text-white'
+                      : 'border-white/10 bg-slate-950/60 text-slate-300 hover:border-white/25 hover:text-white'
+                  }"
+                >
+                  ${escapeHtml(opt.label)}
+                </button>`;
+              })
+              .join('');
+
+            const groupsMarkup = visibleGroups
+              .map(
+                (grp) => `
+                <div class="space-y-2 rounded-xl border ${grp.borderClass} p-3">
+                  <div class="flex flex-wrap items-start justify-between gap-2">
+                    <div class="min-w-0">
+                      <h4 class="text-xs font-bold ${grp.titleClass}">
+                        ${escapeHtml(grp.emoji)} ${escapeHtml(grp.title)}
+                      </h4>
+                      <p class="mt-0.5 text-[10px] text-slate-400">${escapeHtml(grp.subtitle)}</p>
+                    </div>
+                    <span class="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${grp.badgeClass}">
+                      ${grp.customCount} / ${grp.totalCount} kustom
+                    </span>
+                  </div>
+
+                  <ul class="grid gap-2 sm:grid-cols-2">
+                    ${grp.items
+                      .map(
+                        (item) => `
+                      <li class="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-900/75 px-3 py-2">
+                        <div class="min-w-0 flex-1">
+                          <div class="flex items-center gap-1.5">
+                            <span aria-hidden="true">${escapeHtml(item.emoji)}</span>
+                            <span class="truncate text-xs font-bold text-white">${escapeHtml(item.name)}</span>
+                          </div>
+                          <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-400">
+                            <span class="truncate">${escapeHtml(item.metaLabel)}</span>
+                            <span>•</span>
+                            <span class="${item.isCustom ? 'font-semibold text-amber-300' : 'text-slate-300'}">
+                              ${item.isCustom ? `✨ Kustom (${item.count})` : `Bawaan (${item.count})`}
+                            </span>
+                          </div>
+                        </div>
+                        ${
+                          typeof onOpenPublicFacilityBoard === 'function'
+                            ? `<button
+                                type="button"
+                                data-admin-open-facility="${escapeHtml(item.boardKey)}"
+                                class="shrink-0 cursor-pointer rounded-lg border px-2.5 py-1.5 text-[11px] font-bold transition active:scale-95 ${grp.btnClass}"
+                              >
+                                ✏ Buka
+                              </button>`
+                            : ''
+                        }
+                      </li>`
+                      )
+                      .join('')}
+                  </ul>
+                </div>`
+              )
+              .join('');
+
+            return `
+          <section class="space-y-3 rounded-2xl border border-sky-400/35 bg-slate-900/55 p-3.5">
             <div class="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <h3 class="text-xs font-bold uppercase tracking-wider text-sky-200">
-                  🏛️ Kelola Tautan Fasilitas Publik (<code class="text-amber-300">system_config/public_boards</code>)
+                  🌐 Kelola Seluruh Papan Publik (${totalAreas} Area)
                 </h3>
                 <p class="mt-0.5 text-[11px] text-slate-300/90">
-                  Pantau &amp; buka langsung 7 papan fasilitas publik Nusantara untuk tambah, edit, hapus, atau ambil tautan dari Katalog CCL.
+                  Kelola langsung 7 Fasilitas Publik, 4 Slot Rumah Demo, &amp; 3 Spot Persinggahan dalam 1 dokumen <code class="text-amber-300">system_config/public_boards</code> (maks. 25 kunci, 0 Read tambahan).
                 </p>
               </div>
-              <span class="shrink-0 rounded-full border border-sky-400/35 bg-sky-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-sky-200">
-                ${PUBLIC_FACILITY_BOARDS.filter((f) => hasCustomPublicBoard(f.boardKey)).length} / ${PUBLIC_FACILITY_BOARDS.length} kustom
+              <span class="shrink-0 rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold text-amber-200">
+                ${totalCustomCount} / ${totalAreas} kustom
               </span>
             </div>
 
-            <ul class="grid gap-2 sm:grid-cols-2">
-              ${PUBLIC_FACILITY_BOARDS.map((fac) => {
-                const isCustom = hasCustomPublicBoard(fac.boardKey);
-                const resolvedCount = resolvePublicBoardLinks(fac.boardKey).length;
-                return `
-                  <li class="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-950/65 px-3 py-2">
-                    <div class="min-w-0 flex-1">
-                      <div class="flex items-center gap-1.5">
-                        <span aria-hidden="true">${escapeHtml(fac.emoji)}</span>
-                        <span class="truncate text-xs font-bold text-white">${escapeHtml(fac.name)}</span>
-                      </div>
-                      <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-400">
-                        <span>${escapeHtml(fac.islandShortName)}</span>
-                        <span>•</span>
-                        <span class="${isCustom ? 'font-semibold text-amber-300' : 'text-slate-300'}">
-                          ${isCustom ? `✨ Kustom (${resolvedCount})` : `Bawaan (${resolvedCount})`}
-                        </span>
-                      </div>
-                    </div>
-                    ${
-                      typeof onOpenPublicFacilityBoard === 'function'
-                        ? `<button
-                            type="button"
-                            data-admin-open-facility="${escapeHtml(fac.boardKey)}"
-                            class="shrink-0 cursor-pointer rounded-lg border border-sky-400/40 bg-sky-500/15 px-2.5 py-1.5 text-[11px] font-bold text-sky-100 transition hover:bg-sky-400 hover:text-slate-950 active:scale-95"
-                          >
-                            ✏ Buka
-                          </button>`
-                        : ''
-                    }
-                  </li>`;
-              }).join('')}
-            </ul>
-          </section>
-
-          <!-- 6. Kelola Tautan Rumah Demo (4 Slot Publik di system_config/public_boards — v1.9b) -->
-          <section class="space-y-2.5 rounded-2xl border border-emerald-400/30 bg-slate-900/50 p-3.5">
-            <div class="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-200">
-                  🏡 Kelola Tautan Rumah Demo (4 Slot)
-                </h3>
-                <p class="mt-0.5 text-[11px] text-slate-300/90">
-                  Kelola isi bawaan 4 papan publik Rumah Demo lintas 6 tema (Papan Taman, Rak Utama, Meja Tamu/Belajar, &amp; Ruang Publik Lt. 2) di <code class="text-amber-300">system_config/public_boards</code>.
-                </p>
-              </div>
-              <span class="shrink-0 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-200">
-                ${DEMO_HOUSE_BOARDS.filter((d) => hasCustomPublicBoard(d.boardKey)).length} / ${DEMO_HOUSE_BOARDS.length} kustom
-              </span>
+            <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter kelompok papan publik">
+              ${filterButtonsHtml}
             </div>
 
-            <ul class="grid gap-2 sm:grid-cols-2">
-              ${DEMO_HOUSE_BOARDS.map((demoBoard) => {
-                const isCustom = hasCustomPublicBoard(demoBoard.boardKey);
-                const resolvedCount = resolveDemoHouseBoardLinks(demoBoard.boardKey).length;
-                return `
-                  <li class="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-950/65 px-3 py-2">
-                    <div class="min-w-0 flex-1">
-                      <div class="flex items-center gap-1.5">
-                        <span aria-hidden="true">${escapeHtml(demoBoard.emoji)}</span>
-                        <span class="truncate text-xs font-bold text-white">${escapeHtml(demoBoard.name)}</span>
-                      </div>
-                      <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-400">
-                        <span class="font-mono text-emerald-200/80">${escapeHtml(demoBoard.boardKey)}</span>
-                        <span>•</span>
-                        <span class="${isCustom ? 'font-semibold text-amber-300' : 'text-slate-300'}">
-                          ${isCustom ? `✨ Kustom (${resolvedCount})` : `Bawaan (${resolvedCount})`}
-                        </span>
-                      </div>
-                    </div>
-                    ${
-                      typeof onOpenPublicFacilityBoard === 'function'
-                        ? `<button
-                            type="button"
-                            data-admin-open-facility="${escapeHtml(demoBoard.boardKey)}"
-                            class="shrink-0 cursor-pointer rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1.5 text-[11px] font-bold text-emerald-100 transition hover:bg-emerald-400 hover:text-slate-950 active:scale-95"
-                          >
-                            ✏ Buka
-                          </button>`
-                        : ''
-                    }
-                  </li>`;
-              }).join('')}
-            </ul>
-          </section>
+            <div class="space-y-2.5">
+              ${groupsMarkup}
+            </div>
+          </section>`;
+          })()}
     `;
 
     const usersTabContent = `
@@ -1739,6 +1834,15 @@ export function openModalAdmin({
           isSavingLimits = false;
           render();
         }
+      });
+
+      dialog.querySelectorAll('[data-admin-board-group]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const nextGroup = btn.getAttribute('data-admin-board-group') || 'all';
+          if (nextGroup === activePublicBoardGroup) return;
+          activePublicBoardGroup = nextGroup;
+          render();
+        });
       });
 
       dialog.querySelectorAll('[data-admin-open-facility]').forEach((btn) => {

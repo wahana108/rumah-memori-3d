@@ -47,7 +47,50 @@ const WALL_COLLIDERS = [...STANDARD_FENCE_COLLIDERS, ...HOUSE_CABIN_COLLIDERS];
 // Kolisi garasi samping (hanya aktif saat garasi Rumah Standar tampil, menyisakan koridor luas x: 10.6..13.4)
 const GARAGE_COLLIDER = { minX: 5.8, maxX: 10.65, minZ: -7.15, maxZ: -0.8 };
 
-// Profil batas gerak & kolisi 360° per tema lingkungan (Fase v1.9a)
+// Helper kolisi pagar keliling 4 sisi untuk 4 tema non-daratan dengan bukaan gerbang akses keluar-masuk
+// menuju jalur keliling luar pagar 360° (Fase v1.9c)
+function buildOuterRingRailingColliders({
+  innerMinX,
+  innerMaxX,
+  innerMinZ,
+  innerMaxZ,
+  outerClearMinX,
+  outerClearMaxX,
+  outerClearMinZ,
+  outerClearMaxZ,
+  gateOpenHalf = 1.85,
+}) {
+  return Object.freeze([
+    // Pagar depan kiri & kanan (bukaan gerbang akses keluar-masuk di x: -gateOpenHalf..gateOpenHalf)
+    Object.freeze({ minX: outerClearMinX, maxX: -gateOpenHalf, minZ: innerMaxZ, maxZ: outerClearMaxZ }),
+    Object.freeze({ minX: gateOpenHalf, maxX: outerClearMaxX, minZ: innerMaxZ, maxZ: outerClearMaxZ }),
+    // Pagar samping kiri, kanan, & belakang (menahan kamera menembus pagar; jalur luar bebas di luar outerClear*)
+    Object.freeze({ minX: outerClearMinX, maxX: innerMinX, minZ: outerClearMinZ, maxZ: outerClearMaxZ }),
+    Object.freeze({ minX: innerMaxX, maxX: outerClearMaxX, minZ: outerClearMinZ, maxZ: outerClearMaxZ }),
+    Object.freeze({ minX: outerClearMinX, maxX: outerClearMaxX, minZ: outerClearMinZ, maxZ: innerMinZ }),
+  ]);
+}
+
+const NON_LAND_WIDE_RING_COLLIDERS = buildOuterRingRailingColliders({
+  innerMinX: -10.9,
+  innerMaxX: 10.9,
+  innerMinZ: -13.8,
+  innerMaxZ: 14.0,
+  outerClearMinX: -13.15,
+  outerClearMaxX: 13.15,
+  outerClearMinZ: -16.05,
+  outerClearMaxZ: 16.65,
+  gateOpenHalf: 1.85,
+});
+
+const NON_LAND_WIDE_WALK_BOUNDS = Object.freeze({
+  minX: -15.9,
+  maxX: 15.9,
+  minZ: -18.8,
+  maxZ: 19.3,
+});
+
+// Profil batas gerak & kolisi 360° per tema lingkungan (Fase v1.9a & v1.9c luar pagar 360°)
 const THEME_NAVIGATION_PROFILES = Object.freeze({
   standar: Object.freeze({
     walkBounds: WORLD_CONFIG.bounds,
@@ -56,10 +99,21 @@ const THEME_NAVIGATION_PROFILES = Object.freeze({
     isAlwaysIndoor: false,
   }),
   'perahu-laut': Object.freeze({
-    // Dek perahu 22.6m × 29.2m (x: -11.3..11.3, z: -14.4..14.8) — keliling 360° haluan -> kiri/kanan -> buritan
-    walkBounds: Object.freeze({ minX: -10.2, maxX: 10.2, minZ: -13.3, maxZ: 13.6 }),
+    // Dek dalam perahu + jalur dermaga apung (floating pontoon ring) 360° lewat bukaan gangplank depan
+    walkBounds: Object.freeze({ minX: -15.7, maxX: 15.7, minZ: -18.7, maxZ: 19.1 }),
     colliders: Object.freeze([
       ...HOUSE_CABIN_COLLIDERS,
+      ...buildOuterRingRailingColliders({
+        innerMinX: -10.65,
+        innerMaxX: 10.65,
+        innerMinZ: -13.65,
+        innerMaxZ: 13.75,
+        outerClearMinX: -12.95,
+        outerClearMaxX: 12.95,
+        outerClearMinZ: -16.05,
+        outerClearMaxZ: 16.45,
+        gateOpenHalf: 1.85,
+      }),
       // Pangkal tiang layar di sudut buritan kanan
       { minX: 7.75, maxX: 9.45, minZ: -13.25, maxZ: -11.55 },
     ]),
@@ -67,16 +121,16 @@ const THEME_NAVIGATION_PROFILES = Object.freeze({
     isAlwaysIndoor: false,
   }),
   'bawah-air': Object.freeze({
-    // Dek observasi bawah air 23.4m × 29.6m dengan pagar kaca 360°
-    walkBounds: Object.freeze({ minX: -10.5, maxX: 10.5, minZ: -13.5, maxZ: 13.8 }),
-    colliders: HOUSE_CABIN_COLLIDERS,
+    // Dek observasi dalam + cincin jalur observasi luar pagar 360° di dasar laut
+    walkBounds: NON_LAND_WIDE_WALK_BOUNDS,
+    colliders: Object.freeze([...HOUSE_CABIN_COLLIDERS, ...NON_LAND_WIDE_RING_COLLIDERS]),
     allowGarage: false,
     isAlwaysIndoor: false,
   }),
   'balon-angkasa': Object.freeze({
-    // Dek/balkon langit 23.6m × 29.6m dengan pagar keranjang & balustrade udara 360°
-    walkBounds: Object.freeze({ minX: -10.5, maxX: 10.5, minZ: -13.5, maxZ: 13.8 }),
-    colliders: HOUSE_CABIN_COLLIDERS,
+    // Dek/balkon dalam + cincin jembatan langit (skywalk) 360° di luar pagar keranjang balon
+    walkBounds: NON_LAND_WIDE_WALK_BOUNDS,
+    colliders: Object.freeze([...HOUSE_CABIN_COLLIDERS, ...NON_LAND_WIDE_RING_COLLIDERS]),
     allowGarage: false,
     isAlwaysIndoor: false,
   }),
@@ -94,9 +148,9 @@ const THEME_NAVIGATION_PROFILES = Object.freeze({
     isAlwaysIndoor: true,
   }),
   'luar-angkasa': Object.freeze({
-    // Landasan orbit & dek keliling 360° Kubah Observatorium Bulan
-    walkBounds: Object.freeze({ minX: -10.5, maxX: 10.5, minZ: -13.4, maxZ: 13.8 }),
-    colliders: HOUSE_CABIN_COLLIDERS,
+    // Landasan dek orbit dalam + jalur EVA permukaan bulan (EVA Lunar Path) 360° di luar pagar
+    walkBounds: NON_LAND_WIDE_WALK_BOUNDS,
+    colliders: Object.freeze([...HOUSE_CABIN_COLLIDERS, ...NON_LAND_WIDE_RING_COLLIDERS]),
     allowGarage: false,
     isAlwaysIndoor: false,
   }),

@@ -16,12 +16,14 @@ import {
   getNextActiveIsland,
   getPublicFacilityBoardByTerritory,
   getPublicFacilityBoardMeta,
+  getSpotPublicBoardMeta,
   hasCustomPublicBoard,
   isValidActiveIslandId,
   normalizeActiveIslandId,
   resolveDemoHouseBoardLinks,
   resolveLandmarkCollectionLinks,
   resolvePublicBoardLinks,
+  resolveSpotBoardLinks,
 } from './config/islands.js';
 import { createSpotsScene, getSpotConfig, isValidSpotId } from './engine/spots.js';
 import {
@@ -369,7 +371,9 @@ function buildFacilityBoardAdapter(boardKey, labelName, landmark = null, { entit
     resolveLinks: () =>
       getDemoHouseBoardMeta(boardKey)
         ? resolveDemoHouseBoardLinks(boardKey)
-        : resolveLandmarkCollectionLinks(landmark, { boardKey }),
+        : getSpotPublicBoardMeta(boardKey)
+          ? resolveSpotBoardLinks(boardKey)
+          : resolveLandmarkCollectionLinks(landmark, { boardKey }),
     async onSaveLinks(key, nextLinks) {
       await updatePublicBoardLinks(key, nextLinks, currentUser);
       const demoMeta = getDemoHouseBoardMeta(key);
@@ -527,6 +531,11 @@ function openPublicFacilityBoardByKey(boardKey, { initialTab = 'house' } = {}) {
   const demoMeta = getDemoHouseBoardMeta(boardKey);
   if (demoMeta) {
     openDemoHouseBoardModal(demoMeta, { initialTab });
+    return;
+  }
+  const spotMeta = getSpotPublicBoardMeta(boardKey);
+  if (spotMeta) {
+    openSpotPinBoardModal(spotMeta.spotId, { initialTab });
     return;
   }
   const meta = getPublicFacilityBoardMeta(boardKey);
@@ -896,9 +905,13 @@ async function handleSelectTreasureObject(interactiveType) {
   }
 }
 
-function openSpotPinBoardModal(spotId) {
+function openSpotPinBoardModal(spotId, { initialTab = 'house' } = {}) {
   const spotCfg = getSpotConfig(spotId) || getSpotConfig(activeSpotId);
   if (!spotCfg) return;
+
+  const spotBoardMeta = getSpotPublicBoardMeta(spotCfg.id);
+  const resolvedLinks = resolveSpotBoardLinks(spotCfg.id);
+  const footprintBoardId = buildFootprintBoardId({ spotId: spotCfg.id });
 
   const virtualSpotHouse = {
     id: spotCfg.id,
@@ -906,8 +919,9 @@ function openSpotPinBoardModal(spotId) {
     nama: spotCfg.name,
     name: spotCfg.name,
     isDemo: true,
+    isPublic: true,
     ownerName: 'Spot Persinggahan',
-    slots: { 'papan-spot': [] },
+    slots: { 'papan-spot': resolvedLinks },
   };
 
   openModalRak({
@@ -915,23 +929,33 @@ function openSpotPinBoardModal(spotId) {
     house: virtualSpotHouse,
     isOwner: false,
     isSpotBoard: true,
-    initialTab: 'pins',
+    isCollectionBoard: true,
+    initialTab,
+    footerNoteOverride: isCurrentUserAdmin()
+      ? `Spot Persinggahan (${spotBoardMeta?.boardKey || spotCfg.id}) • Mode Admin Aktif (Edit di Tempat)`
+      : 'Spot Persinggahan Publik • Gunakan tab Tautan, Pin Saya & Jejak Publik',
     featuredConfig,
     onVisitFeaturedHouse(slug) {
       navigateToHouseSlug(slug, { pushReturnHistory: true });
     },
     treasureStage1Card: buildStage1MapCardIfMatch('papan-spot', { spotId: spotCfg.id }),
-    footprintBoardId: buildFootprintBoardId({ spotId: spotCfg.id }),
+    footprintBoardId,
     loadFootprints: ({ forceRefresh = false } = {}) =>
-      loadPublicFootprintsOnce(buildFootprintBoardId({ spotId: spotCfg.id }), { forceRefresh }),
+      loadPublicFootprintsOnce(footprintBoardId, { forceRefresh }),
     onAddFootprint: (boardId, message) => addPublicFootprint(currentUser, boardId, message),
     onDeleteFootprint: (boardId, entryId) =>
       deletePublicFootprintEntry(currentUser, boardId, entryId),
+    facilityBoard: buildFacilityBoardAdapter(
+      spotBoardMeta?.boardKey || spotCfg.id,
+      spotCfg.boardTitle,
+      null,
+      { entityLabel: 'Spot Persinggahan' }
+    ),
     slotMetaOverride: {
-      name: spotCfg.boardTitle,
+      name: `${spotCfg.emoji} ${spotCfg.boardTitle}`,
       location: spotCfg.boardLocation,
       accentClass: spotCfg.boardAccentClass,
-      description: spotCfg.boardDescription,
+      description: spotBoardMeta?.description || spotCfg.boardDescription,
     },
     currentUser,
     initialPersonalPins: getCachedUserPins(currentUser?.uid),

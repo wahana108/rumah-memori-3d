@@ -14,7 +14,11 @@
  */
 
 import { getCachedCclCatalog, getCachedPublicBoards } from './rumah-store.js';
-import { ECOSYSTEM_LINKS, buildFallbackDemoSlots } from './demo-data.js';
+import {
+  ECOSYSTEM_LINKS,
+  buildFallbackDemoSlots,
+  buildFallbackSpotLinks,
+} from './demo-data.js';
 
 export const DEFAULT_ISLAND_ID = 'bali';
 export const MAX_LANDMARKS_PER_ISLAND = 4;
@@ -891,10 +895,94 @@ export function resolveDemoHouseBoardLinks(boardKeyOrSlotId) {
     }));
 }
 
+/**
+ * Daftar 3 Spot Persinggahan Publik yang dikelola Admin di `system_config/public_boards` (Fase v1.9c).
+ * Total kunci public_boards = 7 Fasilitas + 4 Rumah Demo + 3 Spot = 14 kunci (batas rules: 25).
+ * Menggunakan `footprintBoardId` & `spotId` asli agar Jejak Publik & Pin Pribadi lama tetap utuh.
+ */
+export const SPOT_PUBLIC_BOARDS = Object.freeze([
+  Object.freeze({
+    boardKey: 'spot-dermaga',
+    spotId: 'spot-dermaga',
+    name: 'Papan Info Dermaga & Mercusuar',
+    shortName: 'Dermaga & Mercusuar',
+    emoji: '⚓',
+    location: 'Spot Dermaga • Selat Bali',
+    description:
+      'Papan pengumuman publik Dermaga & Mercusuar berisi tautan ekosistem, info Perburuan Harta Karun, Pin Pribadi, & Jejak Publik.',
+    accentClass: 'bg-cyan-500/15 text-cyan-200 border-cyan-400/35',
+    footprintBoardId: 'spot-dermaga',
+  }),
+  Object.freeze({
+    boardKey: 'spot-airship',
+    spotId: 'spot-airship',
+    name: 'Papan Navigasi Airship',
+    shortName: 'Airship / Dek Udara',
+    emoji: '🛩️',
+    location: 'Spot Airship • Lautan Awan & Pegunungan',
+    description:
+      'Papan navigasi publik Dek Airship berisi tautan kurasi jalur udara, info Perburuan Harta Karun, Pin Pribadi, & Jejak Publik.',
+    accentClass: 'bg-sky-500/15 text-sky-200 border-sky-400/35',
+    footprintBoardId: 'spot-airship',
+  }),
+  Object.freeze({
+    boardKey: 'spot-kapal-selam',
+    spotId: 'spot-kapal-selam',
+    name: 'Papan Observasi Kapal Selam',
+    shortName: 'Spot Laut / Kapal Selam',
+    emoji: '🤿',
+    location: 'Spot Kapal Selam • Perairan Dalam',
+    description:
+      'Papan observasi publik ruang kapal selam berisi tautan laut dalam, info Perburuan Harta Karun, Pin Pribadi, & Jejak Publik.',
+    accentClass: 'bg-teal-500/15 text-teal-200 border-teal-400/35',
+    footprintBoardId: 'spot-kapal-selam',
+  }),
+]);
+
+export function getSpotPublicBoardMeta(boardKeyOrSpotId) {
+  const clean = String(boardKeyOrSpotId || '').trim().toLowerCase();
+  return (
+    SPOT_PUBLIC_BOARDS.find((item) => item.boardKey === clean || item.spotId === clean) || null
+  );
+}
+
+/**
+ * Resolusi tautan 1 papan Spot Persinggahan (0 Read Firestore tambahan):
+ * 1. Prioritaskan daftar kustom Admin di `getCachedPublicBoards().boards[boardKey]`.
+ * 2. Jika belum dikustomisasi Admin, kembalikan fallback bawaan ekosistem dari `demo-data.js`.
+ */
+export function resolveSpotBoardLinks(spotId) {
+  const meta = getSpotPublicBoardMeta(spotId);
+  if (!meta) return [];
+
+  const cachedBoards = getCachedPublicBoards()?.boards || {};
+  if (Object.prototype.hasOwnProperty.call(cachedBoards, meta.boardKey)) {
+    const adminList = Array.isArray(cachedBoards[meta.boardKey])
+      ? cachedBoards[meta.boardKey]
+      : [];
+    return adminList
+      .filter((item) => item && item.title && item.url)
+      .map((item) => ({
+        id: item.id,
+        title: item.title,
+        url: item.url,
+        description: item.note || '',
+        note: item.note || '',
+        category: 'Kurasi Admin',
+      }));
+  }
+
+  return buildFallbackSpotLinks(meta.spotId).filter((item) => item && item.title && item.url);
+}
+
 export function resolvePublicBoardLinks(boardKey) {
   const demoMeta = getDemoHouseBoardMeta(boardKey);
   if (demoMeta) {
     return resolveDemoHouseBoardLinks(demoMeta.boardKey);
+  }
+  const spotMeta = getSpotPublicBoardMeta(boardKey);
+  if (spotMeta) {
+    return resolveSpotBoardLinks(spotMeta.spotId);
   }
   const meta = getPublicFacilityBoardMeta(boardKey);
   return resolveLandmarkCollectionLinks(meta?.landmark || null, { boardKey });
