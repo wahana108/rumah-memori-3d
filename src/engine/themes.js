@@ -30,6 +30,7 @@ export const ENVIRONMENT_THEMES = Object.freeze([
     badgeClass: 'border-emerald-400/40 bg-emerald-500/15 text-emerald-200',
     accentHex: '#10b981',
     useCustomSky: false,
+    supportsTimeCycle: true,
     skyHex: '#93c5fd',
     fogHex: '#bfdbfe',
     fogDensity: 0.014,
@@ -60,6 +61,7 @@ export const ENVIRONMENT_THEMES = Object.freeze([
     badgeClass: 'border-sky-400/40 bg-sky-500/15 text-sky-200',
     accentHex: '#38bdf8',
     useCustomSky: true,
+    supportsTimeCycle: true,
     skyHex: '#60a5fa',
     fogHex: '#dbeafe',
     fogDensity: 0.0085,
@@ -98,6 +100,7 @@ export const ENVIRONMENT_THEMES = Object.freeze([
     badgeClass: 'border-cyan-400/40 bg-cyan-500/15 text-cyan-200',
     accentHex: '#06b6d4',
     useCustomSky: true,
+    supportsTimeCycle: true,
     skyHex: '#7dd3fc',
     fogHex: '#bae6fd',
     fogDensity: 0.0095,
@@ -135,6 +138,7 @@ export const ENVIRONMENT_THEMES = Object.freeze([
     badgeClass: 'border-amber-400/40 bg-amber-500/15 text-amber-200',
     accentHex: '#f59e0b',
     useCustomSky: true,
+    supportsTimeCycle: false,
     skyHex: '#1c1917',
     fogHex: '#292524',
     fogDensity: 0.02,
@@ -171,6 +175,7 @@ export const ENVIRONMENT_THEMES = Object.freeze([
     badgeClass: 'border-teal-400/40 bg-teal-500/15 text-teal-200',
     accentHex: '#14b8a6',
     useCustomSky: true,
+    supportsTimeCycle: false,
     skyHex: '#0c4a6e',
     fogHex: '#082f49',
     fogDensity: 0.0155,
@@ -209,6 +214,7 @@ export const ENVIRONMENT_THEMES = Object.freeze([
     badgeClass: 'border-indigo-400/40 bg-indigo-500/15 text-indigo-200',
     accentHex: '#818cf8',
     useCustomSky: true,
+    supportsTimeCycle: false,
     skyHex: '#020617',
     fogHex: '#060c1f',
     fogDensity: 0.0042,
@@ -1478,6 +1484,18 @@ function buildBalonAngkasaEnvironment(walkableObjects, interactiveObjects, regis
         c.position.x = c.userData.baseX + Math.cos(elapsedTime * 0.25 + c.userData.phase) * 0.8;
       }
     },
+    applyTimePhase(phase = 'siang') {
+      if (phase === 'malam') {
+        cloudFloor.material.color.setHex(0x1e293b);
+        cornerLanternMat.emissiveIntensity = 1.45;
+      } else if (phase === 'sore') {
+        cloudFloor.material.color.setHex(0xfde4cc);
+        cornerLanternMat.emissiveIntensity = 1.15;
+      } else {
+        cloudFloor.material.color.setHex(0xeff6ff);
+        cornerLanternMat.emissiveIntensity = 0.85;
+      }
+    },
     dispose() {
       balloonTex.dispose();
       airshipLabel.material?.map?.dispose();
@@ -1874,6 +1892,15 @@ function buildPerahuLautEnvironment(walkableObjects, interactiveObjects, registe
       dockBeacon.rotation.y = -elapsedTime * 1.4;
       tenderBoat.position.y = -0.35 + Math.sin(elapsedTime * 1.7) * 0.07;
       subVisual.position.y = Math.sin(elapsedTime * 1.5 + 1.0) * 0.08;
+    },
+    applyTimePhase(phase = 'siang') {
+      if (phase === 'malam') {
+        seaMat.color.setHex(0x0c3c5c);
+      } else if (phase === 'sore') {
+        seaMat.color.setHex(0x266c8c);
+      } else {
+        seaMat.color.setHex(0x0284c7);
+      }
     },
     dispose() {
       diveLabel.material?.map?.dispose();
@@ -3232,6 +3259,11 @@ export function buildThemeEnvironments(
     }
   }
 
+  function applyTimePhase(phase = 'siang') {
+    const active = envs[activeId];
+    active?.applyTimePhase?.(phase);
+  }
+
   function update(elapsedTime, delta) {
     const active = envs[activeId];
     if (active?.group.visible) {
@@ -3245,6 +3277,7 @@ export function buildThemeEnvironments(
 
   return {
     setActiveTheme,
+    applyTimePhase,
     hideAll,
     update,
     dispose,

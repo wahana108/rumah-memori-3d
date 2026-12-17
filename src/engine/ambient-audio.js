@@ -1,0 +1,632 @@
+/**
+ * Mesin Audio Alam & Langkah Kaki Prosedural Hemat Baterai (Fase v1.9d).
+ *
+ * Prinsip Desain:
+ * - 100% Web Audio API murni (0 file MP3/WAV eksternal, 0 biaya jaringan/Firestore).
+ * - Default MATI (`enabled = false`) saat halaman pertama dibuka; `AudioContext` baru
+ *   diinisialisasi setelah user mengklik tombol `🔊` (100% patuh kebijakan autoplay browser).
+ * - Suara alam ringan event-based (timer acak lembut, node otomatis berhenti & terputus),
+ *   menyesuaikan fase waktu (burung Siang/Sore, jangkrik Malam) serta terisolasi rapi
+ *   pada tema khusus & interior (tidak pernah memutar suara burung di luar angkasa / bawah laut).
+ * - Langkah kaki murni event-driven dari `controls.js` hanya saat berjalan di Mode Jalan.
+ * - Patuh penuh Smart Eco Auto-Suspend: otomatis jeda & `AudioContext.suspend()` saat
+ *   pengguna diam/idle > 6 detik, tab browser tersembunyi, atau modal/YouTube/Iframe terbuka.
+ */
+
+const AUDIO_PREF_STORAGE_KEY = 'rumah_memori_audio_pref_v1';
+const DEFAULT_IDLE_TIMEOUT_MS = 6000;
+const TARGET_MASTER_GAIN = 0.85;
+const MIN_FOOTSTEP_INTERVAL_MS = 395;
+
+function getAudioContextCtor() {
+  return window.AudioContext || window.webkitAudioContext || null;
+}
+
+function saveAudioPreferenceLocal(enabled) {
+  try {
+    window.localStorage?.setItem(AUDIO_PREF_STORAGE_KEY, enabled ? 'on' : 'off');
+  } catch {
+    // Abaikan diam-diam bila localStorage dibatasi browser
+  }
+}
+
+function createNoiseBuffer(audioCtx, durationSec, soften = 0.55) {
+  const sampleRate = audioCtx.sampleRate || 44100;
+  const length = Math.max(1, Math.floor(sampleRate * durationSec));
+  const buffer = audioCtx.createBuffer(1, length, sampleRate);
+  const data = buffer.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < length; i += 1) {
+    const white = Math.random() * 2 - 1;
+    last = last * soften + white * (1 - soften);
+    data[i] = last;
+  }
+  return buffer;
+}
+
+function resolveAmbientProfile(ctx) {
+  const stage = String(ctx?.stage || 'building');
+  const themeId = String(ctx?.themeId || 'standar');
+  const spotId = String(ctx?.spotId || '');
+  const timePhase = String(ctx?.timePhase || 'siang');
+  const isIndoor = Boolean(ctx?.isIndoor);
+
+  // Interior tertutup & Peta Pulau 3D tetap hening tenang
+  if (stage === 'interior' || stage === 'island') {
+    return 'silent';
+  }
+
+  if (stage === 'spot') {
+    if (spotId === 'spot-kapal-selam') return 'underwater';
+    if (spotId === 'spot-dermaga') return 'sea-breeze';
+    if (spotId === 'spot-airship') return 'sky-breeze';
+    return 'silent';
+  }
+
+  if (stage === 'facility') {
+    return timePhase === 'malam' ? 'night-crickets' : 'day-birds';
+  }
+
+  // Stage 'building': isolasi ketat tema khusus agar tidak janggal
+  if (themeId === 'luar-angkasa' || themeId === 'gua-basement') {
+    return 'silent';
+  }
+  if (themeId === 'bawah-air') {
+    return 'underwater';
+  }
+  if (themeId === 'perahu-laut') {
+    return 'sea-breeze';
+  }
+  if (themeId === 'balon-angkasa') {
+    return 'sky-breeze';
+  }
+
+  // Tema daratan standar: saat masuk ke dalam rumah, redam suara alam luar
+  if (isIndoor) {
+    return 'silent';
+  }
+  return timePhase === 'malam' ? 'night-crickets' : 'day-birds';
+}
+
+export function createProceduralAudioEngine({
+  idleTimeoutMs = DEFAULT_IDLE_TIMEOUT_MS,
+  onStateChange = () => {},
+} = {}) {
+  let audioCtx = null;
+  let masterGain = null;
+  let footstepBuffer = null;
+  let breezeBuffer = null;
+
+  // Selalu mulai MATI saat halaman pertama dibuka (0 AudioContext sebelum klik user)
+  let enabled = false;
+  let isIdle = false;
+  let isHidden = Boolean(document.hidden);
+  let isModalBlocked = false;
+  let isSuspended = true;
+
+  let ambientTimer = 0;
+  let idleTimer = 0;
+  let suspendTimer = 0;
+  let lastFootstepMs = 0;
+  let stepToggle = 0;
+
+  let contextState = {
+    stage: 'building',
+    themeId: 'standar',
+    spotId: '',
+    facilityId: '',
+    timePhase: 'siang',
+    isIndoor: false,
+  };
+
+  function emitState() {
+    onStateChange(getStatus());
+  }
+
+  function clearAmbientTimer() {
+    if (ambientTimer) {
+      window.clearTimeout(ambientTimer);
+      ambientTimer = 0;
+    }
+  }
+
+  function clearIdleTimer() {
+    if (idleTimer) {
+      window.clearTimeout(idleTimer);
+      idleTimer = 0;
+    }
+  }
+
+  function clearSuspendTimer() {
+    if (suspendTimer) {
+      window.clearTimeout(suspendTimer);
+      suspendTimer = 0;
+    }
+  }
+
+  function ensureAudioContext() {
+    if (audioCtx) return true;
+    const Ctor = getAudioContextCtor();
+    if (!Ctor) return false;
+
+    try {
+      audioCtx = new Ctor();
+      masterGain = audioCtx.createGain();
+      masterGain.gain.setValueAtTime(0.0001, audioCtx.currentTime);
+      masterGain.connect(audioCtx.destination);
+
+      // Buffer noise ringan dibuat sekali saja (0 alokasi per-langkah / per-event)
+      footstepBuffer = createNoiseBuffer(audioCtx, 0.075, 0.42);
+      breezeBuffer = createNoiseBuffer(audioCtx, 1.35, 0.82);
+      return true;
+    } catch {
+      audioCtx = null;
+      masterGain = null;
+      return false;
+    }
+  }
+
+  function isAudioRunning() {
+    return Boolean(enabled && !isSuspended && audioCtx && masterGain && audioCtx.state === 'running');
+  }
+
+  /* ==========================================================================
+   * Sintesis Suara Alam Event-Based Ringan (0 File Eksternal, Auto-Disconnect)
+   * ========================================================================== */
+
+  function playBirdChirp(isDusk = false) {
+    if (!isAudioRunning()) return;
+    const now = audioCtx.currentTime;
+    const noteCount = Math.random() < 0.55 ? 2 : 3;
+    const baseFreq = isDusk
+      ? 1950 + Math.random() * 550
+      : 2350 + Math.random() * 750;
+
+    let offset = 0.02;
+    for (let i = 0; i < noteCount; i += 1) {
+      const dur = 0.085 + Math.random() * 0.05;
+      const startTime = now + offset;
+      const endTime = startTime + dur;
+
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+
+      const f0 = baseFreq * (1 + (Math.random() - 0.5) * 0.14);
+      const fPeak = f0 * (1.16 + Math.random() * 0.16);
+      const fEnd = f0 * (0.94 + Math.random() * 0.12);
+
+      osc.frequency.setValueAtTime(f0, startTime);
+      osc.frequency.exponentialRampToValueAtTime(fPeak, startTime + dur * 0.45);
+      osc.frequency.exponentialRampToValueAtTime(fEnd, endTime);
+
+      const peakVol = (isDusk ? 0.024 : 0.03) + Math.random() * 0.012;
+      gain.gain.setValueAtTime(0.0001, startTime);
+      gain.gain.linearRampToValueAtTime(peakVol, startTime + dur * 0.22);
+      gain.gain.exponentialRampToValueAtTime(0.0001, endTime);
+
+      osc.connect(gain);
+      gain.connect(masterGain);
+
+      osc.onended = () => {
+        osc.disconnect();
+        gain.disconnect();
+      };
+
+      osc.start(startTime);
+      osc.stop(endTime + 0.015);
+
+      offset += dur + 0.055 + Math.random() * 0.065;
+    }
+  }
+
+  function playCricketChirp() {
+    if (!isAudioRunning()) return;
+    const now = audioCtx.currentTime;
+    const pulseCount = Math.random() < 0.6 ? 3 : 4;
+    const carrierFreq = 4050 + Math.random() * 380;
+    const peakVol = 0.015 + Math.random() * 0.008;
+
+    let offset = 0.02;
+    for (let i = 0; i < pulseCount; i += 1) {
+      const dur = 0.034;
+      const startTime = now + offset;
+      const endTime = startTime + dur;
+
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(carrierFreq, startTime);
+      osc.frequency.linearRampToValueAtTime(carrierFreq * 0.985, endTime);
+
+      gain.gain.setValueAtTime(0.0001, startTime);
+      gain.gain.linearRampToValueAtTime(peakVol, startTime + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, endTime);
+
+      osc.connect(gain);
+      gain.connect(masterGain);
+
+      osc.onended = () => {
+        osc.disconnect();
+        gain.disconnect();
+      };
+
+      osc.start(startTime);
+      osc.stop(endTime + 0.01);
+
+      offset += 0.056;
+    }
+  }
+
+  function playGentleBreeze(kind = 'sea') {
+    if (!isAudioRunning() || !breezeBuffer) return;
+    const now = audioCtx.currentTime;
+    const dur = 1.25;
+
+    const src = audioCtx.createBufferSource();
+    src.buffer = breezeBuffer;
+
+    const filter = audioCtx.createBiquadFilter();
+    if (kind === 'sea') {
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(320 + Math.random() * 90, now);
+      filter.Q.setValueAtTime(0.7, now);
+    } else {
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(480 + Math.random() * 140, now);
+      filter.Q.setValueAtTime(1.5, now);
+    }
+
+    const gain = audioCtx.createGain();
+    const peak = kind === 'sea' ? 0.022 : 0.015;
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(peak, now + 0.45);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(masterGain);
+
+    src.onended = () => {
+      src.disconnect();
+      filter.disconnect();
+      gain.disconnect();
+    };
+
+    src.start(now);
+    src.stop(now + dur + 0.02);
+  }
+
+  function playSubtleBubble() {
+    if (!isAudioRunning()) return;
+    const now = audioCtx.currentTime;
+    const dur = 0.11;
+
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    const startFreq = 290 + Math.random() * 140;
+    osc.frequency.setValueAtTime(startFreq, now);
+    osc.frequency.exponentialRampToValueAtTime(startFreq * 1.95, now + dur);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.016, now + 0.025);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    osc.connect(gain);
+    gain.connect(masterGain);
+
+    osc.onended = () => {
+      osc.disconnect();
+      gain.disconnect();
+    };
+
+    osc.start(now);
+    osc.stop(now + dur + 0.015);
+  }
+
+  function scheduleNextAmbient(isImmediate = false) {
+    clearAmbientTimer();
+    if (!enabled || isSuspended) return;
+
+    const profile = resolveAmbientProfile(contextState);
+    if (profile === 'silent') return;
+
+    let delayMs;
+    if (isImmediate) {
+      delayMs = 450 + Math.random() * 650;
+    } else if (profile === 'day-birds') {
+      delayMs = 3400 + Math.random() * 4000;
+    } else if (profile === 'night-crickets') {
+      delayMs = 2800 + Math.random() * 3000;
+    } else if (profile === 'sea-breeze' || profile === 'sky-breeze') {
+      delayMs = 6200 + Math.random() * 4400;
+    } else {
+      delayMs = 7400 + Math.random() * 5000;
+    }
+
+    ambientTimer = window.setTimeout(() => {
+      ambientTimer = 0;
+      if (!enabled || isSuspended) return;
+      const activeProfile = resolveAmbientProfile(contextState);
+      if (activeProfile === 'day-birds') {
+        playBirdChirp(contextState.timePhase === 'sore');
+      } else if (activeProfile === 'night-crickets') {
+        playCricketChirp();
+      } else if (activeProfile === 'sea-breeze') {
+        playGentleBreeze('sea');
+      } else if (activeProfile === 'sky-breeze') {
+        playGentleBreeze('sky');
+      } else if (activeProfile === 'underwater') {
+        playSubtleBubble();
+      }
+      scheduleNextAmbient(false);
+    }, delayMs);
+  }
+
+  /* ==========================================================================
+   * Suara Langkah Kaki Prosedural Event-Driven (Hanya Mode Jalan saat Melangkah)
+   * ========================================================================== */
+
+  function playFootstep({ isIndoor = false } = {}) {
+    if (!isAudioRunning() || !footstepBuffer) return;
+
+    const nowMs = performance.now();
+    const minGap = MIN_FOOTSTEP_INTERVAL_MS + (stepToggle ? 24 : 0);
+    if (nowMs - lastFootstepMs < minGap) return;
+    lastFootstepMs = nowMs;
+    stepToggle = 1 - stepToggle;
+
+    const now = audioCtx.currentTime;
+    const isWoodLike =
+      isIndoor ||
+      contextState.stage === 'interior' ||
+      contextState.themeId === 'perahu-laut' ||
+      contextState.themeId === 'balon-angkasa' ||
+      contextState.spotId === 'spot-dermaga' ||
+      contextState.spotId === 'spot-airship';
+
+    // Lapisan 1: sentuhan tapak noise super pendek & lembut
+    const noiseSrc = audioCtx.createBufferSource();
+    noiseSrc.buffer = footstepBuffer;
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'bandpass';
+    const baseCutoff = isWoodLike ? 620 : 480;
+    filter.frequency.setValueAtTime(baseCutoff * (stepToggle ? 1.07 : 0.94), now);
+    filter.Q.setValueAtTime(isWoodLike ? 1.8 : 1.2, now);
+
+    const noiseGain = audioCtx.createGain();
+    noiseGain.gain.setValueAtTime(0.0001, now);
+    noiseGain.gain.linearRampToValueAtTime(isWoodLike ? 0.05 : 0.044, now + 0.008);
+    noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.062);
+
+    noiseSrc.connect(filter);
+    filter.connect(noiseGain);
+    noiseGain.connect(masterGain);
+
+    noiseSrc.onended = () => {
+      noiseSrc.disconnect();
+      filter.disconnect();
+      noiseGain.disconnect();
+    };
+    noiseSrc.start(now);
+    noiseSrc.stop(now + 0.07);
+
+    // Lapisan 2: ketukan rendah super tipis (thump lembut ~40ms)
+    const thumpOsc = audioCtx.createOscillator();
+    const thumpGain = audioCtx.createGain();
+    thumpOsc.type = 'sine';
+    const startHz = isWoodLike ? 128 : 96;
+    thumpOsc.frequency.setValueAtTime(startHz * (stepToggle ? 1.05 : 0.95), now);
+    thumpOsc.frequency.exponentialRampToValueAtTime(48, now + 0.042);
+
+    thumpGain.gain.setValueAtTime(0.0001, now);
+    thumpGain.gain.linearRampToValueAtTime(0.036, now + 0.006);
+    thumpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.046);
+
+    thumpOsc.connect(thumpGain);
+    thumpGain.connect(masterGain);
+
+    thumpOsc.onended = () => {
+      thumpOsc.disconnect();
+      thumpGain.disconnect();
+    };
+    thumpOsc.start(now);
+    thumpOsc.stop(now + 0.052);
+  }
+
+  /* ==========================================================================
+   * Smart Eco Auto-Suspend (Idle > 6s, Tab Hidden, Modal/YouTube/Iframe Open)
+   * ========================================================================== */
+
+  function armIdleTimer() {
+    clearIdleTimer();
+    if (!enabled || isHidden || isModalBlocked) return;
+
+    idleTimer = window.setTimeout(() => {
+      idleTimer = 0;
+      isIdle = true;
+      syncSuspensionState();
+    }, idleTimeoutMs);
+  }
+
+  function syncSuspensionState({ immediateAmbient = false } = {}) {
+    const shouldSuspend = !enabled || isHidden || isModalBlocked || isIdle;
+
+    if (shouldSuspend) {
+      const changed = !isSuspended;
+      isSuspended = true;
+      clearAmbientTimer();
+      if (!enabled || isHidden || isModalBlocked) {
+        clearIdleTimer();
+      }
+
+      if (audioCtx && masterGain && audioCtx.state === 'running') {
+        clearSuspendTimer();
+        const now = audioCtx.currentTime;
+        try {
+          masterGain.gain.cancelScheduledValues(now);
+          masterGain.gain.setValueAtTime(Math.max(0.0001, masterGain.gain.value), now);
+          masterGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.07);
+        } catch {
+          // Abaikan bila state gain berubah bersamaan
+        }
+        suspendTimer = window.setTimeout(() => {
+          suspendTimer = 0;
+          if (isSuspended && audioCtx && audioCtx.state === 'running') {
+            audioCtx.suspend().catch(() => {});
+          }
+        }, 85);
+      }
+
+      if (changed) emitState();
+      return;
+    }
+
+    // Bangun lembut kembali
+    const wasSuspended = isSuspended;
+    isSuspended = false;
+    clearSuspendTimer();
+
+    if (audioCtx && masterGain) {
+      const rampUp = () => {
+        if (isSuspended || !enabled || !audioCtx || !masterGain) return;
+        const now = audioCtx.currentTime;
+        try {
+          masterGain.gain.cancelScheduledValues(now);
+          masterGain.gain.setValueAtTime(Math.max(0.0001, masterGain.gain.value), now);
+          masterGain.gain.linearRampToValueAtTime(TARGET_MASTER_GAIN, now + 0.18);
+        } catch {
+          // Abaikan
+        }
+        scheduleNextAmbient(immediateAmbient || wasSuspended);
+      };
+
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume().then(rampUp).catch(() => {});
+      } else {
+        rampUp();
+      }
+    }
+
+    armIdleTimer();
+    if (wasSuspended) emitState();
+  }
+
+  function setEnabled(nextEnabled) {
+    const target = Boolean(nextEnabled);
+    if (target === enabled) return enabled;
+
+    if (target) {
+      if (!ensureAudioContext()) {
+        enabled = false;
+        emitState();
+        return false;
+      }
+      enabled = true;
+      isIdle = false;
+      saveAudioPreferenceLocal(true);
+      syncSuspensionState({ immediateAmbient: true });
+      emitState();
+      return true;
+    }
+
+    enabled = false;
+    saveAudioPreferenceLocal(false);
+    clearIdleTimer();
+    clearAmbientTimer();
+    syncSuspensionState();
+    emitState();
+    return false;
+  }
+
+  function toggle() {
+    return setEnabled(!enabled);
+  }
+
+  function notifyUserActivity() {
+    if (!enabled) return;
+    const wasIdle = isIdle;
+    isIdle = false;
+    if (wasIdle && !isHidden && !isModalBlocked) {
+      syncSuspensionState({ immediateAmbient: true });
+    } else if (!isHidden && !isModalBlocked) {
+      armIdleTimer();
+    }
+  }
+
+  function setDocumentHidden(hidden) {
+    const nextHidden = Boolean(hidden);
+    if (nextHidden === isHidden) return;
+    isHidden = nextHidden;
+    if (!isHidden && enabled) {
+      isIdle = false;
+    }
+    syncSuspensionState();
+  }
+
+  function setModalBlocked(blocked) {
+    const nextBlocked = Boolean(blocked);
+    if (nextBlocked === isModalBlocked) return;
+    isModalBlocked = nextBlocked;
+    if (!isModalBlocked && enabled) {
+      isIdle = false;
+    }
+    syncSuspensionState();
+  }
+
+  function setContext(partial = {}) {
+    const prevProfile = resolveAmbientProfile(contextState);
+    const prevPhase = contextState.timePhase;
+    contextState = {
+      ...contextState,
+      ...partial,
+    };
+    const nextProfile = resolveAmbientProfile(contextState);
+
+    if (enabled && !isSuspended && (nextProfile !== prevProfile || contextState.timePhase !== prevPhase)) {
+      if (nextProfile === 'silent') {
+        clearAmbientTimer();
+      } else {
+        scheduleNextAmbient(true);
+      }
+    }
+  }
+
+  function getStatus() {
+    return {
+      enabled,
+      suspended: isSuspended,
+      idle: isIdle,
+      hidden: isHidden,
+      modalBlocked: isModalBlocked,
+      profile: resolveAmbientProfile(contextState),
+      supported: Boolean(getAudioContextCtor()),
+    };
+  }
+
+  function dispose() {
+    enabled = false;
+    clearAmbientTimer();
+    clearIdleTimer();
+    clearSuspendTimer();
+    if (audioCtx) {
+      audioCtx.close().catch(() => {});
+      audioCtx = null;
+      masterGain = null;
+    }
+  }
+
+  return {
+    toggle,
+    setEnabled,
+    isEnabled: () => enabled,
+    getStatus,
+    setContext,
+    playFootstep,
+    notifyUserActivity,
+    setDocumentHidden,
+    setModalBlocked,
+    dispose,
+  };
+}

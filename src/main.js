@@ -43,6 +43,14 @@ import { setupControls } from './engine/controls.js';
 import { setupRaycaster } from './engine/raycaster.js';
 import { resolveHouseIdentity } from './engine/identity.js';
 import {
+  getNextTimeMode,
+  getTimeModeHudMeta,
+  loadSavedTimeMode,
+  resolveTimePhase,
+  saveTimeMode,
+} from './engine/time-cycle.js';
+import { createProceduralAudioEngine } from './engine/ambient-audio.js';
+import {
   DEFAULT_THEME_ID,
   getThemeConfig,
   isValidThemeId,
@@ -172,6 +180,12 @@ const toggleHudLabel = document.getElementById('btn-toggle-hud-label');
 const toggleFullscreenButton = document.getElementById('btn-toggle-fullscreen');
 const fullscreenIcon = document.getElementById('btn-fullscreen-icon');
 const fullscreenLabel = document.getElementById('btn-fullscreen-label');
+const cycleTimeButton = document.getElementById('btn-cycle-time');
+const cycleTimeIcon = document.getElementById('btn-cycle-time-icon');
+const cycleTimeLabel = document.getElementById('btn-cycle-time-label');
+const toggleAudioButton = document.getElementById('btn-toggle-audio');
+const toggleAudioIcon = document.getElementById('btn-toggle-audio-icon');
+const toggleAudioLabel = document.getElementById('btn-toggle-audio-label');
 const hudPanels = Array.from(document.querySelectorAll('[data-hud-panel]'));
 
 const ICON_EYE_OPEN =
@@ -201,6 +215,8 @@ let demoThemeOverride = ''; // Terisi bila URL memakai ?demoTema=<themeId>
 let returnRouteStack = [];
 let isHudHidden = false;
 let toastTimer = null;
+let timeCycleMode = loadSavedTimeMode();
+let resolvedTimePhase = resolveTimePhase(timeCycleMode);
 
 // State Smart Eco Render Loop (dideklarasikan di atas agar aman dipanggil kapan pun dari syncHouseVisualsAndHUD)
 const ECO_IDLE_TIMEOUT_MS = 6000; // Turun ke mode hemat setelah 6 detik tanpa interaksi & kamera diam
@@ -215,6 +231,89 @@ let forceNextFrame = true;
 let wasModalPaused = false;
 let lastCamSignature = '';
 let isRenderLoopReady = false;
+
+// Mesin Audio Alam & Langkah Kaki Prosedural (Default MATI, patuh Smart Eco Auto-Suspend)
+const ambientAudio = createProceduralAudioEngine({
+  idleTimeoutMs: ECO_IDLE_TIMEOUT_MS,
+  onStateChange: (status) => syncAudioButtonUI(status),
+});
+
+function syncTimeButtonUI() {
+  if (!cycleTimeButton) return;
+  const meta = getTimeModeHudMeta(timeCycleMode, resolvedTimePhase);
+  if (cycleTimeIcon) cycleTimeIcon.textContent = meta.icon;
+  if (cycleTimeLabel) cycleTimeLabel.textContent = meta.shortLabel;
+  cycleTimeButton.title = meta.tooltip;
+  cycleTimeButton.setAttribute('aria-label', meta.ariaLabel);
+
+  cycleTimeButton.classList.remove(
+    'border-amber-300/35',
+    'text-amber-100',
+    'border-orange-300/55',
+    'text-orange-100',
+    'border-indigo-300/55',
+    'text-indigo-100'
+  );
+  if (meta.phase === 'malam') {
+    cycleTimeButton.classList.add('border-indigo-300/55', 'text-indigo-100');
+  } else if (meta.phase === 'sore') {
+    cycleTimeButton.classList.add('border-orange-300/55', 'text-orange-100');
+  } else {
+    cycleTimeButton.classList.add('border-amber-300/35', 'text-amber-100');
+  }
+}
+
+function syncAudioButtonUI(status = ambientAudio.getStatus()) {
+  if (!toggleAudioButton) return;
+  const isOn = Boolean(status?.enabled);
+  const isAutoPaused = isOn && Boolean(status?.suspended);
+
+  toggleAudioButton.setAttribute('aria-pressed', String(isOn));
+  if (toggleAudioIcon) {
+    toggleAudioIcon.textContent = isOn ? '🔊' : '🔇';
+  }
+  if (toggleAudioLabel) {
+    toggleAudioLabel.textContent = isOn ? (isAutoPaused ? 'Jeda' : 'Aktif') : 'Mati';
+  }
+  toggleAudioButton.title = !status?.supported
+    ? 'Web Audio API tidak didukung di browser ini'
+    : !isOn
+      ? 'Audio Prosedural: Mati (klik untuk aktifkan suara alam & langkah kaki)'
+      : isAutoPaused
+        ? 'Audio Prosedural: Jeda otomatis (Smart Eco Mode — aktif lagi saat bergerak / modal tutup)'
+        : 'Audio Prosedural: Aktif (klik untuk matikan suara)';
+  toggleAudioButton.setAttribute(
+    'aria-label',
+    isOn ? 'Matikan audio alam dan langkah kaki' : 'Aktifkan audio alam dan langkah kaki'
+  );
+
+  toggleAudioButton.classList.remove(
+    'border-white/20',
+    'text-slate-200',
+    'border-emerald-300/60',
+    'text-emerald-100',
+    'border-amber-300/45',
+    'text-amber-100'
+  );
+  if (!isOn) {
+    toggleAudioButton.classList.add('border-white/20', 'text-slate-200');
+  } else if (isAutoPaused) {
+    toggleAudioButton.classList.add('border-amber-300/45', 'text-amber-100');
+  } else {
+    toggleAudioButton.classList.add('border-emerald-300/60', 'text-emerald-100');
+  }
+}
+
+function syncAmbientAudioContext({ isIndoor = false } = {}) {
+  ambientAudio.setContext({
+    stage: activeStage,
+    themeId: getActiveThemeId(),
+    spotId: activeStage === 'spot' ? activeSpotId : '',
+    facilityId: activeStage === 'facility' ? activeFacilityId : '',
+    timePhase: resolvedTimePhase,
+    isIndoor: Boolean(isIndoor),
+  });
+}
 
 const isModalOpen = () =>
   isModalRakOpen() ||
@@ -1126,6 +1225,8 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
   const activeThemeId = getActiveThemeId();
   const envTheme = getThemeConfig(activeThemeId);
   const ownerMode = isCurrentUserOwner();
+  resolvedTimePhase = resolveTimePhase(timeCycleMode);
+  syncTimeButtonUI();
 
   if (activeStage === 'interior' && activeInteriorContext) {
     spots.hideAll();
@@ -1215,6 +1316,7 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
         syncViewModeUI(interiorControls.getViewMode());
         syncStageUI();
         syncTreasureState();
+        syncAmbientAudioContext({ isIndoor: true });
         wakeRenderer({ forceRender: true });
         return;
       }
@@ -1253,6 +1355,7 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
       syncViewModeUI(interiorControls.getViewMode());
       syncStageUI();
       syncTreasureState();
+      syncAmbientAudioContext({ isIndoor: true });
       wakeRenderer({ forceRender: true });
       return;
     }
@@ -1264,6 +1367,7 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
   if (activeStage === 'facility') {
     const facCfg = facilities.setActiveFacility(activeFacilityId, {
       isLoggedIn: Boolean(currentUser),
+      timePhase: resolvedTimePhase,
     });
     activeFacilityId = facCfg.id;
     activeIslandId = normalizeActiveIslandId(facCfg.islandId);
@@ -1296,6 +1400,7 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
     document.title = `${facCfg.emoji} ${facCfg.name} — Rumah Memori 3D`;
     syncStageUI();
     syncTreasureState();
+    syncAmbientAudioContext({ isIndoor: false });
     wakeRenderer({ forceRender: true });
     return;
   }
@@ -1304,10 +1409,11 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
   facilities.hideAll();
 
   if (activeStage === 'spot') {
-    const spotCfg = spots.setActiveSpot(activeSpotId);
+    const spotCfg = spots.setActiveSpot(activeSpotId, { timePhase: resolvedTimePhase });
     activeSpotId = spotCfg.id;
     // Isolasi penuh: pastikan scene rumah kembali ke atmosfer netral & grup tema khusus tersembunyi
     resetThemeForIsland();
+    spots.setTopViewMode(spotControls.getViewMode() === 'drone');
 
     if (houseEmblemEl) {
       houseEmblemEl.textContent = spotCfg.emoji;
@@ -1335,6 +1441,7 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
     document.title = `${spotCfg.emoji} ${spotCfg.name} — Rumah Memori 3D`;
     syncStageUI();
     syncTreasureState();
+    syncAmbientAudioContext({ isIndoor: false });
     wakeRenderer({ forceRender: true });
     return;
   }
@@ -1373,6 +1480,7 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
         fenceColor: currentHouse.fenceColor,
         fenceImageUrl: currentHouse.fenceImageUrl,
         isLoggedIn: Boolean(currentUser),
+        timePhase: resolvedTimePhase,
         onAsyncVisualReady: () => wakeRenderer({ forceRender: true }),
       }
     );
@@ -1453,6 +1561,7 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
         : `${identity.emblemEmoji} ${identity.nama} — Rumah Memori 3D`;
   syncStageUI();
   syncTreasureState();
+  syncAmbientAudioContext({ isIndoor: activeStage === 'building' && activeThemeId === 'gua-basement' });
   wakeRenderer({ forceRender: true });
 }
 
@@ -2513,6 +2622,10 @@ const controls = setupControls({
   onSpawnStepTrail: spawnStepTrail,
   onClearStepTrail: clearStepTrail,
   onUpdatePlayerPosition: setPlayerPionPosition,
+  onFootstep({ isIndoor }) {
+    ambientAudio.setContext({ isIndoor });
+    ambientAudio.playFootstep({ isIndoor });
+  },
 });
 
 // 3b. Inisialisasi Kontrol Hybrid khusus Spot Persinggahan 3D (WASD, Drag, Tap-to-Go, Zoom FOV, Mode Atas)
@@ -2522,9 +2635,16 @@ const spotControls = setupControls({
   tapMarker: spots.tapMarker,
   isBlockedByUI: isSpotInputBlocked,
   onModeChange(mode) {
-    if (activeStage === 'spot') syncViewModeUI(mode);
+    spots.setTopViewMode(mode === 'drone' || mode === 'top');
+    if (activeStage === 'spot') {
+      syncViewModeUI(mode);
+      wakeRenderer({ forceRender: true });
+    }
   },
   onUpdatePlayerPosition: spots.setPlayerPionPosition,
+  onFootstep() {
+    ambientAudio.playFootstep({ isIndoor: false });
+  },
 });
 
 // 3c. Inisialisasi Kontrol Hybrid khusus Interior Modular 3D (Wide FOV 84°, WASD, Drag, Tap-to-Go, Mode Atas)
@@ -2537,6 +2657,9 @@ const interiorControls = setupControls({
     if (activeStage === 'interior') syncViewModeUI(mode);
   },
   onUpdatePlayerPosition: interiors.setPlayerPionPosition,
+  onFootstep() {
+    ambientAudio.playFootstep({ isIndoor: true });
+  },
 });
 
 // 3d. Inisialisasi Kontrol Hybrid khusus 4 Fasilitas Publik Skala Penuh (360°, Wide FOV 84°, Mode Atas + hide horizon)
@@ -2553,6 +2676,9 @@ const facilityControls = setupControls({
     }
   },
   onUpdatePlayerPosition: facilities.setPlayerPionPosition,
+  onFootstep() {
+    ambientAudio.playFootstep({ isIndoor: false });
+  },
 });
 
 // 4. Inisialisasi Raycaster Bangunan (rak, gerbang, & 2 portal benda langit)
@@ -3270,6 +3396,51 @@ toggleFullscreenButton?.addEventListener('click', () => {
   toggleFullscreen();
 });
 
+function refreshAutoTimePhaseIfChanged() {
+  if (timeCycleMode !== 'auto') return;
+  const nextPhase = resolveTimePhase('auto');
+  if (nextPhase !== resolvedTimePhase) {
+    resolvedTimePhase = nextPhase;
+    syncTimeButtonUI();
+    syncHouseVisualsAndHUD();
+  }
+}
+
+cycleTimeButton?.addEventListener('click', () => {
+  timeCycleMode = saveTimeMode(getNextTimeMode(timeCycleMode));
+  resolvedTimePhase = resolveTimePhase(timeCycleMode);
+  syncTimeButtonUI();
+  syncHouseVisualsAndHUD();
+  const meta = getTimeModeHudMeta(timeCycleMode, resolvedTimePhase);
+  showToast(`Waktu atmosfer: ${meta.toastLabel}`, 'info');
+});
+
+toggleAudioButton?.addEventListener('click', () => {
+  const isNowEnabled = ambientAudio.toggle();
+  syncAmbientAudioContext({
+    isIndoor:
+      activeStage === 'interior' ||
+      (activeStage === 'building' && getActiveThemeId() === 'gua-basement'),
+  });
+  ambientAudio.setModalBlocked(isModalOpen());
+  syncAudioButtonUI();
+  if (isNowEnabled) {
+    showToast('🔊 Audio alam & langkah kaki aktif (otomatis jeda saat idle/modal/pindah tab).', 'success');
+  } else {
+    showToast('🔇 Audio prosedural dimatikan.', 'info');
+  }
+});
+
+syncTimeButtonUI();
+syncAudioButtonUI();
+
+// Periksa pergantian jam mode Auto tiap 60 detik (0 beban per-frame & berhenti saat tab tersembunyi)
+window.setInterval(() => {
+  if (!document.hidden && timeCycleMode === 'auto') {
+    refreshAutoTimePhaseIfChanged();
+  }
+}, 60000);
+
 const handleFullscreenChange = () => {
   syncFullscreenUI();
   window.dispatchEvent(new Event('resize'));
@@ -3459,8 +3630,10 @@ function scheduleModalResumeCheck() {
     modalResumeTimer = 0;
     if (document.hidden) return;
     if (isModalOpen()) {
+      ambientAudio.setModalBlocked(true);
       scheduleModalResumeCheck();
     } else {
+      ambientAudio.setModalBlocked(false);
       wakeRenderer({ forceRender: true });
     }
   }, MODAL_POLL_MS);
@@ -3468,14 +3641,17 @@ function scheduleModalResumeCheck() {
 
 function wakeRenderer({ forceRender = false } = {}) {
   lastInteractionMs = performance.now();
+  ambientAudio.notifyUserActivity();
   if (forceRender) {
     forceNextFrame = true;
   }
   if (!isRenderLoopReady || document.hidden) return;
   if (isModalOpen()) {
+    ambientAudio.setModalBlocked(true);
     scheduleModalResumeCheck();
     return;
   }
+  ambientAudio.setModalBlocked(false);
   if (modalResumeTimer) {
     window.clearTimeout(modalResumeTimer);
     modalResumeTimer = 0;
@@ -3491,18 +3667,21 @@ function animate(now = performance.now()) {
 
   // 1. Auto-pause penuh saat tab tidak terlihat
   if (document.hidden) {
+    ambientAudio.setDocumentHidden(true);
     return;
   }
 
   // 2. Auto-pause penuh saat modal / pemutar (Rak, Nusantara, YouTube, CCL Iframe, Admin, dll.) terbuka
   if (isModalOpen()) {
     wasModalPaused = true;
+    ambientAudio.setModalBlocked(true);
     scheduleModalResumeCheck();
     return;
   }
 
   if (wasModalPaused) {
     wasModalPaused = false;
+    ambientAudio.setModalBlocked(false);
     forceNextFrame = true;
     clock.getDelta();
   }
@@ -3545,6 +3724,7 @@ function animate(now = performance.now()) {
 document.addEventListener(
   'close',
   () => {
+    ambientAudio.setModalBlocked(isModalOpen());
     wakeRenderer({ forceRender: true });
   },
   true
@@ -3552,6 +3732,7 @@ document.addEventListener(
 
 // Hentikan render penuh saat tab disembunyikan & lanjutkan mulus saat kembali terlihat
 document.addEventListener('visibilitychange', () => {
+  ambientAudio.setDocumentHidden(document.hidden);
   if (document.hidden) {
     if (rafId) {
       cancelAnimationFrame(rafId);
@@ -3562,6 +3743,7 @@ document.addEventListener('visibilitychange', () => {
       modalResumeTimer = 0;
     }
   } else {
+    refreshAutoTimePhaseIfChanged();
     clock.getDelta();
     wakeRenderer({ forceRender: true });
   }

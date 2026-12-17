@@ -15,6 +15,13 @@
 
 import * as THREE from 'three';
 import { createTreasurePropManager } from './treasure-props.js';
+import {
+  TIME_CYCLE_PRESETS,
+  createStaticStarField,
+  createTriStopSkyTexture,
+  isSpotTimeCycleEligible,
+  normalizeTimePhase,
+} from './time-cycle.js';
 
 export const SPOT_CONFIGS = Object.freeze({
   'spot-dermaga': {
@@ -2096,6 +2103,10 @@ export function createSpotsScene() {
   const skyDome = new THREE.Mesh(new THREE.SphereGeometry(156, 24, 16), skyDomeMat);
   scene.add(skyDome);
 
+  // Taburan bintang statis malam (hanya tampil pada Spot Terbuka saat fase Malam & bukan Mode Atas)
+  const starField = createStaticStarField(260, 144, 3779);
+  scene.add(starField);
+
   // Pencahayaan terisolasi khusus Spot (di-reset penuh tiap kali berpindah Spot)
   const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x0e7490, 0.95);
   scene.add(hemiLight);
@@ -2106,6 +2117,11 @@ export function createSpotsScene() {
   const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.24);
   sunLight.position.set(16, 24, 14);
   scene.add(sunLight);
+
+  // Cahaya lentera hangat malam/senja khusus Spot Terbuka (`spot-dermaga` & `spot-airship`, 0 untuk kapal selam)
+  const spotWarmLight = new THREE.PointLight(0xffd28a, 0, 24);
+  spotWarmLight.position.set(0, 3.6, 0);
+  scene.add(spotWarmLight);
 
   const walkableObjects = [];
   const obstacleObjects = [];
@@ -2131,8 +2147,22 @@ export function createSpotsScene() {
   const treasureProps = createTreasurePropManager(scene, interactiveObjects, registerSpotInteractive);
 
   let activeSpotId = 'spot-dermaga';
+  let isSpotVisible = false;
+  let isStarFieldAllowed = false;
+  let isTopView = false;
+
+  function syncStarVisibility() {
+    starField.visible = isSpotVisible && isStarFieldAllowed && !isTopView;
+  }
+
+  function setTopViewMode(nextTopView) {
+    isTopView = Boolean(nextTopView);
+    syncStarVisibility();
+  }
 
   function setPlayerPionPosition(x, z, isDroneView = false, floorY = 0) {
+    isTopView = Boolean(isDroneView);
+    syncStarVisibility();
     playerPion.position.set(x, floorY, z);
     const ud = playerPion.userData;
     if (isDroneView) {
@@ -2147,45 +2177,86 @@ export function createSpotsScene() {
   }
 
   /**
-   * Mengaktifkan tepat 1 Spot Persinggahan & mereset penuh atmosfer (sky, fog, lighting, grup 3D)
+   * Mengaktifkan tepat 1 Spot Persinggahan & mereset penuh atmosfer (sky, fog, lighting, siklus waktu)
    * agar tidak ada kebocoran warna langit/kabut antar Spot maupun dari Rumah/Pulau.
+   * `spot-kapal-selam` terisolasi penuh dan selalu mempertahankan atmosfer bawah lautnya.
    */
-  function setActiveSpot(spotId) {
+  function setActiveSpot(spotId, { timePhase = 'siang' } = {}) {
     const cfg = getSpotConfig(spotId) || SPOT_CONFIGS['spot-dermaga'];
     activeSpotId = cfg.id;
+    isSpotVisible = true;
 
     for (const [id, entry] of Object.entries(spotBuilders)) {
       entry.group.visible = id === activeSpotId;
     }
 
     const atm = cfg.atmosphere;
-    const prevSkyMap = skyDomeMat.map;
-    skyDomeMat.map = createSpotSkyDomeTexture(atm.skyTop, atm.skyMid, atm.skyHorizon);
-    skyDomeMat.needsUpdate = true;
-    prevSkyMap?.dispose();
+    const activePhase = normalizeTimePhase(timePhase);
+    const useTimeCycleOverride =
+      isSpotTimeCycleEligible(cfg.id) && (activePhase === 'sore' || activePhase === 'malam');
 
-    scene.background.set(atm.fogHex);
-    scene.fog.color.set(atm.fogHex);
-    scene.fog.density = atm.fogDensity;
+    if (useTimeCycleOverride) {
+      const preset = TIME_CYCLE_PRESETS[activePhase];
+      const prevSkyMap = skyDomeMat.map;
+      skyDomeMat.map = createTriStopSkyTexture(preset.skyTop, preset.skyMid, preset.skyHorizon);
+      skyDomeMat.needsUpdate = true;
+      prevSkyMap?.dispose();
 
-    hemiLight.color.setHex(atm.hemiSky);
-    hemiLight.groundColor.setHex(atm.hemiGround);
-    hemiLight.intensity = atm.hemiIntensity;
+      scene.background.set(preset.fogHex);
+      scene.fog.color.set(preset.fogHex);
+      scene.fog.density = atm.fogDensity * preset.fogDensityScale;
 
-    ambientLight.color.setHex(atm.ambientColor);
-    ambientLight.intensity = atm.ambientIntensity;
+      hemiLight.color.setHex(preset.hemiSky);
+      hemiLight.groundColor.setHex(preset.hemiGround);
+      hemiLight.intensity = preset.hemiIntensity;
 
-    sunLight.color.setHex(atm.sunColor);
-    sunLight.intensity = atm.sunIntensity;
-    if (Array.isArray(atm.sunPos)) {
-      sunLight.position.set(atm.sunPos[0], atm.sunPos[1], atm.sunPos[2]);
+      ambientLight.color.setHex(preset.ambientColor);
+      ambientLight.intensity = preset.ambientIntensity;
+
+      sunLight.color.setHex(preset.sunColor);
+      sunLight.intensity = preset.sunIntensity;
+      sunLight.position.set(preset.sunPos[0], preset.sunPos[1], preset.sunPos[2]);
+
+      isStarFieldAllowed = preset.starsVisible;
+      spotWarmLight.position.set(0, 3.6, activeSpotId === 'spot-dermaga' ? -1.8 : 0.8);
+      spotWarmLight.intensity = 0.55 + preset.nightLightFactor * 1.25;
+    } else {
+      const prevSkyMap = skyDomeMat.map;
+      skyDomeMat.map = createSpotSkyDomeTexture(atm.skyTop, atm.skyMid, atm.skyHorizon);
+      skyDomeMat.needsUpdate = true;
+      prevSkyMap?.dispose();
+
+      scene.background.set(atm.fogHex);
+      scene.fog.color.set(atm.fogHex);
+      scene.fog.density = atm.fogDensity;
+
+      hemiLight.color.setHex(atm.hemiSky);
+      hemiLight.groundColor.setHex(atm.hemiGround);
+      hemiLight.intensity = atm.hemiIntensity;
+
+      ambientLight.color.setHex(atm.ambientColor);
+      ambientLight.intensity = atm.ambientIntensity;
+
+      sunLight.color.setHex(atm.sunColor);
+      sunLight.intensity = atm.sunIntensity;
+      if (Array.isArray(atm.sunPos)) {
+        sunLight.position.set(atm.sunPos[0], atm.sunPos[1], atm.sunPos[2]);
+      }
+
+      isStarFieldAllowed = false;
+      spotWarmLight.intensity = 0;
     }
 
+    syncStarVisibility();
     tapMarker.visible = false;
     return cfg;
   }
 
   function hideAll() {
+    isSpotVisible = false;
+    isStarFieldAllowed = false;
+    starField.visible = false;
+    spotWarmLight.intensity = 0;
     for (const entry of Object.values(spotBuilders)) {
       entry.group.visible = false;
     }
@@ -2223,6 +2294,8 @@ export function createSpotsScene() {
     skyDomeMat.map?.dispose();
     skyDome.geometry.dispose();
     skyDomeMat.dispose();
+    starField.geometry.dispose();
+    starField.material.dispose();
     treasureProps.dispose();
     Object.values(spotBuilders).forEach((entry) => entry.dispose?.());
   }
@@ -2235,6 +2308,7 @@ export function createSpotsScene() {
     interactiveObjects,
     tapMarker,
     setPlayerPionPosition,
+    setTopViewMode,
     setActiveSpot,
     setTreasureDisplay: treasureProps.setDisplay,
     hideAll,

@@ -145,47 +145,79 @@
       id="hud-bottom-bar"
       class="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-end justify-between gap-1.5 px-2 pb-2 sm:gap-3 sm:px-4 sm:pb-4"
     >
-      <!-- Utilitas Kiri Bawah: Tombol Fokus (selalu dapat dijangkau) & Fullscreen -->
+      <!-- Utilitas Kiri Bawah: Tombol Fokus (selalu dapat dijangkau), Fullscreen, Siklus Waktu & Audio -->
       <div
         id="hud-utility-bar"
-        class="pointer-events-auto flex shrink-0 items-center gap-1 sm:gap-2"
+        class="pointer-events-auto flex shrink-0 flex-col-reverse items-start gap-1 sm:flex-row sm:items-center sm:gap-1.5"
       >
-        <button
-          id="btn-toggle-hud"
-          type="button"
-          aria-pressed="false"
-          aria-label="Sembunyikan HUD (Mode Fokus)"
-          title="Mode Fokus — Sembunyikan / tampilkan seluruh panel HUD"
-          class="hud-glass hud-ctrl-btn flex min-h-10 min-w-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/20 px-2.5 py-2 text-xs font-semibold text-slate-100 shadow-md shadow-slate-950/20 transition hover:border-white/40 hover:bg-slate-900/65 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-sky-400 sm:min-h-11 sm:px-3"
-        >
-          <span id="btn-toggle-hud-icon" class="inline-flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
-              <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
-              <circle cx="12" cy="12" r="3" />
-            </svg>
-          </span>
-          <span id="btn-toggle-hud-label" class="hud-focus-label">Fokus</span>
-        </button>
+        <div class="flex items-center gap-1 sm:gap-1.5">
+          <button
+            id="btn-toggle-hud"
+            type="button"
+            aria-pressed="false"
+            aria-label="Sembunyikan HUD (Mode Fokus)"
+            title="Mode Fokus — Sembunyikan / tampilkan seluruh panel HUD"
+            class="hud-glass hud-ctrl-btn flex min-h-10 min-w-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/20 px-2.5 py-2 text-xs font-semibold text-slate-100 shadow-md shadow-slate-950/20 transition hover:border-white/40 hover:bg-slate-900/65 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-sky-400 sm:min-h-11 sm:px-3"
+          >
+            <span id="btn-toggle-hud-icon" class="inline-flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+            </span>
+            <span id="btn-toggle-hud-label" class="hud-focus-label">Fokus</span>
+          </button>
 
-        <button
-          id="btn-toggle-fullscreen"
+          <button
+            id="btn-toggle-fullscreen"
+            data-hud-panel
+            type="button"
+            aria-pressed="false"
+            aria-label="Aktifkan Layar Penuh"
+            title="Layar Penuh (Fullscreen)"
+            class="hud-glass hud-ctrl-btn flex min-h-10 min-w-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/20 px-2.5 py-2 text-xs font-semibold text-slate-100 shadow-md shadow-slate-950/20 transition hover:border-white/40 hover:bg-slate-900/65 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-sky-400 sm:min-h-11 sm:px-3"
+          >
+            <span id="btn-fullscreen-icon" class="inline-flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
+                <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+                <path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+                <path d="M3 16v3a2 2 0 0 0 2 2h3" />
+                <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+              </svg>
+            </span>
+            <span id="btn-fullscreen-label" class="hud-fullscreen-label hidden sm:inline">Layar Penuh</span>
+          </button>
+        </div>
+
+        <!-- Kontrol Atmosfer Mikro: Siklus Waktu 1-Tap & Toggle Audio Prosedural (ikut sembunyi di Mode Fokus) -->
+        <div
+          id="hud-atmosphere-bar"
           data-hud-panel
-          type="button"
-          aria-pressed="false"
-          aria-label="Aktifkan Layar Penuh"
-          title="Layar Penuh (Fullscreen)"
-          class="hud-glass hud-ctrl-btn flex min-h-10 min-w-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/20 px-2.5 py-2 text-xs font-semibold text-slate-100 shadow-md shadow-slate-950/20 transition hover:border-white/40 hover:bg-slate-900/65 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-sky-400 sm:min-h-11 sm:px-3"
+          class="flex items-center gap-1 sm:gap-1.5"
         >
-          <span id="btn-fullscreen-icon" class="inline-flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4">
-              <path d="M8 3H5a2 2 0 0 0-2 2v3" />
-              <path d="M21 8V5a2 2 0 0 0-2-2h-3" />
-              <path d="M3 16v3a2 2 0 0 0 2 2h3" />
-              <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
-            </svg>
-          </span>
-          <span id="btn-fullscreen-label" class="hidden sm:inline">Layar Penuh</span>
-        </button>
+          <button
+            id="btn-cycle-time"
+            type="button"
+            aria-label="Siklus waktu otomatis"
+            title="Siklus Waktu Otomatis (Auto → Siang → Sore → Malam)"
+            class="hud-glass hud-ctrl-btn hud-micro-btn flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-xl border border-amber-300/35 px-2 py-1.5 text-xs font-semibold text-amber-100 shadow-md shadow-slate-950/20 transition hover:border-amber-300/75 hover:bg-slate-900/65 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-amber-400 sm:min-h-11 sm:gap-1.5 sm:px-2.5"
+          >
+            <span id="btn-cycle-time-icon" aria-hidden="true">🕒</span>
+            <span id="btn-cycle-time-label" class="whitespace-nowrap">Siang</span>
+          </button>
+
+          <button
+            id="btn-toggle-audio"
+            type="button"
+            aria-pressed="false"
+            aria-label="Aktifkan audio alam dan langkah kaki"
+            title="Audio Prosedural: Mati (klik untuk aktifkan suara alam & langkah kaki)"
+            class="hud-glass hud-ctrl-btn hud-micro-btn flex min-h-9 min-w-9 cursor-pointer items-center justify-center gap-1 rounded-xl border border-white/20 px-2 py-1.5 text-xs font-semibold text-slate-200 shadow-md shadow-slate-950/20 transition hover:border-white/45 hover:bg-slate-900/65 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-sky-400 sm:min-h-11 sm:min-w-11 sm:px-2.5"
+          >
+            <span id="btn-toggle-audio-icon" aria-hidden="true">🔇</span>
+            <span id="btn-toggle-audio-label" class="hud-audio-label hidden md:inline">Mati</span>
+          </button>
+        </div>
       </div>
 
       <!-- Kanan Bawah: Kontrol Cepat Bangunan/Spot/Interior & Peta Pulau -->

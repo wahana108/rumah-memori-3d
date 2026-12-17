@@ -22,6 +22,13 @@ import * as THREE from 'three';
 import { createHorizonRing } from './horizon-ring.js';
 import { drawFittedSignText } from './sign-text.js';
 import { createTreasurePropManager } from './treasure-props.js';
+import {
+  TIME_CYCLE_PRESETS,
+  createStaticStarField,
+  createTriStopSkyTexture,
+  isFacilityTimeCycleEligible,
+  normalizeTimePhase,
+} from './time-cycle.js';
 
 export const FULLSCALE_FACILITY_IDS = Object.freeze([
   'bali-sekolah',
@@ -3822,6 +3829,10 @@ export function createFacilitiesScene() {
   const skyDome = new THREE.Mesh(new THREE.SphereGeometry(185, 24, 16), skyDomeMat);
   scene.add(skyDome);
 
+  // Taburan bintang statis malam (0 animasi per-frame, tersembunyi di Siang/Sore & Mode Atas)
+  const starField = createStaticStarField(280, 165, 2441);
+  scene.add(starField);
+
   // Cincin Panorama Horizon 360° (`horizon-ring.js`), otomatis sembunyi di Mode Atas
   const horizonRing = createHorizonRing();
   horizonRing.mesh.visible = false;
@@ -3837,6 +3848,46 @@ export function createFacilitiesScene() {
   const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.22);
   sunLight.position.set(20, 28, 16);
   scene.add(sunLight);
+
+  // Lentera halaman & pencahayaan hangat malam/senja bersama (tanpa shadow map, 0 beban per-frame)
+  const facilityNightRig = new THREE.Group();
+  facilityNightRig.name = 'facility-night-lantern-rig';
+  facilityNightRig.visible = false;
+
+  const lanternPostMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+  const facilityLanternMat = new THREE.MeshStandardMaterial({
+    color: 0xfef3c7,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.16,
+    roughness: 0.25,
+  });
+  [
+    [-3.8, 11.4],
+    [3.8, 11.4],
+    [-6.6, 2.0],
+    [6.6, 2.0],
+  ].forEach(([lx, lz]) => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 2.2, 6), lanternPostMat);
+    post.position.set(lx, 1.1, lz);
+    facilityNightRig.add(post);
+
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.22, 6), lanternPostMat);
+    cap.position.set(lx, 2.46, lz);
+    facilityNightRig.add(cap);
+
+    const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), facilityLanternMat);
+    orb.position.set(lx, 2.24, lz);
+    facilityNightRig.add(orb);
+  });
+
+  const corridorWarmLight = new THREE.PointLight(0xffd28a, 0, 28);
+  corridorWarmLight.position.set(0, 3.8, 0.2);
+  facilityNightRig.add(corridorWarmLight);
+
+  const plazaWarmLight = new THREE.PointLight(0xffd494, 0, 24);
+  plazaWarmLight.position.set(0, 3.4, 9.6);
+  facilityNightRig.add(plazaWarmLight);
+  scene.add(facilityNightRig);
 
   const walkableObjects = [];
   const obstacleObjects = [];
@@ -3874,9 +3925,11 @@ export function createFacilitiesScene() {
   let activeFacilityId = 'bali-sekolah';
   let isTopView = false;
   let isFacilityVisible = false;
+  let isStarFieldAllowed = false;
 
   function syncHorizonVisibility() {
     horizonRing.mesh.visible = isFacilityVisible && !isTopView;
+    starField.visible = isFacilityVisible && isStarFieldAllowed && !isTopView;
   }
 
   function setTopViewMode(nextTopView) {
@@ -3906,9 +3959,9 @@ export function createFacilitiesScene() {
   }
 
   /**
-   * Mengaktifkan tepat 1 Fasilitas Publik & mereset penuh atmosfer (sky, fog, lighting, horizon-ring).
+   * Mengaktifkan tepat 1 Fasilitas Publik & mereset penuh atmosfer (sky, fog, lighting, horizon-ring, siklus waktu).
    */
-  function setActiveFacility(facilityId, { isLoggedIn = false } = {}) {
+  function setActiveFacility(facilityId, { isLoggedIn = false, timePhase = 'siang' } = {}) {
     const cfg = getFacilityConfig(facilityId) || FACILITY_CONFIGS['bali-sekolah'];
     activeFacilityId = cfg.id;
     isFacilityVisible = true;
@@ -3918,29 +3971,71 @@ export function createFacilitiesScene() {
     }
 
     const atm = cfg.atmosphere;
-    const prevSkyMap = skyDomeMat.map;
-    skyDomeMat.map = createFacilitySkyDomeTexture(atm.skyTop, atm.skyMid, atm.skyHorizon);
-    skyDomeMat.needsUpdate = true;
-    prevSkyMap?.dispose();
+    const activePhase = normalizeTimePhase(timePhase);
+    const useTimeCycleOverride =
+      isFacilityTimeCycleEligible(cfg.id) && (activePhase === 'sore' || activePhase === 'malam');
 
-    scene.background.set(atm.fogHex);
-    scene.fog.color.set(atm.fogHex);
-    scene.fog.density = atm.fogDensity;
+    if (useTimeCycleOverride) {
+      const preset = TIME_CYCLE_PRESETS[activePhase];
+      const prevSkyMap = skyDomeMat.map;
+      skyDomeMat.map = createTriStopSkyTexture(preset.skyTop, preset.skyMid, preset.skyHorizon);
+      skyDomeMat.needsUpdate = true;
+      prevSkyMap?.dispose();
 
-    hemiLight.color.setHex(atm.hemiSky);
-    hemiLight.groundColor.setHex(atm.hemiGround);
-    hemiLight.intensity = atm.hemiIntensity;
+      scene.background.set(preset.fogHex);
+      scene.fog.color.set(preset.fogHex);
+      scene.fog.density = atm.fogDensity * preset.fogDensityScale;
 
-    ambientLight.color.setHex(atm.ambientColor);
-    ambientLight.intensity = atm.ambientIntensity;
+      hemiLight.color.setHex(preset.hemiSky);
+      hemiLight.groundColor.setHex(preset.hemiGround);
+      hemiLight.intensity = preset.hemiIntensity;
 
-    sunLight.color.setHex(atm.sunColor);
-    sunLight.intensity = atm.sunIntensity;
-    if (Array.isArray(atm.sunPos)) {
-      sunLight.position.set(atm.sunPos[0], atm.sunPos[1], atm.sunPos[2]);
+      ambientLight.color.setHex(preset.ambientColor);
+      ambientLight.intensity = preset.ambientIntensity;
+
+      sunLight.color.setHex(preset.sunColor);
+      sunLight.intensity = preset.sunIntensity;
+      sunLight.position.set(preset.sunPos[0], preset.sunPos[1], preset.sunPos[2]);
+
+      horizonRing.setTheme(cfg.horizonTheme || 'kota', activePhase);
+      isStarFieldAllowed = preset.starsVisible;
+
+      const f = preset.nightLightFactor;
+      facilityNightRig.visible = true;
+      facilityLanternMat.emissiveIntensity = 0.42 + f * 1.05;
+      corridorWarmLight.intensity = 0.65 + f * 1.45;
+      plazaWarmLight.intensity = 0.55 + f * 1.15;
+    } else {
+      const prevSkyMap = skyDomeMat.map;
+      skyDomeMat.map = createFacilitySkyDomeTexture(atm.skyTop, atm.skyMid, atm.skyHorizon);
+      skyDomeMat.needsUpdate = true;
+      prevSkyMap?.dispose();
+
+      scene.background.set(atm.fogHex);
+      scene.fog.color.set(atm.fogHex);
+      scene.fog.density = atm.fogDensity;
+
+      hemiLight.color.setHex(atm.hemiSky);
+      hemiLight.groundColor.setHex(atm.hemiGround);
+      hemiLight.intensity = atm.hemiIntensity;
+
+      ambientLight.color.setHex(atm.ambientColor);
+      ambientLight.intensity = atm.ambientIntensity;
+
+      sunLight.color.setHex(atm.sunColor);
+      sunLight.intensity = atm.sunIntensity;
+      if (Array.isArray(atm.sunPos)) {
+        sunLight.position.set(atm.sunPos[0], atm.sunPos[1], atm.sunPos[2]);
+      }
+
+      horizonRing.setTheme(cfg.horizonTheme || 'kota', 'siang');
+      isStarFieldAllowed = false;
+      facilityNightRig.visible = true;
+      facilityLanternMat.emissiveIntensity = 0.16;
+      corridorWarmLight.intensity = 0;
+      plazaWarmLight.intensity = 0;
     }
 
-    horizonRing.setTheme(cfg.horizonTheme || 'kota', false);
     navPortals.container.visible = true;
     syncHorizonVisibility();
 
@@ -3954,11 +4049,16 @@ export function createFacilitiesScene() {
 
   function hideAll() {
     isFacilityVisible = false;
+    isStarFieldAllowed = false;
     for (const entry of Object.values(builders)) {
       entry.group.visible = false;
     }
     navPortals.container.visible = false;
+    facilityNightRig.visible = false;
+    corridorWarmLight.intensity = 0;
+    plazaWarmLight.intensity = 0;
     horizonRing.mesh.visible = false;
+    starField.visible = false;
     tapMarker.visible = false;
     treasureProps.setDisplay({ mode: 'none' });
   }
@@ -3997,6 +4097,8 @@ export function createFacilitiesScene() {
     skyDomeMat.map?.dispose();
     skyDome.geometry.dispose();
     skyDomeMat.dispose();
+    starField.geometry.dispose();
+    starField.material.dispose();
     horizonRing.dispose();
     navPortals.dispose();
     treasureProps.dispose();

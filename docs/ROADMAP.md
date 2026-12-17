@@ -29,25 +29,27 @@ Dokumen ini mencatat tahapan pengembangan **Rumah Memori 3D** secara kronologis 
 - **v1.8c (`feat/v1.8c-fullscale-public-facilities` — Selesai):** Wujud skala penuh 4 Fasilitas Publik Nusantara (`src/engine/facility-scenes.js`: `bali-sekolah`, `bali-pasar`, `bali-balai-latihan`, `sulawesi-bengkel`) dengan stage `'facility'`, 360° scenery & portal langit/jalan, routing pulang mulus dari interior Sekolah (`interior-kelas` & `interior-loker`), konfirmasi hapus universal, serta pembersihan sisa dekorasi Sekolah/Pasar dari Rumah Standar.
 - **v1.9a (`feat/v1.9a-themes-360-space-portal-fix` — Selesai):** Perbaikan posisi `jalan-portal` tepat di tengah & melintang di atas badan jalan pada 4 fasilitas publik, sinergi pagar tematik & jelajah mengalir 360° + kolisi aman + variasi `treasureAnchors` pada 4 tema rumah non-daratan (`perahu-laut`, `bawah-air`, `balon-angkasa`, `gua-basement`), serta ekspansi tema baru **`luar-angkasa` (🚀 Stasiun Luar Angkasa / Kubah Bulan)** + interior modular **`interior-orbit`** tanpa mengubah `firestore.rules` dan 0 Read/Write DB baru.
 - **v1.9b (`feat/v1.9b-consistency-demo-admin-teleport` — Selesai):** Manajemen 4 papan Rumah Demo oleh Admin via `system_config/public_boards` (`DEMO_HOUSE_BOARDS`, total 11 kunci), jalur keliling luar pagar 360° pada 4 fasilitas daratan (`bali-sekolah`, `bali-pasar`, `bali-balai-latihan`, `sulawesi-bengkel`), Tabung Teleportasi Vertikal Lantai 2 di seluruh 6 tema rumah, distribusi portal samping/belakang anti-menumpuk, serta routing langsung `⚓ Pelabuhan Nusantara` → Spot Dermaga & Mercusuar (`spot-dermaga`).
+- **v1.9c (`feat/v1.9c-spot-admin-outer-paths` — Selesai):** Manajemen 3 papan Spot Persinggahan oleh Admin via `system_config/public_boards` (`SPOT_PUBLIC_BOARDS`, total 14 dari batas 25 kunci), penataan 3 kelompok papan publik di Panel Admin (7 Fasilitas Publik, 4 Slot Rumah Demo, 3 Spot Persinggahan), serta jalur keliling luar pagar 360° (*floating pontoon*, cincin observasi bawah laut, *skywalk*, & *EVA Lunar Path*) pada 4 tema non-daratan.
 
 ---
 
-## Fase v1.9c (Sekarang — Manajemen Papan 3 Spot Persinggahan Admin, Panel Admin 14 Area Publik, & Jalur Keliling Luar Pagar 360° Tema Non-Daratan)
-**Branch:** `feat/v1.9c-spot-admin-outer-paths`
-**Fokus:** Melengkapi manajemen papan publik 3 Spot Persinggahan oleh Admin (0 perubahan `firestore.rules`, 0 Read Firestore baru via cache `public_boards`), merapikan Panel Admin untuk seluruh 14 area publik, serta menghadirkan jalur keliling luar pagar 360° (*Limitless Feel*) pada 4 tema non-daratan.
+## Fase v1.9d (Sekarang — Polishing Atmosfer Menuju v2.0: Siklus Waktu Otomatis & Audio Prosedural Patuh Smart Eco Mode)
+**Branch:** `feat/v1.9d-time-cycle-procedural-audio`
+**Fokus:** Menyelesaikan polesan atmosfer terakhir sebelum *checkpoint* **v2.0 (Production Ready)**: Siklus Waktu Otomatis (*Siang / Sore / Malam Berbintang*) tanpa beban per-frame dan Audio Alam + Langkah Kaki prosedural berbasis Web Audio API (0 MP3/WAV, 0 perubahan `firestore.rules` & `rumah-store.js`, 0 operasi Read/Write Firestore baru, patuh penuh Smart Eco Mode).
 
-1. **Papan Pengumuman 3 Spot Persinggahan Dikelola Admin (`public_boards`) & Tautan Bawaan:**
-   - Melengkapi daftar tautan fallback ekosistem untuk seluruh 3 Spot Persinggahan (`spot-dermaga`, `spot-kapal-selam`, `spot-airship`) di `src/config/demo-data.js`.
-   - Mendaftarkan `SPOT_PUBLIC_BOARDS` (3 kunci, sehingga total `public_boards` menjadi 14 dari batas 25) + helper `resolveSpotBoardLinks(spotId)`.
-   - Menyatukan pengalaman papan 3 Spot: info/status Perburuan Harta Karun + 3 tab konsisten (`📚 Tautan`, `📌 Pin Saya`, `👣 Jejak Publik` *lazy-load* dengan `boardId` lama tetap utuh) + kontrol CRUD Admin terlipat.
-2. **Penataan 3 Kelompok Papan Publik di Panel Admin (`modal-admin.js`):**
-   - Menyatukan seluruh 14 area publik ke dalam 1 blok rapi **"🌐 Kelola Seluruh Papan Publik (14 Area)"** dengan 3 sub-kelompok/tab ringkas (7 Fasilitas Publik, 4 Slot Rumah Demo, 3 Spot Persinggahan), indikator jumlah papan terkustomisasi per kelompok, dan tombol **✏ Buka** langsung.
-3. **Jalur Keliling Luar Pagar 360° (*Limitless Feel*) pada 4 Tema Non-Daratan (`themes.js`, `controls.js`):**
-   - `perahu-laut`: cincin dermaga apung (*floating pontoon ring*) + jembatan kecil (*gangplank*) di luar pagar kapal.
-   - `bawah-air`: cincin jalur observasi luar berbingkai cyan di dasar laut mengelilingi luar pagar kapsul.
-   - `balon-angkasa`: cincin jembatan langit (*skywalk*) kayu-kuningan ringan di luar pagar keranjang balon.
-   - `luar-angkasa`: jalur penjelajahan permukaan bulan (*EVA Lunar Path*) bercahaya tipis mengelilingi luar pagar dek orbit.
-   - Bukaan gerbang akses keluar-masuk, kolisi pagar & batas luar aman, serta 1–2 variasi `treasureAnchors` luar pagar pada masing-masing tema.
+1. **Mesin Siklus Waktu Ringan (`src/engine/time-cycle.js`) & Integrasi Atmosfer:**
+   - Mode `auto` (default, membaca jam lokal perangkat: Siang `06:00–15:59`, Sore `16:00–18:29`, Malam `18:30–05:59`) serta pilihan manual `siang`, `sore`, `malam` disimpan di `localStorage`.
+   - Preset atmosfer statis (dihitung sekali saat masuk *scene* / ganti mode, **0 beban per-frame**): langit Siang cerah, Sore senja jingga-keemasan + *tint* halus pada `horizon-ring`, serta Malam Berbintang (`THREE.Points` statis + cahaya bulan sejuk + lampu teras/jendela/lentera halaman menyala hangat).
+   - **Isolasi ketat lintas tema & stage:** hanya berlaku pada *scene* terbuka berlangit alami (`standar`, `perahu-laut`, `balon-angkasa`, 4 Fasilitas Publik Daratan, `spot-dermaga`, `spot-airship`); menjaga utuh atmosfer `luar-angkasa`, `bawah-air`, `gua-basement`, `spot-kapal-selam`, seluruh interior, serta menjaga `horizon-ring` tersembunyi bersih di Mode Atas.
+2. **Mesin Audio Alam & Langkah Kaki Prosedural (`src/engine/ambient-audio.js`):**
+   - 100% Web Audio API murni, default **MATI (`🔇`)** saat halaman pertama dibuka (`AudioContext` baru dibuat saat klik tombol `🔊`).
+   - Suara alam ringan *event-based* sesuai waktu & lokasi (kicau burung lembut Siang/Sore, derik jangkrik lembut Malam di *scene* terbuka; tenang / desau ultra-minimal di tema khusus & interior).
+   - Suara langkah kaki *event-driven* dari `controls.js` hanya saat benar-benar melangkah di `Mode Jalan` (WASD/Panah & Tap-to-Go), berhenti seketika saat diam.
+   - **Smart Eco Auto-Suspend:** otomatis jeda/`AudioContext.suspend()` saat *idle* > 6 detik, tab tersembunyi (`document.hidden`), atau modal/YouTube/Iframe terbuka (`isModalOpen()`).
+3. **Kontrol HUD Ringkas Anti-Tumpang-Tindih:**
+   - Tombol 1-tap siklus waktu (`🕒 Auto` → `☀️ Siang` → `🌇 Sore` → `🌙 Malam`) dan toggle audio (`🔇` ↔ `🔊`) yang ramah HP *portrait*/*landscape* serta ikut tersembunyi bersih saat **Mode Fokus** aktif.
+
+> **Checkpoint v2.0 (Production Ready):** Setelah **v1.9d** terverifikasi dan di-merge ke `main`, proyek resmi mencapai *checkpoint* **v2.0 (Production Ready)** sebelum melangkah ke ekspansi **v2.1 (Kepulauan Nusa Tenggara — Gugusan 4 Pulau Kosmos & Dataran Terbang)**.
 
 ---
 
@@ -70,10 +72,10 @@ Dokumen ini mencatat tahapan pengembangan **Rumah Memori 3D** secara kronologis 
 2. **v1.8c (Selesai):** Wujud skala penuh 4 Fasilitas Publik Nusantara (**Gedung Sekolah**, **Pasar Ekosistem**, **Balai Latihan & Meditasi**, dan **Bengkel & Garasi**), 360° scenery & portal, routing pulang interior Sekolah, & konfirmasi hapus universal.
 3. **v1.9a (Selesai):** Fix posisi `jalan-portal` di tengah jalan 4 fasilitas publik, sinergi pagar & jelajah mengalir 360° pada 4 tema non-daratan, serta tema baru **`luar-angkasa`** + interior **`interior-orbit`**.
 4. **v1.9b (Selesai) — Konsistensi Dunia 3D:** Manajemen 4 papan Rumah Demo oleh Admin via `public_boards`, jalur keliling luar pagar 360° di 4 fasilitas daratan, Tabung Teleportasi Vertikal Lantai 2, distribusi portal samping/belakang yang relevan, & routing `⚓ Pelabuhan Nusantara` → Spot Dermaga.
-5. **v1.9c (Sekarang) — Papan Spot Admin, Panel Admin 14 Area, & Jalur Luar Pagar 360° Tema Non-Daratan:** Manajemen 3 papan Spot Persinggahan oleh Admin (total 14 kunci `public_boards`), penataan 3 kelompok papan publik di Panel Admin, serta jalur keliling luar pagar 360° (*floating pontoon*, cincin observasi bawah laut, *skywalk*, & *EVA Lunar Path*).
-6. **v1.9d (Tahap Polesan Terakhir Menuju v2.0) — Siklus Waktu Otomatis & Audio Prosedural Opsional:** Siklus Waktu Otomatis (*Siang / Sore / Malam Berbintang*) untuk Rumah Demo & rumah tanpa pengaturan khusus + Audio Alam (*burung siang, jangkrik malam*) & langkah kaki prosedural berbasis Web Audio API (0 MP3, *toggle* mati default, berhenti total saat *idle*, tab tersembunyi, atau saat membuka YouTube/Iframe).
-7. **v2.0 — Production Ready:** Audit performa menyeluruh PC/HP, pemolesan aksesibilitas & UX onboarding, dokumentasi rilis penuh, dan stabilisasi produksi berbiaya Rp 0.
-8. **v2.1 (Ekspansi Pasca-v2.0 — Pulau ke-5: Kepulauan Nusa Tenggara — Gugusan Kosmos & Dataran Terbang):**
+5. **v1.9c (Selesai) — Papan Spot Admin, Panel Admin 14 Area, & Jalur Luar Pagar 360° Tema Non-Daratan:** Manajemen 3 papan Spot Persinggahan oleh Admin (total 14 kunci `public_boards`), penataan 3 kelompok papan publik di Panel Admin, serta jalur keliling luar pagar 360° (*floating pontoon*, cincin observasi bawah laut, *skywalk*, & *EVA Lunar Path*).
+6. **v1.9d (Sekarang — Polesan Terakhir Menuju v2.0) — Siklus Waktu Otomatis & Audio Prosedural Patuh Smart Eco Mode:** Siklus Waktu Otomatis (*Auto / Siang / Sore / Malam Berbintang*, 0 beban per-frame, lampu malam hangat & bintang statis) dengan isolasi ketat tema khusus/interior + Audio Alam (*burung siang/sore, jangkrik malam*) & langkah kaki prosedural berbasis Web Audio API (0 MP3, mati default, auto-suspend saat *idle* > 6 detik, tab tersembunyi, atau modal/YouTube/Iframe terbuka).
+7. **v2.0 (Checkpoint Berikutnya — Production Ready):** Audit performa menyeluruh PC/HP, pemolesan aksesibilitas & UX onboarding, dokumentasi rilis penuh, dan stabilisasi produksi berbiaya Rp 0 — dicapai segera setelah **v1.9d** selesai.
+8. **v2.1 (Ekspansi Pasca-v2.0 — Pulau ke-5: Kepulauan Nusa Tenggara — Gugusan 4 Pulau Kosmos & Dataran Terbang):**
    - Mengaktifkan **Kepulauan Nusa Tenggara** pada peta 3D Nusantara dengan format gugusan **4 pulau kecil yang terpisah oleh air laut** (mencerminkan dunia luar angkasa yang terpisah satu sama lain) lengkap dengan pintu portal penghubung konsisten menuju 4 lokasi tematik:
      1. **Spot Wahana Pesawat Luar Angkasa / Roket**
      2. **Planet Alien (Makhluk Asing)**

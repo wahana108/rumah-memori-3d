@@ -40,6 +40,13 @@ import {
   resolveHouseModel,
 } from '../config/house-models.js';
 import { DEFAULT_FENCE_COLOR, isValidHexColor } from './identity.js';
+import {
+  TIME_CYCLE_PRESETS,
+  createStaticStarField,
+  createTriStopSkyTexture,
+  isThemeTimeCycleEligible,
+  normalizeTimePhase,
+} from './time-cycle.js';
 
 export const WORLD_CONFIG = Object.freeze({
   startPosition: new THREE.Vector3(0, 1.65, 12.6),
@@ -755,7 +762,12 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
   // Dinding luar/dalam warna krem hangat
   const wallMat = new THREE.MeshLambertMaterial({ color: 0xf1e9da });
   const trimMat = new THREE.MeshLambertMaterial({ color: 0x7c4a2d });
-  const glassMat = new THREE.MeshLambertMaterial({ color: 0x93c5fd });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0x93c5fd,
+    emissive: 0xfbbf24,
+    emissiveIntensity: 0,
+    roughness: 0.28,
+  });
 
   const addWall = (w, h, d, x, y, z, mat = wallMat) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
@@ -1594,12 +1606,39 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
   interiorLight.position.set(0, 3.3, -4.6);
   house.add(interiorLight);
 
+  // Sepasang lampu teras hangat (kiri & kanan pintu depan) yang menyala otomatis saat Sore/Malam
+  const porchFixtureMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+  const porchBulbMat = new THREE.MeshStandardMaterial({
+    color: 0xfef3c7,
+    emissive: 0xfbbf24,
+    emissiveIntensity: 0.15,
+    roughness: 0.25,
+  });
+  [-2.18, 2.18].forEach((lx) => {
+    const sconceMount = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.14), porchFixtureMat);
+    sconceMount.position.set(lx, 2.66, 0.22);
+    house.add(sconceMount);
+
+    const sconceBulb = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), porchBulbMat);
+    sconceBulb.position.set(lx, 2.62, 0.34);
+    house.add(sconceBulb);
+  });
+
+  const porchLight = new THREE.PointLight(0xffd28a, 0, 15);
+  porchLight.position.set(0, 2.95, 1.45);
+  house.add(porchLight);
+
   return {
     house,
     wallMat,
     roofMat,
     baseRoof: roof,
     emblemSignMat,
+    glassMat,
+    studioGlassMat,
+    porchBulbMat,
+    porchLight,
+    interiorLight,
     standardHomeSharedGroup,
     houseModelGroups: {
       'tropis-modern': tropisModernGroup,
@@ -1669,63 +1708,6 @@ function createSkyDomeTexture(skyHex = '#93c5fd', fogHex = '#bfdbfe', isNight = 
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.needsUpdate = true;
   return texture;
-}
-
-/**
- * Membuat 360 bintang ringan (THREE.Points) di belahan atas kubah langit untuk tema malam.
- */
-function createStarField(count = 360, radius = 132) {
-  const positions = new Float32Array(count * 3);
-  const colors = new Float32Array(count * 3);
-  const tintPalette = [
-    new THREE.Color(0xffffff),
-    new THREE.Color(0xe0f2fe),
-    new THREE.Color(0xfef3c7),
-    new THREE.Color(0xc7d2fe),
-  ];
-
-  // PRNG deterministik ringan agar rasi bintang stabil & rapi
-  let seed = 1337;
-  const rand = () => {
-    seed = (seed * 16807) % 2147483647;
-    return (seed - 1) / 2147483646;
-  };
-
-  for (let i = 0; i < count; i += 1) {
-    const theta = rand() * Math.PI * 2;
-    // Sebar merata di atas horizon (elevasi ~7° sampai 90°)
-    const u = 0.12 + rand() * 0.88;
-    const phi = Math.acos(u);
-    const sinPhi = Math.sin(phi);
-
-    positions[i * 3] = radius * sinPhi * Math.cos(theta);
-    positions[i * 3 + 1] = radius * Math.cos(phi);
-    positions[i * 3 + 2] = radius * sinPhi * Math.sin(theta);
-
-    const tint = tintPalette[i % tintPalette.length];
-    const brightness = 0.65 + rand() * 0.35;
-    colors[i * 3] = tint.r * brightness;
-    colors[i * 3 + 1] = tint.g * brightness;
-    colors[i * 3 + 2] = tint.b * brightness;
-  }
-
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-
-  const material = new THREE.PointsMaterial({
-    size: 1.55,
-    sizeAttenuation: true,
-    vertexColors: true,
-    transparent: true,
-    opacity: 0.92,
-    fog: false,
-    depthWrite: false,
-  });
-
-  const stars = new THREE.Points(geometry, material);
-  stars.visible = false;
-  return stars;
 }
 
 /**
@@ -2753,8 +2735,8 @@ export function createHouseScene(container) {
   const skyDome = new THREE.Mesh(new THREE.SphereGeometry(148, 24, 16), skyDomeMat);
   scene.add(skyDome);
 
-  // Bintang malam (360 titik THREE.Points, tampil otomatis saat tema malam)
-  const starField = createStarField(360, 132);
+  // Bintang malam statis (360 titik THREE.Points, 0 animasi per-frame, tampil otomatis saat fase Malam)
+  const starField = createStaticStarField(360, 132, 1337);
   scene.add(starField);
 
   // Pendaran cahaya hangat lembut di horizon (tampil saat tema siang / senja)
@@ -2952,6 +2934,37 @@ export function createHouseScene(container) {
   standardEnvGroup.add(createBush(-6.2, -14.8, 0.56));
   standardEnvGroup.add(createBush(6.2, -14.8, 0.54));
 
+  // 4 Tiang Lentera Halaman Hangat (depan dekat papan taman & halaman belakang, menyala saat Sore/Malam)
+  const yardLanternPostMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+  const yardLanternMat = new THREE.MeshStandardMaterial({
+    color: 0xfef3c7,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.18,
+    roughness: 0.25,
+  });
+  [
+    [-2.05, 5.4],
+    [2.05, 5.4],
+    [-4.8, -13.6],
+    [4.8, -13.6],
+  ].forEach(([lx, lz]) => {
+    const lPost = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.85, 6), yardLanternPostMat);
+    lPost.position.set(lx, 0.92, lz);
+    standardEnvGroup.add(lPost);
+
+    const lCap = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.2, 6), yardLanternPostMat);
+    lCap.position.set(lx, 2.08, lz);
+    standardEnvGroup.add(lCap);
+
+    const lOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), yardLanternMat);
+    lOrb.position.set(lx, 1.88, lz);
+    standardEnvGroup.add(lOrb);
+  });
+
+  const yardNightLight = new THREE.PointLight(0xffd494, 0, 18);
+  yardNightLight.position.set(-1.4, 2.65, 5.4);
+  standardEnvGroup.add(yardNightLight);
+
   // Cincin Panorama Horizon 360° Prosedural (pantai / sawah / kota — 1 mesh ringan, 0 beban per-frame)
   const horizonRing = createHorizonRing();
   standardEnvGroup.add(horizonRing.mesh);
@@ -2975,6 +2988,11 @@ export function createHouseScene(container) {
     roofMat,
     baseRoof,
     emblemSignMat,
+    glassMat,
+    studioGlassMat,
+    porchBulbMat,
+    porchLight,
+    interiorLight,
     standardHomeSharedGroup,
     houseModelGroups,
     muralPanelGroup,
@@ -3129,9 +3147,6 @@ export function createHouseScene(container) {
       const pulse = 1 + Math.sin(elapsedTime * 6) * 0.14;
       tapMarker.scale.set(pulse, 1, pulse);
     }
-    if (starField.visible) {
-      starField.rotation.y = elapsedTime * 0.004;
-    }
 
     // Rotasi lambat 2 portal benda langit
     bulanPortal.userData.spinTarget.rotation.y = elapsedTime * 0.14;
@@ -3255,12 +3270,47 @@ export function createHouseScene(container) {
   let lastFenceRequestedUrl = '';
   let currentFenceFallbackColor = DEFAULT_FENCE_COLOR;
 
-  // Kontrol visibilitas cincin horizon agar otomatis tersembunyi di Mode Atas (`drone` / `top`)
+  // Kontrol visibilitas cincin horizon & bintang siklus waktu (keduanya tersembunyi bersih di Mode Atas)
   let isHorizonAllowedByEnv = true;
+  let isStarFieldAllowedByEnv = false;
   let isTopViewActive = false;
 
   function syncHorizonRingVisibility() {
     horizonRing.mesh.visible = isHorizonAllowedByEnv && !isTopViewActive;
+    starField.visible = isStarFieldAllowedByEnv && !isTopViewActive;
+  }
+
+  function applyHouseNightLights(factor = 0, { includeYard = false } = {}) {
+    const f = THREE.MathUtils.clamp(Number(factor) || 0, 0, 1);
+    if (f <= 0.01) {
+      glassMat.color.setHex(0x93c5fd);
+      glassMat.emissive.setHex(0xfbbf24);
+      glassMat.emissiveIntensity = 0;
+      studioGlassMat.color.setHex(0x7dd3fc);
+      studioGlassMat.emissive.setHex(0x0284c7);
+      studioGlassMat.emissiveIntensity = 0.22;
+      porchBulbMat.emissiveIntensity = 0.15;
+      porchLight.intensity = 0;
+      yardLanternMat.emissiveIntensity = 0.18;
+      yardNightLight.intensity = 0;
+      interiorLight.intensity = 1.1;
+      return;
+    }
+
+    glassMat.color.setHex(f > 0.7 ? 0xfef3c7 : 0xfde68a);
+    glassMat.emissive.setHex(0xfbbf24);
+    glassMat.emissiveIntensity = 0.22 + f * 0.46;
+
+    studioGlassMat.color.setHex(0xfef3c7);
+    studioGlassMat.emissive.setHex(0xf59e0b);
+    studioGlassMat.emissiveIntensity = 0.24 + f * 0.44;
+
+    porchBulbMat.emissiveIntensity = 0.45 + f * 1.05;
+    porchLight.intensity = 0.48 + f * 1.18;
+
+    yardLanternMat.emissiveIntensity = includeYard ? 0.4 + f * 1.05 : 0.18;
+    yardNightLight.intensity = includeYard ? 0.45 + f * 1.15 : 0;
+    interiorLight.intensity = 1.1 + f * 0.48;
   }
 
   function setTopViewMode(isTopView) {
@@ -3692,6 +3742,7 @@ export function createHouseScene(container) {
       fenceColor = '',
       fenceImageUrl = '',
       isLoggedIn = false,
+      timePhase = 'siang',
       onAsyncVisualReady = null,
     } = {}
   ) {
@@ -3819,61 +3870,111 @@ export function createHouseScene(container) {
       roofMat.color.set(territory.roofHex);
     }
 
-    const effectiveSkyHex = envTheme.useCustomSky ? envTheme.skyHex : warnaLangit || '#93c5fd';
-    const effectiveFogHex = envTheme.useCustomSky ? envTheme.fogHex : fogHex || effectiveSkyHex;
-    const isNight =
-      envTheme.forceNight !== null ? envTheme.forceNight : isNightSkyColor(effectiveSkyHex);
+    const activeTimePhase = normalizeTimePhase(timePhase);
+    const supportsTimeCycle = isThemeTimeCycleEligible(envTheme.id);
+    const useTimeCycleOverride =
+      supportsTimeCycle && (activeTimePhase === 'sore' || activeTimePhase === 'malam');
 
-    // Sinkronkan cincin panorama horizon 360° (pantai / sawah / kota) khusus daratan standar
-    horizonRing.setTheme(normalizeHorizonTheme(horizonTheme), isNight);
+    if (useTimeCycleOverride) {
+      const preset = TIME_CYCLE_PRESETS[activeTimePhase];
+      const baseFogDensity = envTheme.useCustomSky ? envTheme.fogDensity : 0.014;
 
-    // Perbarui Sky Dome prosedural, kabut eksponensial, bintang malam & pendaran horizon secara real-time
-    const prevSkyMap = skyDomeMat.map;
-    skyDomeMat.map = createSkyDomeTexture(effectiveSkyHex, effectiveFogHex, isNight);
-    skyDomeMat.needsUpdate = true;
-    prevSkyMap?.dispose();
+      horizonRing.setTheme(normalizeHorizonTheme(horizonTheme), activeTimePhase);
 
-    scene.background.set(effectiveFogHex);
-    scene.fog.color.set(effectiveFogHex);
-    scene.fog.density = envTheme.useCustomSky
-      ? envTheme.fogDensity
-      : isNight
-        ? 0.0165
-        : 0.014;
+      const prevSkyMap = skyDomeMat.map;
+      skyDomeMat.map = createTriStopSkyTexture(preset.skyTop, preset.skyMid, preset.skyHorizon);
+      skyDomeMat.needsUpdate = true;
+      prevSkyMap?.dispose();
 
-    starField.visible = isNight && showCelestials;
-    horizonGlow.visible = !isNight && showCelestials;
+      scene.background.set(preset.fogHex);
+      scene.fog.color.set(preset.fogHex);
+      scene.fog.density = baseFogDensity * preset.fogDensityScale;
 
-    if (envTheme.useCustomSky && envTheme.lighting) {
-      const l = envTheme.lighting;
-      hemiLight.color.setHex(l.hemiSky);
-      hemiLight.groundColor.setHex(l.hemiGround);
-      hemiLight.intensity = l.hemiIntensity;
-      ambientLight.color.setHex(l.ambientColor);
-      ambientLight.intensity = l.ambientIntensity;
-      sunLight.color.setHex(l.sunColor);
-      sunLight.intensity = l.sunIntensity;
-    } else if (isNight) {
-      hemiLight.color.set(0x64748b);
-      hemiLight.groundColor.set(0x1e293b);
-      hemiLight.intensity = 0.65;
-      ambientLight.color.set(0xffffff);
-      ambientLight.intensity = 0.38;
-      sunLight.color.set(0x93c5fd);
-      sunLight.intensity = 0.55;
-      outerGroundMat.color.set(0x22382c);
-      standardHorizon.seaMat.color.set(0x0c4a6e);
+      isStarFieldAllowedByEnv = preset.starsVisible && showCelestials;
+      syncHorizonRingVisibility();
+
+      horizonGlow.visible = preset.horizonGlowVisible && showCelestials;
+      horizonGlow.material.color.setHex(preset.horizonGlowTint);
+
+      hemiLight.color.setHex(preset.hemiSky);
+      hemiLight.groundColor.setHex(preset.hemiGround);
+      hemiLight.intensity = preset.hemiIntensity;
+      ambientLight.color.setHex(preset.ambientColor);
+      ambientLight.intensity = preset.ambientIntensity;
+      sunLight.color.setHex(preset.sunColor);
+      sunLight.intensity = preset.sunIntensity;
+      sunLight.position.set(preset.sunPos[0], preset.sunPos[1], preset.sunPos[2]);
+
+      outerGroundMat.color.setHex(preset.outerGroundHex);
+      standardHorizon.seaMat.color.setHex(preset.seaHex);
+      themeEnvironments.applyTimePhase(activeTimePhase);
+      applyHouseNightLights(preset.nightLightFactor, { includeYard: !isSpecialEnv });
     } else {
-      const skyTint = new THREE.Color(effectiveSkyHex).lerp(new THREE.Color(0xffffff), 0.45);
-      hemiLight.color.copy(skyTint);
-      hemiLight.groundColor.set(0x3f6212);
-      hemiLight.intensity = 0.85;
-      ambientLight.color.set(0xffffff);
-      ambientLight.intensity = 0.45;
-      sunLight.color.set(0xfffbeb);
-      sunLight.intensity = 1.15;
-      outerGroundMat.color.set(0x528f48);
-      standardHorizon.seaMat.color.set(0x0ea5e9);
+      const effectiveSkyHex = envTheme.useCustomSky ? envTheme.skyHex : warnaLangit || '#93c5fd';
+      const effectiveFogHex = envTheme.useCustomSky ? envTheme.fogHex : fogHex || effectiveSkyHex;
+      const isNight =
+        envTheme.forceNight !== null ? envTheme.forceNight : isNightSkyColor(effectiveSkyHex);
+
+      // Sinkronkan cincin panorama horizon 360° (pantai / sawah / kota) khusus daratan standar
+      horizonRing.setTheme(normalizeHorizonTheme(horizonTheme), isNight ? 'malam' : 'siang');
+
+      // Perbarui Sky Dome prosedural, kabut eksponensial, bintang malam & pendaran horizon secara real-time
+      const prevSkyMap = skyDomeMat.map;
+      skyDomeMat.map = createSkyDomeTexture(effectiveSkyHex, effectiveFogHex, isNight);
+      skyDomeMat.needsUpdate = true;
+      prevSkyMap?.dispose();
+
+      scene.background.set(effectiveFogHex);
+      scene.fog.color.set(effectiveFogHex);
+      scene.fog.density = envTheme.useCustomSky
+        ? envTheme.fogDensity
+        : isNight
+          ? 0.0165
+          : 0.014;
+
+      // Tema non-eligible (`luar-angkasa`, `bawah-air`, `gua-basement`) menjaga atmosfer & bintangnya sendiri
+      isStarFieldAllowedByEnv = supportsTimeCycle && isNight && showCelestials;
+      syncHorizonRingVisibility();
+
+      horizonGlow.visible = !isNight && showCelestials;
+      horizonGlow.material.color.setHex(0xffffff);
+      sunLight.position.set(10, 18, 12);
+
+      if (envTheme.useCustomSky && envTheme.lighting) {
+        const l = envTheme.lighting;
+        hemiLight.color.setHex(l.hemiSky);
+        hemiLight.groundColor.setHex(l.hemiGround);
+        hemiLight.intensity = l.hemiIntensity;
+        ambientLight.color.setHex(l.ambientColor);
+        ambientLight.intensity = l.ambientIntensity;
+        sunLight.color.setHex(l.sunColor);
+        sunLight.intensity = l.sunIntensity;
+        applyHouseNightLights(0, { includeYard: false });
+      } else if (isNight) {
+        hemiLight.color.set(0x64748b);
+        hemiLight.groundColor.set(0x1e293b);
+        hemiLight.intensity = 0.65;
+        ambientLight.color.set(0xffffff);
+        ambientLight.intensity = 0.38;
+        sunLight.color.set(0x93c5fd);
+        sunLight.intensity = 0.55;
+        outerGroundMat.color.set(0x22382c);
+        standardHorizon.seaMat.color.set(0x0c4a6e);
+        applyHouseNightLights(1.0, { includeYard: !isSpecialEnv });
+      } else {
+        const skyTint = new THREE.Color(effectiveSkyHex).lerp(new THREE.Color(0xffffff), 0.45);
+        hemiLight.color.copy(skyTint);
+        hemiLight.groundColor.set(0x3f6212);
+        hemiLight.intensity = 0.85;
+        ambientLight.color.set(0xffffff);
+        ambientLight.intensity = 0.45;
+        sunLight.color.set(0xfffbeb);
+        sunLight.intensity = 1.15;
+        outerGroundMat.color.set(0x528f48);
+        standardHorizon.seaMat.color.set(0x0ea5e9);
+        applyHouseNightLights(0, { includeYard: false });
+      }
+      themeEnvironments.applyTimePhase('siang');
     }
 
     // Perbarui papan fasad depan sesuai teritori (Rumah memakai emblem+nama pemilik;
@@ -3975,8 +4076,12 @@ export function createHouseScene(container) {
     mejaKerja.visible = true;
     papanTaman.visible = true;
     returnPortal.visible = false;
-    starField.visible = false;
+    isStarFieldAllowedByEnv = false;
+    syncHorizonRingVisibility();
     horizonGlow.visible = true;
+    horizonGlow.material.color.setHex(0xffffff);
+    applyHouseNightLights(0, { includeYard: false });
+    sunLight.position.set(10, 18, 12);
 
     scene.background.setHex(0xbfdbfe);
     scene.fog.color.setHex(0xbfdbfe);

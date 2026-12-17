@@ -221,6 +221,7 @@ export function setupControls({
   onSpawnStepTrail = () => {},
   onClearStepTrail = () => {},
   onUpdatePlayerPosition = () => {},
+  onFootstep = null,
 }) {
   const keys = new Set();
   let viewMode = 'walk'; // 'walk' | 'drone'
@@ -894,7 +895,10 @@ export function setupControls({
       if (viewMode === 'drone') {
         setDronePosition(nextX, nextZ);
       } else {
-        trySetWalkPosition(nextX, nextZ);
+        const moved = trySetWalkPosition(nextX, nextZ);
+        if (moved > 0.008 && onFootstep) {
+          onFootstep({ isIndoor: isCameraIndoors(), themeProfile: activeThemeProfile });
+        }
       }
       return;
     }
@@ -921,6 +925,9 @@ export function setupControls({
           setDronePosition(nextX, nextZ);
         } else {
           const moved = trySetWalkPosition(nextX, nextZ);
+          if (moved > 0.008 && onFootstep) {
+            onFootstep({ isIndoor: isCameraIndoors(), themeProfile: activeThemeProfile });
+          }
           if (moved < 0.002) {
             clearMoveTarget();
           }
