@@ -10,6 +10,7 @@ import { createIslandScene } from './engine/island-scene.js';
 import {
   DEFAULT_ISLAND_ID,
   getActiveIslandConfig,
+  getCosmosPublicBoardMeta,
   getDemoHouseBoardBySlotId,
   getDemoHouseBoardMeta,
   getNeighborIslands,
@@ -20,6 +21,7 @@ import {
   hasCustomPublicBoard,
   isValidActiveIslandId,
   normalizeActiveIslandId,
+  resolveCosmosBoardLinks,
   resolveDemoHouseBoardLinks,
   resolveLandmarkCollectionLinks,
   resolvePublicBoardLinks,
@@ -32,6 +34,11 @@ import {
   isValidFacilityId,
   resolveFacilityIdByTerritory,
 } from './engine/facility-scenes.js';
+import {
+  createCosmosScene,
+  getCosmosConfig,
+  isValidCosmosId,
+} from './engine/cosmos-scenes.js';
 import {
   createInteriorsScene,
   getCinemaVariantConfig,
@@ -204,10 +211,11 @@ let featuredConfig = getCachedFeaturedConfig();
 let treasureProgress = loadTreasureProgress();
 let currentHuntPlan = resolveCycleHuntPlan({ publicHouses: [], featuredConfig });
 let hasPreloadedPublicCache = false;
-let activeStage = 'building'; // 'building' | 'island' | 'spot' | 'interior' | 'facility'
-let activeIslandId = DEFAULT_ISLAND_ID; // 'bali' | 'jawa' | 'kalimantan' | 'sulawesi'
+let activeStage = 'building'; // 'building' | 'island' | 'spot' | 'interior' | 'facility' | 'cosmos'
+let activeIslandId = DEFAULT_ISLAND_ID; // 'bali' | 'jawa' | 'kalimantan' | 'sulawesi' | 'nusa-tenggara'
 let activeSpotId = ''; // '' | 'spot-dermaga' | 'spot-kapal-selam' | 'spot-airship'
 let activeFacilityId = ''; // '' | 'bali-sekolah' | 'bali-pasar' | 'bali-balai-latihan' | 'sulawesi-bengkel'
+let activeCosmosId = ''; // '' | 'ntt-roket' | 'ntt-planet-alien' | 'ntt-dataran-terbang' | 'ntt-pangkalan-orbit'
 let activeInteriorContext = null; // Konteks aktif saat berada di stage 'interior'
 let activeTerritoryId = 'rumah'; // 'rumah' | 'sekolah' | 'taman' | 'bengkel'
 let currentFloorLevel = 1; // 1 | 2
@@ -304,14 +312,27 @@ function syncAudioButtonUI(status = ambientAudio.getStatus()) {
   }
 }
 
-function syncAmbientAudioContext({ isIndoor = false } = {}) {
+function getActiveStageViewMode() {
+  if (activeStage === 'interior') return interiorControls?.getViewMode?.() || 'walk';
+  if (activeStage === 'facility') return facilityControls?.getViewMode?.() || 'walk';
+  if (activeStage === 'cosmos') return cosmosControls?.getViewMode?.() || 'walk';
+  if (activeStage === 'spot') return spotControls?.getViewMode?.() || 'walk';
+  if (activeStage === 'building') return controls?.getViewMode?.() || 'walk';
+  return 'walk';
+}
+
+function syncAmbientAudioContext({ isIndoor = false, isTopView } = {}) {
+  const effectiveTopView =
+    typeof isTopView === 'boolean' ? isTopView : getActiveStageViewMode() === 'drone';
   ambientAudio.setContext({
     stage: activeStage,
     themeId: getActiveThemeId(),
     spotId: activeStage === 'spot' ? activeSpotId : '',
     facilityId: activeStage === 'facility' ? activeFacilityId : '',
+    cosmosId: activeStage === 'cosmos' ? activeCosmosId : '',
     timePhase: resolvedTimePhase,
     isIndoor: Boolean(isIndoor),
+    isTopView: effectiveTopView,
   });
 }
 
@@ -349,6 +370,7 @@ const isIslandStageActive = () => activeStage === 'island';
 const isSpotInputBlocked = () => isModalOpen() || activeStage !== 'spot';
 const isInteriorInputBlocked = () => isModalOpen() || activeStage !== 'interior';
 const isFacilityInputBlocked = () => isModalOpen() || activeStage !== 'facility';
+const isCosmosInputBlocked = () => isModalOpen() || activeStage !== 'cosmos';
 
 const isCurrentUserOwner = () =>
   Boolean(
@@ -472,7 +494,9 @@ function buildFacilityBoardAdapter(boardKey, labelName, landmark = null, { entit
         ? resolveDemoHouseBoardLinks(boardKey)
         : getSpotPublicBoardMeta(boardKey)
           ? resolveSpotBoardLinks(boardKey)
-          : resolveLandmarkCollectionLinks(landmark, { boardKey }),
+          : getCosmosPublicBoardMeta(boardKey)
+            ? resolveCosmosBoardLinks(boardKey)
+            : resolveLandmarkCollectionLinks(landmark, { boardKey }),
     async onSaveLinks(key, nextLinks) {
       await updatePublicBoardLinks(key, nextLinks, currentUser);
       const demoMeta = getDemoHouseBoardMeta(key);
@@ -626,6 +650,67 @@ function openIslandCollectionBoardModal(landmark, islandCfg, { initialTab = 'hou
   });
 }
 
+function openCosmosBoardModal(cosmosBoard, { initialTab = 'house' } = {}) {
+  if (!cosmosBoard) return;
+  const resolvedLinks = resolveCosmosBoardLinks(cosmosBoard.cosmosId);
+  const footprintBoardId =
+    cosmosBoard.footprintBoardId || buildFootprintBoardId({ facilityKey: cosmosBoard.boardKey });
+  const virtualCosmosHouse = {
+    id: cosmosBoard.cosmosId,
+    slug: cosmosBoard.cosmosId,
+    nama: cosmosBoard.shortName || cosmosBoard.name,
+    name: cosmosBoard.shortName || cosmosBoard.name,
+    isDemo: true,
+    isPublic: true,
+    ownerName: 'Kepulauan Nusa Tenggara',
+    slots: { [cosmosBoard.cosmosId]: resolvedLinks },
+  };
+
+  openModalRak({
+    slotId: cosmosBoard.cosmosId,
+    house: virtualCosmosHouse,
+    isOwner: false,
+    isSpotBoard: false,
+    isCollectionBoard: true,
+    initialTab,
+    footerNoteOverride: isCurrentUserAdmin()
+      ? `Dunia Kosmos NTT (${cosmosBoard.boardKey}) • Mode Admin Aktif (Edit di Tempat)`
+      : 'Dunia Kosmos Publik Nusantara • Gunakan tab Tautan, Pin Saya & Jejak Publik',
+    featuredConfig,
+    footprintBoardId,
+    loadFootprints: footprintBoardId
+      ? ({ forceRefresh = false } = {}) => loadPublicFootprintsOnce(footprintBoardId, { forceRefresh })
+      : null,
+    onAddFootprint: footprintBoardId
+      ? (boardId, message) => addPublicFootprint(currentUser, boardId, message)
+      : null,
+    onDeleteFootprint: footprintBoardId
+      ? (boardId, entryId) => deletePublicFootprintEntry(currentUser, boardId, entryId)
+      : null,
+    facilityBoard: buildFacilityBoardAdapter(cosmosBoard.boardKey, cosmosBoard.name, null, {
+      entityLabel: 'Dunia Kosmos NTT',
+    }),
+    onVisitFeaturedHouse(slug) {
+      navigateToHouseSlug(slug, { pushReturnHistory: true });
+    },
+    slotMetaOverride: {
+      name: `${cosmosBoard.emoji} ${cosmosBoard.name}`,
+      location: cosmosBoard.location,
+      accentClass: cosmosBoard.accentClass,
+      description: cosmosBoard.description,
+    },
+    currentUser,
+    initialPersonalPins: getCachedUserPins(currentUser?.uid),
+    loadPersonalPins: () => loadUserPinsOnce(currentUser),
+    async onAddPersonalPin(pinPayload) {
+      return addUserPersonalPin(currentUser, pinPayload);
+    },
+    async onDeletePersonalPin(pinId) {
+      return deleteUserPersonalPin(currentUser, pinId);
+    },
+  });
+}
+
 function openPublicFacilityBoardByKey(boardKey, { initialTab = 'house' } = {}) {
   const demoMeta = getDemoHouseBoardMeta(boardKey);
   if (demoMeta) {
@@ -635,6 +720,11 @@ function openPublicFacilityBoardByKey(boardKey, { initialTab = 'house' } = {}) {
   const spotMeta = getSpotPublicBoardMeta(boardKey);
   if (spotMeta) {
     openSpotPinBoardModal(spotMeta.spotId, { initialTab });
+    return;
+  }
+  const cosmosMeta = getCosmosPublicBoardMeta(boardKey);
+  if (cosmosMeta) {
+    openCosmosBoardModal(cosmosMeta, { initialTab });
     return;
   }
   const meta = getPublicFacilityBoardMeta(boardKey);
@@ -649,6 +739,10 @@ function handleSelectTransitPortal(data) {
   const target = String(data?.transitTarget || 'nusantara').trim().toLowerCase();
   if (target === 'nusantara') {
     openNusantaraModal();
+    return;
+  }
+  if (isValidCosmosId(target)) {
+    navigateToCosmos(target, { pushReturnHistory: true });
     return;
   }
   if (isValidSpotId(target)) {
@@ -682,6 +776,11 @@ function handleSelectIslandLandmark(landmark, islandCfg, { fromModal = false } =
   const resolvedIsland = islandCfg || getActiveIslandConfig(activeIslandId);
   const { action } = landmark;
 
+  if (action.type === 'cosmos' && isValidCosmosId(action.cosmosId)) {
+    navigateToCosmos(action.cosmosId, { pushReturnHistory: true });
+    return;
+  }
+
   if (action.type === 'facility' && isValidFacilityId(action.facilityId)) {
     navigateToFacility(action.facilityId, { pushReturnHistory: true });
     return;
@@ -695,7 +794,7 @@ function handleSelectIslandLandmark(landmark, islandCfg, { fromModal = false } =
       return;
     }
     if (targetTerritoryId === 'rumah') {
-      if (activeStage === 'spot' || activeStage === 'facility') {
+      if (activeStage === 'spot' || activeStage === 'facility' || activeStage === 'cosmos') {
         if (
           !currentHouse.isDemo &&
           currentHouse.slug &&
@@ -771,6 +870,7 @@ function openNusantaraModal() {
     activeThemeId: getActiveThemeId(),
     activeSpotId: activeStage === 'spot' ? activeSpotId : '',
     activeFacilityId: activeStage === 'facility' ? activeFacilityId : '',
+    activeCosmosId: activeStage === 'cosmos' ? activeCosmosId : '',
     onEnterIsland(islandId) {
       navigateToIsland(islandId, { pushReturnHistory: activeStage !== 'island' });
     },
@@ -805,6 +905,9 @@ const interiors = createInteriorsScene();
 // 2d. Inisialisasi Scene Terisolasi untuk 4 Fasilitas Publik Skala Penuh (0 Biaya DB, berbagi renderer)
 const facilities = createFacilitiesScene();
 
+// 2e. Inisialisasi Scene Terisolasi untuk 4 Dunia Kosmos & Dataran Terbang NTT (0 Biaya DB, berbagi renderer)
+const cosmos = createCosmosScene();
+
 /**
  * Memastikan daftar rumah publik di cache sesi terisi maksimal 1x per sesi agar
  * penentuan target Tahap 2 & Tahap 3 tetap konsisten (0 read tambahan bila sudah ter-cache).
@@ -829,11 +932,13 @@ function syncTreasureHUDAndProps() {
   setBuildingTreasureDisplay({ mode: 'none' });
   spots.setTreasureDisplay({ mode: 'none' });
   facilities.setTreasureDisplay({ mode: 'none' });
+  cosmos.setTreasureDisplay({ mode: 'none' });
 
   if (
     activeStage === 'island' ||
     activeStage === 'interior' ||
     activeStage === 'facility' ||
+    activeStage === 'cosmos' ||
     !currentHuntPlan
   ) {
     return;
@@ -1073,31 +1178,38 @@ function syncStageUI() {
   const isSpot = activeStage === 'spot';
   const isInterior = activeStage === 'interior';
   const isFacility = activeStage === 'facility';
+  const isCosmos = activeStage === 'cosmos';
   const territory = getTerritoryConfig(activeTerritoryId);
   const spotCfg = activeSpotId ? getSpotConfig(activeSpotId) : null;
   const facCfg = activeFacilityId ? getFacilityConfig(activeFacilityId) : null;
+  const cosmosCfg = activeCosmosId ? getCosmosConfig(activeCosmosId) : null;
   const islandCfg = getActiveIslandConfig(activeIslandId);
-  const shortIslandName = `Pulau ${islandCfg.shortName}`;
+  const shortIslandName =
+    islandCfg.id === 'nusa-tenggara' ? 'Kep. NTT' : `Pulau ${islandCfg.shortName}`;
 
   if (toggleIslandButton) {
     toggleIslandButton.setAttribute('aria-pressed', String(isIsland));
     toggleIslandButton.title = isIsland
-      ? 'Kembali masuk ke bangunan / fasilitas / spot aktif'
+      ? 'Kembali masuk ke bangunan / fasilitas / dunia kosmos / spot aktif'
       : `Buka Peta 3D ${islandCfg.name}`;
     if (isIsland) {
       if (toggleIslandIcon) {
         toggleIslandIcon.textContent = spotCfg
           ? spotCfg.emoji
-          : facCfg
-            ? facCfg.emoji
-            : territory.emoji;
+          : cosmosCfg
+            ? cosmosCfg.emoji
+            : facCfg
+              ? facCfg.emoji
+              : territory.emoji;
       }
       if (toggleIslandLabel) {
         toggleIslandLabel.textContent = spotCfg
           ? `Ke ${spotCfg.shortName}`
-          : facCfg
-            ? `Ke ${facCfg.shortName}`
-            : `Masuk ${territory.name.split(' ')[0]}`;
+          : cosmosCfg
+            ? `Ke ${cosmosCfg.shortName}`
+            : facCfg
+              ? `Ke ${facCfg.shortName}`
+              : `Masuk ${territory.name.split(' ')[0]}`;
       }
       toggleIslandButton.classList.remove(
         'hud-glass',
@@ -1115,7 +1227,7 @@ function syncStageUI() {
         'hover:text-slate-950'
       );
     } else {
-      if (toggleIslandIcon) toggleIslandIcon.textContent = '🏝️';
+      if (toggleIslandIcon) toggleIslandIcon.textContent = islandCfg.id === 'nusa-tenggara' ? '🌌' : '🏝️';
       if (toggleIslandLabel) toggleIslandLabel.textContent = shortIslandName;
       toggleIslandButton.classList.remove(
         'border-teal-300',
@@ -1165,16 +1277,20 @@ function syncStageUI() {
       ? 'Kembalikan kamera ke posisi awal ruangan interior'
       : isSpot
         ? 'Kembalikan sudut pandang awal Spot Persinggahan'
-        : isFacility
-          ? 'Kembalikan kamera ke depan gerbang fasilitas'
-          : 'Kembalikan kamera ke depan gerbang';
+        : isCosmos
+          ? 'Kembalikan kamera ke gerbang depan dunia kosmos'
+          : isFacility
+            ? 'Kembalikan kamera ke depan gerbang fasilitas'
+            : 'Kembalikan kamera ke depan gerbang';
   }
   if (resetPosLabelEl) {
     resetPosLabelEl.textContent = isInterior
       ? 'Reset Posisi Ruangan'
       : isSpot
         ? 'Reset Sudut Spot'
-        : 'Reset Posisi ke Gerbang';
+        : isCosmos
+          ? 'Reset Posisi Kosmos'
+          : 'Reset Posisi ke Gerbang';
   }
 
   if (controlsHintEl) {
@@ -1192,17 +1308,27 @@ function syncStageUI() {
           : facCfg?.id === 'bali-balai-latihan'
             ? '<p><strong class="text-white">Balai Latihan & Meditasi (Pendopo 360°):</strong> WASD / Panah • Drag menoleh • Zoom −/+ (Wide FOV 84°) • Mode Atas</p><p><strong class="text-white">Objek Interaktif:</strong> Klik <strong>Meja Panduan Latihan</strong> (CCL & 3 Tab) • <strong>Sudut Catatan Pribadi</strong> • <strong>Gerbang Keluar</strong></p>'
             : '<p><strong class="text-white">Bengkel & Garasi (Halaman 360°):</strong> WASD / Panah • Drag menoleh • Zoom −/+ (Wide FOV 84°) • Mode Atas</p><p><strong class="text-white">Objek Interaktif:</strong> Klik <strong>Meja Kerja & Referensi</strong> (3 Tab & CCL) • <strong>Lemari Perkakas Pin</strong> • <strong>Gerbang Keluar</strong></p>';
+    const cosmosHintText =
+      cosmosCfg?.id === 'ntt-roket'
+        ? '<p><strong class="text-white">Wahana Roket &amp; Antariksa (360° + Jalur Inspeksi):</strong> WASD / Panah • Drag menoleh • Tap lantai • Zoom −/+ (Wide FOV 84°) • Mode Atas</p><p><strong class="text-white">Objek &amp; Portal:</strong> Klik <strong>Papan Misi</strong> (3 Tab) • <strong>Loker Log Astronot</strong> • <strong>Papan Jejak Kru</strong> • Portal Transit di luar pagar</p>'
+        : cosmosCfg?.id === 'ntt-planet-alien'
+          ? '<p><strong class="text-white">Planet Alien (360° + Jalur Eksplorasi):</strong> WASD / Panah • Drag menoleh • Tap lantai • Zoom −/+ (Wide FOV 84°) • Mode Atas</p><p><strong class="text-white">Objek &amp; Portal:</strong> Klik <strong>Monolit Riset Alien</strong> (3 Tab) • <strong>Kapsul Pin Ekspedisi</strong> • <strong>Papan Jejak</strong> • Portal Transit luar pagar</p>'
+          : cosmosCfg?.id === 'ntt-dataran-terbang'
+            ? '<p><strong class="text-white">Dataran Terbang Melayang (360° + Jembatan Energi):</strong> WASD / Panah • Drag menoleh • Tap lantai • Zoom −/+ (Wide FOV 84°) • Mode Atas</p><p><strong class="text-white">Objek &amp; Portal:</strong> Klik <strong>Altar Puncak</strong> (3 Tab) • <strong>Pilar Pin Pribadi</strong> • <strong>Papan Jejak Langit</strong> • Jembatan Cincin Energi 360°</p>'
+            : '<p><strong class="text-white">Pangkalan Orbit Nusantara (360° + Jalur EVA):</strong> WASD / Panah • Drag menoleh • Tap lantai • Zoom −/+ (Wide FOV 84°) • Mode Atas</p><p><strong class="text-white">Objek &amp; Portal:</strong> Klik <strong>Konsol Komando Orbit</strong> (3 Tab) • <strong>Loker Data Orbit</strong> • <strong>Papan Jejak Orbit</strong> • Portal EVA luar pagar</p>';
     controlsHintEl.innerHTML = isIsland
       ? `<p><strong class="text-white">${islandCfg.name} (${islandCfg.regionTag}):</strong> Drag untuk putar • Scroll / Cubit 2 jari / +/- untuk zoom</p><p><strong class="text-white">4 Konsep Pulau:</strong> Klik landmark (${landmarkNames}) • Gunakan <strong>🗺️ Peta Nusantara</strong> untuk pindah pulau</p>`
       : isInterior
         ? isRoomInterior
           ? `<p><strong class="text-white">${activeInteriorTpl?.name || 'Interior Kamar 3D'}:</strong> WASD / Panah • Drag menoleh • Zoom −/+ (Wide FOV 84°) • Mode Atas</p><p><strong class="text-white">Interaksi:</strong> Klik <strong>${activeInteriorTpl?.primaryHint || 'Meja Belajar'}</strong> (Tautan) • <strong>${activeInteriorTpl?.pinHint || 'Lemari Memori'}</strong> (Pin Saya) • <strong>${activeInteriorTpl?.exitHint || 'Pintu Keluar'}</strong></p>`
           : '<p><strong class="text-white">Interior Modular 3D (0 DB):</strong> WASD / Panah • Drag menoleh • Zoom −/+ (Wide FOV 84°) • Mode Atas</p><p><strong class="text-white">Interaksi:</strong> Klik <strong>Layar / Konsol Utama</strong> (Koleksi CCL) • <strong>Papan Pin Samping</strong> • <strong>Pintu Keluar</strong></p>'
-        : isFacility
-          ? facilityHintText
-          : isSpot
-            ? '<p><strong class="text-white">Spot Persinggahan 3D (0 DB):</strong> WASD / Panah • Drag menoleh • Tap lantai dek • Mode Atas</p><p><strong class="text-white">Objek Interaktif:</strong> Klik lanskap 3D untuk jelajahi tema terkait • Klik Papan Info untuk <strong>📌 Pin Pribadi</strong></p>'
-            : '<p><strong class="text-white">PC:</strong> WASD / Panah • Drag menoleh • Scroll / +/- untuk zoom</p><p><strong class="text-white">HP / PC:</strong> Tap lantai (jejak panah) • Cubit 2 jari zoom • Masuk rumah klik rak</p>';
+        : isCosmos
+          ? cosmosHintText
+          : isFacility
+            ? facilityHintText
+            : isSpot
+              ? '<p><strong class="text-white">Spot Persinggahan 3D (0 DB):</strong> WASD / Panah • Drag menoleh • Tap lantai dek • Mode Atas</p><p><strong class="text-white">Objek Interaktif:</strong> Klik lanskap 3D untuk jelajahi tema terkait • Klik Papan Info untuk <strong>📌 Pin Pribadi</strong></p>'
+              : '<p><strong class="text-white">PC:</strong> WASD / Panah • Drag menoleh • Scroll / +/- untuk zoom</p><p><strong class="text-white">HP / PC:</strong> Tap lantai (jejak panah) • Cubit 2 jari zoom • Masuk rumah klik rak</p>';
   }
 }
 
@@ -1231,6 +1357,7 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
   if (activeStage === 'interior' && activeInteriorContext) {
     spots.hideAll();
     facilities.hideAll();
+    cosmos.hideAll();
     resetThemeForIsland();
 
     if (isRoomInteriorTemplate(activeInteriorContext.templateId)) {
@@ -1361,8 +1488,49 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
     }
   }
 
-  // Pastikan seluruh grup Interior 3D tersembunyi saat berada di Rumah, Pulau, Fasilitas, atau Spot
+  // Pastikan seluruh grup Interior 3D tersembunyi saat berada di Rumah, Pulau, Fasilitas, Kosmos, atau Spot
   interiors.hideAll();
+
+  if (activeStage === 'cosmos') {
+    const cosmosCfg = cosmos.setActiveCosmos(activeCosmosId);
+    activeCosmosId = cosmosCfg.id;
+    activeIslandId = normalizeActiveIslandId(cosmosCfg.islandId);
+    spots.hideAll();
+    facilities.hideAll();
+    resetThemeForIsland();
+    cosmos.setTopViewMode(cosmosControls.getViewMode() === 'drone');
+
+    if (houseEmblemEl) {
+      houseEmblemEl.textContent = cosmosCfg.emoji;
+    }
+    houseTitleEl.textContent = cosmosCfg.name;
+    houseSubtitleEl.textContent = cosmosCfg.subtitle;
+    houseStatusDotEl.className = 'h-2 w-2 shrink-0 rounded-full bg-fuchsia-400';
+
+    if (floorDownButton) {
+      floorDownButton.classList.add('hidden');
+      floorDownButton.classList.remove('flex');
+    }
+    syncViewModeUI(cosmosControls.getViewMode());
+
+    if (returnThemeButton) {
+      returnThemeButton.classList.remove('hidden');
+      returnThemeButton.classList.add('flex');
+      if (returnThemeLabel) {
+        returnThemeLabel.textContent = 'Ke Kep. NTT';
+      }
+    }
+
+    document.title = `${cosmosCfg.emoji} ${cosmosCfg.name} — Rumah Memori 3D`;
+    syncStageUI();
+    syncTreasureState();
+    syncAmbientAudioContext({ isIndoor: false });
+    wakeRenderer({ forceRender: true });
+    return;
+  }
+
+  // Pastikan seluruh grup Dunia Kosmos NTT tersembunyi saat berada di stage lain
+  cosmos.hideAll();
 
   if (activeStage === 'facility') {
     const facCfg = facilities.setActiveFacility(activeFacilityId, {
@@ -1574,6 +1742,9 @@ function setActiveStage(nextStage) {
   if (nextStage !== 'facility') {
     facilities.hideAll();
   }
+  if (nextStage !== 'cosmos') {
+    cosmos.hideAll();
+  }
   activeStage = nextStage;
   setHoverHintText(null);
   buildingRaycaster.clearHover();
@@ -1581,6 +1752,7 @@ function setActiveStage(nextStage) {
   spotRaycaster.clearHover();
   interiorRaycaster.clearHover();
   facilityRaycaster.clearHover();
+  cosmosRaycaster.clearHover();
   syncHouseVisualsAndHUD();
 }
 
@@ -1591,16 +1763,20 @@ function enterTerritory(territoryId) {
     return;
   }
   const territory = getTerritoryConfig(territoryId);
-  const wasInSpecialUrl = Boolean(getSpotFromUrl() || getPulauFromUrl() || getFacilityFromUrl());
+  const wasInSpecialUrl = Boolean(
+    getSpotFromUrl() || getPulauFromUrl() || getFacilityFromUrl() || getCosmosFromUrl()
+  );
   if (territory.requiredTheme === DEFAULT_THEME_ID && demoThemeOverride && demoThemeOverride !== DEFAULT_THEME_ID) {
     demoThemeOverride = '';
   }
   activeTerritoryId = territory.id;
   activeSpotId = '';
   activeFacilityId = '';
+  activeCosmosId = '';
   activeInteriorContext = null;
   interiors.hideAll();
   facilities.hideAll();
+  cosmos.hideAll();
   activeStage = 'building';
   if (wasInSpecialUrl) {
     const nextUrl = buildRouteUrl({
@@ -1614,6 +1790,7 @@ function enterTerritory(territoryId) {
         spot: '',
         pulau: '',
         fasilitas: '',
+        kosmos: '',
       },
       '',
       nextUrl
@@ -1624,6 +1801,7 @@ function enterTerritory(territoryId) {
   spotRaycaster.clearHover();
   interiorRaycaster.clearHover();
   facilityRaycaster.clearHover();
+  cosmosRaycaster.clearHover();
   // Sinkronkan profil navigasi & kolisi tema SEBELUM resetPosition agar batas dek 360° presisi
   controls.setThemeProfile(getActiveThemeId());
   controls.resetPosition();
@@ -1661,6 +1839,12 @@ function getFacilityFromUrl() {
   return resolveFacilityIdByTerritory(legacyTerritory);
 }
 
+function getCosmosFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  const raw = String(params.get('kosmos') || '').trim().toLowerCase();
+  return isValidCosmosId(raw) ? raw : '';
+}
+
 function getPulauFromUrl() {
   const params = new URLSearchParams(window.location.search);
   const raw = String(params.get('pulau') || '').trim().toLowerCase();
@@ -1669,7 +1853,10 @@ function getPulauFromUrl() {
 
 function getCurrentRouteSnapshot() {
   const isSpecialStage =
-    activeStage === 'spot' || activeStage === 'island' || activeStage === 'facility';
+    activeStage === 'spot' ||
+    activeStage === 'island' ||
+    activeStage === 'facility' ||
+    activeStage === 'cosmos';
   return {
     stage: activeStage,
     slug: isSpecialStage ? '' : getSlugFromUrl(),
@@ -1677,6 +1864,7 @@ function getCurrentRouteSnapshot() {
     spot: activeStage === 'spot' ? activeSpotId : '',
     pulau: activeStage === 'island' ? activeIslandId : '',
     fasilitas: activeStage === 'facility' ? activeFacilityId : '',
+    kosmos: activeStage === 'cosmos' ? activeCosmosId : '',
   };
 }
 
@@ -1689,7 +1877,8 @@ function pushReturnSnapshot(snapshot) {
     top.demoTema === snapshot.demoTema &&
     top.spot === snapshot.spot &&
     top.pulau === snapshot.pulau &&
-    top.fasilitas === snapshot.fasilitas
+    top.fasilitas === snapshot.fasilitas &&
+    top.kosmos === snapshot.kosmos
   ) {
     return;
   }
@@ -1702,8 +1891,13 @@ function buildRouteUrl({
   spot = '',
   pulau = '',
   fasilitas = '',
+  kosmos = '',
 } = {}) {
   const params = new URLSearchParams();
+  if (kosmos && isValidCosmosId(kosmos)) {
+    params.set('kosmos', String(kosmos).trim().toLowerCase());
+    return `${window.location.pathname}?${params.toString()}`;
+  }
   if (fasilitas && isValidFacilityId(fasilitas)) {
     params.set('fasilitas', String(fasilitas).trim().toLowerCase());
     return `${window.location.pathname}?${params.toString()}`;
@@ -1736,17 +1930,23 @@ function navigateToIsland(islandId = activeIslandId, { pushReturnHistory = false
   const nextUrl = buildRouteUrl({ pulau: nextIslandId });
   if (window.location.pathname + window.location.search !== nextUrl) {
     window.history.pushState(
-      { stage: 'island', pulau: nextIslandId, slug: '', demoTema: '', spot: '', fasilitas: '' },
+      { stage: 'island', pulau: nextIslandId, slug: '', demoTema: '', spot: '', fasilitas: '', kosmos: '' },
       '',
       nextUrl
     );
   }
 
-  // Pertahankan referensi fasilitas terakhir hanya jika masih berada di pulau yang sama (untuk tombol cepat "Ke ...")
+  // Pertahankan referensi fasilitas/kosmos terakhir hanya jika masih berada di pulau yang sama (untuk tombol cepat "Ke ...")
   if (activeFacilityId) {
     const prevFac = getFacilityConfig(activeFacilityId);
     if (!prevFac || prevFac.islandId !== nextIslandId) {
       activeFacilityId = '';
+    }
+  }
+  if (activeCosmosId) {
+    const prevCos = getCosmosConfig(activeCosmosId);
+    if (!prevCos || prevCos.islandId !== nextIslandId) {
+      activeCosmosId = '';
     }
   }
   activeIslandId = nextIslandId;
@@ -1754,6 +1954,7 @@ function navigateToIsland(islandId = activeIslandId, { pushReturnHistory = false
   activeInteriorContext = null;
   interiors.hideAll();
   facilities.hideAll();
+  cosmos.hideAll();
   activeStage = 'island';
   setHoverHintText(null);
   buildingRaycaster.clearHover();
@@ -1761,6 +1962,7 @@ function navigateToIsland(islandId = activeIslandId, { pushReturnHistory = false
   spotRaycaster.clearHover();
   interiorRaycaster.clearHover();
   facilityRaycaster.clearHover();
+  cosmosRaycaster.clearHover();
 
   island.setActiveIsland(nextIslandId);
   island.resetOrbit();
@@ -1793,6 +1995,30 @@ async function loadHouseFromUrl() {
   interiors.hideAll();
   interiorRaycaster.clearHover();
   facilityRaycaster.clearHover();
+  cosmosRaycaster.clearHover();
+
+  const cosmosId = getCosmosFromUrl();
+  if (cosmosId) {
+    const cosmosCfg = getCosmosConfig(cosmosId);
+    if (cosmosCfg) {
+      activeCosmosId = cosmosCfg.id;
+      activeIslandId = normalizeActiveIslandId(cosmosCfg.islandId);
+      activeFacilityId = '';
+      activeSpotId = '';
+      activeStage = 'cosmos';
+      demoThemeOverride = '';
+      setHoverHintText(null);
+      buildingRaycaster.clearHover();
+      island.clearHover();
+      spotRaycaster.clearHover();
+      cosmos.setActiveCosmos(cosmosCfg.id);
+      cosmosControls.setZoneConfig(cosmosCfg.camera);
+      cosmosControls.resetPosition();
+      syncHouseVisualsAndHUD();
+      authBar.refreshUI();
+      return;
+    }
+  }
 
   const facilityId = getFacilityFromUrl();
   if (facilityId) {
@@ -1800,6 +2026,7 @@ async function loadHouseFromUrl() {
     if (facCfg) {
       activeFacilityId = facCfg.id;
       activeIslandId = normalizeActiveIslandId(facCfg.islandId);
+      activeCosmosId = '';
       activeSpotId = '';
       activeStage = 'facility';
       demoThemeOverride = '';
@@ -1822,6 +2049,7 @@ async function loadHouseFromUrl() {
     if (spotCfg) {
       activeSpotId = spotCfg.id;
       activeFacilityId = '';
+      activeCosmosId = '';
       activeStage = 'spot';
       demoThemeOverride = '';
       setHoverHintText(null);
@@ -1842,6 +2070,7 @@ async function loadHouseFromUrl() {
     activeIslandId = normalizeActiveIslandId(pulauId);
     activeSpotId = '';
     activeFacilityId = '';
+    activeCosmosId = '';
     activeStage = 'island';
     setHoverHintText(null);
     buildingRaycaster.clearHover();
@@ -1856,11 +2085,13 @@ async function loadHouseFromUrl() {
 
   activeSpotId = '';
   activeFacilityId = '';
+  activeCosmosId = '';
   if (
     activeStage === 'spot' ||
     activeStage === 'island' ||
     activeStage === 'interior' ||
-    activeStage === 'facility'
+    activeStage === 'facility' ||
+    activeStage === 'cosmos'
   ) {
     activeStage = 'building';
   }
@@ -1922,6 +2153,53 @@ async function loadHouseFromUrl() {
   }
 }
 
+function navigateToCosmos(cosmosId, { pushReturnHistory = true, toastMessage = '' } = {}) {
+  const cosmosCfg = getCosmosConfig(cosmosId);
+  if (!cosmosCfg) return;
+
+  if (activeStage === 'cosmos' && activeCosmosId === cosmosCfg.id) {
+    cosmosControls.resetPosition();
+    showToast(`${cosmosCfg.emoji} Anda sudah berada di ${cosmosCfg.name}.`, 'info');
+    return;
+  }
+
+  if (pushReturnHistory && activeStage !== 'cosmos') {
+    pushReturnSnapshot(getCurrentRouteSnapshot());
+  }
+
+  const nextUrl = buildRouteUrl({ kosmos: cosmosCfg.id });
+  if (window.location.pathname + window.location.search !== nextUrl) {
+    window.history.pushState(
+      { stage: 'cosmos', kosmos: cosmosCfg.id, slug: '', demoTema: '', spot: '', pulau: '', fasilitas: '' },
+      '',
+      nextUrl
+    );
+  }
+
+  activeCosmosId = cosmosCfg.id;
+  activeIslandId = normalizeActiveIslandId(cosmosCfg.islandId);
+  activeFacilityId = '';
+  activeSpotId = '';
+  activeInteriorContext = null;
+  interiors.hideAll();
+  spots.hideAll();
+  facilities.hideAll();
+  activeStage = 'cosmos';
+  setHoverHintText(null);
+  buildingRaycaster.clearHover();
+  island.clearHover();
+  spotRaycaster.clearHover();
+  interiorRaycaster.clearHover();
+  facilityRaycaster.clearHover();
+  cosmosRaycaster.clearHover();
+
+  cosmos.setActiveCosmos(cosmosCfg.id);
+  cosmosControls.setZoneConfig(cosmosCfg.camera);
+  cosmosControls.resetPosition();
+  syncHouseVisualsAndHUD();
+  showToast(toastMessage || `Memasuki ${cosmosCfg.emoji} ${cosmosCfg.name} (0 Biaya DB)`, 'info');
+}
+
 function navigateToFacility(
   facilityId,
   { pushReturnHistory = true, useCorridorPose = false, toastMessage = '' } = {}
@@ -1950,10 +2228,12 @@ function navigateToFacility(
 
   activeFacilityId = facCfg.id;
   activeIslandId = normalizeActiveIslandId(facCfg.islandId);
+  activeCosmosId = '';
   activeSpotId = '';
   activeInteriorContext = null;
   interiors.hideAll();
   spots.hideAll();
+  cosmos.hideAll();
   activeStage = 'facility';
   setHoverHintText(null);
   buildingRaycaster.clearHover();
@@ -1961,6 +2241,7 @@ function navigateToFacility(
   spotRaycaster.clearHover();
   interiorRaycaster.clearHover();
   facilityRaycaster.clearHover();
+  cosmosRaycaster.clearHover();
 
   facilities.setActiveFacility(facCfg.id, { isLoggedIn: Boolean(currentUser) });
   facilityControls.setZoneConfig(facCfg.camera);
@@ -2038,12 +2319,14 @@ function navigateToSpot(spotId, { pushReturnHistory = true } = {}) {
   }
 
   const nextUrl = buildRouteUrl({ spot: spotCfg.id });
-  window.history.pushState({ spot: spotCfg.id, slug: '', demoTema: '', fasilitas: '' }, '', nextUrl);
+  window.history.pushState({ spot: spotCfg.id, slug: '', demoTema: '', fasilitas: '', kosmos: '' }, '', nextUrl);
   activeSpotId = spotCfg.id;
   activeFacilityId = '';
+  activeCosmosId = '';
   activeInteriorContext = null;
   interiors.hideAll();
   facilities.hideAll();
+  cosmos.hideAll();
   activeStage = 'spot';
   setHoverHintText(null);
   buildingRaycaster.clearHover();
@@ -2051,6 +2334,7 @@ function navigateToSpot(spotId, { pushReturnHistory = true } = {}) {
   spotRaycaster.clearHover();
   interiorRaycaster.clearHover();
   facilityRaycaster.clearHover();
+  cosmosRaycaster.clearHover();
 
   spots.setActiveSpot(spotCfg.id);
   spotControls.setZoneConfig(spotCfg.camera);
@@ -2065,18 +2349,21 @@ function navigateToHouseSlug(slug, { pushReturnHistory = false } = {}) {
     pushReturnSnapshot(getCurrentRouteSnapshot());
   }
   const nextUrl = buildRouteUrl({ slug: cleanSlug, demoTema: '' });
-  window.history.pushState({ slug: cleanSlug, demoTema: '', spot: '', fasilitas: '' }, '', nextUrl);
+  window.history.pushState({ slug: cleanSlug, demoTema: '', spot: '', fasilitas: '', kosmos: '' }, '', nextUrl);
   activeSpotId = '';
   activeFacilityId = '';
+  activeCosmosId = '';
   activeInteriorContext = null;
   interiors.hideAll();
   facilities.hideAll();
+  cosmos.hideAll();
   activeTerritoryId = 'rumah';
   activeStage = 'building';
   setHoverHintText(null);
   spotRaycaster.clearHover();
   interiorRaycaster.clearHover();
   facilityRaycaster.clearHover();
+  cosmosRaycaster.clearHover();
   controls.resetPosition();
   loadHouseFromUrl();
 }
@@ -2090,18 +2377,21 @@ function navigateToDemoTheme(themeId, { pushReturnHistory = true } = {}) {
     slug: '',
     demoTema: cleanTheme === DEFAULT_THEME_ID ? '' : cleanTheme,
   });
-  window.history.pushState({ slug: '', demoTema: cleanTheme, spot: '', fasilitas: '' }, '', nextUrl);
+  window.history.pushState({ slug: '', demoTema: cleanTheme, spot: '', fasilitas: '', kosmos: '' }, '', nextUrl);
   activeSpotId = '';
   activeFacilityId = '';
+  activeCosmosId = '';
   activeInteriorContext = null;
   interiors.hideAll();
   facilities.hideAll();
+  cosmos.hideAll();
   activeTerritoryId = 'rumah';
   activeStage = 'building';
   setHoverHintText(null);
   spotRaycaster.clearHover();
   interiorRaycaster.clearHover();
   facilityRaycaster.clearHover();
+  cosmosRaycaster.clearHover();
   controls.resetPosition();
   loadHouseFromUrl();
 
@@ -2494,6 +2784,17 @@ function navigateReturnFromTheme() {
     return;
   }
 
+  if (activeStage === 'cosmos') {
+    const cosmosCfg = getCosmosConfig(activeCosmosId);
+    const targetIsland = cosmosCfg?.islandId || 'nusa-tenggara';
+    const topSnap = returnRouteStack[returnRouteStack.length - 1];
+    if (topSnap?.stage === 'island' && topSnap?.pulau === targetIsland) {
+      returnRouteStack.pop();
+    }
+    navigateToIsland(targetIsland, { pushReturnHistory: false });
+    return;
+  }
+
   if (activeStage === 'facility') {
     const facCfg = getFacilityConfig(activeFacilityId);
     const targetIsland = facCfg?.islandId || activeIslandId;
@@ -2507,6 +2808,11 @@ function navigateReturnFromTheme() {
   }
 
   const previous = returnRouteStack.pop();
+
+  if (previous?.stage === 'cosmos' && isValidCosmosId(previous.kosmos)) {
+    navigateToCosmos(previous.kosmos, { pushReturnHistory: false });
+    return;
+  }
 
   if (previous?.stage === 'facility' && isValidFacilityId(previous.fasilitas)) {
     navigateToFacility(previous.fasilitas, { pushReturnHistory: false });
@@ -2534,11 +2840,14 @@ function navigateReturnFromTheme() {
   window.history.pushState(targetRoute, '', nextUrl);
   activeSpotId = '';
   activeFacilityId = '';
+  activeCosmosId = '';
   activeTerritoryId = 'rumah';
   activeStage = 'building';
   setHoverHintText(null);
   spotRaycaster.clearHover();
   facilityRaycaster.clearHover();
+  cosmosRaycaster.clearHover();
+  cosmos.hideAll();
   controls.resetPosition();
   loadHouseFromUrl();
   showToast(
@@ -2609,8 +2918,10 @@ const controls = setupControls({
   tapMarker,
   isBlockedByUI: isBuildingInputBlocked,
   onModeChange(mode) {
-    setTopViewMode(mode === 'drone' || mode === 'top');
+    const isTop = mode === 'drone' || mode === 'top';
+    setTopViewMode(isTop);
     if (activeStage === 'building') {
+      ambientAudio.setContext({ isTopView: isTop });
       syncViewModeUI(mode);
       wakeRenderer({ forceRender: true });
     }
@@ -2635,8 +2946,10 @@ const spotControls = setupControls({
   tapMarker: spots.tapMarker,
   isBlockedByUI: isSpotInputBlocked,
   onModeChange(mode) {
-    spots.setTopViewMode(mode === 'drone' || mode === 'top');
+    const isTop = mode === 'drone' || mode === 'top';
+    spots.setTopViewMode(isTop);
     if (activeStage === 'spot') {
+      ambientAudio.setContext({ isTopView: isTop });
       syncViewModeUI(mode);
       wakeRenderer({ forceRender: true });
     }
@@ -2654,7 +2967,10 @@ const interiorControls = setupControls({
   tapMarker: interiors.tapMarker,
   isBlockedByUI: isInteriorInputBlocked,
   onModeChange(mode) {
-    if (activeStage === 'interior') syncViewModeUI(mode);
+    if (activeStage === 'interior') {
+      ambientAudio.setContext({ isTopView: mode === 'drone' || mode === 'top' });
+      syncViewModeUI(mode);
+    }
   },
   onUpdatePlayerPosition: interiors.setPlayerPionPosition,
   onFootstep() {
@@ -2669,13 +2985,36 @@ const facilityControls = setupControls({
   tapMarker: facilities.tapMarker,
   isBlockedByUI: isFacilityInputBlocked,
   onModeChange(mode) {
-    facilities.setTopViewMode(mode === 'drone' || mode === 'top');
+    const isTop = mode === 'drone' || mode === 'top';
+    facilities.setTopViewMode(isTop);
     if (activeStage === 'facility') {
+      ambientAudio.setContext({ isTopView: isTop });
       syncViewModeUI(mode);
       wakeRenderer({ forceRender: true });
     }
   },
   onUpdatePlayerPosition: facilities.setPlayerPionPosition,
+  onFootstep() {
+    ambientAudio.playFootstep({ isIndoor: false });
+  },
+});
+
+// 3e. Inisialisasi Kontrol Hybrid khusus 4 Dunia Kosmos & Dataran Terbang NTT (360°, Wide FOV 84°, Mode Atas)
+const cosmosControls = setupControls({
+  camera: cosmos.camera,
+  domElement: renderer.domElement,
+  tapMarker: cosmos.tapMarker,
+  isBlockedByUI: isCosmosInputBlocked,
+  onModeChange(mode) {
+    const isTop = mode === 'drone' || mode === 'top';
+    cosmos.setTopViewMode(isTop);
+    if (activeStage === 'cosmos') {
+      ambientAudio.setContext({ isTopView: isTop });
+      syncViewModeUI(mode);
+      wakeRenderer({ forceRender: true });
+    }
+  },
+  onUpdatePlayerPosition: cosmos.setPlayerPionPosition,
   onFootstep() {
     ambientAudio.playFootstep({ isIndoor: false });
   },
@@ -3079,6 +3418,86 @@ const facilityRaycaster = setupRaycaster({
   },
 });
 
+// 4e. Inisialisasi Raycaster khusus 4 Dunia Kosmos & Dataran Terbang Kepulauan Nusa Tenggara
+const cosmosRaycaster = setupRaycaster({
+  camera: cosmos.camera,
+  domElement: renderer.domElement,
+  interactiveObjects: cosmos.interactiveObjects,
+  walkableObjects: cosmos.walkableObjects,
+  obstacleObjects: cosmos.obstacleObjects,
+  isBlockedByUI: isCosmosInputBlocked,
+  onSelectFacilityBoard(_id, data) {
+    openPublicFacilityBoardByKey(data?.boardKey || activeCosmosId, {
+      initialTab: data?.initialTab || 'house',
+    });
+  },
+  onSelectFacilityPin(_id, data) {
+    openPublicFacilityBoardByKey(data?.boardKey || activeCosmosId, { initialTab: 'pins' });
+  },
+  onSelectFacilityFootprints(_id, data) {
+    openPublicFacilityBoardByKey(data?.boardKey || activeCosmosId, { initialTab: 'footprints' });
+  },
+  onSelectFacilityExit(_id, data) {
+    const cosmosCfg = getCosmosConfig(activeCosmosId);
+    const targetIslandId = data?.targetIslandId || cosmosCfg?.islandId || 'nusa-tenggara';
+    navigateToIsland(targetIslandId, { pushReturnHistory: false });
+  },
+  onSelectFacilityTransit(_id, data) {
+    handleSelectTransitPortal(data);
+  },
+  onSelectCosmosTransit(_id, data) {
+    handleSelectTransitPortal(data);
+  },
+  onSelectLangit(portalId) {
+    openModalLangit({
+      portalId,
+      house: { portalLangit: {} },
+      isOwner: false,
+      isPublicFacilityMode: true,
+      featuredConfig,
+      onVisitSlug: (slug) => navigateToHouseSlug(slug, { pushReturnHistory: true }),
+      onVisitDemoTheme: (themeId) => navigateToDemoTheme(themeId, { pushReturnHistory: true }),
+      onOpenJelajah: openJelajahModal,
+      onOpenNusantara: openNusantaraModal,
+    });
+  },
+  onSelectHorizon(portalId) {
+    const cosmosCfg = getCosmosConfig(activeCosmosId);
+    const mappedPortalId = portalId === 'jalan-portal' ? 'ujung-jalan-portal' : portalId;
+    openModalHorizon({
+      portalId: mappedPortalId,
+      house: { portalHorizon: {} },
+      isOwner: false,
+      isPublicFacilityMode: true,
+      featuredConfig,
+      originIslandName: cosmosCfg?.islandName || 'Kepulauan Nusa Tenggara',
+      onVisitSlug(slug) {
+        navigateToHouseSlug(slug, { pushReturnHistory: true });
+      },
+      onVisitDemoTheme(themeId) {
+        navigateToDemoTheme(themeId, { pushReturnHistory: true });
+      },
+      onVisitSpot(spotId) {
+        navigateToSpot(spotId, { pushReturnHistory: true });
+      },
+      onOpenJelajah: openJelajahModal,
+      onOpenNusantara: openNusantaraModal,
+      onOpenIsland() {
+        navigateToIsland(cosmosCfg?.islandId || 'nusa-tenggara', { pushReturnHistory: false });
+      },
+    });
+  },
+  onSelectTreasure(interactiveType) {
+    handleSelectTreasureObject(interactiveType);
+  },
+  onTapFloor(point) {
+    cosmosControls.moveTo(point);
+  },
+  onHoverChange(label) {
+    setHoverHintText(label ? `Klik: ${label}` : null);
+  },
+});
+
 // 5. Inisialisasi Bar Autentikasi Opsional, Manajemen Rumah & Tombol Atur Tampilan
 const authBar = initAuthBar({
   container: authBarContainer,
@@ -3114,13 +3533,15 @@ const authBar = initAuthBar({
     demoThemeOverride = '';
     activeSpotId = '';
     activeFacilityId = '';
+    activeCosmosId = '';
     activeInteriorContext = null;
     interiors.hideAll();
     facilities.hideAll();
+    cosmos.hideAll();
     activeTerritoryId = 'rumah';
     activeStage = 'building';
     const nextUrl = `${window.location.pathname}?rumah=${encodeURIComponent(createdHouse.slug)}`;
-    window.history.pushState({ slug: createdHouse.slug, demoTema: '', spot: '', fasilitas: '' }, '', nextUrl);
+    window.history.pushState({ slug: createdHouse.slug, demoTema: '', spot: '', fasilitas: '', kosmos: '' }, '', nextUrl);
     controls.resetPosition();
     syncHouseVisualsAndHUD();
     authBar.refreshUI();
@@ -3145,13 +3566,15 @@ const authBar = initAuthBar({
         );
       } else {
         const nextUrl = buildRouteUrl({ slug: '', demoTema: '' });
-        window.history.pushState({ slug: '', demoTema: '', spot: '', fasilitas: '' }, '', nextUrl);
+        window.history.pushState({ slug: '', demoTema: '', spot: '', fasilitas: '', kosmos: '' }, '', nextUrl);
         demoThemeOverride = '';
         activeSpotId = '';
         activeFacilityId = '';
+        activeCosmosId = '';
         activeInteriorContext = null;
         interiors.hideAll();
         facilities.hideAll();
+        cosmos.hideAll();
         activeTerritoryId = 'rumah';
         activeStage = 'building';
         setHoverHintText(null);
@@ -3219,10 +3642,12 @@ const authBar = initAuthBar({
           !getSpotFromUrl() &&
           !getPulauFromUrl() &&
           !getFacilityFromUrl() &&
+          !getCosmosFromUrl() &&
           activeStage !== 'spot' &&
           activeStage !== 'island' &&
           activeStage !== 'interior' &&
-          activeStage !== 'facility'
+          activeStage !== 'facility' &&
+          activeStage !== 'cosmos'
         ) {
           loadHouseFromUrl();
         }
@@ -3454,6 +3879,8 @@ toggleIslandButton?.addEventListener('click', () => {
   if (activeStage === 'island') {
     if (activeSpotId && isValidSpotId(activeSpotId)) {
       navigateToSpot(activeSpotId, { pushReturnHistory: false });
+    } else if (activeCosmosId && isValidCosmosId(activeCosmosId)) {
+      navigateToCosmos(activeCosmosId, { pushReturnHistory: false });
     } else if (activeFacilityId && isValidFacilityId(activeFacilityId)) {
       navigateToFacility(activeFacilityId, { pushReturnHistory: false });
     } else {
@@ -3487,6 +3914,8 @@ returnThemeButton?.addEventListener('click', () => {
 toggleViewButton?.addEventListener('click', () => {
   if (activeStage === 'interior') {
     interiorControls.toggleViewMode();
+  } else if (activeStage === 'cosmos') {
+    cosmosControls.toggleViewMode();
   } else if (activeStage === 'facility') {
     facilityControls.toggleViewMode();
   } else if (activeStage === 'spot') {
@@ -3506,11 +3935,13 @@ buildingZoomInButton?.addEventListener('click', () => {
   const fovState =
     activeStage === 'interior'
       ? interiorControls.zoomIn()
-      : activeStage === 'facility'
-        ? facilityControls.zoomIn()
-        : activeStage === 'spot'
-          ? spotControls.zoomIn()
-          : controls.zoomIn();
+      : activeStage === 'cosmos'
+        ? cosmosControls.zoomIn()
+        : activeStage === 'facility'
+          ? facilityControls.zoomIn()
+          : activeStage === 'spot'
+            ? spotControls.zoomIn()
+            : controls.zoomIn();
   if (fovState?.targetFov === fovState?.minFov) {
     showToast(`🔍 Zoom In maksimal (${fovState.targetFov}°).`, 'info');
   }
@@ -3520,11 +3951,13 @@ buildingZoomOutButton?.addEventListener('click', () => {
   const fovState =
     activeStage === 'interior'
       ? interiorControls.zoomOut()
-      : activeStage === 'facility'
-        ? facilityControls.zoomOut()
-        : activeStage === 'spot'
-          ? spotControls.zoomOut()
-          : controls.zoomOut();
+      : activeStage === 'cosmos'
+        ? cosmosControls.zoomOut()
+        : activeStage === 'facility'
+          ? facilityControls.zoomOut()
+          : activeStage === 'spot'
+            ? spotControls.zoomOut()
+            : controls.zoomOut();
   if (fovState?.isMaxWide) {
     showToast(
       fovState.isIndoor
@@ -3538,6 +3971,8 @@ buildingZoomOutButton?.addEventListener('click', () => {
 resetButton?.addEventListener('click', () => {
   if (activeStage === 'interior') {
     interiorControls.resetPosition();
+  } else if (activeStage === 'cosmos') {
+    cosmosControls.resetPosition();
   } else if (activeStage === 'facility') {
     facilityControls.resetPosition();
   } else if (activeStage === 'spot') {
@@ -3581,6 +4016,7 @@ window.addEventListener('popstate', () => {
 function getActiveStageCamera() {
   if (activeStage === 'island') return island.camera;
   if (activeStage === 'interior') return interiors.camera;
+  if (activeStage === 'cosmos') return cosmos.camera;
   if (activeStage === 'facility') return facilities.camera;
   if (activeStage === 'spot') return spots.camera;
   return buildingCamera;
@@ -3593,6 +4029,7 @@ function getCameraPoseSignature(cam) {
 
 function isAnyCameraMoving() {
   if (activeStage === 'building' && controls.isMoving()) return true;
+  if (activeStage === 'cosmos' && cosmosControls.isMoving()) return true;
   if (activeStage === 'facility' && facilityControls.isMoving()) return true;
   if (activeStage === 'spot' && spotControls.isMoving()) return true;
   if (activeStage === 'interior' && interiorControls.isMoving()) return true;
@@ -3608,6 +4045,10 @@ function renderActiveSceneOnce(delta, elapsed) {
     interiorControls.update(delta);
     interiors.update(elapsed, delta);
     renderer.render(interiors.scene, interiors.camera);
+  } else if (activeStage === 'cosmos') {
+    cosmosControls.update(delta);
+    cosmos.update(elapsed, delta);
+    renderer.render(cosmos.scene, cosmos.camera);
   } else if (activeStage === 'facility') {
     facilityControls.update(delta);
     facilities.update(elapsed, delta);

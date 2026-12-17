@@ -5,17 +5,18 @@
  * - Menambah pulau baru di masa depan cukup menambah entri pada `ISLANDS_CONFIG`.
  * - Setiap pulau aktif dibatasi maksimal 4 konsep/landmark di 4 kuadran merata agar
  *   tampilan Peta Pulau 3D tetap lega, ringan, dan nyaman di desktop maupun HP.
- * - 4 Pulau Aktif: `bali`, `jawa`, `kalimantan`, `sulawesi`.
- * - 4 Pulau Cadangan: `sumatra`, `nusa-tenggara`, `maluku`, `papua`.
+ * - 5 Pulau Aktif: `bali`, `jawa`, `kalimantan`, `sulawesi`, `nusa-tenggara` (Fase v2.1).
+ * - 3 Pulau Cadangan: `sumatra`, `maluku`, `papua`.
  * - Landmark koleksi (`balai-latihan`, `cinema`, `taman-lentera`, `hanggar-arcade`, `bengkel`)
- *   otomatis membaca cache Katalog CCL Admin (`getCachedCclCatalog()`, 0 Read tambahan)
- *   dan mendukung 📌 Pin Pribadi Saya (`houseSlug: 'pulau-<id>'`, `slotId: '<landmarkId>'`)
- *   tanpa mengubah `firestore.rules`.
+ *   dan 4 Dunia Kosmos NTT (`ntt-roket`, `ntt-planet-alien`, `ntt-dataran-terbang`, `ntt-pangkalan-orbit`)
+ *   membaca cache `getCachedPublicBoards()` & `getCachedCclCatalog()` (0 Read tambahan)
+ *   serta mendukung 📌 Pin Pribadi Saya tanpa mengubah `firestore.rules`.
  */
 
 import { getCachedCclCatalog, getCachedPublicBoards } from './rumah-store.js';
 import {
   ECOSYSTEM_LINKS,
+  buildFallbackCosmosLinks,
   buildFallbackDemoSlots,
   buildFallbackSpotLinks,
 } from './demo-data.js';
@@ -521,7 +522,125 @@ export const ISLANDS_CONFIG = Object.freeze({
     ]),
   }),
 
-  // 4 Pulau Cadangan (Belum Dipetakan — Cadangan Ekspansi)
+  // Pulau Aktif #5 — Kepulauan Nusa Tenggara (Format Gugusan 4 Pulau Kosmos Terpisah Air Laut — Fase v2.1)
+  'nusa-tenggara': Object.freeze({
+    id: 'nusa-tenggara',
+    name: 'Kepulauan Nusa Tenggara',
+    shortName: 'Nusa Tenggara',
+    emoji: '🌌',
+    status: 'active',
+    badge: 'Pulau Aktif #5 • Gugusan 4 Pulau Kosmos & Dataran Terbang',
+    regionTag: 'Gugusan Kosmos & Dataran Terbang',
+    description:
+      'Gugusan 4 pulau kecil terpisah hamparan laut bintang menuju Wahana Roket & Pesawat Luar Angkasa, Planet Alien Bioluminesens, Dataran Terbang Melayang (Avatar / Asgardian), dan Pangkalan Orbit Nusantara.',
+    accentHex: '#e879f9',
+    accentClass: 'border-fuchsia-400/45 bg-fuchsia-500/15 text-fuchsia-200',
+    layoutMode: 'archipelago-4',
+    contourRotation: 0,
+    contourScale: Object.freeze({ x: 1.0, z: 1.0 }),
+    decorStyle: 'cosmos-ntt',
+    palette: Object.freeze({
+      skyHex: 0x172554,
+      fogHex: 0x1e1b4b,
+      hemiSkyHex: 0xc4b5fd,
+      hemiGroundHex: 0x0f172a,
+      sunHex: 0xfef3c7,
+      oceanHex: 0x082f49,
+      lagoonHex: 0x38bdf8,
+      beachHex: 0x94a3b8,
+      landHex: 0x312e81,
+      hillHex: 0x4c1d95,
+      roadHex: 0xc084fc,
+      treePrimaryHex: 0x0d9488,
+      treeSecondaryHex: 0x38bdf8,
+      crystalHex: 0xe879f9,
+      accentHex: '#e879f9',
+    }),
+    landmarks: Object.freeze([
+      Object.freeze({
+        id: 'ntt-roket',
+        name: 'Wahana Roket & Antariksa',
+        shortName: 'Wahana Roket',
+        emoji: '🚀',
+        direction: QUADRANTS.SW.direction,
+        subtitle: 'Landasan Peluncuran & Pesawat Antariksa',
+        description:
+          'Landasan peluncuran kosmos skala penuh dengan menara baja, roket siap luncur, Papan Misi, Loker Log Astronot, & Jalur Inspeksi 360°.',
+        accentHex: '#fb923c',
+        roofHex: '#ea580c',
+        modelKind: 'cosmos-roket',
+        boardKey: 'ntt-roket',
+        boardAccentClass: 'bg-orange-500/15 text-orange-200 border-orange-400/35',
+        isletLandHex: 0x475569,
+        isletBeachHex: 0x94a3b8,
+        isletLagoonHex: 0x38bdf8,
+        quadrantPos: Object.freeze({ x: -12.6, z: 10.6, direction: 'Barat Daya' }),
+        action: Object.freeze({ type: 'cosmos', cosmosId: 'ntt-roket' }),
+      }),
+      Object.freeze({
+        id: 'ntt-planet-alien',
+        name: 'Planet Alien',
+        shortName: 'Planet Alien',
+        emoji: '👽',
+        direction: QUADRANTS.SE.direction,
+        subtitle: 'Kawah Eksotis & Kristal Bioluminesens',
+        description:
+          'Permukaan planet asing berkawah ungu-toska dengan flora bercahaya, planet cincin raksasa di langit, Monolit Riset Alien, & Jalur Eksplorasi 360°.',
+        accentHex: '#2dd4bf',
+        roofHex: '#7e22ce',
+        modelKind: 'cosmos-alien',
+        boardKey: 'ntt-planet-alien',
+        boardAccentClass: 'bg-teal-500/15 text-teal-200 border-teal-400/35',
+        isletLandHex: 0x4c1d95,
+        isletBeachHex: 0x6d28d9,
+        isletLagoonHex: 0x2dd4bf,
+        quadrantPos: Object.freeze({ x: 12.6, z: 10.6, direction: 'Tenggara' }),
+        action: Object.freeze({ type: 'cosmos', cosmosId: 'ntt-planet-alien' }),
+      }),
+      Object.freeze({
+        id: 'ntt-dataran-terbang',
+        name: 'Dataran Terbang Melayang',
+        shortName: 'Dataran Terbang',
+        emoji: '🏝️',
+        direction: QUADRANTS.NW.direction,
+        subtitle: 'Teras Langit Avatar / Asgardian',
+        description:
+          'Dataran datar megah yang melayang di awan kosmos dengan pilar keemasan, batuan melayang, aliran cahaya, & Jembatan Cincin Energi 360°.',
+        accentHex: '#facc15',
+        roofHex: '#ca8a04',
+        modelKind: 'cosmos-dataran',
+        boardKey: 'ntt-dataran-terbang',
+        boardAccentClass: 'bg-amber-500/15 text-amber-200 border-amber-400/35',
+        isletLandHex: 0x15803d,
+        isletBeachHex: 0xd97706,
+        isletLagoonHex: 0xfacc15,
+        quadrantPos: Object.freeze({ x: -12.6, z: -10.6, direction: 'Barat Laut' }),
+        action: Object.freeze({ type: 'cosmos', cosmosId: 'ntt-dataran-terbang' }),
+      }),
+      Object.freeze({
+        id: 'ntt-pangkalan-orbit',
+        name: 'Pangkalan Orbit Nusantara',
+        shortName: 'Pangkalan Orbit',
+        emoji: '🛰️',
+        direction: QUADRANTS.NE.direction,
+        subtitle: 'Stasiun Kubah & Panel Surya Orbit',
+        description:
+          'Stasiun antariksa publik skala penuh di ruang hampa dengan panorama Bumi, kubah komando, sayap panel surya besar, & Jalur EVA 360°.',
+        accentHex: '#38bdf8',
+        roofHex: '#0284c7',
+        modelKind: 'cosmos-orbit',
+        boardKey: 'ntt-pangkalan-orbit',
+        boardAccentClass: 'bg-sky-500/15 text-sky-200 border-sky-400/35',
+        isletLandHex: 0x1e293b,
+        isletBeachHex: 0x64748b,
+        isletLagoonHex: 0x38bdf8,
+        quadrantPos: Object.freeze({ x: 12.6, z: -10.6, direction: 'Timur Laut' }),
+        action: Object.freeze({ type: 'cosmos', cosmosId: 'ntt-pangkalan-orbit' }),
+      }),
+    ]),
+  }),
+
+  // 3 Pulau Cadangan (Belum Dipetakan — Cadangan Ekspansi)
   sumatra: Object.freeze({
     id: 'sumatra',
     name: 'Pulau Sumatra',
@@ -532,19 +651,6 @@ export const ISLANDS_CONFIG = Object.freeze({
     regionTag: 'Gugusan Barat Nusantara',
     description:
       'Bentang pegunungan Bukit Barisan dan danau vulkanik yang disiapkan sebagai cadangan ekspansi memori wilayah barat.',
-    accentHex: '#94a3b8',
-    landmarks: Object.freeze([]),
-  }),
-  'nusa-tenggara': Object.freeze({
-    id: 'nusa-tenggara',
-    name: 'Nusa Tenggara',
-    shortName: 'Nusa Tenggara',
-    emoji: '⛵',
-    status: 'locked',
-    badge: 'Wilayah Belum Dipetakan — Cadangan Ekspansi',
-    regionTag: 'Rantai Kepulauan Tenggara',
-    description:
-      'Rangkaian pulau tropis dari Lombok hingga Timor di sebelah timur Bali sebagai cadangan ekspansi jalur pelayaran.',
     accentHex: '#94a3b8',
     landmarks: Object.freeze([]),
   }),
@@ -581,8 +687,8 @@ export const ALL_ISLANDS_LIST = Object.freeze([
   ISLANDS_CONFIG.jawa,
   ISLANDS_CONFIG.kalimantan,
   ISLANDS_CONFIG.sulawesi,
-  ISLANDS_CONFIG.sumatra,
   ISLANDS_CONFIG['nusa-tenggara'],
+  ISLANDS_CONFIG.sumatra,
   ISLANDS_CONFIG.maluku,
   ISLANDS_CONFIG.papua,
 ]);
@@ -975,6 +1081,105 @@ export function resolveSpotBoardLinks(spotId) {
   return buildFallbackSpotLinks(meta.spotId).filter((item) => item && item.title && item.url);
 }
 
+/**
+ * Daftar 4 Dunia Kosmos Kepulauan Nusa Tenggara yang dikelola Admin di `system_config/public_boards` (Fase v2.1).
+ * Total kunci public_boards = 7 Fasilitas + 4 Rumah Demo + 3 Spot + 4 Kosmos NTT = 18 kunci (batas rules: 25).
+ */
+export const COSMOS_PUBLIC_BOARDS = Object.freeze([
+  Object.freeze({
+    boardKey: 'ntt-roket',
+    cosmosId: 'ntt-roket',
+    islandId: 'nusa-tenggara',
+    name: 'Papan Misi & Kokpit Wahana Roket',
+    shortName: 'Wahana Roket & Antariksa',
+    emoji: '🚀',
+    location: 'Kepulauan Nusa Tenggara • Landasan Peluncuran Kosmos',
+    description:
+      'Papan misi publik Wahana Roket & Pesawat Luar Angkasa berisi tautan eksplorasi antariksa, Pin Pribadi, & Jejak Kru.',
+    accentClass: 'bg-orange-500/15 text-orange-200 border-orange-400/35',
+    footprintBoardId: 'facility-ntt-roket',
+  }),
+  Object.freeze({
+    boardKey: 'ntt-planet-alien',
+    cosmosId: 'ntt-planet-alien',
+    islandId: 'nusa-tenggara',
+    name: 'Monolit Riset Planet Alien',
+    shortName: 'Planet Alien',
+    emoji: '👽',
+    location: 'Kepulauan Nusa Tenggara • Permukaan Planet Asing',
+    description:
+      'Monolit riset publik Planet Alien berisi tautan eksoplanet & kurasi Admin, Pin Ekspedisi, & Jejak Penjelajah.',
+    accentClass: 'bg-teal-500/15 text-teal-200 border-teal-400/35',
+    footprintBoardId: 'facility-ntt-planet-alien',
+  }),
+  Object.freeze({
+    boardKey: 'ntt-dataran-terbang',
+    cosmosId: 'ntt-dataran-terbang',
+    islandId: 'nusa-tenggara',
+    name: 'Altar Puncak Dataran Terbang',
+    shortName: 'Dataran Terbang Melayang',
+    emoji: '🏝️',
+    location: 'Kepulauan Nusa Tenggara • Teras Langit Avatar / Asgardian',
+    description:
+      'Altar puncak publik Dataran Terbang Melayang berisi tautan inspirasi & fokus, Pin Pribadi, & Jejak Langit.',
+    accentClass: 'bg-amber-500/15 text-amber-200 border-amber-400/35',
+    footprintBoardId: 'facility-ntt-dataran-terbang',
+  }),
+  Object.freeze({
+    boardKey: 'ntt-pangkalan-orbit',
+    cosmosId: 'ntt-pangkalan-orbit',
+    islandId: 'nusa-tenggara',
+    name: 'Konsol Komando Pangkalan Orbit',
+    shortName: 'Pangkalan Orbit Nusantara',
+    emoji: '🛰️',
+    location: 'Kepulauan Nusa Tenggara • Stasiun Antariksa Orbit',
+    description:
+      'Konsol komando publik Pangkalan Orbit Nusantara berisi tautan riset ruang angkasa, Pin Orbit, & Jejak Orbit.',
+    accentClass: 'bg-sky-500/15 text-sky-200 border-sky-400/35',
+    footprintBoardId: 'facility-ntt-pangkalan-orbit',
+  }),
+]);
+
+export function getCosmosPublicBoardMeta(boardKeyOrCosmosId) {
+  const clean = String(boardKeyOrCosmosId || '').trim().toLowerCase();
+  return (
+    COSMOS_PUBLIC_BOARDS.find(
+      (item) => item.boardKey === clean || item.cosmosId === clean
+    ) || null
+  );
+}
+
+/**
+ * Resolusi tautan 1 papan Dunia Kosmos NTT (0 Read Firestore tambahan):
+ * 1. Prioritaskan daftar kustom Admin di `getCachedPublicBoards().boards[boardKey]`.
+ * 2. Jika belum dikustomisasi Admin, kembalikan fallback bawaan ekosistem dari `demo-data.js`.
+ */
+export function resolveCosmosBoardLinks(cosmosId) {
+  const meta = getCosmosPublicBoardMeta(cosmosId);
+  if (!meta) return [];
+
+  const cachedBoards = getCachedPublicBoards()?.boards || {};
+  if (Object.prototype.hasOwnProperty.call(cachedBoards, meta.boardKey)) {
+    const adminList = Array.isArray(cachedBoards[meta.boardKey])
+      ? cachedBoards[meta.boardKey]
+      : [];
+    return adminList
+      .filter((item) => item && item.title && item.url)
+      .map((item) => ({
+        id: item.id,
+        title: item.title,
+        url: item.url,
+        description: item.note || '',
+        note: item.note || '',
+        category: 'Kurasi Admin',
+      }));
+  }
+
+  return buildFallbackCosmosLinks(meta.cosmosId).filter(
+    (item) => item && item.title && item.url
+  );
+}
+
 export function resolvePublicBoardLinks(boardKey) {
   const demoMeta = getDemoHouseBoardMeta(boardKey);
   if (demoMeta) {
@@ -983,6 +1188,10 @@ export function resolvePublicBoardLinks(boardKey) {
   const spotMeta = getSpotPublicBoardMeta(boardKey);
   if (spotMeta) {
     return resolveSpotBoardLinks(spotMeta.spotId);
+  }
+  const cosmosMeta = getCosmosPublicBoardMeta(boardKey);
+  if (cosmosMeta) {
+    return resolveCosmosBoardLinks(cosmosMeta.cosmosId);
   }
   const meta = getPublicFacilityBoardMeta(boardKey);
   return resolveLandmarkCollectionLinks(meta?.landmark || null, { boardKey });

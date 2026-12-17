@@ -299,3 +299,121 @@ export function buildFallbackSpotLinks(spotId) {
     note: item.note || item.description || '',
   }));
 }
+
+/**
+ * Daftar tautan fallback bawaan ekosistem untuk 4 Dunia Kosmos & Dataran Terbang
+ * Kepulauan Nusa Tenggara (`ntt-roket`, `ntt-planet-alien`, `ntt-dataran-terbang`,
+ * `ntt-pangkalan-orbit`) — Fase v2.1.
+ * Digunakan otomatis apabila Admin belum menyimpan kurasi kustom pada `system_config/public_boards`.
+ */
+export const COSMOS_FALLBACK_LINKS = Object.freeze({
+  'ntt-roket': Object.freeze([
+    Object.freeze({
+      id: 'cosmos-roket-nasa',
+      title: '🚀 NASA Missions & Spacecraft — Eksplorasi Antariksa',
+      category: 'Antariksa',
+      description: 'Referensi resmi misi peluncuran roket, wahana antariksa, dan teknologi penerbangan luar angkasa.',
+      url: 'https://www.nasa.gov/missions/',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.cclGamingHub,
+      id: 'cosmos-roket-ccl-gaming',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.insighttest,
+      id: 'cosmos-roket-insighttest',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.mindmapper,
+      id: 'cosmos-roket-mindmapper',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.inspiraBetterWorldYoutube,
+      id: 'cosmos-roket-yt',
+    }),
+  ]),
+  'ntt-planet-alien': Object.freeze([
+    Object.freeze({
+      id: 'cosmos-alien-exoplanets',
+      title: '👽 NASA Exoplanet Exploration — Dunia di Luar Tata Surya',
+      category: 'Eksoplanet',
+      description: 'Katalog dan riset planet asing (eksoplanet) serta pencarian jejak kehidupan kosmos.',
+      url: 'https://science.nasa.gov/exoplanets/',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.cclEbook,
+      id: 'cosmos-alien-ebook',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.mindmapper,
+      id: 'cosmos-alien-mindmapper',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.cclPlaylist,
+      id: 'cosmos-alien-playlist',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.motherEarthMarket,
+      id: 'cosmos-alien-earth',
+    }),
+  ]),
+  'ntt-dataran-terbang': Object.freeze([
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.cclLatihan,
+      id: 'cosmos-dataran-latihan',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.cclEbook,
+      id: 'cosmos-dataran-ebook',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.mindmapper,
+      id: 'cosmos-dataran-mindmapper',
+    }),
+    Object.freeze({
+      id: 'cosmos-dataran-loci',
+      title: '🏝️ Teknik Method of Loci & Arsitektur Memori Spasial',
+      category: 'Referensi',
+      description: 'Inspirasi merancang istana memori imajinatif layaknya dataran terbang di cakrawala.',
+      url: 'https://en.wikipedia.org/wiki/Method_of_loci',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.inspiraBetterWorldYoutube,
+      id: 'cosmos-dataran-yt',
+    }),
+  ]),
+  'ntt-pangkalan-orbit': Object.freeze([
+    Object.freeze({
+      id: 'cosmos-orbit-iss',
+      title: '🛰️ International Space Station — Laboratorium Orbit Bumi',
+      category: 'Stasiun Orbit',
+      description: 'Mengenal modul stasiun luar angkasa, panel surya raksasa, dan aktivitas EVA para astronot.',
+      url: 'https://www.nasa.gov/international-space-station/',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.insighttest,
+      id: 'cosmos-orbit-insighttest',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.cclGamingHub,
+      id: 'cosmos-orbit-gaming',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.mindmapper,
+      id: 'cosmos-orbit-mindmapper',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.motherEarthMarket,
+      id: 'cosmos-orbit-earth',
+    }),
+  ]),
+});
+
+export function buildFallbackCosmosLinks(cosmosId) {
+  const clean = String(cosmosId || '').trim().toLowerCase();
+  const list = COSMOS_FALLBACK_LINKS[clean] || [];
+  return list.map((item) => ({
+    ...item,
+    note: item.note || item.description || '',
+  }));
+}

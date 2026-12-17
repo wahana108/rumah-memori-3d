@@ -15,8 +15,8 @@
 
 const AUDIO_PREF_STORAGE_KEY = 'rumah_memori_audio_pref_v1';
 const DEFAULT_IDLE_TIMEOUT_MS = 6000;
-const TARGET_MASTER_GAIN = 0.85;
-const MIN_FOOTSTEP_INTERVAL_MS = 395;
+const TARGET_MASTER_GAIN = 0.88;
+const MIN_FOOTSTEP_INTERVAL_MS = 335;
 
 function getAudioContextCtor() {
   return window.AudioContext || window.webkitAudioContext || null;
@@ -50,9 +50,10 @@ function resolveAmbientProfile(ctx) {
   const spotId = String(ctx?.spotId || '');
   const timePhase = String(ctx?.timePhase || 'siang');
   const isIndoor = Boolean(ctx?.isIndoor);
+  const isTopView = Boolean(ctx?.isTopView);
 
-  // Interior tertutup & Peta Pulau 3D tetap hening tenang
-  if (stage === 'interior' || stage === 'island') {
+  // Mode Atas, Interior tertutup, Peta Pulau 3D, & Dunia Kosmos NTT tetap hening tenang (0 burung di luar angkasa)
+  if (isTopView || stage === 'interior' || stage === 'island' || stage === 'cosmos') {
     return 'silent';
   }
 
@@ -115,8 +116,10 @@ export function createProceduralAudioEngine({
     themeId: 'standar',
     spotId: '',
     facilityId: '',
+    cosmosId: '',
     timePhase: 'siang',
     isIndoor: false,
+    isTopView: false,
   };
 
   function emitState() {
@@ -369,36 +372,53 @@ export function createProceduralAudioEngine({
    * ========================================================================== */
 
   function playFootstep({ isIndoor = false } = {}) {
-    if (!isAudioRunning() || !footstepBuffer) return;
+    if (!enabled || isHidden || isModalBlocked || contextState.isTopView) return;
+    if (contextState.stage === 'island') return;
+    if (!footstepBuffer) return;
+
+    // Pastikan audio tetap terjaga selama langkah Tap-to-Go berlangsung (tetap auto-suspend saat diam > 6s)
+    if (isIdle) {
+      notifyUserActivity();
+    } else if (!isSuspended) {
+      armIdleTimer();
+    }
+    if (!isAudioRunning()) return;
 
     const nowMs = performance.now();
-    const minGap = MIN_FOOTSTEP_INTERVAL_MS + (stepToggle ? 24 : 0);
+    const minGap = MIN_FOOTSTEP_INTERVAL_MS + (stepToggle ? 18 : 0);
     if (nowMs - lastFootstepMs < minGap) return;
     lastFootstepMs = nowMs;
     stepToggle = 1 - stepToggle;
 
     const now = audioCtx.currentTime;
+    const isCosmosDeck =
+      contextState.stage === 'cosmos' || contextState.themeId === 'luar-angkasa';
     const isWoodLike =
-      isIndoor ||
-      contextState.stage === 'interior' ||
-      contextState.themeId === 'perahu-laut' ||
-      contextState.themeId === 'balon-angkasa' ||
-      contextState.spotId === 'spot-dermaga' ||
-      contextState.spotId === 'spot-airship';
+      !isCosmosDeck &&
+      (isIndoor ||
+        contextState.stage === 'interior' ||
+        contextState.themeId === 'perahu-laut' ||
+        contextState.themeId === 'balon-angkasa' ||
+        contextState.spotId === 'spot-dermaga' ||
+        contextState.spotId === 'spot-airship');
 
-    // Lapisan 1: sentuhan tapak noise super pendek & lembut
+    const jitter = 0.96 + Math.random() * 0.08;
+    const altPitch = (stepToggle ? 1.06 : 0.94) * jitter;
+
+    // Lapisan 1: sentuhan tapak noise pendek, cukup jelas namun tetap halus & natural
     const noiseSrc = audioCtx.createBufferSource();
     noiseSrc.buffer = footstepBuffer;
     const filter = audioCtx.createBiquadFilter();
     filter.type = 'bandpass';
-    const baseCutoff = isWoodLike ? 620 : 480;
-    filter.frequency.setValueAtTime(baseCutoff * (stepToggle ? 1.07 : 0.94), now);
-    filter.Q.setValueAtTime(isWoodLike ? 1.8 : 1.2, now);
+    const baseCutoff = isCosmosDeck ? 720 : isWoodLike ? 680 : 540;
+    filter.frequency.setValueAtTime(baseCutoff * altPitch, now);
+    filter.Q.setValueAtTime(isCosmosDeck ? 1.6 : isWoodLike ? 1.7 : 1.2, now);
 
     const noiseGain = audioCtx.createGain();
+    const noisePeak = isCosmosDeck ? 0.105 : isWoodLike ? 0.115 : 0.105;
     noiseGain.gain.setValueAtTime(0.0001, now);
-    noiseGain.gain.linearRampToValueAtTime(isWoodLike ? 0.05 : 0.044, now + 0.008);
-    noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.062);
+    noiseGain.gain.linearRampToValueAtTime(noisePeak, now + 0.008);
+    noiseGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.068);
 
     noiseSrc.connect(filter);
     filter.connect(noiseGain);
@@ -410,19 +430,20 @@ export function createProceduralAudioEngine({
       noiseGain.disconnect();
     };
     noiseSrc.start(now);
-    noiseSrc.stop(now + 0.07);
+    noiseSrc.stop(now + 0.075);
 
-    // Lapisan 2: ketukan rendah super tipis (thump lembut ~40ms)
+    // Lapisan 2: ketukan rendah lembut (thump natural ~45ms)
     const thumpOsc = audioCtx.createOscillator();
     const thumpGain = audioCtx.createGain();
     thumpOsc.type = 'sine';
-    const startHz = isWoodLike ? 128 : 96;
-    thumpOsc.frequency.setValueAtTime(startHz * (stepToggle ? 1.05 : 0.95), now);
-    thumpOsc.frequency.exponentialRampToValueAtTime(48, now + 0.042);
+    const startHz = isCosmosDeck ? 132 : isWoodLike ? 142 : 108;
+    thumpOsc.frequency.setValueAtTime(startHz * altPitch, now);
+    thumpOsc.frequency.exponentialRampToValueAtTime(isCosmosDeck ? 52 : 48, now + 0.044);
 
+    const thumpPeak = isCosmosDeck ? 0.082 : isWoodLike ? 0.088 : 0.082;
     thumpGain.gain.setValueAtTime(0.0001, now);
-    thumpGain.gain.linearRampToValueAtTime(0.036, now + 0.006);
-    thumpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.046);
+    thumpGain.gain.linearRampToValueAtTime(thumpPeak, now + 0.006);
+    thumpGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.048);
 
     thumpOsc.connect(thumpGain);
     thumpGain.connect(masterGain);
@@ -432,7 +453,7 @@ export function createProceduralAudioEngine({
       thumpGain.disconnect();
     };
     thumpOsc.start(now);
-    thumpOsc.stop(now + 0.052);
+    thumpOsc.stop(now + 0.055);
   }
 
   /* ==========================================================================

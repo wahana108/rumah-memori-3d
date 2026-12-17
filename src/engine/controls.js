@@ -251,8 +251,13 @@ export function setupControls({
   let lastPointerY = 0;
   let prevPinchDist = null;
 
-  // State Tap-to-Go (smooth lerp)
+  // State Tap-to-Go (smooth lerp) & akumulator jarak langkah kaki (Mode Jalan)
   let moveTarget = null;
+  let stepDistanceAccum = 0;
+  let lastFootstepMs = 0;
+
+  const STEP_STRIDE_METERS = 1.2; // ~1.15–1.25 meter per ketukan langkah alami
+  const MIN_STEP_INTERVAL_MS = 340; // Jeda minimal ~340ms antar langkah
 
   const walkSpeed = 5.4;
   const droneSpeed = 9.5;
@@ -299,8 +304,39 @@ export function setupControls({
     camera.rotation.z = 0;
   }
 
+  function resetFootstepAccumulator() {
+    stepDistanceAccum = 0;
+  }
+
+  function recordWalkDisplacement(movedMeters, source = 'keyboard') {
+    if (!onFootstep || viewMode !== 'walk') {
+      stepDistanceAccum = 0;
+      return;
+    }
+    if (movedMeters <= 0.0025) return;
+
+    stepDistanceAccum += movedMeters;
+    const nowMs = performance.now();
+    if (
+      stepDistanceAccum >= STEP_STRIDE_METERS &&
+      nowMs - lastFootstepMs >= MIN_STEP_INTERVAL_MS
+    ) {
+      stepDistanceAccum = Math.min(
+        stepDistanceAccum - STEP_STRIDE_METERS,
+        STEP_STRIDE_METERS * 0.35
+      );
+      lastFootstepMs = nowMs;
+      onFootstep({
+        isIndoor: isCameraIndoors(),
+        themeProfile: activeThemeProfile,
+        source,
+      });
+    }
+  }
+
   function clearMoveTarget() {
     moveTarget = null;
+    resetFootstepAccumulator();
     if (tapMarker) {
       tapMarker.visible = false;
     }
@@ -585,7 +621,14 @@ export function setupControls({
     if (isWalkPointBlocked(clamped.x, clamped.z)) return;
 
     const floorY = getCurrentFloorBaseY();
+    const travelDist = Math.hypot(clamped.x - camera.position.x, clamped.z - camera.position.z);
     moveTarget = new THREE.Vector3(clamped.x, getCurrentEyeHeight(), clamped.z);
+    // Pre-charge ringan agar langkah pertama Tap-to-Go segera terasa alami saat mulai meluncur
+    if (travelDist >= 0.45) {
+      stepDistanceAccum = Math.max(stepDistanceAccum, STEP_STRIDE_METERS * 0.68);
+    } else {
+      resetFootstepAccumulator();
+    }
     if (tapMarker) {
       tapMarker.position.set(clamped.x, floorY + 0.08, clamped.z);
       tapMarker.visible = true;
@@ -806,6 +849,7 @@ export function setupControls({
   function update(delta) {
     if (isBlockedByUI()) {
       keys.clear();
+      resetFootstepAccumulator();
       return;
     }
 
@@ -894,16 +938,15 @@ export function setupControls({
 
       if (viewMode === 'drone') {
         setDronePosition(nextX, nextZ);
+        resetFootstepAccumulator();
       } else {
         const moved = trySetWalkPosition(nextX, nextZ);
-        if (moved > 0.008 && onFootstep) {
-          onFootstep({ isIndoor: isCameraIndoors(), themeProfile: activeThemeProfile });
-        }
+        recordWalkDisplacement(moved, 'keyboard');
       }
       return;
     }
 
-    // 3. Navigasi Tap-to-Go (Smooth Lerp)
+    // 3. Navigasi Tap-to-Go (Smooth Lerp menuju target kursor/lantai)
     if (moveTarget) {
       const dx = moveTarget.x - camera.position.x;
       const dz = moveTarget.z - camera.position.z;
@@ -923,16 +966,19 @@ export function setupControls({
 
         if (viewMode === 'drone') {
           setDronePosition(nextX, nextZ);
+          resetFootstepAccumulator();
         } else {
           const moved = trySetWalkPosition(nextX, nextZ);
-          if (moved > 0.008 && onFootstep) {
-            onFootstep({ isIndoor: isCameraIndoors(), themeProfile: activeThemeProfile });
-          }
           if (moved < 0.002) {
             clearMoveTarget();
+          } else {
+            recordWalkDisplacement(moved, 'tap');
           }
         }
       }
+    } else if (stepDistanceAccum > 0) {
+      // Hentikan & bersihkan akumulator seketika saat pengguna diam
+      resetFootstepAccumulator();
     }
   }
 

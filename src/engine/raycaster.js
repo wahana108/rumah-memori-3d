@@ -114,6 +114,7 @@ export function setupRaycaster({
   onSelectFacilitySchoolLocker = () => {},
   onSelectFacilityExit = () => {},
   onSelectFacilityTransit = () => {},
+  onSelectCosmosTransit = () => {},
   onSelectTreasure = () => {},
   onTapFloor,
   onHoverChange = () => {},
@@ -363,6 +364,8 @@ export function setupRaycaster({
         onSelectFacilityExit(interactiveId, interactiveGroup.userData);
       } else if (interactiveType === 'facility-transit') {
         onSelectFacilityTransit(interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'cosmos-transit') {
+        onSelectCosmosTransit(interactiveId, interactiveGroup.userData);
       } else if (
         interactiveType === 'treasure-stage1' ||
         interactiveType === 'treasure-stage2' ||

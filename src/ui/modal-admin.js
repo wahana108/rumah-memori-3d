@@ -54,10 +54,12 @@ import {
 } from '../config/rumah-store.js';
 import { DEFAULT_PLATFORM_HELP_URL } from '../config/demo-data.js';
 import {
+  COSMOS_PUBLIC_BOARDS,
   DEMO_HOUSE_BOARDS,
   PUBLIC_FACILITY_BOARDS,
   SPOT_PUBLIC_BOARDS,
   hasCustomPublicBoard,
+  resolveCosmosBoardLinks,
   resolveDemoHouseBoardLinks,
   resolvePublicBoardLinks,
   resolveSpotBoardLinks,
@@ -138,7 +140,7 @@ export function openModalAdmin({
   const dialog = ensureDialog();
 
   let activeTab = 'overview'; // 'overview' | 'users' | 'ccl'
-  let activePublicBoardGroup = 'all'; // 'all' | 'facilities' | 'demo' | 'spots'
+  let activePublicBoardGroup = 'all'; // 'all' | 'facilities' | 'demo' | 'spots' | 'cosmos'
   let ownedHouses = Array.isArray(userHouses) ? [...userHouses] : [];
   let currentFeatured = featuredConfig || getCachedFeaturedConfig();
   let currentTreasureDebug = treasureDebug;
@@ -877,7 +879,7 @@ export function openModalAdmin({
             </form>
           </section>
 
-          <!-- 5. Kelola Seluruh Papan Publik — 14 Area dalam 3 Kelompok (system_config/public_boards — v1.9c) -->
+          <!-- 5. Kelola Seluruh Papan Publik — 18 Area dalam 4 Kelompok (system_config/public_boards — v2.1) -->
           ${(() => {
             const facCustomCount = PUBLIC_FACILITY_BOARDS.filter((f) =>
               hasCustomPublicBoard(f.boardKey)
@@ -888,11 +890,16 @@ export function openModalAdmin({
             const spotCustomCount = SPOT_PUBLIC_BOARDS.filter((s) =>
               hasCustomPublicBoard(s.boardKey)
             ).length;
+            const cosmosCustomCount = COSMOS_PUBLIC_BOARDS.filter((c) =>
+              hasCustomPublicBoard(c.boardKey)
+            ).length;
             const totalAreas =
               PUBLIC_FACILITY_BOARDS.length +
               DEMO_HOUSE_BOARDS.length +
-              SPOT_PUBLIC_BOARDS.length;
-            const totalCustomCount = facCustomCount + demoCustomCount + spotCustomCount;
+              SPOT_PUBLIC_BOARDS.length +
+              COSMOS_PUBLIC_BOARDS.length;
+            const totalCustomCount =
+              facCustomCount + demoCustomCount + spotCustomCount + cosmosCustomCount;
 
             const groups = [
               {
@@ -959,6 +966,28 @@ export function openModalAdmin({
                   metaLabel: spotBoard.location,
                   isCustom: hasCustomPublicBoard(spotBoard.boardKey),
                   count: resolveSpotBoardLinks(spotBoard.spotId).length,
+                })),
+              },
+              {
+                id: 'cosmos',
+                emoji: '🌌',
+                title: `Kepulauan Kosmos NTT (${COSMOS_PUBLIC_BOARDS.length} Dunia)`,
+                shortLabel: `🌌 Kosmos NTT (${COSMOS_PUBLIC_BOARDS.length})`,
+                subtitle: 'Wahana Roket, Planet Alien, Dataran Terbang Melayang, & Pangkalan Orbit Nusantara.',
+                customCount: cosmosCustomCount,
+                totalCount: COSMOS_PUBLIC_BOARDS.length,
+                borderClass: 'border-fuchsia-400/25 bg-slate-950/45',
+                titleClass: 'text-fuchsia-200',
+                badgeClass: 'border-fuchsia-400/35 bg-fuchsia-500/15 text-fuchsia-200',
+                btnClass:
+                  'border-fuchsia-400/40 bg-fuchsia-500/15 text-fuchsia-100 hover:bg-fuchsia-400 hover:text-slate-950',
+                items: COSMOS_PUBLIC_BOARDS.map((cosmosBoard) => ({
+                  boardKey: cosmosBoard.boardKey,
+                  emoji: cosmosBoard.emoji,
+                  name: cosmosBoard.shortName || cosmosBoard.name,
+                  metaLabel: cosmosBoard.boardKey,
+                  isCustom: hasCustomPublicBoard(cosmosBoard.boardKey),
+                  count: resolveCosmosBoardLinks(cosmosBoard.cosmosId).length,
                 })),
               },
             ];
@@ -1053,7 +1082,7 @@ export function openModalAdmin({
                   🌐 Kelola Seluruh Papan Publik (${totalAreas} Area)
                 </h3>
                 <p class="mt-0.5 text-[11px] text-slate-300/90">
-                  Kelola langsung 7 Fasilitas Publik, 4 Slot Rumah Demo, &amp; 3 Spot Persinggahan dalam 1 dokumen <code class="text-amber-300">system_config/public_boards</code> (maks. 25 kunci, 0 Read tambahan).
+                  Kelola langsung 7 Fasilitas Publik, 4 Slot Rumah Demo, 3 Spot Persinggahan, &amp; 4 Dunia Kosmos NTT dalam 1 dokumen <code class="text-amber-300">system_config/public_boards</code> (18 dari maks. 25 kunci, 0 Read tambahan).
                 </p>
               </div>
               <span class="shrink-0 rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold text-amber-200">
