@@ -18,6 +18,7 @@ import { getTerritoryConfig } from '../config/territories.js';
 import { ROOM_DEFINITIONS, normalizeRoomPrivacy } from '../config/rooms.js';
 import {
   DEFAULT_THEME_ID,
+  applyRoomDoorThemeStyle,
   buildThemeEnvironments,
   createInteractiveRoomDoor,
   getThemeConfig,
@@ -37,6 +38,7 @@ import {
 } from './horizon-ring.js';
 import {
   DEFAULT_STANDARD_HOUSE_MODEL,
+  getHouseModelConfig,
   resolveHouseModel,
 } from '../config/house-models.js';
 import { DEFAULT_FENCE_COLOR, isValidHexColor } from './identity.js';
@@ -786,6 +788,122 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
   addWall(0.18, 3.1, 0.42, -1.8, 1.55, 0, trimMat);
   addWall(0.18, 3.1, 0.42, 1.8, 1.55, 0, trimMat);
   addWall(3.8, 0.18, 0.42, 0, 3.1, 0, trimMat);
+
+  // Lis / Bingkai Pintu Masuk Eksterior Tematik (Toggleable per Tema / Sub-Model — v2.2)
+  const frontDoorThemeOverlays = {};
+  const extBrassMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.34, metalness: 0.55 });
+  const extCyanLedMat = new THREE.MeshStandardMaterial({
+    color: 0x67e8f9,
+    emissive: 0x06b6d4,
+    emissiveIntensity: 0.85,
+    roughness: 0.2,
+  });
+  const extSpaceLedMat = new THREE.MeshStandardMaterial({
+    color: 0xbae6fd,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 0.88,
+    roughness: 0.2,
+  });
+  const extSteelMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.52 });
+  const extAmberMat = new THREE.MeshStandardMaterial({
+    color: 0xf59e0b,
+    emissive: 0xd97706,
+    emissiveIntensity: 0.45,
+    roughness: 0.35,
+  });
+  const extTeakMat = new THREE.MeshStandardMaterial({ color: 0x5c3419, roughness: 0.68 });
+
+  // 1) `perahu-laut`: Bingkai palka kayu kuningan di pintu masuk depan
+  const shipExtDoor = new THREE.Group();
+  [-1.88, 1.88].forEach((sx) => {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.14, 3.16, 0.18), extBrassMat);
+    col.position.set(sx, 1.58, 0.2);
+    shipExtDoor.add(col);
+  });
+  const shipExtArch = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.16, 0.2), extBrassMat);
+  shipExtArch.position.set(0, 3.16, 0.2);
+  shipExtDoor.add(shipExtArch);
+  shipExtDoor.visible = false;
+  house.add(shipExtDoor);
+  frontDoorThemeOverlays['perahu-laut'] = shipExtDoor;
+
+  // 2) `bawah-air`: Bingkai bulkhead cyan berpendar
+  const aquaExtDoor = new THREE.Group();
+  [-1.9, 1.9].forEach((sx) => {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.2, 0.2), extSteelMat);
+    col.position.set(sx, 1.6, 0.2);
+    aquaExtDoor.add(col);
+    const led = new THREE.Mesh(new THREE.BoxGeometry(0.08, 3.0, 0.24), extCyanLedMat);
+    led.position.set(sx, 1.6, 0.22);
+    aquaExtDoor.add(led);
+  });
+  const aquaTop = new THREE.Mesh(new THREE.BoxGeometry(4.04, 0.18, 0.22), extSteelMat);
+  aquaTop.position.set(0, 3.18, 0.2);
+  aquaExtDoor.add(aquaTop);
+  aquaExtDoor.visible = false;
+  house.add(aquaExtDoor);
+  frontDoorThemeOverlays['bawah-air'] = aquaExtDoor;
+
+  // 3) `balon-angkasa`: Bingkai lengkung kuningan dek udara
+  const balloonExtDoor = new THREE.Group();
+  const balloonExtArch = new THREE.Mesh(new THREE.TorusGeometry(1.88, 0.12, 8, 22, Math.PI), extBrassMat);
+  balloonExtArch.position.set(0, 1.48, 0.22);
+  balloonExtArch.scale.set(1.0, 0.9, 1.0);
+  balloonExtDoor.add(balloonExtArch);
+  balloonExtDoor.visible = false;
+  house.add(balloonExtDoor);
+  frontDoorThemeOverlays['balon-angkasa'] = balloonExtDoor;
+
+  // 4) `luar-angkasa`: Bingkai airlock bercahaya adaptif (cyan / toska-alien / emas-asgardian)
+  const spaceExtDoor = new THREE.Group();
+  [-1.92, 1.92].forEach((sx) => {
+    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.24, 0.24), extSteelMat);
+    strut.position.set(sx, 1.62, 0.2);
+    spaceExtDoor.add(strut);
+    const led = new THREE.Mesh(new THREE.BoxGeometry(0.08, 3.04, 0.28), extSpaceLedMat);
+    led.position.set(sx, 1.62, 0.22);
+    spaceExtDoor.add(led);
+  });
+  const spaceTopLed = new THREE.Mesh(new THREE.BoxGeometry(3.84, 0.1, 0.26), extSpaceLedMat);
+  spaceTopLed.position.set(0, 3.2, 0.22);
+  spaceExtDoor.add(spaceTopLed);
+  spaceExtDoor.visible = false;
+  house.add(spaceExtDoor);
+  frontDoorThemeOverlays['luar-angkasa'] = spaceExtDoor;
+
+  // 5) `pendopo-nusantara`: Bingkai pintu kayu ukir Nusantara
+  const pendopoExtDoor = new THREE.Group();
+  [-1.9, 1.9].forEach((sx) => {
+    const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.16, 0.2), extTeakMat);
+    jamb.position.set(sx, 1.58, 0.18);
+    pendopoExtDoor.add(jamb);
+  });
+  const pendopoCrest = new THREE.Mesh(new THREE.BoxGeometry(4.15, 0.24, 0.24), extTeakMat);
+  pendopoCrest.position.set(0, 3.18, 0.2);
+  pendopoExtDoor.add(pendopoCrest);
+  const pendopoTrim = new THREE.Mesh(new THREE.BoxGeometry(3.75, 0.08, 0.26), extBrassMat);
+  pendopoTrim.position.set(0, 3.18, 0.21);
+  pendopoExtDoor.add(pendopoTrim);
+  pendopoExtDoor.visible = false;
+  house.add(pendopoExtDoor);
+  frontDoorThemeOverlays['pendopo-nusantara'] = pendopoExtDoor;
+
+  // 6) `studio-bengkel`: Bingkai besi industrial + strip keselamatan amber
+  const studioExtDoor = new THREE.Group();
+  [-1.9, 1.9].forEach((sx) => {
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.18, 0.22), extSteelMat);
+    frame.position.set(sx, 1.59, 0.18);
+    studioExtDoor.add(frame);
+  });
+  const studioTop = new THREE.Mesh(new THREE.BoxGeometry(4.06, 0.22, 0.24), extSteelMat);
+  studioTop.position.set(0, 3.16, 0.2);
+  studioExtDoor.add(studioTop);
+  const studioStripe = new THREE.Mesh(new THREE.BoxGeometry(3.96, 0.07, 0.26), extAmberMat);
+  studioStripe.position.set(0, 3.16, 0.21);
+  studioExtDoor.add(studioStripe);
+  studioExtDoor.visible = false;
+  house.add(studioExtDoor);
+  frontDoorThemeOverlays['studio-bengkel'] = studioExtDoor;
 
   // Jendela depan kiri & kanan (juga dimasukkan ke obstacle agar klik tidak menembus kaca)
   [-3.9, 3.9].forEach((wx) => {
@@ -1651,6 +1769,8 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
       'lantai2-publik': lantai2PublikDoor,
       'lantai2-privat': lantai2PrivatDoor,
     },
+    frontDoorThemeOverlays,
+    extSpaceLedMat,
     naikLantai2Portal,
     turunLantai1Portal,
   };
@@ -2998,6 +3118,8 @@ export function createHouseScene(container) {
     muralPanelGroup,
     muralMat,
     floor2RoomDoors,
+    frontDoorThemeOverlays,
+    extSpaceLedMat,
     naikLantai2Portal,
     turunLantai1Portal,
   } = buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floatingSprites);
@@ -3749,13 +3871,14 @@ export function createHouseScene(container) {
     const territory = getTerritoryConfig(territoryId);
     const envTheme = getThemeConfig(themeId);
 
-    // Aktifkan lingkungan sesuai tema modular (`standar` vs 4 tema khusus)
+    // Aktifkan lingkungan sesuai tema modular (`standar` vs 5 tema khusus)
     const isSpecialEnv = Boolean(envTheme.hideStandardYard);
     const hideHouse = Boolean(envTheme.hideMainHouse);
     const isStandardHome = !isSpecialEnv && !hideHouse && territory.id === 'rumah';
-    const resolvedModelId = isStandardHome
-      ? resolveHouseModel(envTheme.id, houseModel)
-      : DEFAULT_STANDARD_HOUSE_MODEL;
+    const resolvedModelId =
+      !hideHouse && territory.id === 'rumah'
+        ? resolveHouseModel(envTheme.id, houseModel)
+        : DEFAULT_STANDARD_HOUSE_MODEL;
 
     standardEnvGroup.visible = !isSpecialEnv;
     isHorizonAllowedByEnv = !isSpecialEnv;
@@ -3788,12 +3911,41 @@ export function createHouseScene(container) {
       returnPortal.position.set(4.1, 0, 5.6);
       returnPortal.rotation.y = -0.42;
     }
-    themeEnvironments.setActiveTheme(envTheme.id);
+    themeEnvironments.setActiveTheme(envTheme.id, resolvedModelId);
 
-    // Warna aksen Tabung Teleportasi Vertikal adaptif mengikuti tema rumah aktif
+    // Sinkronkan identitas pintu Lantai 2 & lis pintu masuk eksterior sesuai tema / sub-model aktif (v2.2)
+    Object.values(floor2RoomDoors).forEach((doorGroup) => {
+      applyRoomDoorThemeStyle(doorGroup, envTheme.id, resolvedModelId);
+    });
+    const activeFrontDoorStyle =
+      envTheme.id === 'standar'
+        ? resolvedModelId === 'pendopo-nusantara' || resolvedModelId === 'studio-bengkel'
+          ? resolvedModelId
+          : 'standar'
+        : envTheme.id;
+    for (const [styleKey, overlayGrp] of Object.entries(frontDoorThemeOverlays)) {
+      overlayGrp.visible = !hideHouse && territory.id === 'rumah' && styleKey === activeFrontDoorStyle;
+    }
+    if (envTheme.id === 'luar-angkasa' && extSpaceLedMat) {
+      const spaceDoorLedHex =
+        resolvedModelId === 'planet-alien'
+          ? 0x2dd4bf
+          : resolvedModelId === 'dataran-terbang'
+            ? 0xfacc15
+            : 0x38bdf8;
+      extSpaceLedMat.color.setHex(spaceDoorLedHex);
+      extSpaceLedMat.emissive.setHex(spaceDoorLedHex);
+    }
+
+    // Warna aksen Tabung Teleportasi Vertikal adaptif mengikuti tema & sub-model rumah aktif
     const tubePaletteByTheme = {
       standar: { primaryHex: 0x34d399, ringHex: 0xfbbf24, labelHex: '#34d399' },
-      'luar-angkasa': { primaryHex: 0x38bdf8, ringHex: 0x67e8f9, labelHex: '#38bdf8' },
+      'luar-angkasa':
+        resolvedModelId === 'planet-alien'
+          ? { primaryHex: 0x2dd4bf, ringHex: 0xe879f9, labelHex: '#2dd4bf' }
+          : resolvedModelId === 'dataran-terbang'
+            ? { primaryHex: 0xfacc15, ringHex: 0x38bdf8, labelHex: '#facc15' }
+            : { primaryHex: 0x38bdf8, ringHex: 0x67e8f9, labelHex: '#38bdf8' },
       'bawah-air': { primaryHex: 0x22d3ee, ringHex: 0x67e8f9, labelHex: '#22d3ee' },
       'perahu-laut': { primaryHex: 0xf59e0b, ringHex: 0xfde68a, labelHex: '#fbbf24' },
       'balon-angkasa': { primaryHex: 0xf59e0b, ringHex: 0xfde68a, labelHex: '#fbbf24' },
@@ -3910,8 +4062,45 @@ export function createHouseScene(container) {
       themeEnvironments.applyTimePhase(activeTimePhase);
       applyHouseNightLights(preset.nightLightFactor, { includeYard: !isSpecialEnv });
     } else {
-      const effectiveSkyHex = envTheme.useCustomSky ? envTheme.skyHex : warnaLangit || '#93c5fd';
-      const effectiveFogHex = envTheme.useCustomSky ? envTheme.fogHex : fogHex || effectiveSkyHex;
+      const spaceSubAtmosphere =
+        envTheme.id === 'luar-angkasa'
+          ? resolvedModelId === 'planet-alien'
+            ? {
+                skyHex: '#0d0626',
+                fogHex: '#180b3b',
+                fogDensity: 0.0044,
+                lighting: {
+                  hemiSky: 0x5eead4,
+                  hemiGround: 0x2e1065,
+                  hemiIntensity: 0.9,
+                  ambientColor: 0xe9d5ff,
+                  ambientIntensity: 0.48,
+                  sunColor: 0x99f6e4,
+                  sunIntensity: 1.15,
+                },
+              }
+            : resolvedModelId === 'dataran-terbang'
+              ? {
+                  skyHex: '#091636',
+                  fogHex: '#132654',
+                  fogDensity: 0.0038,
+                  lighting: {
+                    hemiSky: 0xfef08a,
+                    hemiGround: 0x1e3a8a,
+                    hemiIntensity: 0.94,
+                    ambientColor: 0xfffbeb,
+                    ambientIntensity: 0.5,
+                    sunColor: 0xfde68a,
+                    sunIntensity: 1.24,
+                  },
+                }
+              : null
+          : null;
+
+      const effectiveSkyHex =
+        spaceSubAtmosphere?.skyHex || (envTheme.useCustomSky ? envTheme.skyHex : warnaLangit || '#93c5fd');
+      const effectiveFogHex =
+        spaceSubAtmosphere?.fogHex || (envTheme.useCustomSky ? envTheme.fogHex : fogHex || effectiveSkyHex);
       const isNight =
         envTheme.forceNight !== null ? envTheme.forceNight : isNightSkyColor(effectiveSkyHex);
 
@@ -3926,11 +4115,13 @@ export function createHouseScene(container) {
 
       scene.background.set(effectiveFogHex);
       scene.fog.color.set(effectiveFogHex);
-      scene.fog.density = envTheme.useCustomSky
-        ? envTheme.fogDensity
-        : isNight
-          ? 0.0165
-          : 0.014;
+      scene.fog.density = spaceSubAtmosphere
+        ? spaceSubAtmosphere.fogDensity
+        : envTheme.useCustomSky
+          ? envTheme.fogDensity
+          : isNight
+            ? 0.0165
+            : 0.014;
 
       // Tema non-eligible (`luar-angkasa`, `bawah-air`, `gua-basement`) menjaga atmosfer & bintangnya sendiri
       isStarFieldAllowedByEnv = supportsTimeCycle && isNight && showCelestials;
@@ -3940,8 +4131,9 @@ export function createHouseScene(container) {
       horizonGlow.material.color.setHex(0xffffff);
       sunLight.position.set(10, 18, 12);
 
-      if (envTheme.useCustomSky && envTheme.lighting) {
-        const l = envTheme.lighting;
+      const activeCustomLighting = spaceSubAtmosphere?.lighting || envTheme.lighting;
+      if (envTheme.useCustomSky && activeCustomLighting) {
+        const l = activeCustomLighting;
         hemiLight.color.setHex(l.hemiSky);
         hemiLight.groundColor.setHex(l.hemiGround);
         hemiLight.intensity = l.hemiIntensity;
@@ -3982,12 +4174,15 @@ export function createHouseScene(container) {
     if (emblemSignMat) {
       const prevMap = emblemSignMat.map;
       const isHome = territory.id === 'rumah';
+      const activeModelMeta = getHouseModelConfig(envTheme.id, resolvedModelId);
       const signTitle = isHome ? nama : territory.name;
       const signEmoji = isHome ? emblemEmoji : territory.emoji;
       const signCaption = isHome
         ? envTheme.id === DEFAULT_THEME_ID
           ? 'RUMAH MEMORI 3D'
-          : `${envTheme.emoji} ${envTheme.shortLabel.toUpperCase()}`
+          : envTheme.id === 'luar-angkasa' && activeModelMeta
+            ? `${activeModelMeta.emoji} ${activeModelMeta.shortLabel.toUpperCase()}`
+            : `${envTheme.emoji} ${envTheme.shortLabel.toUpperCase()}`
         : `${emblemEmoji || '🏡'} ${nama}`;
       emblemSignMat.map = createHouseIdentityTexture(signTitle, signEmoji, signCaption);
       emblemSignMat.needsUpdate = true;
@@ -4014,11 +4209,23 @@ export function createHouseScene(container) {
     // Perbarui ID slot & label melayang 3 objek penyimpanan sesuai teritori & tema aktif
     const spaceSlotLabels =
       envTheme.id === 'luar-angkasa' && territory.id === 'rumah'
-        ? {
-            'rak-utama': { label: 'Rak Arsip Orbit', shortLabel: 'Rak Utama Orbit', accent: '#38bdf8' },
-            'meja-kerja': { label: 'Meja Kontrol Stasiun', shortLabel: 'Meja Kontrol', accent: '#818cf8' },
-            'papan-taman': { label: 'Papan Log Stasiun', shortLabel: 'Log Stasiun', accent: '#34d399' },
-          }
+        ? resolvedModelId === 'planet-alien'
+          ? {
+              'rak-utama': { label: 'Rak Sampel Planet Alien', shortLabel: 'Rak Sampel Alien', accent: '#2dd4bf' },
+              'meja-kerja': { label: 'Meja Riset Eksoplanet', shortLabel: 'Meja Eksoplanet', accent: '#e879f9' },
+              'papan-taman': { label: 'Papan Log Planet Alien', shortLabel: 'Log Planet', accent: '#38bdf8' },
+            }
+          : resolvedModelId === 'dataran-terbang'
+            ? {
+                'rak-utama': { label: 'Rak Arsip Asgardian', shortLabel: 'Rak Asgardian', accent: '#facc15' },
+                'meja-kerja': { label: 'Meja Altar Bintang', shortLabel: 'Altar Bintang', accent: '#38bdf8' },
+                'papan-taman': { label: 'Papan Log Dataran Terbang', shortLabel: 'Log Dataran', accent: '#34d399' },
+              }
+            : {
+                'rak-utama': { label: 'Rak Arsip Orbit', shortLabel: 'Rak Utama Orbit', accent: '#38bdf8' },
+                'meja-kerja': { label: 'Meja Kontrol Stasiun', shortLabel: 'Meja Kontrol', accent: '#818cf8' },
+                'papan-taman': { label: 'Papan Log Stasiun', shortLabel: 'Log Stasiun', accent: '#34d399' },
+              }
         : null;
 
     for (const [baseKey, group] of Object.entries(slotGroupsByBaseKey)) {
@@ -4067,6 +4274,9 @@ export function createHouseScene(container) {
     standardHomeSharedGroup.visible = false;
     for (const modelGroup of Object.values(houseModelGroups)) {
       modelGroup.visible = false;
+    }
+    for (const overlayGrp of Object.values(frontDoorThemeOverlays)) {
+      overlayGrp.visible = false;
     }
     baseRoof.visible = true;
     muralPanelGroup.visible = false;

@@ -199,6 +199,51 @@ function createLabelSprite(options) {
   return sprite;
 }
 
+/**
+ * Tekstur kabut cahaya / nebula kosmos sangat tipis dengan gradasi radial alpha lembut
+ * (0 tepi tegas, 0 garis lurus) untuk perairan di antara 4 pulau Kepulauan Nusa Tenggara (v2.2).
+ */
+function createSoftCosmosMistTexture({
+  innerRgba = 'rgba(192, 132, 252, 0.28)',
+  midRgba = 'rgba(56, 189, 248, 0.14)',
+  outerRgba = 'rgba(99, 102, 241, 0.04)',
+} = {}) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+
+  ctx.clearRect(0, 0, 256, 256);
+
+  // Lapisan gradasi radial utama yang meluruh halus ke transparan penuh sebelum tepi kanvas
+  const grad = ctx.createRadialGradient(128, 128, 4, 128, 128, 122);
+  grad.addColorStop(0.0, innerRgba);
+  grad.addColorStop(0.38, midRgba);
+  grad.addColorStop(0.7, outerRgba);
+  grad.addColorStop(1.0, 'rgba(15, 23, 42, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Sentuhan kabut organik tipis tidak simetris agar tampak menyebar alami seperti nebula
+  const puffOffsets = [
+    [98, 114, 62, midRgba],
+    [156, 138, 66, outerRgba],
+    [122, 152, 54, midRgba],
+  ];
+  for (const [px, py, pr, col] of puffOffsets) {
+    const pGrad = ctx.createRadialGradient(px, py, 2, px, py, pr);
+    pGrad.addColorStop(0.0, col);
+    pGrad.addColorStop(1.0, 'rgba(15, 23, 42, 0)');
+    ctx.fillStyle = pGrad;
+    ctx.fillRect(0, 0, 256, 256);
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 function disposeObjectTree(root) {
   if (!root) return;
   root.traverse((obj) => {
@@ -2052,52 +2097,59 @@ export function createIslandScene({
         dynamicRoot.add(isletGroup);
       });
 
-      // Jalur cahaya / garis bintang rasi tipis di atas permukaan laut menghubungkan 4 pulau kecil
-      const constellationMat = new THREE.LineBasicMaterial({
-        color: 0xe879f9,
-        transparent: true,
-        opacity: 0.72,
+      // Kabut cahaya / nebula kosmos sangat tipis & lembut di atas perairan antara 4 pulau (v2.2)
+      // Menggunakan tekstur gradasi radial alpha lembut tanpa tepi tegas dan tanpa garis penghubung kaku
+      const coreMistTex = createSoftCosmosMistTexture({
+        innerRgba: 'rgba(167, 139, 250, 0.24)',
+        midRgba: 'rgba(56, 189, 248, 0.12)',
+        outerRgba: 'rgba(192, 132, 252, 0.03)',
       });
-      const spokeMat = new THREE.LineBasicMaterial({
-        color: 0x38bdf8,
-        transparent: true,
-        opacity: 0.56,
+      const cyanMistTex = createSoftCosmosMistTexture({
+        innerRgba: 'rgba(56, 189, 248, 0.2)',
+        midRgba: 'rgba(129, 140, 248, 0.1)',
+        outerRgba: 'rgba(56, 189, 248, 0.02)',
+      });
+      const magentaMistTex = createSoftCosmosMistTexture({
+        innerRgba: 'rgba(232, 121, 249, 0.19)',
+        midRgba: 'rgba(139, 92, 246, 0.09)',
+        outerRgba: 'rgba(99, 102, 241, 0.02)',
       });
 
-      const addStarSeaLine = (x1, z1, x2, z2, mat) => {
-        const lineGeo = new THREE.BufferGeometry().setFromPoints([
-          new THREE.Vector3(x1, 0.22, z1),
-          new THREE.Vector3((x1 + x2) / 2, 0.52, (z1 + z2) / 2),
-          new THREE.Vector3(x2, 0.22, z2),
-        ]);
-        dynamicRoot.add(new THREE.Line(lineGeo, mat));
-
-        // Titik bintang kecil bercahaya di tengah jalur laut
-        const midStar = new THREE.Mesh(
-          new THREE.OctahedronGeometry(0.22, 0),
-          new THREE.MeshStandardMaterial({
-            color: 0xfef08a,
-            emissive: 0xe879f9,
-            emissiveIntensity: 0.9,
-          })
-        );
-        midStar.position.set((x1 + x2) / 2, 0.52, (z1 + z2) / 2);
-        dynamicRoot.add(midStar);
+      const addSoftSeaMistLayer = ({ x, y, z, width, depth, rotY = 0, tex, opacity = 0.72 }) => {
+        const mistMat = new THREE.MeshBasicMaterial({
+          map: tex,
+          transparent: true,
+          opacity,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+        });
+        const mistPlane = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), mistMat);
+        mistPlane.rotation.x = -Math.PI / 2;
+        mistPlane.rotation.z = rotY;
+        mistPlane.position.set(x, y, z);
+        dynamicRoot.add(mistPlane);
       };
 
-      // Hubungkan keempat pulau membentuk rasi persegi & jari-jari ke bintang kompas tengah laut
-      if (landmarks.length === 4) {
-        const [a, b, c, d] = landmarks.map((lm) => lm.quadrantPos);
-        // Perimeter rasi (SW -> SE -> NE -> NW -> SW)
-        addStarSeaLine(a.x, a.z, b.x, b.z, constellationMat);
-        addStarSeaLine(b.x, b.z, d.x, d.z, constellationMat);
-        addStarSeaLine(d.x, d.z, c.x, c.z, constellationMat);
-        addStarSeaLine(c.x, c.z, a.x, a.z, constellationMat);
-        // Jari-jari rasi menuju pusat lautan (0, 0)
-        landmarks.forEach((lm) => {
-          addStarSeaLine(0, 0, lm.quadrantPos.x, lm.quadrantPos.z, spokeMat);
-        });
-      }
+      // Selubung kabut kosmos utama yang menyebar halus di perairan tengah gugusan
+      addSoftSeaMistLayer({
+        x: 0,
+        y: -0.34,
+        z: 0,
+        width: 34,
+        depth: 32,
+        rotY: 0.22,
+        tex: coreMistTex,
+        opacity: 0.75,
+      });
+
+      // 4 selubung nebula tipis menyebar lembut di celah laut antar-pulau (tanpa bentuk garis lurus)
+      [
+        { x: -6.2, y: -0.29, z: -2.4, width: 20, depth: 18, rotY: 0.5, tex: cyanMistTex, opacity: 0.65 },
+        { x: 6.4, y: -0.27, z: -1.8, width: 21, depth: 17, rotY: -0.4, tex: magentaMistTex, opacity: 0.62 },
+        { x: -2.2, y: -0.25, z: 6.4, width: 22, depth: 16, rotY: 0.85, tex: magentaMistTex, opacity: 0.58 },
+        { x: 2.6, y: -0.23, z: -6.6, width: 22, depth: 16, rotY: -0.7, tex: cyanMistTex, opacity: 0.6 },
+      ].forEach(addSoftSeaMistLayer);
 
       // Pelampung Kompas Bintang mengambang di tengah perairan (tanpa daratan tengah agar 4 pulau 100% terpisah air)
       const seaCompassRing = new THREE.Mesh(

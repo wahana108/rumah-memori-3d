@@ -90,6 +90,22 @@ export const HOUSE_MODELS_BY_THEME = Object.freeze({
       description:
         'Kubah observatorium & modul stasiun orbit berpanel surya dengan pagar dek keliling 360° di permukaan bulan.',
     }),
+    Object.freeze({
+      id: 'planet-alien',
+      label: 'Pos Riset Planet Alien',
+      shortLabel: 'Planet Alien',
+      emoji: '👽',
+      description:
+        'Permukaan planet asing ungu-toska berkawah, flora jamur & kristal bioluminesens, kubah kristal-organik alien, & jalur keliling 360°.',
+    }),
+    Object.freeze({
+      id: 'dataran-terbang',
+      label: 'Dataran Terbang Asgardian',
+      shortLabel: 'Dataran Terbang',
+      emoji: '🏝️',
+      description:
+        'Pulau terbang megah Avatar / Asgardian di atas awan bintang, paviliun pilar keemasan bercahaya, & jalur cincin melayang 360°.',
+    }),
   ]),
 });
 

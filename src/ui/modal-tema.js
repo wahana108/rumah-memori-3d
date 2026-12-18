@@ -327,6 +327,13 @@ export function openModalTema({
                 <span class="rounded-full border px-2 py-0.5 text-[10px] font-semibold ${activeEnvTheme.badgeClass}">
                   ${escapeHtml(activeEnvTheme.emoji)} ${escapeHtml(activeEnvTheme.shortLabel)}
                 </span>
+                ${
+                  availableModels.length > 1 && activeModelCfg
+                    ? `<span class="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-200">
+                        ${escapeHtml(activeModelCfg.emoji)} ${escapeHtml(activeModelCfg.shortLabel)}
+                      </span>`
+                    : ''
+                }
                 <span class="inline-flex items-center gap-1">
                   <span class="h-3 w-3 rounded-full border border-white/30" style="background-color: ${selectedWall};"></span>
                   Tembok

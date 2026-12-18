@@ -31,24 +31,22 @@ Dokumen ini mencatat tahapan pengembangan **Rumah Memori 3D** secara kronologis 
 - **v1.9b (`feat/v1.9b-consistency-demo-admin-teleport` — Selesai):** Manajemen 4 papan Rumah Demo oleh Admin via `system_config/public_boards` (`DEMO_HOUSE_BOARDS`, total 11 kunci), jalur keliling luar pagar 360° pada 4 fasilitas daratan (`bali-sekolah`, `bali-pasar`, `bali-balai-latihan`, `sulawesi-bengkel`), Tabung Teleportasi Vertikal Lantai 2 di seluruh 6 tema rumah, distribusi portal samping/belakang anti-menumpuk, serta routing langsung `⚓ Pelabuhan Nusantara` → Spot Dermaga & Mercusuar (`spot-dermaga`).
 - **v1.9c (`feat/v1.9c-spot-admin-outer-paths` — Selesai):** Manajemen 3 papan Spot Persinggahan oleh Admin via `system_config/public_boards` (`SPOT_PUBLIC_BOARDS`, total 14 dari batas 25 kunci), penataan 3 kelompok papan publik di Panel Admin (7 Fasilitas Publik, 4 Slot Rumah Demo, 3 Spot Persinggahan), serta jalur keliling luar pagar 360° (*floating pontoon*, cincin observasi bawah laut, *skywalk*, & *EVA Lunar Path*) pada 4 tema non-daratan.
 - **v1.9d / Checkpoint v2.0 Production Ready (`feat/v1.9d-time-cycle-procedural-audio` — Selesai):** Mesin Siklus Waktu Otomatis (*Auto / Siang / Sore / Malam Berbintang*, 0 beban per-frame, lampu malam hangat & bintang statis dengan isolasi ketat tema khusus/interior), Audio Alam (*burung siang/sore, jangkrik malam*) & langkah kaki prosedural berbasis Web Audio API (0 MP3/WAV, mati default `🔇`, Smart Eco *Auto-Suspend* saat *idle* > 6 detik, tab tersembunyi, atau modal/YouTube/Iframe terbuka), serta kontrol HUD ringkas anti-tumpang-tindih.
+- **v2.1 (`feat/v2.1-nusa-tenggara-cosmos` — Selesai):** Penyempurnaan suara langkah kaki prosedural saat gerak kursor (*Tap-to-Go*), aktivasi Pulau ke-5 **Kepulauan Nusa Tenggara** dengan gugusan 4 pulau terpisah air laut, 4 dunia kosmos 3D skala penuh (`ntt-roket`, `ntt-planet-alien`, `ntt-dataran-terbang`, `ntt-pangkalan-orbit`), serta integrasi 4 papan kosmos ke `system_config/public_boards` (total 18/25 kunci di Panel Admin).
 
 ---
 
-## Fase v2.1 (Sekarang — Penyempurnaan Langkah Kaki Gerak Kursor & Ekspansi Pulau ke-5: Kepulauan Nusa Tenggara — Gugusan 4 Pulau Kosmos & Dataran Terbang)
-**Branch:** `feat/v2.1-nusa-tenggara-cosmos`
-**Fokus:** Menyempurnakan suara langkah kaki prosedural saat gerak kursor (*Tap-to-Go*) serta mengaktifkan Pulau ke-5 **Kepulauan Nusa Tenggara** dengan gugusan 4 pulau kecil terpisah air laut dan 4 dunia 3D skala penuh berportal lengkap (0 perubahan `firestore.rules` & `rumah-store.js`, 0 Read Firestore baru, 100% prosedural low-poly & Web Audio API patuh *Smart Eco Mode*).
+## Fase v2.2 (Sekarang — Identitas Pintu & Interior Unik per Tema Rumah, 2 Sub-Model Rumah Baru `planet-alien` & `dataran-terbang`, Kabut Cahaya Kepulauan Nusa Tenggara, & Penguncian Blueprint v2.3)
+**Branch:** `feat/v2.2-unique-interiors-house-models`
+**Fokus:** Memperkuat identitas unik pintu & interior per tema rumah, memperluas 2 sub-model rumah baru di bawah tema `luar-angkasa` (`planet-alien` & `dataran-terbang`), mengganti garis laut kaku Kepulauan Nusa Tenggara menjadi kabut cahaya nebula tipis, serta mengunci cetak biru resmi Fase v2.3 (0 perubahan `firestore.rules` & `src/config/rumah-store.js`, 0 Read/Write Firestore baru, 100% prosedural low-poly patuh *Smart Eco Mode*).
 
-1. **Penyempurnaan Suara Langkah Kaki Berbasis Kursor / *Tap-to-Go* (`src/engine/controls.js`, `src/engine/ambient-audio.js`):**
-   - Akumulator jarak perpindahan horizontal ringan (`Math.hypot(dx, dz)`) selama kamera benar-benar meluncur menuju target kursor/lantai di `Mode Jalan` (~1.15–1.25m/langkah, jeda minimal ~340ms), langsung berhenti saat tujuan tercapai atau diam.
-   - Suara ketukan langkah halus & natural saat `🔊` aktif, tetap 0 beban saat diam dan patuh *Auto-Suspend*.
-2. **Aktivasi Pulau ke-5: Kepulauan Nusa Tenggara (`src/config/islands.js`, `src/engine/island-scene.js`, `src/ui/modal-nusantara.js`, `src/main.js`):**
-   - Status `nusa-tenggara` aktif penuh pada navigasi melingkar Nusantara (`?pulau=nusa-tenggara`), Peta Nusantara 2D, dan pulau tetangga 3D.
-   - Geometri gugusan **4 pulau kecil terpisah oleh hamparan air laut** dengan garis bintang penghubung tipis di atas laut + 4 landmark 3D mini kontras (`ntt-roket`, `ntt-planet-alien`, `ntt-dataran-terbang`, `ntt-pangkalan-orbit`).
-3. **Mesin Scene 3D Skala Penuh 4 Dunia Kosmos & Dataran Terbang (`src/engine/cosmos-scenes.js`, `src/engine/raycaster.js`, `src/engine/controls.js`, `src/main.js`):**
-   - **`ntt-roket`** (Wahana Roket & Pesawat Luar Angkasa), **`ntt-planet-alien`** (Planet Alien Bioluminesens), **`ntt-dataran-terbang`** (Dataran Terbang Melayang Avatar/Asgardian), dan **`ntt-pangkalan-orbit`** (Pangkalan Orbit Nusantara).
-   - Jelajah 360° termasuk jalur keliling luar pagar, Mode Atas, Wide FOV `84°`, `treasureAnchors` modular, 3 tab papan konsisten (`📚 Tautan`, `📌 Pin Saya`, `👣 Jejak Publik`), portal navigasi tersebar lengkap (`↩ Kepulauan Nusa Tenggara`, `bulan-portal`, `planet-portal`, portal lintas gugusan/transit kosmos, `jalan-portal`), isolasi langit kosmos dari siklus waktu, serta audio alam tenang di luar angkasa.
-4. **Integrasi 4 Papan Kosmos ke `public_boards` & Panel Admin 18 Area (`src/config/demo-data.js`, `src/config/islands.js`, `src/ui/modal-admin.js`, `src/main.js`):**
-   - Total **18 dari 25 kunci** `system_config/public_boards` (7 Fasilitas Publik, 4 Rumah Demo, 3 Spot Persinggahan, 4 Kepulauan Kosmos NTT) dengan tautan fallback bawaan dan filter 4 sub-kelompok di Panel Admin.
+1. **Kabut Cahaya Tipis Kepulauan Nusa Tenggara (`src/engine/island-scene.js`):**
+   - Menghapus sepenuhnya garis kaku penghubung antar-pulau di atas air pada tata letak 4 pulau terpisah `nusa-tenggara` (`layoutMode: 'archipelago-4'`), lalu menggantinya dengan kabut cahaya/nebula kosmos sangat tipis bertekstur gradasi radial lembut (*soft radial alpha* tanpa tepi tegas & tanpa garis lurus).
+2. **Pintu Masuk Tematik & 4 Template Interior Unik (`src/engine/interiors.js`, `src/engine/scene.js`, `src/engine/themes.js`, `src/main.js`):**
+   - Penyempurnaan & pemetaan 4 template interior modular tematik (`interior-kapal` untuk `perahu-laut`, `interior-bawah-air` untuk `bawah-air`, `interior-balon` untuk `balon-angkasa`, `interior-gua` untuk `gua-basement`) + aksen kontras sub-model daratan (`pendopo-nusantara` kayu jati ukir & `studio-bengkel` rangka baja industrial loft) sambil menjaga 100% kompatibilitas Lantai 2 (`lantai2-publik` & `lantai2-privat`), 3 tab + `📌 Pin Saya`, plafon *cutaway*, Wide FOV `84°`, `treasureAnchors`, & pintu keluar pulang ke rumah asal.
+   - Penyesuaian wujud kusen/daun pintu Lantai 2 & lis pintu masuk eksterior agar selaras dengan tiap tema dan sub-model rumah.
+3. **2 Sub-Model Rumah Baru di Bawah Tema `luar-angkasa` (`src/config/house-models.js`, `src/engine/themes.js`, `src/engine/scene.js`, `src/ui/modal-tema.js`, `src/ui/auth-bar.js`, `src/main.js`):**
+   - Menambahkan **`planet-alien`** (*👽 Pos Riset Planet Alien* — tanah ungu-toska berkawah, flora jamur & kristal bioluminesens, planet cincin raksasa, kubah kristal-organik alien, pagar energi ungu-toska & jalur keliling luar pagar 360°) dan **`dataran-terbang`** (*🏝️ Dataran Terbang Asgardian* — pulau terbang Avatar/Asgardian di atas awan bintang, paviliun pilar keemasan bercahaya, balustrade emas & jalur cincin melayang 360°) mendampingi default **`kubah-bulan`**.
+   - Pemilih otomatis di `🎨 Atur Tampilan Rumah` & `+ Buat Rumah Baru` serta dukungan URL demo `?demoTema=luar-angkasa&demoModel=planet-alien` dan `dataran-terbang`.
 
 ---
 
@@ -63,7 +61,7 @@ Dokumen ini mencatat tahapan pengembangan **Rumah Memori 3D** secara kronologis 
 
 ### Arsitektur Rumah 2 Lapis Skalabel (`Lingkungan × houseModel`)
 - **Lapis 1 — Tema Lingkungan (`themeId`):** Menentukan dunia sekitar, atmosfer langit/kabut, daratan/lautan/awan/gua/orbit, dan portal kontekstual (`standar`, `balon-angkasa`, `perahu-laut`, `gua-basement`, `bawah-air`, `luar-angkasa`).
-- **Lapis 2 — Sub-Model Bangunan (`houseModel`):** Menentukan wujud arsitektur bangunan di atas lingkungan tersebut (mis. `tropis-modern`, `pendopo-nusantara`, `studio-bengkel` pada `standar`; `kubah-bulan` pada `luar-angkasa`).
+- **Lapis 2 — Sub-Model Bangunan (`houseModel`):** Menentukan wujud arsitektur bangunan di atas lingkungan tersebut (mis. `tropis-modern`, `pendopo-nusantara`, `studio-bengkel` pada `standar`; `kubah-bulan`, `planet-alien`, `dataran-terbang` pada `luar-angkasa`).
 - Keduanya divalidasi dengan pola slug aman `^[a-z0-9-]{2,32}$` di `firestore.rules` sehingga penambahan tema atau sub-model baru ke depan cukup dilakukan di kode klien (`src/config/house-models.js` & `src/engine/`) **tanpa perlu mengubah `firestore.rules` lagi**.
 
 ### Peta Tahapan Menuju v2.0 & Ekspansi Pasca-v2.0
@@ -73,12 +71,14 @@ Dokumen ini mencatat tahapan pengembangan **Rumah Memori 3D** secara kronologis 
 4. **v1.9b (Selesai) — Konsistensi Dunia 3D:** Manajemen 4 papan Rumah Demo oleh Admin via `public_boards`, jalur keliling luar pagar 360° di 4 fasilitas daratan, Tabung Teleportasi Vertikal Lantai 2, distribusi portal samping/belakang yang relevan, & routing `⚓ Pelabuhan Nusantara` → Spot Dermaga.
 5. **v1.9c (Selesai) — Papan Spot Admin, Panel Admin 14 Area, & Jalur Luar Pagar 360° Tema Non-Daratan:** Manajemen 3 papan Spot Persinggahan oleh Admin (total 14 kunci `public_boards`), penataan 3 kelompok papan publik di Panel Admin, serta jalur keliling luar pagar 360° (*floating pontoon*, cincin observasi bawah laut, *skywalk*, & *EVA Lunar Path*).
 6. **v1.9d / v2.0 Production Ready (Selesai) — Siklus Waktu Otomatis & Audio Prosedural Patuh Smart Eco Mode:** Siklus Waktu Otomatis (*Auto / Siang / Sore / Malam Berbintang*, 0 beban per-frame, lampu malam hangat & bintang statis) dengan isolasi ketat tema khusus/interior + Audio Alam (*burung siang/sore, jangkrik malam*) & langkah kaki prosedural berbasis Web Audio API (0 MP3, mati default, auto-suspend saat *idle* > 6 detik, tab tersembunyi, atau modal/YouTube/Iframe terbuka).
-7. **v2.1 (Sekarang — Ekspansi Pasca-v2.0: Pulau ke-5 Kepulauan Nusa Tenggara — Gugusan 4 Pulau Kosmos & Dataran Terbang):**
-   - Penyempurnaan suara langkah kaki berbasis kursor (*Tap-to-Go*) & aktivasi **Kepulauan Nusa Tenggara** pada peta 3D Nusantara dengan format gugusan **4 pulau kecil yang terpisah oleh air laut** lengkap dengan 4 dunia 3D skala penuh berportal lengkap serta manajemen 18 Area Publik di Panel Admin:
-     1. **Spot Wahana Pesawat Luar Angkasa / Roket (`ntt-roket`)**
-     2. **Planet Alien (`ntt-planet-alien`)**
-     3. **Dataran Terbang Melayang — Konsep Avatar / Asgardian (`ntt-dataran-terbang`)**
-     4. **Pangkalan Orbit Nusantara (`ntt-pangkalan-orbit`)**
+7. **v2.1 (Selesai) — Ekspansi Pasca-v2.0: Pulau ke-5 Kepulauan Nusa Tenggara — Gugusan 4 Pulau Kosmos & Dataran Terbang:**
+   - Penyempurnaan suara langkah kaki berbasis kursor (*Tap-to-Go*), aktivasi **Kepulauan Nusa Tenggara** (gugusan 4 pulau terpisah air laut) dengan 4 dunia kosmos 3D skala penuh (`ntt-roket`, `ntt-planet-alien`, `ntt-dataran-terbang`, `ntt-pangkalan-orbit`), serta manajemen 18 Area Publik di Panel Admin.
+8. **v2.2 (Sekarang) — Identitas Pintu & Interior Unik per Tema Rumah, 2 Sub-Model Rumah Baru (`planet-alien` & `dataran-terbang`), & Kabut Cahaya Kepulauan Nusa Tenggara:**
+   - Penggantian garis laut kaku Kepulauan Nusa Tenggara dengan kabut cahaya nebula radial lembut, penyempurnaan pintu masuk & 4 template interior tematik (`interior-kapal`, `interior-bawah-air`, `interior-balon`, `interior-gua`) + aksen sub-model daratan (`pendopo-nusantara`, `studio-bengkel`), serta ekspansi 2 sub-model baru di bawah `luar-angkasa` (`planet-alien` & `dataran-terbang`) lengkap dengan demo URL instan & simpan live Firestore tanpa ubah `firestore.rules`.
+9. **v2.3 (Cetak Biru Final Terkunci) — Pulau Maluku: Panca Dimensi Elemen & Portal Horizon 5 Penjuru:**
+   - **Aktivasi Pulau Maluku (Pulau ke-6):** menghadirkan **5 Dimensi Elemen** berbasis langit/suasana murni 360° (*Tanah, Air, Api, Angin, Eter / Galaksi Spiral Andromeda*) yang dikelola Admin melalui `system_config/public_boards` (total **23 dari 25 kunci**, 0 perubahan `firestore.rules` & 0 Read/Write Firestore tambahan).
+   - **Arsitektur 5 Dataran Terbang Terpisah Total & Navigasi Astral:** di setiap dimensi terdapat **5 dataran terbang melayang yang terpisah total** (tanpa jembatan dan tanpa garis penghubung), berpindah antar-dataran secara instan menggunakan **lambang mistis/astral (yantra, bintang, sigil)**, dilengkapi animasi partikel elemen ringan yang patuh penuh *Smart Eco Mode*, serta **5 portal identik di langit yang berotasi dengan urutan tujuan diacak tiap kali masuk** (4 mengarah ke 4 elemen lainnya + 1 mengarah ke dunia acak).
+   - **Portal Horizon 5 Penjuru di Seluruh Dunia Luar:** menambahkan **5 lambang portal elemen** yang tampil kecil dan jauh di ujung horizon seluruh dunia luar (4 arah mata angin + **Galaksi Spiral Andromeda** di puncak langit), berpendar lembut sesuai warna elemennya sebagai gerbang langsung menuju Panca Dimensi Pulau Maluku.
 
 ---
 

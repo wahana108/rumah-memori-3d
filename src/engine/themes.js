@@ -365,12 +365,17 @@ export function createInteractiveRoomDoor({
   group.add(backdrop);
 
   // Kusen kiri, kanan, atas
+  const frameMats = [];
   [-0.84, 0.84].forEach((fx) => {
-    const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.52, 0.3), frameMat.clone());
+    const fm = frameMat.clone();
+    frameMats.push(fm);
+    const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.52, 0.3), fm);
     jamb.position.set(fx, 1.26, 0);
     group.add(jamb);
   });
-  const header = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.2, 0.34), frameMat.clone());
+  const topFm = frameMat.clone();
+  frameMats.push(topFm);
+  const header = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.2, 0.34), topFm);
   header.position.set(0, 2.48, 0);
   group.add(header);
 
@@ -402,9 +407,222 @@ export function createInteractiveRoomDoor({
   handle.position.set(1.28, 1.12, 0.09);
   doorPivot.add(handle);
 
+  // =========================================================================
+  // Ornamen Pintu Tematik Ringan (Toggleable per Tema / Sub-Model — v2.2)
+  // =========================================================================
+  const styleFrameGroups = {};
+  const styleLeafGroups = {};
+
+  const brassStyleMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.34, metalness: 0.55 });
+  const cyanLedStyleMat = new THREE.MeshStandardMaterial({
+    color: 0x67e8f9,
+    emissive: 0x06b6d4,
+    emissiveIntensity: 0.85,
+    roughness: 0.2,
+  });
+  const airlockLedStyleMat = new THREE.MeshStandardMaterial({
+    color: 0xbae6fd,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 0.88,
+    roughness: 0.2,
+  });
+  const steelStyleMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.52 });
+  const stoneStyleMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.88 });
+  const teakCarveStyleMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.62 });
+  const goldCarveStyleMat = new THREE.MeshStandardMaterial({
+    color: 0xf59e0b,
+    emissive: 0xb45309,
+    emissiveIntensity: 0.28,
+    roughness: 0.35,
+    metalness: 0.48,
+  });
+  const safetyAmberStyleMat = new THREE.MeshStandardMaterial({
+    color: 0xf59e0b,
+    emissive: 0xd97706,
+    emissiveIntensity: 0.4,
+    roughness: 0.35,
+  });
+  const frostedGlassStyleMat = new THREE.MeshStandardMaterial({
+    color: 0x93c5fd,
+    emissive: 0x0284c7,
+    emissiveIntensity: 0.26,
+    roughness: 0.18,
+  });
+
+  // 1) `perahu-laut`: Pintu palka kayu kuningan (jendela bundar porthole + sabuk kuningan)
+  const shipFrame = new THREE.Group();
+  [-0.84, 0.84].forEach((sx) => {
+    [0.5, 1.85].forEach((sy) => {
+      const rivet = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.34), brassStyleMat);
+      rivet.position.set(sx, sy, 0);
+      shipFrame.add(rivet);
+    });
+  });
+  shipFrame.visible = false;
+  group.add(shipFrame);
+  styleFrameGroups['perahu-laut'] = shipFrame;
+
+  const shipLeaf = new THREE.Group();
+  const portRing = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.05, 8, 16), brassStyleMat);
+  portRing.position.set(0.74, 1.66, 0.08);
+  shipLeaf.add(portRing);
+  const portGlass = new THREE.Mesh(new THREE.CircleGeometry(0.23, 14), frostedGlassStyleMat);
+  portGlass.position.set(0.74, 1.66, 0.08);
+  shipLeaf.add(portGlass);
+  [0.52, 1.12].forEach((sy) => {
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.07, 0.05), brassStyleMat);
+    strap.position.set(0.74, sy, 0.07);
+    shipLeaf.add(strap);
+  });
+  shipLeaf.visible = false;
+  doorPivot.add(shipLeaf);
+  styleLeafGroups['perahu-laut'] = shipLeaf;
+
+  // 2) `bawah-air`: Pintu bulkhead kedap air cyan + roda pengunci
+  const aquaFrame = new THREE.Group();
+  [-0.84, 0.84].forEach((sx) => {
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.32, 0.35), cyanLedStyleMat);
+    strip.position.set(sx, 1.24, 0.02);
+    aquaFrame.add(strip);
+  });
+  aquaFrame.visible = false;
+  group.add(aquaFrame);
+  styleFrameGroups['bawah-air'] = aquaFrame;
+
+  const aquaLeaf = new THREE.Group();
+  const bulkWheel = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.045, 8, 16), cyanLedStyleMat);
+  bulkWheel.position.set(0.74, 1.24, 0.1);
+  aquaLeaf.add(bulkWheel);
+  const bulkSpokeH = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.045, 0.04), cyanLedStyleMat);
+  bulkSpokeH.position.set(0.74, 1.24, 0.1);
+  aquaLeaf.add(bulkSpokeH);
+  const bulkSpokeV = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.52, 0.04), cyanLedStyleMat);
+  bulkSpokeV.position.set(0.74, 1.24, 0.1);
+  aquaLeaf.add(bulkSpokeV);
+  aquaLeaf.visible = false;
+  doorPivot.add(aquaLeaf);
+  styleLeafGroups['bawah-air'] = aquaLeaf;
+
+  // 3) `balon-angkasa`: Pintu lengkung kuningan gondola awan
+  const balloonFrame = new THREE.Group();
+  const brassArch = new THREE.Mesh(new THREE.TorusGeometry(0.84, 0.1, 8, 18, Math.PI), brassStyleMat);
+  brassArch.position.set(0, 1.88, 0.12);
+  balloonFrame.add(brassArch);
+  balloonFrame.visible = false;
+  group.add(balloonFrame);
+  styleFrameGroups['balon-angkasa'] = balloonFrame;
+
+  const balloonLeaf = new THREE.Group();
+  const archPane = new THREE.Mesh(new THREE.CircleGeometry(0.46, 14, 0, Math.PI), frostedGlassStyleMat);
+  archPane.position.set(0.74, 1.56, 0.07);
+  balloonLeaf.add(archPane);
+  const archRim = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.04, 6, 14, Math.PI), brassStyleMat);
+  archRim.position.set(0.74, 1.56, 0.08);
+  balloonLeaf.add(archRim);
+  const lowerTrim = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.62, 0.04), brassStyleMat);
+  lowerTrim.position.set(0.74, 0.72, 0.06);
+  balloonLeaf.add(lowerTrim);
+  balloonLeaf.visible = false;
+  doorPivot.add(balloonLeaf);
+  styleLeafGroups['balon-angkasa'] = balloonLeaf;
+
+  // 4) `gua-basement`: Pintu lengkung batu + engsel besi kuno
+  const caveFrame = new THREE.Group();
+  const stoneArch = new THREE.Mesh(new THREE.TorusGeometry(0.88, 0.16, 7, 14, Math.PI), stoneStyleMat);
+  stoneArch.position.set(0, 1.84, 0.1);
+  caveFrame.add(stoneArch);
+  caveFrame.visible = false;
+  group.add(caveFrame);
+  styleFrameGroups['gua-basement'] = caveFrame;
+
+  const caveLeaf = new THREE.Group();
+  [0.58, 1.66].forEach((sy) => {
+    const ironStrap = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.09, 0.05), steelStyleMat);
+    ironStrap.position.set(0.74, sy, 0.07);
+    caveLeaf.add(ironStrap);
+  });
+  caveLeaf.visible = false;
+  doorPivot.add(caveLeaf);
+  styleLeafGroups['gua-basement'] = caveLeaf;
+
+  // 5) `luar-angkasa`: Pintu airlock stasiun luar angkasa
+  const spaceFrame = new THREE.Group();
+  [-0.86, 0.86].forEach((sx) => {
+    const airLed = new THREE.Mesh(new THREE.BoxGeometry(0.07, 2.38, 0.36), airlockLedStyleMat);
+    airLed.position.set(sx, 1.24, 0.03);
+    spaceFrame.add(airLed);
+  });
+  const topAirLed = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.07, 0.36), airlockLedStyleMat);
+  topAirLed.position.set(0, 2.48, 0.03);
+  spaceFrame.add(topAirLed);
+  spaceFrame.visible = false;
+  group.add(spaceFrame);
+  styleFrameGroups['luar-angkasa'] = spaceFrame;
+
+  const spaceLeaf = new THREE.Group();
+  const airRing = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.045, 8, 18), airlockLedStyleMat);
+  airRing.position.set(0.74, 1.28, 0.08);
+  spaceLeaf.add(airRing);
+  const airSeam = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.26, 0.05), steelStyleMat);
+  airSeam.position.set(0.74, 1.18, 0.07);
+  spaceLeaf.add(airSeam);
+  spaceLeaf.visible = false;
+  doorPivot.add(spaceLeaf);
+  styleLeafGroups['luar-angkasa'] = spaceLeaf;
+
+  // 6) `pendopo-nusantara`: Pintu kayu ukir Nusantara
+  const pendopoFrame = new THREE.Group();
+  const topCrest = new THREE.Mesh(new THREE.BoxGeometry(2.04, 0.22, 0.36), teakCarveStyleMat);
+  topCrest.position.set(0, 2.52, 0.03);
+  pendopoFrame.add(topCrest);
+  const crestGem = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), goldCarveStyleMat);
+  crestGem.position.set(0, 2.82, 0.14);
+  pendopoFrame.add(crestGem);
+  pendopoFrame.visible = false;
+  group.add(pendopoFrame);
+  styleFrameGroups['pendopo-nusantara'] = pendopoFrame;
+
+  const pendopoLeaf = new THREE.Group();
+  [0.64, 1.66].forEach((py) => {
+    const carveBox = new THREE.Mesh(new THREE.BoxGeometry(1.04, 0.72, 0.04), goldCarveStyleMat);
+    carveBox.position.set(0.74, py, 0.06);
+    pendopoLeaf.add(carveBox);
+    const carveInner = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.54, 0.05), teakCarveStyleMat);
+    carveInner.position.set(0.74, py, 0.065);
+    pendopoLeaf.add(carveInner);
+  });
+  pendopoLeaf.visible = false;
+  doorPivot.add(pendopoLeaf);
+  styleLeafGroups['pendopo-nusantara'] = pendopoLeaf;
+
+  // 7) `studio-bengkel`: Pintu bingkai besi kaca industrial
+  const studioFrame = new THREE.Group();
+  const amberBar = new THREE.Mesh(new THREE.BoxGeometry(1.88, 0.09, 0.36), safetyAmberStyleMat);
+  amberBar.position.set(0, 2.48, 0.03);
+  studioFrame.add(amberBar);
+  studioFrame.visible = false;
+  group.add(studioFrame);
+  styleFrameGroups['studio-bengkel'] = studioFrame;
+
+  const studioLeaf = new THREE.Group();
+  const glassPane = new THREE.Mesh(new THREE.BoxGeometry(1.14, 1.38, 0.04), frostedGlassStyleMat);
+  glassPane.position.set(0.74, 1.48, 0.06);
+  studioLeaf.add(glassPane);
+  const vMullion = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.4, 0.06), steelStyleMat);
+  vMullion.position.set(0.74, 1.48, 0.075);
+  studioLeaf.add(vMullion);
+  [1.18, 1.78].forEach((hy) => {
+    const hMullion = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.06, 0.06), steelStyleMat);
+    hMullion.position.set(0.74, hy, 0.075);
+    studioLeaf.add(hMullion);
+  });
+  studioLeaf.visible = false;
+  doorPivot.add(studioLeaf);
+  styleLeafGroups['studio-bengkel'] = studioLeaf;
+
   // Simbol gembok merah-emas (tampil menonjol saat kamar privat tertutup/terkunci bagi pengunjung)
   const lockBadge = new THREE.Group();
-  lockBadge.position.set(0.74, 1.32, 0.1);
+  lockBadge.position.set(0.74, 1.32, 0.12);
   const lockBody = new THREE.Mesh(
     new THREE.BoxGeometry(0.34, 0.3, 0.08),
     new THREE.MeshStandardMaterial({
@@ -449,7 +667,75 @@ export function createInteractiveRoomDoor({
   registered.userData.lockBadge = lockBadge;
   registered.userData.statusLightMat = statusLightMat;
   registered.userData.labelSprite = labelSprite;
+  registered.userData.doorStyleRefs = {
+    frameMats,
+    doorLeafMat,
+    airlockLedStyleMat,
+    defaultFrameHex: frameColor,
+    defaultDoorHex: doorColor,
+    styleFrameGroups,
+    styleLeafGroups,
+  };
   return registered;
+}
+
+/**
+ * Menyesuaikan wujud kusen, daun pintu, & ornamen pintu kamar Lantai 2 / Basement
+ * agar mencerminkan tema lingkungan & sub-model bangunan aktif (v2.2).
+ */
+export function applyRoomDoorThemeStyle(doorGroup, themeId = 'standar', houseModel = 'tropis-modern') {
+  const refs = doorGroup?.userData?.doorStyleRefs;
+  if (!refs) return;
+
+  const cleanTheme = normalizeThemeId(themeId);
+  const cleanModel = String(houseModel || 'tropis-modern').trim().toLowerCase();
+
+  let activeStyleKey = 'standar';
+  if (cleanTheme === 'standar') {
+    if (cleanModel === 'pendopo-nusantara' || cleanModel === 'studio-bengkel') {
+      activeStyleKey = cleanModel;
+    }
+  } else {
+    activeStyleKey = cleanTheme;
+  }
+
+  for (const [key, grp] of Object.entries(refs.styleFrameGroups)) {
+    grp.visible = key === activeStyleKey;
+  }
+  for (const [key, grp] of Object.entries(refs.styleLeafGroups)) {
+    grp.visible = key === activeStyleKey;
+  }
+
+  const paletteMap = {
+    standar: { frame: refs.defaultFrameHex, leaf: refs.defaultDoorHex },
+    'perahu-laut': { frame: 0x5c3416, leaf: 0x7c4a26 },
+    'bawah-air': { frame: 0x1e293b, leaf: 0x334155 },
+    'balon-angkasa': { frame: 0xb45309, leaf: 0x9a653d },
+    'gua-basement': { frame: 0x57534e, leaf: 0x5c3419 },
+    'luar-angkasa': { frame: 0x475569, leaf: 0x1e293b },
+    'pendopo-nusantara': { frame: 0x5c3419, leaf: 0x78350f },
+    'studio-bengkel': { frame: 0x1e293b, leaf: 0x334155 },
+  };
+  const pal = paletteMap[activeStyleKey] || paletteMap.standar;
+  refs.frameMats.forEach((m) => m.color.setHex(pal.frame));
+  refs.doorLeafMat.color.setHex(pal.leaf);
+
+  if (activeStyleKey === 'luar-angkasa' && refs.airlockLedStyleMat) {
+    const ledHex =
+      cleanModel === 'planet-alien'
+        ? 0x2dd4bf
+        : cleanModel === 'dataran-terbang'
+          ? 0xfacc15
+          : 0x38bdf8;
+    refs.airlockLedStyleMat.color.setHex(ledHex);
+    refs.airlockLedStyleMat.emissive.setHex(ledHex);
+    refs.airlockLedStyleMat.userData = { ledHex };
+    doorGroup.userData.highlightMeshes?.forEach((mesh) => {
+      if (mesh.material === refs.airlockLedStyleMat) {
+        mesh.userData.baseEmissive = mesh.material.emissive.clone();
+      }
+    });
+  }
 }
 
 /**
@@ -743,6 +1029,116 @@ function buildThemePerimeterRailing({
         if (i % 2 === 0) {
           const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), lanternGlowMat);
           orb.position.set(0, 1.54, pz);
+          seg.add(orb);
+        }
+      }
+    } else if (style === 'alien-energy') {
+      // Pagar pengaman energi ungu-toska bioluminesens (Sub-Model `planet-alien`)
+      const postMat = new THREE.MeshStandardMaterial({ color: 0x581c87, roughness: 0.48, metalness: 0.35 });
+      const baseMat = new THREE.MeshStandardMaterial({ color: 0x1e1b4b, roughness: 0.6 });
+      const tealEnergyMat = new THREE.MeshStandardMaterial({
+        color: 0x5eead4,
+        emissive: 0x14b8a6,
+        emissiveIntensity: 0.88,
+        roughness: 0.2,
+      });
+      const magentaCrystalMat = new THREE.MeshStandardMaterial({
+        color: 0xf0abfc,
+        emissive: 0xd946ef,
+        emissiveIntensity: 0.88,
+        roughness: 0.2,
+      });
+      const barrierMat = new THREE.MeshStandardMaterial({
+        color: 0x2dd4bf,
+        emissive: 0x7e22ce,
+        emissiveIntensity: 0.28,
+        transparent: true,
+        opacity: 0.22,
+        roughness: 0.15,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.22, len), baseMat);
+      curb.position.y = 0.11;
+      seg.add(curb);
+
+      [0.64, 1.16].forEach((ry) => {
+        const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, len, 6), tealEnergyMat);
+        bar.rotation.x = Math.PI / 2;
+        bar.position.y = ry;
+        seg.add(bar);
+      });
+
+      const barrier = new THREE.Mesh(new THREE.PlaneGeometry(len - 0.12, 0.88), barrierMat);
+      barrier.rotation.y = Math.PI / 2;
+      barrier.position.y = 0.66;
+      seg.add(barrier);
+
+      const postCount = Math.max(2, Math.round(len / 3.0));
+      for (let i = 0; i <= postCount; i += 1) {
+        const pz = -len / 2 + (i / postCount) * len;
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 1.2, 6), postMat);
+        post.position.set(0, 0.6, pz);
+        seg.add(post);
+
+        const crystal = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.14, 0),
+          i % 2 === 0 ? tealEnergyMat : magentaCrystalMat
+        );
+        crystal.position.set(0, 1.32, pz);
+        seg.add(crystal);
+      }
+    } else if (style === 'asgard-gold') {
+      // Balustrade emas bercahaya Asgardian (Sub-Model `dataran-terbang`)
+      const marbleBaseMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.52 });
+      const goldMat = new THREE.MeshStandardMaterial({
+        color: 0xfde68a,
+        emissive: 0xd97706,
+        emissiveIntensity: 0.34,
+        roughness: 0.32,
+        metalness: 0.52,
+      });
+      const goldRailMat = new THREE.MeshStandardMaterial({
+        color: 0xfacc15,
+        emissive: 0xca8a04,
+        emissiveIntensity: 0.42,
+        roughness: 0.28,
+        metalness: 0.55,
+      });
+      const skyOrbMat = new THREE.MeshStandardMaterial({
+        color: 0xbae6fd,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 0.9,
+        roughness: 0.2,
+      });
+
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.24, len), marbleBaseMat);
+      curb.position.y = 0.12;
+      seg.add(curb);
+
+      const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, len), goldRailMat);
+      topRail.position.y = 1.22;
+      seg.add(topRail);
+
+      const midRail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.07, len), goldMat);
+      midRail.position.y = 0.66;
+      seg.add(midRail);
+
+      const balusterCount = Math.max(3, Math.round(len / 1.55));
+      for (let i = 0; i <= balusterCount; i += 1) {
+        const pz = -len / 2 + (i / balusterCount) * len;
+        const isMain = i === 0 || i === balusterCount || i % 2 === 0;
+        const post = new THREE.Mesh(
+          new THREE.CylinderGeometry(isMain ? 0.09 : 0.055, isMain ? 0.11 : 0.07, 1.12, 7),
+          goldMat
+        );
+        post.position.set(0, 0.68, pz);
+        seg.add(post);
+
+        if (isMain) {
+          const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.13, 0), skyOrbMat);
+          orb.position.set(0, 1.38, pz);
           seg.add(orb);
         }
       }
@@ -1097,6 +1493,179 @@ function buildThemeOuterLoop({
       const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), lanternMat);
       orb.position.set(cx, 1.56, cz);
       loopGroup.add(orb);
+    });
+  } else if (style === 'alien-path') {
+    // Jalur keliling luar pagar 360° di permukaan Planet Alien (ungu-indigo + pijakan bioluminesens toska/magenta)
+    const alienDeckMat = new THREE.MeshStandardMaterial({ color: 0x1e1b4b, roughness: 0.72 });
+    const alienRimMat = new THREE.MeshStandardMaterial({ color: 0x581c87, roughness: 0.5 });
+    const tealPadMat = new THREE.MeshStandardMaterial({
+      color: 0x5eead4,
+      emissive: 0x14b8a6,
+      emissiveIntensity: 0.68,
+      roughness: 0.25,
+    });
+    const magentaGemMat = new THREE.MeshStandardMaterial({
+      color: 0xf0abfc,
+      emissive: 0xd946ef,
+      emissiveIntensity: 0.9,
+      roughness: 0.2,
+    });
+
+    addWalkableSlab(-sideCenterX, -0.24, midZ, stripWidth, 0.44, totalDepth, alienDeckMat);
+    addWalkableSlab(sideCenterX, -0.24, midZ, stripWidth, 0.44, totalDepth, alienDeckMat);
+    addWalkableSlab(0, -0.24, frontCenterZ, totalWidth, 0.44, stripWidth, alienDeckMat);
+    addWalkableSlab(0, -0.24, backCenterZ, totalWidth, 0.44, stripWidth, alienDeckMat);
+    addWalkableSlab(0, -0.1, bridgeCenterZ, gateHalfWidth * 2 + 0.2, 0.24, bridgeDepth, alienRimMat);
+
+    // Gerbang energi alien di bukaan pagar depan
+    [-gateHalfWidth, gateHalfWidth].forEach((gx) => {
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 2.55, 6), alienRimMat);
+      pillar.position.set(gx, 1.28, gateZ);
+      loopGroup.add(pillar);
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), magentaGemMat);
+      gem.position.set(gx, 2.72, gateZ);
+      loopGroup.add(gem);
+    });
+    const alienArch = new THREE.Mesh(
+      new THREE.TorusGeometry(gateHalfWidth, 0.1, 7, 18, Math.PI),
+      tealPadMat
+    );
+    alienArch.position.set(0, 2.45, gateZ);
+    loopGroup.add(alienArch);
+
+    // Pijakan bioluminesens sepanjang jalur 360°
+    for (let z = backCenterZ; z <= frontCenterZ; z += 3.0) {
+      [-sideCenterX, sideCenterX].forEach((sx) => {
+        const pad = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.03, 0.92), tealPadMat);
+        pad.position.set(sx, 0.0, z);
+        loopGroup.add(pad);
+      });
+    }
+    for (let x = -sideCenterX + 3.0; x <= sideCenterX - 3.0; x += 3.0) {
+      [frontCenterZ, backCenterZ].forEach((sz) => {
+        const pad = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.03, 1.72), tealPadMat);
+        pad.position.set(x, 0.0, sz);
+        loopGroup.add(pad);
+      });
+    }
+
+    [
+      [-outerHalfX + 0.3, outerBackZ + 0.3],
+      [outerHalfX - 0.3, outerBackZ + 0.3],
+      [-outerHalfX + 0.3, outerFrontZ - 0.3],
+      [outerHalfX - 0.3, outerFrontZ - 0.3],
+    ].forEach(([px, pz]) => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 1.05, 6), alienRimMat);
+      post.position.set(px, 0.52, pz);
+      loopGroup.add(post);
+      const tip = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), magentaGemMat);
+      tip.position.set(px, 1.18, pz);
+      loopGroup.add(tip);
+    });
+  } else if (style === 'rainbow-ring') {
+    // Jalur cincin melayang luar pagar 360° bergaya Jembatan Bifrost / Emas Asgardian (`dataran-terbang`)
+    const bridgeDeckMat = new THREE.MeshStandardMaterial({
+      color: 0x1e3a8a,
+      emissive: 0x1d4ed8,
+      emissiveIntensity: 0.25,
+      transparent: true,
+      opacity: 0.88,
+      roughness: 0.28,
+      metalness: 0.35,
+    });
+    const goldEdgeMat = new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xca8a04,
+      emissiveIntensity: 0.55,
+      roughness: 0.28,
+      metalness: 0.55,
+    });
+    const skyCrystalMat = new THREE.MeshStandardMaterial({
+      color: 0xbae6fd,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.88,
+      roughness: 0.2,
+    });
+
+    addWalkableSlab(-sideCenterX, -0.2, midZ, stripWidth, 0.34, totalDepth, bridgeDeckMat);
+    addWalkableSlab(sideCenterX, -0.2, midZ, stripWidth, 0.34, totalDepth, bridgeDeckMat);
+    addWalkableSlab(0, -0.2, frontCenterZ, totalWidth, 0.34, stripWidth, bridgeDeckMat);
+    addWalkableSlab(0, -0.2, backCenterZ, totalWidth, 0.34, stripWidth, bridgeDeckMat);
+    addWalkableSlab(0, -0.09, bridgeCenterZ, gateHalfWidth * 2 + 0.2, 0.22, bridgeDepth, goldEdgeMat);
+
+    // Lis keemasan sepanjang tepi luar cincin melayang
+    [
+      [-outerHalfX + 0.08, midZ, 0.16, totalDepth],
+      [outerHalfX - 0.08, midZ, 0.16, totalDepth],
+      [0, outerFrontZ - 0.08, totalWidth, 0.16],
+      [0, outerBackZ + 0.08, totalWidth, 0.16],
+    ].forEach(([cx, cz, cw, cd]) => {
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(cw, 0.14, cd), goldEdgeMat);
+      trim.position.set(cx, 0.02, cz);
+      loopGroup.add(trim);
+    });
+
+    // Gerbang lengkung emas Asgardian di bukaan balustrade depan
+    [-gateHalfWidth, gateHalfWidth].forEach((gx) => {
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.18, 2.55, 8), goldEdgeMat);
+      col.position.set(gx, 1.28, gateZ);
+      loopGroup.add(col);
+      const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), skyCrystalMat);
+      orb.position.set(gx, 2.75, gateZ);
+      loopGroup.add(orb);
+    });
+    const goldGateArch = new THREE.Mesh(
+      new THREE.TorusGeometry(gateHalfWidth, 0.12, 8, 20, Math.PI),
+      goldEdgeMat
+    );
+    goldGateArch.position.set(0, 2.45, gateZ);
+    loopGroup.add(goldGateArch);
+
+    // Panel pelangi cahaya lembut sepanjang jembatan cincin
+    const bifrostColors = [0x38bdf8, 0xfacc15, 0x34d399, 0xe879f9];
+    let bIdx = 0;
+    for (let z = backCenterZ; z <= frontCenterZ; z += 3.2) {
+      const cHex = bifrostColors[bIdx++ % bifrostColors.length];
+      const padMat = new THREE.MeshStandardMaterial({
+        color: cHex,
+        emissive: cHex,
+        emissiveIntensity: 0.55,
+        roughness: 0.25,
+      });
+      [-sideCenterX, sideCenterX].forEach((sx) => {
+        const pad = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.03, 1.15), padMat);
+        pad.position.set(sx, 0.0, z);
+        loopGroup.add(pad);
+      });
+    }
+    for (let x = -sideCenterX + 3.2; x <= sideCenterX - 3.2; x += 3.2) {
+      const cHex = bifrostColors[bIdx++ % bifrostColors.length];
+      const padMat = new THREE.MeshStandardMaterial({
+        color: cHex,
+        emissive: cHex,
+        emissiveIntensity: 0.55,
+        roughness: 0.25,
+      });
+      [frontCenterZ, backCenterZ].forEach((sz) => {
+        const pad = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.03, 1.85), padMat);
+        pad.position.set(x, 0.0, sz);
+        loopGroup.add(pad);
+      });
+    }
+
+    // 4 Obelisk kristal sudut melayang
+    [
+      [-outerHalfX + 0.35, outerBackZ + 0.35],
+      [outerHalfX - 0.35, outerBackZ + 0.35],
+      [-outerHalfX + 0.35, outerFrontZ - 0.35],
+      [outerHalfX - 0.35, outerFrontZ - 0.35],
+    ].forEach(([px, pz]) => {
+      const obelisk = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.15, 1.45, 6), goldEdgeMat);
+      obelisk.position.set(px, 0.72, pz);
+      loopGroup.add(obelisk);
+      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), skyCrystalMat);
+      crystal.position.set(px, 1.66, pz);
+      loopGroup.add(crystal);
     });
   } else {
     // 'eva-lunar' (`luar-angkasa`): jalur EVA permukaan bulan berpola pijakan bercahaya tipis
@@ -2153,6 +2722,7 @@ function buildGuaBasementEnvironment(walkableObjects, interactiveObjects, regist
       isInterior: false,
       registerInteractive,
     });
+    applyRoomDoorThemeStyle(door, 'gua-basement');
     group.add(door);
     interactiveObjects.push(door);
     roomDoors[spec.roomId] = door;
@@ -2617,17 +3187,35 @@ function buildBawahAirEnvironment(walkableObjects, interactiveObjects, registerI
 }
 
 /**
- * 5. Lingkungan Tema `luar-angkasa` (Fase v1.9a — Stasiun Orbit / Kubah Bulan):
- * Permukaan bulan berkawah lembut, langit kosmos gelap bertabur bintang (`THREE.Points`),
- * siluet bola Bumi & planet di kejauhan, Kubah Observatorium & sayap panel surya,
- * pagar rel pengaman dek orbit keliling 360°, serta Portal Ujung Jalur Orbit.
+ * 5. Lingkungan Tema `luar-angkasa` (Fase v1.9a & Ekspansi 3 Sub-Model v2.2):
+ * - `kubah-bulan`     : Permukaan bulan berkawah, Kubah Observatorium & panel surya, pagar orbit & jalur EVA 360°
+ * - `planet-alien`    : Tanah planet asing ungu-toska berkawah, jamur & kristal bioluminesens, planet cincin raksasa,
+ *                       kubah kristal-organik alien, pagar energi ungu-toska & jalur luar pagar 360°
+ * - `dataran-terbang` : Pulau terbang Avatar / Asgardian di atas awan bintang, paviliun pilar keemasan bercahaya,
+ *                       balustrade emas & jalur cincin melayang luar pagar 360°
  */
 function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, registerInteractive) {
   const group = new THREE.Group();
   group.name = 'theme-env-luar-angkasa';
   group.visible = false;
 
-  // 1. Landasan permukaan bulan luas berkawah lembut
+  // Grup sub-model terpisah (lazy visibility switch, 0 alokasi ulang)
+  const lunarGroup = new THREE.Group();
+  lunarGroup.name = 'space-model-kubah-bulan';
+  lunarGroup.visible = true;
+  group.add(lunarGroup);
+
+  const alienGroup = new THREE.Group();
+  alienGroup.name = 'space-model-planet-alien';
+  alienGroup.visible = false;
+  group.add(alienGroup);
+
+  const floatingGroup = new THREE.Group();
+  floatingGroup.name = 'space-model-dataran-terbang';
+  floatingGroup.visible = false;
+  group.add(floatingGroup);
+
+  // 1. Landasan permukaan bulan luas berkawah lembut (`kubah-bulan`)
   const lunarSoilMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
   const craterRimMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
   const craterFloorMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
@@ -2636,7 +3224,7 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
   const lunarSurface = new THREE.Mesh(new THREE.CircleGeometry(155, 32), lunarSoilMat);
   lunarSurface.rotation.x = -Math.PI / 2;
   lunarSurface.position.y = -0.52;
-  group.add(lunarSurface);
+  lunarGroup.add(lunarSurface);
 
   // 12 Kawah bulan low-poly melingkar di sekeliling landasan stasiun
   const craters = [
@@ -2658,12 +3246,12 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
     rim.rotation.x = Math.PI / 2;
     rim.position.set(cx, -0.42, cz);
     rim.scale.set(1, 1, 0.35);
-    group.add(rim);
+    lunarGroup.add(rim);
 
     const pit = new THREE.Mesh(new THREE.CircleGeometry(cr * 0.88, 14), craterFloorMat);
     pit.rotation.x = -Math.PI / 2;
     pit.position.set(cx, -0.5, cz);
-    group.add(pit);
+    lunarGroup.add(pit);
   });
 
   // Bongkahan batuan meteorit bulan low-poly di kejauhan (bebas dari jalur EVA luar pagar)
@@ -2678,10 +3266,10 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
     const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95 * sc, 0), moonRockMat);
     boulder.position.set(rx, 0.32 * sc - 0.5, rz);
     boulder.scale.set(1.25, 0.72, 1.1);
-    group.add(boulder);
+    lunarGroup.add(boulder);
   });
 
-  // 2. Langit kosmos gelap bertabur bintang (`THREE.Points` statis/ringan, terisolasi di dalam grup tema)
+  // 2. Langit kosmos gelap bertabur bintang (`THREE.Points` statis/ringan, dipakai bersama 3 sub-model)
   const starCount = 380;
   const starPositions = new Float32Array(starCount * 3);
   const starColors = new Float32Array(starCount * 3);
@@ -2724,7 +3312,7 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
   const cosmosStars = new THREE.Points(starGeo, starMat);
   group.add(cosmosStars);
 
-  // 3. Siluet Bola Bumi biru-hijau dengan halo atmosfer di kejauhan (kiri belakang atas)
+  // 3. Siluet Bola Bumi biru-hijau dengan halo atmosfer di kejauhan (kiri belakang atas — `kubah-bulan`)
   const earthGroup = new THREE.Group();
   earthGroup.position.set(-40, 26, -72);
 
@@ -2771,9 +3359,9 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
     })
   );
   earthGroup.add(earthHalo);
-  group.add(earthGroup);
+  lunarGroup.add(earthGroup);
 
-  // Siluet Planet Gas hangat jauh di kanan cakrawala
+  // Siluet Planet Gas hangat jauh di kanan cakrawala (`kubah-bulan`)
   const farPlanetGroup = new THREE.Group();
   farPlanetGroup.position.set(54, 21, -60);
   const farPlanet = new THREE.Mesh(
@@ -2801,9 +3389,9 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
   farRing.rotation.x = 1.25;
   farRing.rotation.y = 0.25;
   farPlanetGroup.add(farRing);
-  group.add(farPlanetGroup);
+  lunarGroup.add(farPlanetGroup);
 
-  // 4. Landasan Dek Stasiun Orbit 360° (walkable) + jalur panduan cyan
+  // 4. Landasan Dek Stasiun Orbit 360° (walkable) + jalur panduan cyan (`kubah-bulan`)
   const deckMetalMat = new THREE.MeshStandardMaterial({
     color: 0x334155,
     roughness: 0.5,
@@ -2812,7 +3400,7 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
   const orbitDeck = new THREE.Mesh(new THREE.BoxGeometry(23.6, 0.44, 29.6), deckMetalMat);
   orbitDeck.position.set(0, -0.24, 0.2);
   orbitDeck.userData.walkable = true;
-  group.add(orbitDeck);
+  lunarGroup.add(orbitDeck);
   walkableObjects.push(orbitDeck);
 
   // Pondasi penyangga landasan bulan
@@ -2821,7 +3409,7 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
     new THREE.MeshLambertMaterial({ color: 0x1e293b })
   );
   padSkirt.position.set(0, -0.42, 0.2);
-  group.add(padSkirt);
+  lunarGroup.add(padSkirt);
 
   // Jalur pemandu dek orbit 360° bercahaya cyan (walkable)
   const guideMat = new THREE.MeshStandardMaterial({
@@ -2839,12 +3427,12 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
     const p = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.05, pd), guideMat);
     p.position.set(px, 0.01, pz);
     p.userData.walkable = true;
-    group.add(p);
+    lunarGroup.add(p);
     walkableObjects.push(p);
   });
 
   // Pagar rel pengaman dek orbit keliling 360° (bukaan depan untuk jalur EVA & bukaan utara untuk Portal Orbit)
-  group.add(
+  lunarGroup.add(
     buildThemePerimeterRailing({
       minX: -11.55,
       maxX: 11.55,
@@ -2857,7 +3445,7 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
   );
 
   // Jalur penjelajahan permukaan bulan (EVA Lunar Path) berpola pijakan bercahaya tipis mengelilingi luar pagar
-  group.add(
+  lunarGroup.add(
     buildThemeOuterLoop({
       style: 'eva-lunar',
       gateZ: 14.75,
@@ -2870,7 +3458,7 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
     })
   );
 
-  // 5. Bangunan Utama: Kubah Observatorium & Modul Stasiun Orbit di atas struktur bangunan
+  // 5. Bangunan Utama: Kubah Observatorium & Modul Stasiun Orbit di atas struktur bangunan (`kubah-bulan`)
   const hullSilverMat = new THREE.MeshStandardMaterial({
     color: 0xcbd5e1,
     roughness: 0.36,
@@ -2891,11 +3479,11 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
   // Pelat atap datar stasiun menggantikan atap genteng standar (bebas z-fighting di y = 8.15)
   const roofDeck = new THREE.Mesh(new THREE.BoxGeometry(12.9, 0.34, 10.3), hullDarkMat);
   roofDeck.position.set(0, 8.18, -4.75);
-  group.add(roofDeck);
+  lunarGroup.add(roofDeck);
 
   const roofRimLed = new THREE.Mesh(new THREE.BoxGeometry(13.06, 0.1, 10.46), cyanAccentMat);
   roofRimLed.position.set(0, 8.38, -4.75);
-  group.add(roofRimLed);
+  lunarGroup.add(roofRimLed);
 
   // Kubah Observatorium Bulan (setengah bola transparan-perak + rusuk rangka + teleskop)
   const obsDomeGroup = new THREE.Group();
@@ -2941,7 +3529,7 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
   domeBeacon.position.set(0, 5.25, 0);
   obsDomeGroup.add(domeBeacon);
 
-  group.add(obsDomeGroup);
+  lunarGroup.add(obsDomeGroup);
 
   // Pilar sudut aksen perak-cyan di keempat sudut luar bangunan (y = 0..8.1, tanpa z-fighting)
   [
@@ -2952,11 +3540,11 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
   ].forEach(([cx, cz]) => {
     const fin = new THREE.Mesh(new THREE.BoxGeometry(0.36, 8.15, 0.36), hullSilverMat);
     fin.position.set(cx, 4.08, cz);
-    group.add(fin);
+    lunarGroup.add(fin);
 
     const ledBar = new THREE.Mesh(new THREE.BoxGeometry(0.1, 7.6, 0.1), cyanAccentMat);
     ledBar.position.set(cx + (cx > 0 ? 0.17 : -0.17), 4.1, cz + (cz > -4 ? 0.17 : -0.17));
-    group.add(ledBar);
+    lunarGroup.add(ledBar);
   });
 
   // 2 Sayap Panel Surya Besar menjulur di kiri & kanan atas modul (y = 6.35m, bebas di atas jalur jalan 360°)
@@ -2988,7 +3576,7 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
     });
 
     wingPivot.rotation.x = 0.22;
-    group.add(wingPivot);
+    lunarGroup.add(wingPivot);
     solarArrayPivots.push(wingPivot);
   });
 
@@ -3007,7 +3595,7 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
   dishBowl.rotation.x = Math.PI * 0.68;
   dishPivot.add(dishBowl);
   dishGroup.add(dishPivot);
-  group.add(dishGroup);
+  lunarGroup.add(dishGroup);
 
   // Siluet Rover Bulan mini terparkir di luar jalur EVA sisi kiri (dekorasi stasiun)
   const rover = new THREE.Group();
@@ -3030,9 +3618,515 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
     wheel.position.set(wx, 0.32, wz);
     rover.add(wheel);
   });
-  group.add(rover);
+  lunarGroup.add(rover);
 
-  // 6. Portal Ujung Jalur Orbit (`ujung-jalan-portal`) di tepi belakang dek observasi
+  // =========================================================================
+  // SUB-MODEL 2: `planet-alien` — 👽 Pos Riset Planet Alien (Fase v2.2)
+  // =========================================================================
+  const alienGround = new THREE.Mesh(
+    new THREE.CircleGeometry(155, 32),
+    new THREE.MeshLambertMaterial({ color: 0x2e1065 })
+  );
+  alienGround.rotation.x = -Math.PI / 2;
+  alienGround.position.y = -0.52;
+  alienGroup.add(alienGround);
+
+  // Kawah planet asing ungu-toska bercahaya bioluminesens
+  const alienCraterRimMat = new THREE.MeshLambertMaterial({ color: 0x4c1d95 });
+  const alienPoolMat = new THREE.MeshStandardMaterial({
+    color: 0x2dd4bf,
+    emissive: 0x14b8a6,
+    emissiveIntensity: 0.72,
+    roughness: 0.3,
+  });
+  [
+    [-28, -24, 6.2],
+    [30, -22, 6.8],
+    [-35, 8, 5.4],
+    [35, 10, 5.8],
+    [-22, 29, 6.0],
+    [24, 30, 5.6],
+    [0, -34, 7.6],
+  ].forEach(([cx, cz, cr]) => {
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(cr, cr * 0.16, 6, 16), alienCraterRimMat);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.set(cx, -0.35, cz);
+    rim.scale.set(1, 1, 0.42);
+    alienGroup.add(rim);
+
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(cr * 0.82, 14), alienPoolMat);
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(cx, -0.46, cz);
+    alienGroup.add(pool);
+  });
+
+  // Dek riset Planet Alien dalam pagar (walkable, footprint identik 23.6 × 29.6)
+  const alienDeck = new THREE.Mesh(
+    new THREE.BoxGeometry(23.6, 0.44, 29.6),
+    new THREE.MeshStandardMaterial({ color: 0x3b0764, roughness: 0.72 })
+  );
+  alienDeck.position.set(0, -0.24, 0.2);
+  alienDeck.userData.walkable = true;
+  alienGroup.add(alienDeck);
+  walkableObjects.push(alienDeck);
+
+  const alienPathMat = new THREE.MeshStandardMaterial({
+    color: 0x1e1b4b,
+    emissive: 0x14b8a6,
+    emissiveIntensity: 0.26,
+    roughness: 0.45,
+  });
+  [
+    [0, 6.2, 2.8, 12.6],
+    [0, -12.0, 19.6, 2.4],
+    [-8.6, -4.5, 2.4, 17.4],
+    [8.6, -4.5, 2.4, 17.4],
+  ].forEach(([px, pz, pw, pd]) => {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.05, pd), alienPathMat);
+    p.position.set(px, 0.01, pz);
+    p.userData.walkable = true;
+    alienGroup.add(p);
+    walkableObjects.push(p);
+  });
+
+  // Pagar pengaman energi ungu-toska & jalur keliling luar pagar 360°
+  alienGroup.add(
+    buildThemePerimeterRailing({
+      minX: -11.55,
+      maxX: 11.55,
+      minZ: -14.35,
+      maxZ: 14.75,
+      style: 'alien-energy',
+      frontGaps: [[-2.1, 2.1]],
+      backGaps: [[-2.5, 2.5]],
+    })
+  );
+  alienGroup.add(
+    buildThemeOuterLoop({
+      style: 'alien-path',
+      gateZ: 14.75,
+      gateHalfWidth: 2.1,
+      sideCenterX: 14.8,
+      stripWidth: 3.8,
+      frontCenterZ: 18.3,
+      backCenterZ: -17.7,
+      walkableObjects,
+    })
+  );
+
+  // Langit Planet Alien: Planet cincin raksasa + 2 bulan eksotis bercahaya
+  const alienGiantPlanet = new THREE.Group();
+  alienGiantPlanet.position.set(-44, 34, -76);
+  const alienGiantBody = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(12.8, 2),
+    new THREE.MeshStandardMaterial({
+      color: 0x14b8a6,
+      emissive: 0x0f766e,
+      emissiveIntensity: 0.46,
+      roughness: 0.5,
+      fog: false,
+    })
+  );
+  alienGiantPlanet.add(alienGiantBody);
+  const alienGiantRing = new THREE.Mesh(
+    new THREE.RingGeometry(16.5, 24.5, 32),
+    new THREE.MeshStandardMaterial({
+      color: 0xe879f9,
+      emissive: 0xa21caf,
+      emissiveIntensity: 0.44,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.72,
+      fog: false,
+    })
+  );
+  alienGiantRing.rotation.x = 1.22;
+  alienGiantRing.rotation.y = 0.3;
+  alienGiantPlanet.add(alienGiantRing);
+  alienGroup.add(alienGiantPlanet);
+
+  [
+    [44, 30, -66, 3.8, 0xf472b6, 0xdb2777],
+    [54, 20, -52, 2.1, 0x67e8f9, 0x06b6d4],
+  ].forEach(([mx, my, mz, mr, col, em]) => {
+    const moon = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(mr, 1),
+      new THREE.MeshStandardMaterial({ color: col, emissive: em, emissiveIntensity: 0.55, fog: false })
+    );
+    moon.position.set(mx, my, mz);
+    alienGroup.add(moon);
+  });
+
+  // Flora jamur & kristal bioluminesens bercahaya di sekitar halaman & luar jalur (bebas koridor jalan)
+  const bioStemMat = new THREE.MeshStandardMaterial({ color: 0xddd6fe, roughness: 0.5 });
+  const addAlienMushroom = (x, z, scale, capHex) => {
+    const m = new THREE.Group();
+    m.position.set(x, -0.02, z);
+    const stem = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14 * scale, 0.22 * scale, 1.85 * scale, 7),
+      bioStemMat
+    );
+    stem.position.y = 0.92 * scale;
+    m.add(stem);
+    const cap = new THREE.Mesh(
+      new THREE.ConeGeometry(1.05 * scale, 0.68 * scale, 9),
+      new THREE.MeshStandardMaterial({
+        color: capHex,
+        emissive: capHex,
+        emissiveIntensity: 0.72,
+        roughness: 0.28,
+      })
+    );
+    cap.position.y = 1.98 * scale;
+    m.add(cap);
+    alienGroup.add(m);
+  };
+  const addAlienCrystal = (x, z, scale, hex) => {
+    const c = new THREE.Group();
+    c.position.set(x, -0.02, z);
+    const cMat = new THREE.MeshStandardMaterial({
+      color: hex,
+      emissive: hex,
+      emissiveIntensity: 0.78,
+      roughness: 0.2,
+    });
+    [
+      [0, 1.25, 0, 0.34, 2.5, 0],
+      [-0.4, 0.82, 0.18, 0.24, 1.65, 0.25],
+      [0.38, 0.78, -0.16, 0.22, 1.55, -0.22],
+    ].forEach(([ox, oy, oz, r, h, tilt]) => {
+      const shard = new THREE.Mesh(new THREE.ConeGeometry(r * scale, h * scale, 5), cMat);
+      shard.position.set(ox * scale, oy * scale, oz * scale);
+      shard.rotation.z = tilt;
+      c.add(shard);
+    });
+    alienGroup.add(c);
+  };
+
+  // Di sudut dalam halaman (aman dari koridor jalan) + di luar cincin luar pagar
+  [
+    [-9.8, 11.4, 1.05, 0x2dd4bf],
+    [9.8, 11.2, 1.0, 0xe879f9],
+    [-21.5, -13.5, 1.6, 0x2dd4bf],
+    [21.8, -12.5, 1.55, 0xe879f9],
+    [-22.2, 11.5, 1.45, 0x38bdf8],
+    [22.0, 12.2, 1.5, 0x2dd4bf],
+  ].forEach(([mx, mz, sc, hex]) => addAlienMushroom(mx, mz, sc, hex));
+
+  [
+    [-10.1, -12.6, 0.9, 0xe879f9],
+    [10.1, -12.6, 0.9, 0x2dd4bf],
+    [-20.8, -1.2, 1.4, 0xe879f9],
+    [20.8, -1.2, 1.4, 0x2dd4bf],
+    [0, -23.5, 1.65, 0x38bdf8],
+  ].forEach(([cx, cz, sc, hex]) => addAlienCrystal(cx, cz, sc, hex));
+
+  // Eksterior rumah bergaya Kubah Kristal-Organik Alien di atas struktur 2 lantai
+  const alienShellDarkMat = new THREE.MeshStandardMaterial({
+    color: 0x2e1065,
+    roughness: 0.42,
+    metalness: 0.35,
+  });
+  const alienTealGlowMat = new THREE.MeshStandardMaterial({
+    color: 0x5eead4,
+    emissive: 0x14b8a6,
+    emissiveIntensity: 0.85,
+    roughness: 0.2,
+  });
+  const alienMagentaGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xf0abfc,
+    emissive: 0xc026d3,
+    emissiveIntensity: 0.82,
+    roughness: 0.2,
+  });
+
+  const alienRoofPad = new THREE.Mesh(new THREE.BoxGeometry(13.0, 0.36, 10.4), alienShellDarkMat);
+  alienRoofPad.position.set(0, 8.18, -4.75);
+  alienGroup.add(alienRoofPad);
+
+  const alienRoofRim = new THREE.Mesh(new THREE.BoxGeometry(13.18, 0.12, 10.58), alienTealGlowMat);
+  alienRoofRim.position.set(0, 8.4, -4.75);
+  alienGroup.add(alienRoofRim);
+
+  // Kubah kristal-organik berfaset + rusuk lengkung bioluminesens + menara kristal mengapung
+  const alienDomeGroup = new THREE.Group();
+  alienDomeGroup.position.set(0, 8.38, -4.75);
+
+  const alienDomeBase = new THREE.Mesh(
+    new THREE.CylinderGeometry(4.65, 5.1, 0.62, 8),
+    alienShellDarkMat
+  );
+  alienDomeBase.position.y = 0.31;
+  alienDomeGroup.add(alienDomeBase);
+
+  const alienCrystalDome = new THREE.Mesh(
+    new THREE.SphereGeometry(4.55, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.52),
+    new THREE.MeshStandardMaterial({
+      color: 0x2dd4bf,
+      emissive: 0x0f766e,
+      emissiveIntensity: 0.42,
+      transparent: true,
+      opacity: 0.62,
+      roughness: 0.18,
+      metalness: 0.25,
+    })
+  );
+  alienCrystalDome.position.y = 0.48;
+  alienDomeGroup.add(alienCrystalDome);
+
+  [0, Math.PI / 4, Math.PI / 2, (Math.PI * 3) / 4].forEach((rotY) => {
+    const organicRib = new THREE.Mesh(
+      new THREE.TorusGeometry(4.62, 0.14, 6, 16, Math.PI),
+      alienMagentaGlowMat
+    );
+    organicRib.position.y = 0.46;
+    organicRib.rotation.y = rotY;
+    alienDomeGroup.add(organicRib);
+  });
+
+  const alienSpire = new THREE.Mesh(new THREE.OctahedronGeometry(0.95, 0), alienTealGlowMat);
+  alienSpire.scale.set(0.62, 1.9, 0.62);
+  alienSpire.position.set(0, 5.75, 0);
+  alienDomeGroup.add(alienSpire);
+
+  const alienHaloRing = new THREE.Mesh(new THREE.TorusGeometry(1.65, 0.08, 7, 20), alienMagentaGlowMat);
+  alienHaloRing.position.set(0, 5.55, 0);
+  alienHaloRing.rotation.x = Math.PI / 2.4;
+  alienDomeGroup.add(alienHaloRing);
+  alienGroup.add(alienDomeGroup);
+
+  // 4 Pilar organik kristal alien di sudut luar rumah
+  [
+    [-6.26, 0.22],
+    [6.26, 0.22],
+    [-6.26, -9.72],
+    [6.26, -9.72],
+  ].forEach(([cx, cz]) => {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.34, 8.2, 6), alienShellDarkMat);
+    col.position.set(cx, 4.1, cz);
+    alienGroup.add(col);
+    const vein = new THREE.Mesh(new THREE.BoxGeometry(0.12, 7.6, 0.12), alienTealGlowMat);
+    vein.position.set(cx + (cx > 0 ? 0.18 : -0.18), 4.1, cz + (cz > -4 ? 0.18 : -0.18));
+    alienGroup.add(vein);
+    const crownShard = new THREE.Mesh(new THREE.ConeGeometry(0.32, 1.3, 5), alienMagentaGlowMat);
+    crownShard.position.set(cx, 8.95, cz);
+    alienGroup.add(crownShard);
+  });
+
+  // =========================================================================
+  // SUB-MODEL 3: `dataran-terbang` — 🏝️ Dataran Terbang Asgardian (Fase v2.2)
+  // =========================================================================
+  // Lautan awan bintang jauh di bawah dataran terbang
+  const cloudStarSea = new THREE.Mesh(
+    new THREE.CircleGeometry(155, 32),
+    new THREE.MeshLambertMaterial({ color: 0x0f2744 })
+  );
+  cloudStarSea.rotation.x = -Math.PI / 2;
+  cloudStarSea.position.y = -21.5;
+  floatingGroup.add(cloudStarSea);
+
+  // Akar batuan kerucut melayang raksasa di bawah dataran
+  const plateauSpire = new THREE.Mesh(
+    new THREE.ConeGeometry(16.8, 14.5, 9),
+    new THREE.MeshLambertMaterial({ color: 0x475569 })
+  );
+  plateauSpire.rotation.x = Math.PI;
+  plateauSpire.position.set(0, -7.8, 0.2);
+  floatingGroup.add(plateauSpire);
+
+  // Lempeng rumput zamrud Avatar + teras marmer-emas Asgardian (walkable, footprint identik 23.6 × 29.6)
+  const grassRimSlab = new THREE.Mesh(
+    new THREE.BoxGeometry(25.2, 0.52, 31.0),
+    new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.78 })
+  );
+  grassRimSlab.position.set(0, -0.34, 0.2);
+  floatingGroup.add(grassRimSlab);
+
+  const asgardMarbleDeck = new THREE.Mesh(
+    new THREE.BoxGeometry(23.6, 0.44, 29.6),
+    new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.52 })
+  );
+  asgardMarbleDeck.position.set(0, -0.24, 0.2);
+  asgardMarbleDeck.userData.walkable = true;
+  floatingGroup.add(asgardMarbleDeck);
+  walkableObjects.push(asgardMarbleDeck);
+
+  const asgardGoldPathMat = new THREE.MeshStandardMaterial({
+    color: 0xfacc15,
+    emissive: 0xca8a04,
+    emissiveIntensity: 0.28,
+    roughness: 0.34,
+    metalness: 0.42,
+  });
+  [
+    [0, 6.2, 2.8, 12.6],
+    [0, -12.0, 19.6, 2.4],
+    [-8.6, -4.5, 2.4, 17.4],
+    [8.6, -4.5, 2.4, 17.4],
+  ].forEach(([px, pz, pw, pd]) => {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.05, pd), asgardGoldPathMat);
+    p.position.set(px, 0.01, pz);
+    p.userData.walkable = true;
+    floatingGroup.add(p);
+    walkableObjects.push(p);
+  });
+
+  // Balustrade emas Asgardian & jalur cincin melayang luar pagar 360°
+  floatingGroup.add(
+    buildThemePerimeterRailing({
+      minX: -11.55,
+      maxX: 11.55,
+      minZ: -14.35,
+      maxZ: 14.75,
+      style: 'asgard-gold',
+      frontGaps: [[-2.1, 2.1]],
+      backGaps: [[-2.5, 2.5]],
+    })
+  );
+  floatingGroup.add(
+    buildThemeOuterLoop({
+      style: 'rainbow-ring',
+      gateZ: 14.75,
+      gateHalfWidth: 2.1,
+      sideCenterX: 14.8,
+      stripWidth: 3.8,
+      frontCenterZ: 18.3,
+      backCenterZ: -17.7,
+      walkableObjects,
+    })
+  );
+
+  // Kilau aliran cahaya / air terjun langit di tepian dataran terbang
+  const lightStreamMat = new THREE.MeshStandardMaterial({
+    color: 0x7dd3fc,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 0.78,
+    transparent: true,
+    opacity: 0.74,
+    roughness: 0.2,
+  });
+  [
+    [-12.6, -9.0, -5.5],
+    [12.6, -9.0, -5.5],
+    [-12.6, -9.0, 7.5],
+    [12.6, -9.0, 7.5],
+  ].forEach(([wx, wy, wz]) => {
+    const stream = new THREE.Mesh(new THREE.BoxGeometry(0.45, 17.5, 1.35), lightStreamMat);
+    stream.position.set(wx, wy, wz);
+    floatingGroup.add(stream);
+  });
+
+  // Bongkahan batu & pulau mini melayang Avatar di sekeliling luar cincin 360°
+  const floatingBoulders = [];
+  [
+    [-28, 3.8, -22, 4.2, true],
+    [30, 5.2, -20, 4.8, true],
+    [-30, 2.2, 12, 3.6, false],
+    [30, 3.4, 14, 3.9, true],
+    [0, 7.5, -34, 5.4, true],
+    [-24, -4.5, 26, 3.2, false],
+  ].forEach(([ix, iy, iz, ir, hasFall], idx) => {
+    const isle = new THREE.Group();
+    isle.position.set(ix, iy, iz);
+    isle.userData = { baseY: iy, phase: idx * 1.25 };
+
+    const topGrass = new THREE.Mesh(
+      new THREE.CylinderGeometry(ir, ir * 0.9, 0.95, 8),
+      new THREE.MeshLambertMaterial({ color: 0x22c55e })
+    );
+    isle.add(topGrass);
+    const underCone = new THREE.Mesh(
+      new THREE.ConeGeometry(ir * 0.88, ir * 1.75, 7),
+      new THREE.MeshLambertMaterial({ color: 0x64748b })
+    );
+    underCone.rotation.x = Math.PI;
+    underCone.position.y = -ir * 0.88 - 0.45;
+    isle.add(underCone);
+
+    if (hasFall) {
+      const fall = new THREE.Mesh(new THREE.BoxGeometry(0.65, 15.0, 0.22), lightStreamMat);
+      fall.position.set(0, -7.8, ir * 0.86);
+      isle.add(fall);
+    }
+    floatingGroup.add(isle);
+    floatingBoulders.push(isle);
+  });
+
+  // Eksterior rumah bergaya Paviliun Pilar Keemasan Bercahaya (Asgardian)
+  const asgardGoldMat = new THREE.MeshStandardMaterial({
+    color: 0xfde68a,
+    emissive: 0xd97706,
+    emissiveIntensity: 0.32,
+    roughness: 0.28,
+    metalness: 0.56,
+  });
+  const asgardMarbleMat = new THREE.MeshStandardMaterial({
+    color: 0xfefce8,
+    roughness: 0.42,
+  });
+  const asgardCrystalMat = new THREE.MeshStandardMaterial({
+    color: 0xbae6fd,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 0.92,
+    roughness: 0.18,
+  });
+
+  const asgardRoofDeck = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.38, 10.6), asgardMarbleMat);
+  asgardRoofDeck.position.set(0, 8.18, -4.75);
+  floatingGroup.add(asgardRoofDeck);
+
+  const asgardRoofTrim = new THREE.Mesh(new THREE.BoxGeometry(13.45, 0.16, 10.85), asgardGoldMat);
+  asgardRoofTrim.position.set(0, 8.42, -4.75);
+  floatingGroup.add(asgardRoofTrim);
+
+  // Paviliun kubah pilar keemasan Asgardian di atap
+  const pavilionGroup = new THREE.Group();
+  pavilionGroup.position.set(0, 8.45, -4.75);
+
+  const pavBase = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.9, 0.48, 12), asgardGoldMat);
+  pavBase.position.y = 0.24;
+  pavilionGroup.add(pavBase);
+
+  for (let i = 0; i < 8; i += 1) {
+    const a = (i / 8) * Math.PI * 2;
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 2.75, 8), asgardGoldMat);
+    pillar.position.set(Math.cos(a) * 3.85, 1.85, Math.sin(a) * 3.85);
+    pavilionGroup.add(pillar);
+  }
+
+  const pavRing = new THREE.Mesh(new THREE.TorusGeometry(3.85, 0.22, 8, 24), asgardGoldMat);
+  pavRing.rotation.x = Math.PI / 2;
+  pavRing.position.y = 3.25;
+  pavilionGroup.add(pavRing);
+
+  const pavDome = new THREE.Mesh(
+    new THREE.SphereGeometry(3.9, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5),
+    asgardGoldMat
+  );
+  pavDome.position.y = 3.25;
+  pavilionGroup.add(pavDome);
+
+  const asgardApexCrystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.75, 0), asgardCrystalMat);
+  asgardApexCrystal.position.set(0, 7.85, 0);
+  pavilionGroup.add(asgardApexCrystal);
+  floatingGroup.add(pavilionGroup);
+
+  // 4 Pilar keemasan tinggi di sudut luar rumah + mahkota kristal biru langit
+  [
+    [-6.28, 0.24],
+    [6.28, 0.24],
+    [-6.28, -9.74],
+    [6.28, -9.74],
+  ].forEach(([cx, cz]) => {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.32, 8.2, 8), asgardGoldMat);
+    col.position.set(cx, 4.1, cz);
+    floatingGroup.add(col);
+    const orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), asgardCrystalMat);
+    orb.position.set(cx, 8.85, cz);
+    floatingGroup.add(orb);
+  });
+
+  // 6. Portal Ujung Jalur Orbit (`ujung-jalan-portal`) di tepi belakang dek observasi (dipakai bersama 3 sub-model)
   const orbitGateGroup = new THREE.Group();
   orbitGateGroup.position.set(0, 0, -14.25);
 
@@ -3167,21 +4261,47 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
   group.add(transitPadPortal);
   interactiveObjects.push(transitPadPortal);
 
+  let activeSpaceModel = 'kubah-bulan';
+
+  function setHouseModel(rawModel = 'kubah-bulan') {
+    const clean = String(rawModel || 'kubah-bulan').trim().toLowerCase();
+    activeSpaceModel =
+      clean === 'planet-alien' || clean === 'dataran-terbang' ? clean : 'kubah-bulan';
+    lunarGroup.visible = activeSpaceModel === 'kubah-bulan';
+    alienGroup.visible = activeSpaceModel === 'planet-alien';
+    floatingGroup.visible = activeSpaceModel === 'dataran-terbang';
+  }
+
   return {
     group,
     portals: {},
+    setHouseModel,
     update(elapsedTime) {
-      earthSphere.rotation.y = elapsedTime * 0.04;
-      farPlanet.rotation.y = elapsedTime * 0.06;
-      dishPivot.rotation.y = Math.sin(elapsedTime * 0.45) * 0.5;
-      domeBeacon.rotation.y = elapsedTime * 1.3;
+      if (lunarGroup.visible) {
+        earthSphere.rotation.y = elapsedTime * 0.04;
+        farPlanet.rotation.y = elapsedTime * 0.06;
+        dishPivot.rotation.y = Math.sin(elapsedTime * 0.45) * 0.5;
+        domeBeacon.rotation.y = elapsedTime * 1.3;
+        for (const wing of solarArrayPivots) {
+          wing.rotation.x = 0.22 + Math.sin(elapsedTime * 0.35) * 0.06;
+        }
+      } else if (alienGroup.visible) {
+        alienGiantBody.rotation.y = elapsedTime * 0.04;
+        alienSpire.rotation.y = elapsedTime * 0.85;
+        alienSpire.position.y = 5.75 + Math.sin(elapsedTime * 1.7) * 0.16;
+        alienHaloRing.rotation.z = -elapsedTime * 0.7;
+      } else if (floatingGroup.visible) {
+        asgardApexCrystal.rotation.y = elapsedTime * 0.95;
+        asgardApexCrystal.position.y = 7.85 + Math.sin(elapsedTime * 1.8) * 0.16;
+        for (const fb of floatingBoulders) {
+          fb.position.y =
+            fb.userData.baseY + Math.sin(elapsedTime * 0.82 + fb.userData.phase) * 0.42;
+        }
+      }
       orbitBeacon.rotation.y = elapsedTime * 1.6;
       orbitBeacon.position.y = 4.32 + Math.sin(elapsedTime * 2.2) * 0.1;
       transitCore.rotation.y = -elapsedTime * 1.5;
       transitCore.position.y = 1.55 + Math.sin(elapsedTime * 2.3) * 0.1;
-      for (const wing of solarArrayPivots) {
-        wing.rotation.x = 0.22 + Math.sin(elapsedTime * 0.35) * 0.06;
-      }
     },
     dispose() {
       starGeo.dispose();
@@ -3246,10 +4366,13 @@ export function buildThemeEnvironments(
 
   let activeId = DEFAULT_THEME_ID;
 
-  function setActiveTheme(themeId) {
+  function setActiveTheme(themeId, houseModel = '') {
     activeId = normalizeThemeId(themeId);
     for (const [id, entry] of Object.entries(envs)) {
       entry.group.visible = id === activeId;
+    }
+    if (envs[activeId]?.setHouseModel) {
+      envs[activeId].setHouseModel(houseModel);
     }
   }
 

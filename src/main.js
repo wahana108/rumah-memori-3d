@@ -63,6 +63,11 @@ import {
   isValidThemeId,
   normalizeThemeId,
 } from './engine/themes.js';
+import {
+  getHouseModelConfig,
+  getHouseModelsForTheme,
+  resolveHouseModel,
+} from './config/house-models.js';
 import { getTerritoryConfig } from './config/territories.js';
 import { getEffectiveRoomPrivacy, getRoomDefinition } from './config/rooms.js';
 import { openModalRak, isModalRakOpen } from './ui/modal-rak.js';
@@ -220,6 +225,7 @@ let activeInteriorContext = null; // Konteks aktif saat berada di stage 'interio
 let activeTerritoryId = 'rumah'; // 'rumah' | 'sekolah' | 'taman' | 'bengkel'
 let currentFloorLevel = 1; // 1 | 2
 let demoThemeOverride = ''; // Terisi bila URL memakai ?demoTema=<themeId>
+let demoModelOverride = ''; // Terisi bila URL memakai ?demoModel=<houseModel>
 let returnRouteStack = [];
 let isHudHidden = false;
 let toastTimer = null;
@@ -818,6 +824,7 @@ function handleSelectIslandLandmark(landmark, islandCfg, { fromModal = false } =
       // Pastikan wilayah daratan (Sekolah, Pasar) tidak pernah mewarisi tema laut/langit/gua
       if (demoThemeOverride && demoThemeOverride !== DEFAULT_THEME_ID) {
         demoThemeOverride = '';
+        demoModelOverride = '';
       }
     }
     enterTerritory(targetTerritoryId);
@@ -1412,6 +1419,7 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
           roomLabel,
           privacy,
           houseName: originDisplayName,
+          houseModel: resolveHouseModel(activeThemeId, currentHouse.houseModel),
         });
 
         if (houseEmblemEl) {
@@ -1677,7 +1685,24 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
         ? territory.name
         : identity.nama;
 
-  const themeTag = activeThemeId !== DEFAULT_THEME_ID ? ` • ${envTheme.emoji} ${envTheme.shortLabel}` : '';
+  const activeModelCfg =
+    activeStage === 'building' && activeTerritoryId === 'rumah'
+      ? getHouseModelConfig(activeThemeId, currentHouse.houseModel)
+      : null;
+  const activeModelsForTheme =
+    activeStage === 'building' && activeTerritoryId === 'rumah'
+      ? getHouseModelsForTheme(activeThemeId)
+      : [];
+  const modelTag =
+    activeModelsForTheme.length > 1 &&
+    activeModelCfg &&
+    activeModelCfg.id !== activeModelsForTheme[0]?.id
+      ? ` • ${activeModelCfg.emoji} ${activeModelCfg.shortLabel}`
+      : '';
+  const themeTag =
+    activeThemeId !== DEFAULT_THEME_ID
+      ? ` • ${envTheme.emoji} ${envTheme.shortLabel}${modelTag}`
+      : modelTag;
   const floorTag =
     activeStage === 'building' && activeThemeId !== 'gua-basement'
       ? activeTerritoryId === 'sekolah'
@@ -1768,6 +1793,7 @@ function enterTerritory(territoryId) {
   );
   if (territory.requiredTheme === DEFAULT_THEME_ID && demoThemeOverride && demoThemeOverride !== DEFAULT_THEME_ID) {
     demoThemeOverride = '';
+    demoModelOverride = '';
   }
   activeTerritoryId = territory.id;
   activeSpotId = '';
@@ -1782,11 +1808,13 @@ function enterTerritory(territoryId) {
     const nextUrl = buildRouteUrl({
       slug: currentHouse.isDemo ? '' : currentHouse.slug,
       demoTema: demoThemeOverride,
+      demoModel: demoModelOverride,
     });
     window.history.pushState(
       {
         slug: currentHouse.isDemo ? '' : currentHouse.slug,
         demoTema: demoThemeOverride,
+        demoModel: demoModelOverride,
         spot: '',
         pulau: '',
         fasilitas: '',
@@ -1818,6 +1846,34 @@ function getDemoTemaFromUrl() {
   const params = new URLSearchParams(window.location.search);
   const raw = String(params.get('demoTema') || '').trim().toLowerCase();
   return isValidThemeId(raw) ? normalizeThemeId(raw) : '';
+}
+
+function getDemoModelFromUrl(themeId = DEFAULT_THEME_ID) {
+  const params = new URLSearchParams(window.location.search);
+  const raw = String(params.get('demoModel') || '').trim().toLowerCase();
+  if (!raw) return '';
+  const models = getHouseModelsForTheme(themeId);
+  return models.some((m) => m.id === raw) ? raw : '';
+}
+
+function buildDemoHouseWithOverrides(themeId = DEFAULT_THEME_ID, rawModelId = '') {
+  const resolvedTheme = normalizeThemeId(themeId);
+  const base = createDemoHouse(resolvedTheme);
+  const resolvedModel = resolveHouseModel(resolvedTheme, rawModelId || base.houseModel);
+  const modelCfg = getHouseModelConfig(resolvedTheme, resolvedModel);
+  if (rawModelId && resolvedModel === rawModelId && modelCfg) {
+    return {
+      ...base,
+      houseModel: resolvedModel,
+      nama: `Demo ${modelCfg.label}`,
+      name: `Demo ${modelCfg.label}`,
+      tema: {
+        ...(base.tema || {}),
+        emblemEmoji: modelCfg.emoji || base.tema?.emblemEmoji,
+      },
+    };
+  }
+  return { ...base, houseModel: resolvedModel };
 }
 
 function getSpotFromUrl() {
@@ -1857,10 +1913,12 @@ function getCurrentRouteSnapshot() {
     activeStage === 'island' ||
     activeStage === 'facility' ||
     activeStage === 'cosmos';
+  const urlDemoTema = isSpecialStage ? '' : getDemoTemaFromUrl();
   return {
     stage: activeStage,
     slug: isSpecialStage ? '' : getSlugFromUrl(),
-    demoTema: isSpecialStage ? '' : getDemoTemaFromUrl(),
+    demoTema: urlDemoTema,
+    demoModel: isSpecialStage ? '' : getDemoModelFromUrl(urlDemoTema || DEFAULT_THEME_ID),
     spot: activeStage === 'spot' ? activeSpotId : '',
     pulau: activeStage === 'island' ? activeIslandId : '',
     fasilitas: activeStage === 'facility' ? activeFacilityId : '',
@@ -1875,6 +1933,7 @@ function pushReturnSnapshot(snapshot) {
     top.stage === snapshot.stage &&
     top.slug === snapshot.slug &&
     top.demoTema === snapshot.demoTema &&
+    (top.demoModel || '') === (snapshot.demoModel || '') &&
     top.spot === snapshot.spot &&
     top.pulau === snapshot.pulau &&
     top.fasilitas === snapshot.fasilitas &&
@@ -1888,6 +1947,7 @@ function pushReturnSnapshot(snapshot) {
 function buildRouteUrl({
   slug = '',
   demoTema = '',
+  demoModel = '',
   spot = '',
   pulau = '',
   fasilitas = '',
@@ -1912,8 +1972,16 @@ function buildRouteUrl({
   }
   const cleanSlug = sanitizeSlug(slug);
   if (cleanSlug) params.set('rumah', cleanSlug);
-  if (demoTema && isValidThemeId(demoTema)) {
-    params.set('demoTema', normalizeThemeId(demoTema));
+  const resolvedTema = demoTema && isValidThemeId(demoTema) ? normalizeThemeId(demoTema) : '';
+  if (resolvedTema) {
+    params.set('demoTema', resolvedTema);
+  }
+  if (demoModel) {
+    const cleanModel = String(demoModel).trim().toLowerCase();
+    const models = getHouseModelsForTheme(resolvedTema || DEFAULT_THEME_ID);
+    if (models.some((m) => m.id === cleanModel)) {
+      params.set('demoModel', cleanModel);
+    }
   }
   const qs = params.toString();
   return qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
@@ -2007,6 +2075,7 @@ async function loadHouseFromUrl() {
       activeSpotId = '';
       activeStage = 'cosmos';
       demoThemeOverride = '';
+      demoModelOverride = '';
       setHoverHintText(null);
       buildingRaycaster.clearHover();
       island.clearHover();
@@ -2030,6 +2099,7 @@ async function loadHouseFromUrl() {
       activeSpotId = '';
       activeStage = 'facility';
       demoThemeOverride = '';
+      demoModelOverride = '';
       setHoverHintText(null);
       buildingRaycaster.clearHover();
       island.clearHover();
@@ -2052,6 +2122,7 @@ async function loadHouseFromUrl() {
       activeCosmosId = '';
       activeStage = 'spot';
       demoThemeOverride = '';
+      demoModelOverride = '';
       setHoverHintText(null);
       buildingRaycaster.clearHover();
       island.clearHover();
@@ -2098,10 +2169,11 @@ async function loadHouseFromUrl() {
 
   const slug = getSlugFromUrl();
   demoThemeOverride = getDemoTemaFromUrl();
+  demoModelOverride = getDemoModelFromUrl(demoThemeOverride || DEFAULT_THEME_ID);
 
   if (!slug) {
-    // Jika berada di beranda default `/` (tanpa ?demoTema=) dan Admin menunjuk `demoHouseSlug`, muat rumah Admin tersebut
-    if (!demoThemeOverride && featuredConfig?.demoHouseSlug) {
+    // Jika berada di beranda default `/` (tanpa ?demoTema= maupun ?demoModel=) dan Admin menunjuk `demoHouseSlug`, muat rumah Admin tersebut
+    if (!demoThemeOverride && !demoModelOverride && featuredConfig?.demoHouseSlug) {
       syncHouseVisualsAndHUD('Memuat Rumah Demo...');
       try {
         const featuredHouse = await fetchHouseBySlug(featuredConfig.demoHouseSlug);
@@ -2117,7 +2189,10 @@ async function loadHouseFromUrl() {
       }
     }
 
-    currentHouse = createDemoHouse(demoThemeOverride || DEFAULT_THEME_ID);
+    currentHouse = buildDemoHouseWithOverrides(
+      demoThemeOverride || DEFAULT_THEME_ID,
+      demoModelOverride
+    );
     syncHouseVisualsAndHUD();
     authBar.refreshUI();
     return;
@@ -2138,12 +2213,18 @@ async function loadHouseFromUrl() {
       return;
     }
 
-    currentHouse = createDemoHouse(demoThemeOverride || DEFAULT_THEME_ID);
+    currentHouse = buildDemoHouseWithOverrides(
+      demoThemeOverride || DEFAULT_THEME_ID,
+      demoModelOverride
+    );
     syncHouseVisualsAndHUD();
     authBar.refreshUI();
     showToast(`Rumah "${slug}" tidak ditemukan. Menampilkan Rumah Demo.`, 'error');
   } catch (err) {
-    currentHouse = createDemoHouse(demoThemeOverride || DEFAULT_THEME_ID);
+    currentHouse = buildDemoHouseWithOverrides(
+      demoThemeOverride || DEFAULT_THEME_ID,
+      demoModelOverride
+    );
     syncHouseVisualsAndHUD();
     authBar.refreshUI();
     showToast(
@@ -2678,7 +2759,7 @@ function enterRoomInterior(rawRoomId) {
   const activeThemeId = getActiveThemeId();
   // Di wilayah Sekolah, pintu publik Lantai 2 diarahkan ke Ruang Kelas 3D (`interior-kelas`)
   const resolvedTemplateId = roomId.startsWith('basement-')
-    ? 'interior-bunker'
+    ? 'interior-gua'
     : isSchoolTerritory && roomId === 'lantai2-publik'
       ? 'interior-kelas'
       : getInteriorTemplateForTheme(activeThemeId);
@@ -3531,6 +3612,7 @@ const authBar = initAuthBar({
   onHouseCreated(createdHouse) {
     currentHouse = createdHouse;
     demoThemeOverride = '';
+    demoModelOverride = '';
     activeSpotId = '';
     activeFacilityId = '';
     activeCosmosId = '';
@@ -3568,6 +3650,7 @@ const authBar = initAuthBar({
         const nextUrl = buildRouteUrl({ slug: '', demoTema: '' });
         window.history.pushState({ slug: '', demoTema: '', spot: '', fasilitas: '', kosmos: '' }, '', nextUrl);
         demoThemeOverride = '';
+        demoModelOverride = '';
         activeSpotId = '';
         activeFacilityId = '';
         activeCosmosId = '';
@@ -3607,6 +3690,7 @@ const authBar = initAuthBar({
         const updated = await updateHouseTheme(currentHouse, payload);
         currentHouse = updated;
         demoThemeOverride = '';
+        demoModelOverride = '';
         syncHouseVisualsAndHUD();
         authBar.syncUpdatedHouse(updated);
         showToast('Tema lingkungan & tampilan rumah berhasil diperbarui!', 'success');
@@ -3639,6 +3723,7 @@ const authBar = initAuthBar({
         if (
           !getSlugFromUrl() &&
           !getDemoTemaFromUrl() &&
+          !getDemoModelFromUrl(DEFAULT_THEME_ID) &&
           !getSpotFromUrl() &&
           !getPulauFromUrl() &&
           !getFacilityFromUrl() &&
@@ -3662,6 +3747,7 @@ const authBar = initAuthBar({
         authBar.addHouseToCache(createdHouse);
         currentHouse = createdHouse;
         demoThemeOverride = '';
+        demoModelOverride = '';
         activeSpotId = '';
         activeFacilityId = '';
         activeInteriorContext = null;
