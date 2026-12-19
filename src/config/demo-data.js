@@ -558,3 +558,85 @@ export function buildFallbackDimensionLinks(dimensionId) {
     note: item.note || item.description || '',
   }));
 }
+
+/**
+ * Tautan fallback bawaan untuk 2 papan publik Showcase Pulau Sumatra (Fase v2.4):
+ * - `sumatra-pertanian`      (Komplek Pertanian: Sawah & Kebun)
+ * - `sumatra-kota-teknologi` (Rumah Pusat Kota Teknologi)
+ * Menggenapi batas keras `system_config/public_boards` tepat 25/25 kunci.
+ */
+export const SUMATRA_FALLBACK_LINKS = Object.freeze({
+  'sumatra-pertanian': Object.freeze([
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.motherEarthMarket,
+      id: 'sumatra-tani-earth',
+    }),
+    Object.freeze({
+      id: 'sumatra-tani-agroekologi',
+      title: '🌾 FAO Agroecology — Pertanian Berkelanjutan & Ketahanan Pangan',
+      category: 'Pertanian & Ekologi',
+      description:
+        'Referensi agroekologi, tata air irigasi, kebun pangan organik, dan kemandirian lingkungan hidup.',
+      url: 'https://www.fao.org/agroecology/home/en/',
+    }),
+    Object.freeze({
+      id: 'sumatra-tani-wiki',
+      title: '🌱 Referensi Pertanian Berkelanjutan (Wikipedia Indonesia)',
+      category: 'Kemandirian',
+      description:
+        'Ringkasan prinsip bertani ramah lingkungan, konservasi tanah, dan pemanfaatan kebun pekarangan.',
+      url: 'https://id.wikipedia.org/wiki/Pertanian_berkelanjutan',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.mindmapper,
+      id: 'sumatra-tani-mindmapper',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.inspiraBetterWorldYoutube,
+      id: 'sumatra-tani-yt',
+    }),
+  ]),
+  'sumatra-kota-teknologi': Object.freeze([
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.cclGamingHub,
+      id: 'sumatra-tech-ccl-gaming',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.insighttest,
+      id: 'sumatra-tech-insighttest',
+    }),
+    Object.freeze({
+      id: 'sumatra-tech-mdn',
+      title: '💻 MDN Web Docs — Referensi Pemrograman Web Modern',
+      category: 'Coding & Web',
+      description:
+        'Dokumentasi terbuka HTML, CSS, JavaScript, WebGL, dan Web APIs untuk membangun karya digital.',
+      url: 'https://developer.mozilla.org/',
+    }),
+    Object.freeze({
+      id: 'sumatra-tech-ai',
+      title: '🤖 Google AI & Machine Learning — Dasar Kecerdasan Buatan',
+      category: 'AI & Teknologi',
+      description:
+        'Materi terbuka pembelajaran AI, teknologi masa depan, dan eksperimen aplikasi cerdas.',
+      url: 'https://ai.google/education/',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.cclEbook,
+      id: 'sumatra-tech-ebook',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.mindmapper,
+      id: 'sumatra-tech-mindmapper',
+    }),
+  ]),
+});
+
+export function buildFallbackSumatraLinks(boardKey) {
+  const clean = String(boardKey || '').trim().toLowerCase();
+  const list = SUMATRA_FALLBACK_LINKS[clean] || [];
+  return list.map((item) => ({
+    ...item,
+    note: item.note || item.description || '',
+  }));
+}

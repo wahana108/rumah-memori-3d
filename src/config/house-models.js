@@ -40,6 +40,38 @@ export const HOUSE_MODELS_BY_THEME = Object.freeze({
       description:
         'Siluet industrial loft tegas beratap miring tunggal (mono-pitch), rangka baja gelap, jendela tinggi, dan kanopi kerja.',
     }),
+    Object.freeze({
+      id: 'sawah-kebun',
+      label: 'Rumah Sawah & Kebun',
+      shortLabel: 'Sawah & Kebun',
+      emoji: '🌾',
+      description:
+        'Rumah agraria Nusantara beratap genteng-jerami hangat, lumbung kayu, petak sawah terasering, kebun sayur, parit irigasi, & pagar bambu alami.',
+    }),
+    Object.freeze({
+      id: 'kota-teknologi',
+      label: 'Rumah Pusat Kota Teknologi',
+      shortLabel: 'Kota Teknologi',
+      emoji: '🏙️',
+      description:
+        'Rumah modern-futuristik bertingkat berfasad kaca-baja gelap & aksen cahaya cyan, halaman paving minimalis, siluet pencakar langit, & pagar kaca-metalik.',
+    }),
+    Object.freeze({
+      id: 'kabin-pegunungan',
+      label: 'Kabin Pegunungan Pinus',
+      shortLabel: 'Kabin Pegunungan',
+      emoji: '🏔️',
+      description:
+        'Kabin kayu log / chalet beratap miring curam bernuansa sejuk, dikelilingi deretan pohon pinus bertingkat, batu pegunungan, & pagar kayu gelondongan.',
+    }),
+    Object.freeze({
+      id: 'oasis-gurun',
+      label: 'Rumah Oasis Gurun',
+      shortLabel: 'Oasis Gurun',
+      emoji: '🏜️',
+      description:
+        'Rumah kubah batu pasir / terakota di hamparan bukit pasir emas lembut, lengkap dengan kolam oasis biru jernih, pohon palem, & pagar batu lengkung.',
+    }),
   ]),
   'balon-angkasa': Object.freeze([
     Object.freeze({

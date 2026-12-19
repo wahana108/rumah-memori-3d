@@ -2032,6 +2032,243 @@ function buildInteriorKamar(walkableObjects, interactiveObjects) {
   });
   ceilingGroup.add(industrialCeilingBeams);
 
+  // 3) `sawah-kebun`: aksen kayu hangat & anyaman bambu agraria Nusantara
+  const sawahAccentGroup = new THREE.Group();
+  sawahAccentGroup.name = 'interior-kamar-accent-sawah-kebun';
+  sawahAccentGroup.visible = false;
+
+  const bambooWarmMat = new THREE.MeshStandardMaterial({ color: 0xc2a76f, roughness: 0.78 });
+  const bambooDarkMat = new THREE.MeshStandardMaterial({ color: 0x8b6b38, roughness: 0.76 });
+  const agrariaLeafMat = new THREE.MeshStandardMaterial({ color: 0x4d7c0f, roughness: 0.72 });
+
+  // 4 Tiang bambu sudut & panel anyaman bambu bawah dinding
+  [
+    [-roomW / 2 + 0.16, -roomD / 2 + 0.16],
+    [roomW / 2 - 0.16, -roomD / 2 + 0.16],
+    [-roomW / 2 + 0.16, roomD / 2 - 0.16],
+    [roomW / 2 - 0.16, roomD / 2 - 0.16],
+  ].forEach(([px, pz]) => {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, roomH - 0.1, 7), bambooWarmMat);
+    col.position.set(px, roomH / 2, pz);
+    sawahAccentGroup.add(col);
+  });
+  [
+    [roomW - 0.3, 1.0, 0.06, 0, 0.54, -roomD / 2 + 0.05],
+    [roomW - 0.3, 1.0, 0.06, 0, 0.54, roomD / 2 - 0.05],
+    [0.06, 1.0, roomD - 0.3, -roomW / 2 + 0.05, 0.54, 0],
+    [0.06, 1.0, roomD - 0.3, roomW / 2 - 0.05, 0.54, 0],
+  ].forEach(([w, h, d, x, y, z]) => {
+    const weave = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), bambooWarmMat);
+    weave.position.set(x, y, z);
+    sawahAccentGroup.add(weave);
+  });
+  // Panel kisi bambu hias & hiasan padi di dinding belakang atas meja
+  for (let i = -3; i <= 3; i += 1) {
+    const bPole = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 1.1, 6), bambooDarkMat);
+    bPole.position.set(i * 0.42, 2.7, -roomD / 2 + 0.08);
+    sawahAccentGroup.add(bPole);
+  }
+  const sawahHeaderBar = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.1, 0.1), bambooDarkMat);
+  sawahHeaderBar.position.set(0, 3.22, -roomD / 2 + 0.09);
+  sawahAccentGroup.add(sawahHeaderBar);
+  // Pot tanaman hijau agraria di sudut belakang kanan
+  const potMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.18, 0.38, 8), bambooDarkMat);
+  potMesh.position.set(3.55, 0.24, -3.55);
+  sawahAccentGroup.add(potMesh);
+  const plantBush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.36, 0), agrariaLeafMat);
+  plantBush.position.set(3.55, 0.68, -3.55);
+  sawahAccentGroup.add(plantBush);
+  group.add(sawahAccentGroup);
+
+  const sawahCeilingBeams = new THREE.Group();
+  sawahCeilingBeams.visible = false;
+  [-2.4, 0, 2.4].forEach((bz) => {
+    const rafter = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, roomW - 0.4, 7), bambooDarkMat);
+    rafter.rotation.z = Math.PI / 2;
+    rafter.position.set(0, roomH - 0.1, bz);
+    sawahCeilingBeams.add(rafter);
+  });
+  ceilingGroup.add(sawahCeilingBeams);
+
+  // 4) `kota-teknologi`: aksen smart-loft modern (panel kaca gelap, lis cyan lembut, rak futuristik)
+  const techAccentGroup = new THREE.Group();
+  techAccentGroup.name = 'interior-kamar-accent-kota-teknologi';
+  techAccentGroup.visible = false;
+
+  const techDarkGlassMat = new THREE.MeshStandardMaterial({
+    color: 0x0f172a,
+    roughness: 0.18,
+    metalness: 0.65,
+  });
+  const techCyanGlowMat = new THREE.MeshStandardMaterial({
+    color: 0x67e8f9,
+    emissive: 0x06b6d4,
+    emissiveIntensity: 0.85,
+    roughness: 0.18,
+  });
+
+  // Panel kaca gelap & garis LED cyan vertikal di sudut
+  [
+    [-roomW / 2 + 0.14, -roomD / 2 + 0.14],
+    [roomW / 2 - 0.14, -roomD / 2 + 0.14],
+    [-roomW / 2 + 0.14, roomD / 2 - 0.14],
+    [roomW / 2 - 0.14, roomD / 2 - 0.14],
+  ].forEach(([px, pz]) => {
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(0.22, roomH - 0.08, 0.22), techDarkGlassMat);
+    pil.position.set(px, roomH / 2, pz);
+    techAccentGroup.add(pil);
+    const led = new THREE.Mesh(new THREE.BoxGeometry(0.05, roomH - 0.24, 0.05), techCyanGlowMat);
+    led.position.set(px * 0.96, roomH / 2, pz * 0.96);
+    techAccentGroup.add(led);
+  });
+  // Panel dinding kaca gelap & strip cyan horizontal atas meja
+  const techWallPanel = new THREE.Mesh(new THREE.BoxGeometry(roomW - 0.8, 1.45, 0.06), techDarkGlassMat);
+  techWallPanel.position.set(0, 2.38, -roomD / 2 + 0.05);
+  techAccentGroup.add(techWallPanel);
+  const techTopLed = new THREE.Mesh(new THREE.BoxGeometry(roomW - 0.5, 0.05, 0.09), techCyanGlowMat);
+  techTopLed.position.set(0, 3.12, -roomD / 2 + 0.07);
+  techAccentGroup.add(techTopLed);
+  // Rak melayang futuristik di dinding kiri
+  [1.75, 2.35].forEach((sy) => {
+    const floatShelf = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.07, 2.1), techDarkGlassMat);
+    floatShelf.position.set(-roomW / 2 + 0.2, sy, 1.75);
+    techAccentGroup.add(floatShelf);
+    const shelfEdge = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 2.1), techCyanGlowMat);
+    shelfEdge.position.set(-roomW / 2 + 0.36, sy, 1.75);
+    techAccentGroup.add(shelfEdge);
+  });
+  group.add(techAccentGroup);
+
+  const techCeilingBeams = new THREE.Group();
+  techCeilingBeams.visible = false;
+  [-2.2, 2.2].forEach((bz) => {
+    const lightBar = new THREE.Mesh(new THREE.BoxGeometry(roomW - 1.4, 0.06, 0.14), techCyanGlowMat);
+    lightBar.position.set(0, roomH - 0.08, bz);
+    techCeilingBeams.add(lightBar);
+  });
+  ceilingGroup.add(techCeilingBeams);
+
+  // 5) `kabin-pegunungan`: aksen kabin kayu log hangat & ornamen perapian batu pegunungan
+  const cabinAccentGroup = new THREE.Group();
+  cabinAccentGroup.name = 'interior-kamar-accent-kabin-pegunungan';
+  cabinAccentGroup.visible = false;
+
+  const pineLogMat = new THREE.MeshStandardMaterial({ color: 0x6b3f22, roughness: 0.84 });
+  const pineLogLightMat = new THREE.MeshStandardMaterial({ color: 0x8d5730, roughness: 0.8 });
+  const hearthStoneMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.9 });
+  const emberGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xfb923c,
+    emissive: 0xea580c,
+    emissiveIntensity: 1.05,
+    roughness: 0.25,
+  });
+
+  // 4 Kolom gelondongan kayu pinus sudut + balok kayu horizontal dinding
+  [
+    [-roomW / 2 + 0.18, -roomD / 2 + 0.18],
+    [roomW / 2 - 0.18, -roomD / 2 + 0.18],
+    [-roomW / 2 + 0.18, roomD / 2 - 0.18],
+    [roomW / 2 - 0.18, roomD / 2 - 0.18],
+  ].forEach(([px, pz]) => {
+    const logCol = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.17, roomH - 0.06, 8), pineLogMat);
+    logCol.position.set(px, roomH / 2, pz);
+    cabinAccentGroup.add(logCol);
+  });
+  [0.42, 0.92, 2.95].forEach((ly) => {
+    const backLog = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, roomW - 0.4, 7), pineLogLightMat);
+    backLog.rotation.z = Math.PI / 2;
+    backLog.position.set(0, ly, -roomD / 2 + 0.09);
+    cabinAccentGroup.add(backLog);
+  });
+  // Ornamen Perapian Batu Pegunungan di dinding kiri bagian belakang (x = -4.22, z = 2.0, aman dari kasur & walkBounds)
+  const fireplaceGroup = new THREE.Group();
+  fireplaceGroup.position.set(-roomW / 2 + 0.34, 0, 2.05);
+  const hearthBase = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.35, 1.48), hearthStoneMat);
+  hearthBase.position.set(0, 0.68, 0);
+  fireplaceGroup.add(hearthBase);
+  const chimneyShaft = new THREE.Mesh(new THREE.BoxGeometry(0.46, 2.25, 0.92), hearthStoneMat);
+  chimneyShaft.position.set(-0.06, 2.42, 0);
+  fireplaceGroup.add(chimneyShaft);
+  const mantelBeam = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.14, 1.66), pineLogMat);
+  mantelBeam.position.set(0.02, 1.38, 0);
+  fireplaceGroup.add(mantelBeam);
+  const fireBox = new THREE.Mesh(
+    new THREE.BoxGeometry(0.14, 0.68, 0.82),
+    new THREE.MeshStandardMaterial({ color: 0x1c1917, roughness: 0.95 })
+  );
+  fireBox.position.set(0.28, 0.44, 0);
+  fireplaceGroup.add(fireBox);
+  const fireEmber = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22, 0), emberGlowMat);
+  fireEmber.position.set(0.32, 0.34, 0);
+  fireEmber.scale.set(0.7, 0.9, 1.4);
+  fireplaceGroup.add(fireEmber);
+  cabinAccentGroup.add(fireplaceGroup);
+  group.add(cabinAccentGroup);
+
+  const cabinCeilingBeams = new THREE.Group();
+  cabinCeilingBeams.visible = false;
+  [-2.3, 0, 2.3].forEach((bz) => {
+    const logBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, roomW - 0.35, 8), pineLogMat);
+    logBeam.rotation.z = Math.PI / 2;
+    logBeam.position.set(0, roomH - 0.12, bz);
+    cabinCeilingBeams.add(logBeam);
+  });
+  ceilingGroup.add(cabinCeilingBeams);
+
+  // 6) `oasis-gurun`: aksen dinding terakota/pasir hangat, lengkung gurun, & lentera kuningan
+  const oasisAccentGroup = new THREE.Group();
+  oasisAccentGroup.name = 'interior-kamar-accent-oasis-gurun';
+  oasisAccentGroup.visible = false;
+
+  const terracottaWarmMat = new THREE.MeshStandardMaterial({ color: 0xb85d38, roughness: 0.8 });
+  const sandstoneWarmMat = new THREE.MeshStandardMaterial({ color: 0xd9b078, roughness: 0.84 });
+  const brassLanternMat = new THREE.MeshStandardMaterial({
+    color: 0xf59e0b,
+    emissive: 0xd97706,
+    emissiveIntensity: 0.55,
+    roughness: 0.32,
+    metalness: 0.52,
+  });
+
+  // Lengkung batu pasir hias di atas Meja Belajar & sudut
+  const oasisWallArch = new THREE.Mesh(
+    new THREE.TorusGeometry(1.55, 0.14, 7, 18, Math.PI),
+    sandstoneWarmMat
+  );
+  oasisWallArch.position.set(0, 1.85, -roomD / 2 + 0.08);
+  oasisAccentGroup.add(oasisWallArch);
+
+  [
+    [roomW - 0.3, 0.95, 0.06, 0, 0.5, -roomD / 2 + 0.05],
+    [roomW - 0.3, 0.95, 0.06, 0, 0.5, roomD / 2 - 0.05],
+    [0.06, 0.95, roomD - 0.3, -roomW / 2 + 0.05, 0.5, 0],
+    [0.06, 0.95, roomD - 0.3, roomW / 2 - 0.05, 0.5, 0],
+  ].forEach(([w, h, d, x, y, z]) => {
+    const dado = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), terracottaWarmMat);
+    dado.position.set(x, y, z);
+    oasisAccentGroup.add(dado);
+  });
+
+  // 2 Lentera kuningan gantung / tiang sudut hangat di sisi meja belajar
+  [-2.25, 2.35].forEach((lx) => {
+    const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.95, 6), brassLanternMat);
+    chain.position.set(lx, 2.95, -roomD / 2 + 0.42);
+    oasisAccentGroup.add(chain);
+    const lantern = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), brassLanternMat);
+    lantern.position.set(lx, 2.35, -roomD / 2 + 0.42);
+    lantern.scale.set(0.85, 1.25, 0.85);
+    oasisAccentGroup.add(lantern);
+  });
+  group.add(oasisAccentGroup);
+
+  const oasisCeilingBeams = new THREE.Group();
+  oasisCeilingBeams.visible = false;
+  const domeRim = new THREE.Mesh(new THREE.TorusGeometry(2.1, 0.12, 8, 22), sandstoneWarmMat);
+  domeRim.rotation.x = Math.PI / 2;
+  domeRim.position.set(0, roomH - 0.08, 0);
+  oasisCeilingBeams.add(domeRim);
+  ceilingGroup.add(oasisCeilingBeams);
+
   function configureRoom({
     roomLabel = 'Kamar Tidur',
     privacy = 'public',
@@ -2045,11 +2282,23 @@ function buildInteriorKamar(walkableObjects, interactiveObjects) {
     const cleanModel = String(houseModel || 'tropis-modern').trim().toLowerCase();
     const isPendopo = cleanModel === 'pendopo-nusantara';
     const isIndustrial = cleanModel === 'studio-bengkel';
+    const isSawah = cleanModel === 'sawah-kebun';
+    const isTech = cleanModel === 'kota-teknologi';
+    const isCabin = cleanModel === 'kabin-pegunungan';
+    const isOasis = cleanModel === 'oasis-gurun';
 
     pendopoAccentGroup.visible = isPendopo;
     pendopoCeilingBeams.visible = isPendopo;
     industrialAccentGroup.visible = isIndustrial;
     industrialCeilingBeams.visible = isIndustrial;
+    sawahAccentGroup.visible = isSawah;
+    sawahCeilingBeams.visible = isSawah;
+    techAccentGroup.visible = isTech;
+    techCeilingBeams.visible = isTech;
+    cabinAccentGroup.visible = isCabin;
+    cabinCeilingBeams.visible = isCabin;
+    oasisAccentGroup.visible = isOasis;
+    oasisCeilingBeams.visible = isOasis;
 
     if (isPendopo) {
       wallMat.color.setHex(0xe8d5bc);
@@ -2063,6 +2312,30 @@ function buildInteriorKamar(walkableObjects, interactiveObjects) {
       rug.material.color.setHex(0x334155);
       rugInner.material.color.setHex(0x94a3b8);
       warmPointLight.color.setHex(0xfffbeb);
+    } else if (isSawah) {
+      wallMat.color.setHex(0xf1e5c8);
+      trimMat.color.setHex(0x7c5329);
+      rug.material.color.setHex(0x4d7c0f);
+      rugInner.material.color.setHex(0xd9f99d);
+      warmPointLight.color.setHex(0xfef3c7);
+    } else if (isTech) {
+      wallMat.color.setHex(0x1e293b);
+      trimMat.color.setHex(0x0f172a);
+      rug.material.color.setHex(0x0f172a);
+      rugInner.material.color.setHex(0x22d3ee);
+      warmPointLight.color.setHex(0xbae6fd);
+    } else if (isCabin) {
+      wallMat.color.setHex(0xdcb890);
+      trimMat.color.setHex(0x5c3419);
+      rug.material.color.setHex(0x7f1d1d);
+      rugInner.material.color.setHex(0xfed7aa);
+      warmPointLight.color.setHex(0xfdba74);
+    } else if (isOasis) {
+      wallMat.color.setHex(0xeed3ab);
+      trimMat.color.setHex(0xa85532);
+      rug.material.color.setHex(0xb45309);
+      rugInner.material.color.setHex(0xfef08a);
+      warmPointLight.color.setHex(0xfde68a);
     } else {
       wallMat.color.setHex(0xf5ebe0);
       trimMat.color.setHex(0x7c4a2d);
@@ -2071,7 +2344,23 @@ function buildInteriorKamar(walkableObjects, interactiveObjects) {
       warmPointLight.color.setHex(0xffedd5);
     }
 
-    blanketMat.color.setHex(isPrivate ? 0xb45309 : isPendopo ? 0x9a3412 : isIndustrial ? 0x334155 : 0x0d9488);
+    blanketMat.color.setHex(
+      isPrivate
+        ? 0xb45309
+        : isPendopo
+          ? 0x9a3412
+          : isIndustrial
+            ? 0x334155
+            : isSawah
+              ? 0x65a30d
+              : isTech
+                ? 0x0284c7
+                : isCabin
+                  ? 0x991b1b
+                  : isOasis
+                    ? 0xc2410c
+                    : 0x0d9488
+    );
 
     const prevBoardMap = deskBoardMat.map;
     deskBoardMat.map = createPanelTexture({
@@ -2083,11 +2372,33 @@ function buildInteriorKamar(walkableObjects, interactiveObjects) {
           ? 'Kamar Kayu Jati Nusantara • Klik untuk lihat / edit'
           : isIndustrial
             ? 'Studio Loft Industrial • Klik untuk lihat / edit'
-            : 'Tautan terbuka kamar • Klik untuk lihat / edit',
+            : isSawah
+              ? 'Kamar Anyaman Bambu Agraria • Klik untuk lihat / edit'
+              : isTech
+                ? 'Smart-Loft Kota Teknologi • Klik untuk lihat / edit'
+                : isCabin
+                  ? 'Kamar Kabin Kayu & Perapian • Klik untuk lihat / edit'
+                  : isOasis
+                    ? 'Kamar Terakota Oasis Gurun • Klik untuk lihat / edit'
+                    : 'Tautan terbuka kamar • Klik untuk lihat / edit',
       cta: 'Buka Daftar Tautan',
-      bgTop: isPrivate ? '#451a03' : isPendopo ? '#5c2d16' : isIndustrial ? '#1e293b' : '#064e3b',
+      bgTop: isPrivate
+        ? '#451a03'
+        : isPendopo
+          ? '#5c2d16'
+          : isIndustrial
+            ? '#1e293b'
+            : isSawah
+              ? '#365314'
+              : isTech
+                ? '#0c4a6e'
+                : isCabin
+                  ? '#5c2d16'
+                  : isOasis
+                    ? '#7c2d12'
+                    : '#064e3b',
       bgBottom: '#0f172a',
-      accentHex,
+      accentHex: isTech && !isPrivate ? '#22d3ee' : accentHex,
       width: 640,
       height: 320,
     });

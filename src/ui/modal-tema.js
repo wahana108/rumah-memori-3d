@@ -371,7 +371,7 @@ export function openModalTema({
             </div>
             ${
               availableModels.length > 1
-                ? `<div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                ? `<div class="grid max-h-60 grid-cols-2 gap-2 overflow-y-auto overscroll-contain pr-1 sm:grid-cols-3">
                     ${houseModelCards}
                   </div>`
                 : `<div class="rounded-xl border border-slate-700/70 bg-slate-900/70 px-3 py-2 text-[11px] text-slate-300">

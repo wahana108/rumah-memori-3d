@@ -19,6 +19,8 @@ import {
   getPublicFacilityBoardByTerritory,
   getPublicFacilityBoardMeta,
   getSpotPublicBoardMeta,
+  getSumatraPublicBoardByHouseModel,
+  getSumatraPublicBoardMeta,
   hasCustomPublicBoard,
   isValidActiveIslandId,
   normalizeActiveIslandId,
@@ -28,6 +30,7 @@ import {
   resolveLandmarkCollectionLinks,
   resolvePublicBoardLinks,
   resolveSpotBoardLinks,
+  resolveSumatraBoardLinks,
 } from './config/islands.js';
 import { createSpotsScene, getSpotConfig, isValidSpotId } from './engine/spots.js';
 import {
@@ -516,7 +519,9 @@ function buildFacilityBoardAdapter(boardKey, labelName, landmark = null, { entit
             ? resolveCosmosBoardLinks(boardKey)
             : getDimensionPublicBoardMeta(boardKey)
               ? resolveDimensionBoardLinks(boardKey)
-              : resolveLandmarkCollectionLinks(landmark, { boardKey }),
+              : getSumatraPublicBoardMeta(boardKey)
+                ? resolveSumatraBoardLinks(boardKey)
+                : resolveLandmarkCollectionLinks(landmark, { boardKey }),
     async onSaveLinks(key, nextLinks) {
       await updatePublicBoardLinks(key, nextLinks, currentUser);
       const demoMeta = getDemoHouseBoardMeta(key);
@@ -526,6 +531,16 @@ function buildFacilityBoardAdapter(boardKey, labelName, landmark = null, { entit
           slots: {
             ...(currentHouse.slots || {}),
             [demoMeta.slotId]: resolveDemoHouseBoardLinks(demoMeta.boardKey),
+          },
+        };
+      }
+      const sumatraMeta = getSumatraPublicBoardMeta(key);
+      if (sumatraMeta && currentHouse?.isDemo && currentHouse.houseModel === sumatraMeta.houseModel) {
+        currentHouse = {
+          ...currentHouse,
+          slots: {
+            ...(currentHouse.slots || {}),
+            'papan-taman': resolveSumatraBoardLinks(sumatraMeta.boardKey),
           },
         };
       }
@@ -540,6 +555,16 @@ function buildFacilityBoardAdapter(boardKey, labelName, landmark = null, { entit
           slots: {
             ...(currentHouse.slots || {}),
             [demoMeta.slotId]: resolveDemoHouseBoardLinks(demoMeta.boardKey),
+          },
+        };
+      }
+      const sumatraMeta = getSumatraPublicBoardMeta(key);
+      if (sumatraMeta && currentHouse?.isDemo && currentHouse.houseModel === sumatraMeta.houseModel) {
+        currentHouse = {
+          ...currentHouse,
+          slots: {
+            ...(currentHouse.slots || {}),
+            'papan-taman': resolveSumatraBoardLinks(sumatraMeta.boardKey),
           },
         };
       }
@@ -792,6 +817,68 @@ function openDimensionBoardModal(dimBoard, { initialTab = 'house' } = {}) {
   });
 }
 
+function openSumatraBoardModal(sumatraBoard, { initialTab = 'house' } = {}) {
+  if (!sumatraBoard) return;
+  const resolvedLinks = resolveSumatraBoardLinks(sumatraBoard.boardKey);
+  const footprintBoardId =
+    sumatraBoard.footprintBoardId || buildFootprintBoardId({ facilityKey: sumatraBoard.boardKey });
+  const virtualSumatraHouse = {
+    id: sumatraBoard.boardKey,
+    slug: sumatraBoard.boardKey,
+    nama: sumatraBoard.shortName || sumatraBoard.name,
+    name: sumatraBoard.shortName || sumatraBoard.name,
+    isDemo: true,
+    isPublic: true,
+    ownerName: 'Pulau Sumatra • Showcase Rumah Memori',
+    slots: { 'papan-taman': resolvedLinks },
+  };
+
+  openModalRak({
+    slotId: 'papan-taman',
+    house: virtualSumatraHouse,
+    isOwner: false,
+    isSpotBoard: false,
+    isCollectionBoard: true,
+    isHybridDemoBoard: true,
+    initialTab,
+    footerNoteOverride: isCurrentUserAdmin()
+      ? `Showcase Sumatra (${sumatraBoard.boardKey}) • Mode Admin Aktif (Edit di Tempat)`
+      : 'Papan Publik Showcase Sumatra • Gunakan tab Tautan, Pin Saya & Jejak Publik',
+    featuredConfig,
+    footprintBoardId,
+    loadFootprints: footprintBoardId
+      ? ({ forceRefresh = false } = {}) => loadPublicFootprintsOnce(footprintBoardId, { forceRefresh })
+      : null,
+    onAddFootprint: footprintBoardId
+      ? (boardId, message) => addPublicFootprint(currentUser, boardId, message)
+      : null,
+    onDeleteFootprint: footprintBoardId
+      ? (boardId, entryId) => deletePublicFootprintEntry(currentUser, boardId, entryId)
+      : null,
+    facilityBoard: buildFacilityBoardAdapter(sumatraBoard.boardKey, sumatraBoard.name, null, {
+      entityLabel: 'Showcase Sumatra',
+    }),
+    onVisitFeaturedHouse(slug) {
+      navigateToHouseSlug(slug, { pushReturnHistory: true });
+    },
+    slotMetaOverride: {
+      name: `${sumatraBoard.emoji} ${sumatraBoard.name}`,
+      location: sumatraBoard.location,
+      accentClass: sumatraBoard.accentClass,
+      description: sumatraBoard.description,
+    },
+    currentUser,
+    initialPersonalPins: getCachedUserPins(currentUser?.uid),
+    loadPersonalPins: () => loadUserPinsOnce(currentUser),
+    async onAddPersonalPin(pinPayload) {
+      return addUserPersonalPin(currentUser, pinPayload);
+    },
+    async onDeletePersonalPin(pinId) {
+      return deleteUserPersonalPin(currentUser, pinId);
+    },
+  });
+}
+
 function openPublicFacilityBoardByKey(boardKey, { initialTab = 'house' } = {}) {
   const demoMeta = getDemoHouseBoardMeta(boardKey);
   if (demoMeta) {
@@ -811,6 +898,11 @@ function openPublicFacilityBoardByKey(boardKey, { initialTab = 'house' } = {}) {
   const dimMeta = getDimensionPublicBoardMeta(boardKey);
   if (dimMeta) {
     openDimensionBoardModal(dimMeta, { initialTab });
+    return;
+  }
+  const sumatraMeta = getSumatraPublicBoardMeta(boardKey);
+  if (sumatraMeta) {
+    openSumatraBoardModal(sumatraMeta, { initialTab });
     return;
   }
   const meta = getPublicFacilityBoardMeta(boardKey);
@@ -861,6 +953,16 @@ function handleSelectIslandLandmark(landmark, islandCfg, { fromModal = false } =
   if (!landmark?.action) return;
   const resolvedIsland = islandCfg || getActiveIslandConfig(activeIslandId);
   const { action } = landmark;
+
+  if (action.type === 'house-showcase') {
+    const targetTheme = normalizeThemeId(action.themeId || DEFAULT_THEME_ID);
+    const targetModel = resolveHouseModel(targetTheme, action.houseModel || '');
+    navigateToDemoModel(targetTheme, targetModel, {
+      pushReturnHistory: true,
+      originIslandId: resolvedIsland?.id || '',
+    });
+    return;
+  }
 
   if (action.type === 'dimension' && isValidDimensionId(action.dimensionId)) {
     navigateToDimension(action.dimensionId, { pushReturnHistory: true });
@@ -960,6 +1062,7 @@ function openNusantaraModal() {
     isOnIslandStage: activeStage === 'island',
     activeIslandId,
     activeThemeId: getActiveThemeId(),
+    activeHouseModel: currentHouse?.isDemo ? currentHouse.houseModel || '' : '',
     activeSpotId: activeStage === 'spot' ? activeSpotId : '',
     activeFacilityId: activeStage === 'facility' ? activeFacilityId : '',
     activeCosmosId: activeStage === 'cosmos' ? activeCosmosId : '',
@@ -1921,8 +2024,13 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
     returnThemeButton.classList.toggle('hidden', !showReturn);
     returnThemeButton.classList.toggle('flex', showReturn);
     if (returnThemeLabel) {
+      const topReturn = returnRouteStack[returnRouteStack.length - 1];
       returnThemeLabel.textContent =
-        returnRouteStack.length > 0 ? 'Kembali' : 'Ke Standar';
+        topReturn?.stage === 'island' && topReturn?.pulau
+          ? `Ke ${getActiveIslandConfig(topReturn.pulau).shortName}`
+          : returnRouteStack.length > 0
+            ? 'Kembali'
+            : 'Ke Standar';
     }
   }
 
@@ -2047,6 +2155,8 @@ function buildDemoHouseWithOverrides(themeId = DEFAULT_THEME_ID, rawModelId = ''
   const base = createDemoHouse(resolvedTheme);
   const resolvedModel = resolveHouseModel(resolvedTheme, rawModelId || base.houseModel);
   const modelCfg = getHouseModelConfig(resolvedTheme, resolvedModel);
+  const sumatraBoard =
+    resolvedTheme === DEFAULT_THEME_ID ? getSumatraPublicBoardByHouseModel(resolvedModel) : null;
   if (rawModelId && resolvedModel === rawModelId && modelCfg) {
     return {
       ...base,
@@ -2057,6 +2167,12 @@ function buildDemoHouseWithOverrides(themeId = DEFAULT_THEME_ID, rawModelId = ''
         ...(base.tema || {}),
         emblemEmoji: modelCfg.emoji || base.tema?.emblemEmoji,
       },
+      slots: sumatraBoard
+        ? {
+            ...(base.slots || {}),
+            'papan-taman': resolveSumatraBoardLinks(sumatraBoard.boardKey),
+          }
+        : base.slots,
     };
   }
   return { ...base, houseModel: resolvedModel };
@@ -2876,6 +2992,74 @@ function navigateToDemoTheme(themeId, { pushReturnHistory = true } = {}) {
   showToast(`Memasuki ${cfg.emoji} ${cfg.demoName}`, 'info');
 }
 
+function navigateToDemoModel(
+  themeId = DEFAULT_THEME_ID,
+  houseModel = '',
+  { pushReturnHistory = true, originIslandId = '' } = {}
+) {
+  const cleanTheme = normalizeThemeId(themeId);
+  const resolvedModel = resolveHouseModel(cleanTheme, houseModel);
+  if (pushReturnHistory) {
+    if (originIslandId && isValidActiveIslandId(originIslandId)) {
+      const normalizedOrigin = normalizeActiveIslandId(originIslandId);
+      activeIslandId = normalizedOrigin;
+      pushReturnSnapshot({
+        stage: 'island',
+        slug: '',
+        demoTema: '',
+        demoModel: '',
+        spot: '',
+        pulau: normalizedOrigin,
+        fasilitas: '',
+        kosmos: '',
+        dimensi: '',
+      });
+    } else {
+      pushReturnSnapshot(getCurrentRouteSnapshot());
+    }
+  }
+  const nextUrl = buildRouteUrl({
+    slug: '',
+    demoTema: cleanTheme,
+    demoModel: resolvedModel,
+  });
+  window.history.pushState(
+    {
+      slug: '',
+      demoTema: cleanTheme,
+      demoModel: resolvedModel,
+      spot: '',
+      fasilitas: '',
+      kosmos: '',
+      dimensi: '',
+    },
+    '',
+    nextUrl
+  );
+  activeSpotId = '';
+  activeFacilityId = '';
+  activeCosmosId = '';
+  activeDimensionId = '';
+  activeInteriorContext = null;
+  interiors.hideAll();
+  facilities.hideAll();
+  cosmos.hideAll();
+  dimensions.hideAll();
+  activeTerritoryId = 'rumah';
+  activeStage = 'building';
+  setHoverHintText(null);
+  spotRaycaster.clearHover();
+  interiorRaycaster.clearHover();
+  facilityRaycaster.clearHover();
+  cosmosRaycaster.clearHover();
+  dimensionRaycaster.clearHover();
+  controls.resetPosition();
+  loadHouseFromUrl();
+
+  const modelCfg = getHouseModelConfig(cleanTheme, resolvedModel);
+  showToast(`Memasuki ${modelCfg?.emoji || '🏡'} ${modelCfg?.label || resolvedModel}`, 'info');
+}
+
 function openRoomRakModal(roomId, { initialTab = 'house' } = {}) {
   const ownerMode = isCurrentUserOwner();
   const privacy = getEffectiveRoomPrivacy(currentHouse, roomId);
@@ -3600,6 +3784,18 @@ const buildingRaycaster = setupRaycaster({
     let effectiveFootprintBoardId = '';
     let facilityBoardAdapter = null;
     let demoHouseBoard = null;
+    let sumatraShowcaseBoard = null;
+
+    // Isolasi ketat: Papan Publik Sumatra HANYA aktif di mode Showcase/Demo (`currentHouse.isDemo === true`),
+    // dan TIDAK PERNAH menimpa isi papan milik Rumah Pribadi User yang memakai model tersebut.
+    if (
+      currentHouse?.isDemo &&
+      activeTerritoryId === 'rumah' &&
+      slotId === 'papan-taman' &&
+      getActiveThemeId() === DEFAULT_THEME_ID
+    ) {
+      sumatraShowcaseBoard = getSumatraPublicBoardByHouseModel(currentHouse.houseModel);
+    }
 
     if (useSharedFacilityBoard && territoryFacility) {
       const resolvedLinks = resolvePublicBoardLinks(territoryFacility.boardKey);
@@ -3622,6 +3818,22 @@ const buildingRaycaster = setupRaycaster({
       effectiveFootprintBoardId = buildFootprintBoardId({
         facilityKey: territoryFacility.boardKey,
       });
+    } else if (sumatraShowcaseBoard) {
+      const resolvedSumatraLinks = resolveSumatraBoardLinks(sumatraShowcaseBoard.boardKey);
+      effectiveHouse = {
+        ...currentHouse,
+        slots: {
+          ...(currentHouse?.slots || {}),
+          [slotId]: resolvedSumatraLinks,
+        },
+      };
+      effectiveFootprintBoardId = sumatraShowcaseBoard.footprintBoardId;
+      facilityBoardAdapter = buildFacilityBoardAdapter(
+        sumatraShowcaseBoard.boardKey,
+        sumatraShowcaseBoard.name,
+        null,
+        { entityLabel: 'Showcase Sumatra' }
+      );
     } else if (isCurrentHouseFeaturedDemo() && activeTerritoryId === 'rumah') {
       demoHouseBoard = getDemoHouseBoardBySlotId(slotId);
       if (demoHouseBoard) {
@@ -3649,7 +3861,9 @@ const buildingRaycaster = setupRaycaster({
       });
     }
 
-    const usePublicBoardView = Boolean(useSharedFacilityBoard || demoHouseBoard);
+    const usePublicBoardView = Boolean(
+      useSharedFacilityBoard || sumatraShowcaseBoard || demoHouseBoard
+    );
 
     openModalRak({
       slotId,
@@ -3657,11 +3871,23 @@ const buildingRaycaster = setupRaycaster({
       isOwner: usePublicBoardView ? false : ownerMode,
       isCollectionBoard: usePublicBoardView,
       facilityBoard: facilityBoardAdapter,
-      footerNoteOverride: demoHouseBoard
+      slotMetaOverride: sumatraShowcaseBoard
+        ? {
+            name: `${sumatraShowcaseBoard.emoji} ${sumatraShowcaseBoard.name}`,
+            location: sumatraShowcaseBoard.location,
+            accentClass: sumatraShowcaseBoard.accentClass,
+            description: sumatraShowcaseBoard.description,
+          }
+        : null,
+      footerNoteOverride: sumatraShowcaseBoard
         ? isCurrentUserAdmin()
-          ? `Rumah Demo (${demoHouseBoard.boardKey}) • Mode Admin Aktif (Edit di Tempat)`
-          : 'Rumah Demo Publik • Gunakan tab Tautan, Pin Saya & Jejak Publik'
-        : '',
+          ? `Showcase Sumatra (${sumatraShowcaseBoard.boardKey}) • Mode Admin Aktif (Edit di Tempat)`
+          : 'Papan Publik Showcase Sumatra • Gunakan tab Tautan, Pin Saya & Jejak Publik'
+        : demoHouseBoard
+          ? isCurrentUserAdmin()
+            ? `Rumah Demo (${demoHouseBoard.boardKey}) • Mode Admin Aktif (Edit di Tempat)`
+            : 'Rumah Demo Publik • Gunakan tab Tautan, Pin Saya & Jejak Publik'
+          : '',
       featuredConfig,
       isHybridDemoBoard: isHybridDemoSlot(slotId),
       treasureStage1Card: buildStage1MapCardIfMatch(slotId),

@@ -20,6 +20,7 @@ import {
   buildFallbackDemoSlots,
   buildFallbackDimensionLinks,
   buildFallbackSpotLinks,
+  buildFallbackSumatraLinks,
 } from './demo-data.js';
 
 export const DEFAULT_ISLAND_ID = 'bali';
@@ -776,20 +777,125 @@ export const ISLANDS_CONFIG = Object.freeze({
     ]),
   }),
 
-  // 2 Pulau Cadangan (Belum Dipetakan — Cadangan Ekspansi)
+  // Pulau Aktif #7 — Pulau Sumatra (4 Varian Rumah Memori Baru — Fase v2.4)
   sumatra: Object.freeze({
     id: 'sumatra',
     name: 'Pulau Sumatra',
     shortName: 'Sumatra',
-    emoji: '🌋',
-    status: 'locked',
-    badge: 'Wilayah Belum Dipetakan — Cadangan Ekspansi',
-    regionTag: 'Gugusan Barat Nusantara',
+    emoji: '🌿',
+    status: 'active',
+    badge: 'Pulau Aktif #7 • 4 Varian Rumah Memori Nusantara',
+    regionTag: '4 Varian Rumah Memori Nusantara',
     description:
-      'Bentang pegunungan Bukit Barisan dan danau vulkanik yang disiapkan sebagai cadangan ekspansi memori wilayah barat.',
-    accentHex: '#94a3b8',
-    landmarks: Object.freeze([]),
+      'Etalase 4 arsitektur Rumah Memori terbaru: Komplek Pertanian (Sawah & Kebun), Rumah Pusat Kota Teknologi, Kabin Pegunungan Pinus, dan Rumah Oasis Gurun — seluruh model juga dapat dipilih untuk rumah pribadi Anda.',
+    accentHex: '#84cc16',
+    accentClass: 'border-lime-400/45 bg-lime-500/15 text-lime-200',
+    contourRotation: -0.52,
+    contourScale: Object.freeze({ x: 1.14, z: 0.92 }),
+    decorStyle: 'sumatra-biomes',
+    palette: Object.freeze({
+      skyHex: 0x86efac,
+      fogHex: 0xd9f99d,
+      hemiSkyHex: 0xecfccb,
+      hemiGroundHex: 0x365314,
+      sunHex: 0xfffbeb,
+      oceanHex: 0x0369a1,
+      lagoonHex: 0x2dd4bf,
+      beachHex: 0xead099,
+      landHex: 0x5c9b47,
+      hillHex: 0x457d36,
+      roadHex: 0xd6d3d1,
+      treePrimaryHex: 0x15803d,
+      treeSecondaryHex: 0x65a30d,
+      crystalHex: 0x84cc16,
+      accentHex: '#a3e635',
+    }),
+    landmarks: Object.freeze([
+      Object.freeze({
+        id: 'sumatra-sawah-kebun',
+        name: 'Komplek Pertanian (Sawah & Kebun)',
+        shortName: 'Sawah & Kebun',
+        emoji: '🌾',
+        direction: QUADRANTS.SW.direction,
+        subtitle: 'Showcase Rumah Sawah & Kebun • Papan Publik',
+        description:
+          'Rumah agraria Nusantara dengan lumbung kayu, petak sawah terasering, kebun sayur, parit irigasi, & Papan Publik Pertanian.',
+        accentHex: '#84cc16',
+        roofHex: '#a16207',
+        modelKind: 'sumatra-sawah',
+        boardKey: 'sumatra-pertanian',
+        boardAccentClass: 'bg-lime-500/15 text-lime-200 border-lime-400/35',
+        quadrantPos: QUADRANTS.SW,
+        action: Object.freeze({
+          type: 'house-showcase',
+          themeId: 'standar',
+          houseModel: 'sawah-kebun',
+          boardKey: 'sumatra-pertanian',
+        }),
+      }),
+      Object.freeze({
+        id: 'sumatra-kota-teknologi',
+        name: 'Rumah Pusat Kota Teknologi',
+        shortName: 'Kota Teknologi',
+        emoji: '🏙️',
+        direction: QUADRANTS.NE.direction,
+        subtitle: 'Showcase Kota Teknologi • Papan Publik',
+        description:
+          'Rumah modern-futuristik berfasad kaca-baja & aksen cyan di tengah siluet pencakar langit, terhubung ke Papan Publik Teknologi.',
+        accentHex: '#22d3ee',
+        roofHex: '#0f172a',
+        modelKind: 'sumatra-tech',
+        boardKey: 'sumatra-kota-teknologi',
+        boardAccentClass: 'bg-cyan-500/15 text-cyan-200 border-cyan-400/35',
+        quadrantPos: QUADRANTS.NE,
+        action: Object.freeze({
+          type: 'house-showcase',
+          themeId: 'standar',
+          houseModel: 'kota-teknologi',
+          boardKey: 'sumatra-kota-teknologi',
+        }),
+      }),
+      Object.freeze({
+        id: 'sumatra-kabin-pegunungan',
+        name: 'Kabin Pegunungan Pinus',
+        shortName: 'Kabin Pegunungan',
+        emoji: '🏔️',
+        direction: QUADRANTS.NW.direction,
+        subtitle: 'Showcase Kabin Pegunungan (Rumah Demo)',
+        description:
+          'Kabin kayu log chalet beratap curam di tengah hutan pinus sejuk & bebatuan pegunungan (memakai papan Rumah Demo).',
+        accentHex: '#10b981',
+        roofHex: '#334155',
+        modelKind: 'sumatra-cabin',
+        quadrantPos: QUADRANTS.NW,
+        action: Object.freeze({
+          type: 'house-showcase',
+          themeId: 'standar',
+          houseModel: 'kabin-pegunungan',
+        }),
+      }),
+      Object.freeze({
+        id: 'sumatra-oasis-gurun',
+        name: 'Rumah Oasis Gurun',
+        shortName: 'Oasis Gurun',
+        emoji: '🏜️',
+        direction: QUADRANTS.SE.direction,
+        subtitle: 'Showcase Oasis Gurun (Rumah Demo)',
+        description:
+          'Rumah kubah batu pasir & terakota dengan kolam oasis biru jernih, pohon palem, & hamparan bukit pasir (memakai papan Rumah Demo).',
+        accentHex: '#f59e0b',
+        roofHex: '#b45309',
+        modelKind: 'sumatra-oasis',
+        quadrantPos: QUADRANTS.SE,
+        action: Object.freeze({
+          type: 'house-showcase',
+          themeId: 'standar',
+          houseModel: 'oasis-gurun',
+        }),
+      }),
+    ]),
   }),
+  // 1 Pulau Cadangan (Belum Dipetakan — Cadangan Ekspansi v2.5)
   papua: Object.freeze({
     id: 'papua',
     name: 'Pulau Papua',
@@ -1415,6 +1521,81 @@ export function resolveDimensionBoardLinks(dimensionId) {
   );
 }
 
+/**
+ * Daftar 2 Papan Publik Showcase Pulau Sumatra yang dikelola Admin di `system_config/public_boards` (Fase v2.4).
+ * Total kunci public_boards = 7 Fasilitas + 4 Rumah Demo + 3 Spot + 4 Kosmos NTT + 5 Dimensi Maluku + 2 Sumatra = 25/25 kunci (batas keras rules: 25).
+ * Papan ini HANYA aktif saat mode Showcase/Demo Sumatra, dan TIDAK pernah menimpa isi papan Rumah Pribadi User.
+ */
+export const SUMATRA_PUBLIC_BOARDS = Object.freeze([
+  Object.freeze({
+    boardKey: 'sumatra-pertanian',
+    houseModel: 'sawah-kebun',
+    islandId: 'sumatra',
+    name: 'Papan Komplek Pertanian (Sawah & Kebun)',
+    shortName: 'Komplek Pertanian (Sawah & Kebun)',
+    emoji: '🌾',
+    location: 'Pulau Sumatra • Showcase Rumah Sawah & Kebun',
+    description:
+      'Papan publik kurasi topik pertanian, ekologi, kemandirian, & The Mother Earth Project pada Showcase Rumah Sawah & Kebun.',
+    accentClass: 'bg-lime-500/15 text-lime-200 border-lime-400/35',
+    footprintBoardId: 'facility-sumatra-pertanian',
+  }),
+  Object.freeze({
+    boardKey: 'sumatra-kota-teknologi',
+    houseModel: 'kota-teknologi',
+    islandId: 'sumatra',
+    name: 'Papan Pusat Kota Teknologi',
+    shortName: 'Pusat Kota Teknologi',
+    emoji: '🏙️',
+    location: 'Pulau Sumatra • Showcase Rumah Pusat Kota Teknologi',
+    description:
+      'Papan publik kurasi topik AI, teknologi, pemrograman, & ekosistem CCL pada Showcase Rumah Pusat Kota Teknologi.',
+    accentClass: 'bg-cyan-500/15 text-cyan-200 border-cyan-400/35',
+    footprintBoardId: 'facility-sumatra-kota-teknologi',
+  }),
+]);
+
+export function getSumatraPublicBoardMeta(boardKey) {
+  const clean = String(boardKey || '').trim().toLowerCase();
+  return SUMATRA_PUBLIC_BOARDS.find((item) => item.boardKey === clean) || null;
+}
+
+export function getSumatraPublicBoardByHouseModel(houseModel) {
+  const clean = String(houseModel || '').trim().toLowerCase();
+  return SUMATRA_PUBLIC_BOARDS.find((item) => item.houseModel === clean) || null;
+}
+
+/**
+ * Resolusi tautan 1 papan Showcase Pulau Sumatra (0 Read Firestore tambahan):
+ * 1. Prioritaskan daftar kustom Admin di `getCachedPublicBoards().boards[boardKey]`.
+ * 2. Jika belum dikustomisasi Admin, kembalikan fallback bawaan ekosistem dari `demo-data.js`.
+ */
+export function resolveSumatraBoardLinks(boardKey) {
+  const meta = getSumatraPublicBoardMeta(boardKey);
+  if (!meta) return [];
+
+  const cachedBoards = getCachedPublicBoards()?.boards || {};
+  if (Object.prototype.hasOwnProperty.call(cachedBoards, meta.boardKey)) {
+    const adminList = Array.isArray(cachedBoards[meta.boardKey])
+      ? cachedBoards[meta.boardKey]
+      : [];
+    return adminList
+      .filter((item) => item && item.title && item.url)
+      .map((item) => ({
+        id: item.id,
+        title: item.title,
+        url: item.url,
+        description: item.note || '',
+        note: item.note || '',
+        category: 'Kurasi Admin',
+      }));
+  }
+
+  return buildFallbackSumatraLinks(meta.boardKey).filter(
+    (item) => item && item.title && item.url
+  );
+}
+
 export function resolvePublicBoardLinks(boardKey) {
   const demoMeta = getDemoHouseBoardMeta(boardKey);
   if (demoMeta) {
@@ -1431,6 +1612,10 @@ export function resolvePublicBoardLinks(boardKey) {
   const dimensionMeta = getDimensionPublicBoardMeta(boardKey);
   if (dimensionMeta) {
     return resolveDimensionBoardLinks(dimensionMeta.dimensionId);
+  }
+  const sumatraMeta = getSumatraPublicBoardMeta(boardKey);
+  if (sumatraMeta) {
+    return resolveSumatraBoardLinks(sumatraMeta.boardKey);
   }
   const meta = getPublicFacilityBoardMeta(boardKey);
   return resolveLandmarkCollectionLinks(meta?.landmark || null, { boardKey });

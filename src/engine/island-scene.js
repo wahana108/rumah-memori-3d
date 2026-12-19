@@ -1977,6 +1977,238 @@ function buildLandmarkModel(landmark, houseIdentity) {
       break;
     }
 
+    case 'sumatra-sawah': {
+      // Miniatur Komplek Pertanian (Sawah & Kebun): petak sawah terasering + rumah agraria + lumbung kayu
+      const terraceA = new THREE.Mesh(
+        new THREE.BoxGeometry(4.4, 0.2, 3.8),
+        new THREE.MeshStandardMaterial({ color: 0x65a30d, roughness: 0.85 })
+      );
+      terraceA.position.set(0, 0.24, 0);
+      model.add(terraceA);
+
+      const terraceB = new THREE.Mesh(
+        new THREE.BoxGeometry(3.5, 0.18, 2.7),
+        new THREE.MeshStandardMaterial({ color: 0x84cc16, roughness: 0.82 })
+      );
+      terraceB.position.set(0.15, 0.42, -0.2);
+      model.add(terraceB);
+
+      // Parit irigasi tipis biru
+      const canal = new THREE.Mesh(
+        new THREE.BoxGeometry(4.3, 0.08, 0.34),
+        new THREE.MeshStandardMaterial({
+          color: 0x38bdf8,
+          emissive: 0x0284c7,
+          emissiveIntensity: 0.2,
+          roughness: 0.2,
+        })
+      );
+      canal.position.set(0, 0.36, 1.35);
+      model.add(canal);
+
+      // Rumah agraria beratap jerami hangat
+      const farmHouse = new THREE.Mesh(
+        new THREE.BoxGeometry(2.15, 1.35, 1.85),
+        new THREE.MeshStandardMaterial({ color: 0xf1e5c8, roughness: 0.78 })
+      );
+      farmHouse.position.set(0.55, 1.15, -0.35);
+      model.add(farmHouse);
+
+      const farmRoof = new THREE.Mesh(
+        new THREE.ConeGeometry(1.95, 1.25, 4),
+        new THREE.MeshStandardMaterial({ color: 0xb07c3c, roughness: 0.8 })
+      );
+      farmRoof.position.set(0.55, 2.42, -0.35);
+      farmRoof.rotation.y = Math.PI / 4;
+      model.add(farmRoof);
+
+      // Lumbung kayu kecil di sisi kiri
+      const barnBody = new THREE.Mesh(
+        new THREE.BoxGeometry(1.05, 0.95, 1.05),
+        new THREE.MeshStandardMaterial({ color: 0x7c4a24, roughness: 0.82 })
+      );
+      barnBody.position.set(-1.35, 1.05, 0.15);
+      model.add(barnBody);
+      const barnRoof = new THREE.Mesh(
+        new THREE.ConeGeometry(1.02, 0.95, 4),
+        new THREE.MeshStandardMaterial({ color: 0x925e29, roughness: 0.8 })
+      );
+      barnRoof.position.set(-1.35, 1.96, 0.15);
+      barnRoof.rotation.y = Math.PI / 4;
+      model.add(barnRoof);
+      break;
+    }
+
+    case 'sumatra-tech': {
+      // Miniatur Rumah Pusat Kota Teknologi: menara kaca-baja gelap bertingkat + garis aksen cyan + antena
+      const pave = new THREE.Mesh(
+        new THREE.BoxGeometry(4.2, 0.2, 3.8),
+        new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.6 })
+      );
+      pave.position.y = 0.24;
+      model.add(pave);
+
+      const darkSteel = new THREE.MeshStandardMaterial({
+        color: 0x0f172a,
+        roughness: 0.32,
+        metalness: 0.62,
+      });
+      const cyanGlow = new THREE.MeshStandardMaterial({
+        color: 0x67e8f9,
+        emissive: 0x06b6d4,
+        emissiveIntensity: 0.9,
+        roughness: 0.2,
+      });
+      const glassMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.35,
+        roughness: 0.18,
+      });
+
+      // Menara utama kaca futuristik
+      const mainTower = new THREE.Mesh(new THREE.BoxGeometry(2.05, 3.05, 1.85), darkSteel);
+      mainTower.position.set(0.35, 1.86, -0.2);
+      model.add(mainTower);
+
+      const glassBand = new THREE.Mesh(new THREE.BoxGeometry(2.12, 1.8, 1.92), glassMat);
+      glassBand.position.set(0.35, 1.92, -0.2);
+      model.add(glassBand);
+
+      [1.05, 2.55, 3.35].forEach((ly) => {
+        const ring = new THREE.Mesh(new THREE.BoxGeometry(2.18, 0.1, 1.98), cyanGlow);
+        ring.position.set(0.35, ly, -0.2);
+        model.add(ring);
+      });
+
+      // Menara pendamping kiri + antena sinyal
+      const sideTower = new THREE.Mesh(new THREE.BoxGeometry(1.25, 2.05, 1.35), darkSteel);
+      sideTower.position.set(-1.25, 1.36, 0.4);
+      model.add(sideTower);
+      const sideLed = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.1, 1.42), cyanGlow);
+      sideLed.position.set(-1.25, 2.34, 0.4);
+      model.add(sideLed);
+
+      const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 1.15, 6), darkSteel);
+      spire.position.set(0.35, 3.92, -0.2);
+      model.add(spire);
+      const beacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), cyanGlow);
+      beacon.position.set(0.35, 4.55, -0.2);
+      model.add(beacon);
+      break;
+    }
+
+    case 'sumatra-cabin': {
+      // Miniatur Kabin Pegunungan Pinus: chalet kayu log atap miring curam + cerobong batu + 3 pohon pinus
+      const logMat = new THREE.MeshStandardMaterial({ color: 0x6b3f22, roughness: 0.84 });
+      const chaletRoof = new THREE.MeshStandardMaterial({ color: 0x2f3e46, roughness: 0.72 });
+      const pineMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.8 });
+
+      const cabinBody = new THREE.Mesh(new THREE.BoxGeometry(2.25, 1.35, 2.1), logMat);
+      cabinBody.position.set(0.35, 0.92, 0);
+      model.add(cabinBody);
+
+      const slopeL = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.18, 2.45), chaletRoof);
+      slopeL.position.set(-0.35, 2.12, 0);
+      slopeL.rotation.z = 0.76;
+      model.add(slopeL);
+      const slopeR = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.18, 2.45), chaletRoof);
+      slopeR.position.set(1.05, 2.12, 0);
+      slopeR.rotation.z = -0.76;
+      model.add(slopeR);
+
+      const chimney = new THREE.Mesh(
+        new THREE.BoxGeometry(0.42, 1.35, 0.42),
+        new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.88 })
+      );
+      chimney.position.set(-0.25, 2.48, -0.45);
+      model.add(chimney);
+
+      // 3 Pohon pinus bertingkat & batu pegunungan
+      [
+        [-1.65, -0.7, 0.95],
+        [-1.55, 0.95, 0.8],
+        [1.85, -1.0, 0.85],
+      ].forEach(([px, pz, sc]) => {
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.08 * sc, 0.11 * sc, 0.65 * sc, 6), logMat);
+        trunk.position.set(px, 0.45 * sc, pz);
+        model.add(trunk);
+        const cone1 = new THREE.Mesh(new THREE.ConeGeometry(0.58 * sc, 1.1 * sc, 7), pineMat);
+        cone1.position.set(px, 1.05 * sc, pz);
+        model.add(cone1);
+        const cone2 = new THREE.Mesh(new THREE.ConeGeometry(0.42 * sc, 0.95 * sc, 7), pineMat);
+        cone2.position.set(px, 1.65 * sc, pz);
+        model.add(cone2);
+      });
+      break;
+    }
+
+    case 'sumatra-oasis': {
+      // Miniatur Rumah Oasis Gurun: kubah batu pasir/terakota + kolam oasis biru jernih + pohon palem
+      const sandMat = new THREE.MeshStandardMaterial({ color: 0xdfb479, roughness: 0.86 });
+      const terraMat = new THREE.MeshStandardMaterial({ color: 0xb95f36, roughness: 0.8 });
+      const goldMat = new THREE.MeshStandardMaterial({
+        color: 0xf59e0b,
+        emissive: 0xb45309,
+        emissiveIntensity: 0.32,
+        roughness: 0.35,
+      });
+
+      const sandBase = new THREE.Mesh(new THREE.CylinderGeometry(3.0, 3.25, 0.22, 14), sandMat);
+      sandBase.position.y = 0.22;
+      model.add(sandBase);
+
+      // Rumah kubah batu pasir & terakota
+      const houseCube = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.45, 2.0), sandMat);
+      houseCube.position.set(0.5, 1.02, -0.35);
+      model.add(houseCube);
+
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(1.05, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
+        terraMat
+      );
+      dome.position.set(0.5, 1.72, -0.35);
+      model.add(dome);
+      const finial = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.52, 6), goldMat);
+      finial.position.set(0.5, 2.95, -0.35);
+      model.add(finial);
+
+      // Kolam oasis biru jernih di depan kiri
+      const oasisPool = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.95, 1.05, 0.14, 12),
+        new THREE.MeshStandardMaterial({
+          color: 0x0ea5e9,
+          emissive: 0x0284c7,
+          emissiveIntensity: 0.3,
+          roughness: 0.16,
+        })
+      );
+      oasisPool.position.set(-1.25, 0.34, 0.72);
+      model.add(oasisPool);
+
+      // 2 Pohon palem gurun mini di tepi oasis
+      const palmTrunkMat = new THREE.MeshStandardMaterial({ color: 0x8d5b34, roughness: 0.82 });
+      const palmLeafMat = new THREE.MeshStandardMaterial({ color: 0x3f8f3d, roughness: 0.75 });
+      [
+        [-1.8, -0.35],
+        [-0.35, 1.45],
+      ].forEach(([px, pz]) => {
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 1.55, 6), palmTrunkMat);
+        stem.position.set(px, 1.05, pz);
+        stem.rotation.z = -0.15;
+        model.add(stem);
+        for (let i = 0; i < 4; i += 1) {
+          const a = (i / 4) * Math.PI * 2;
+          const leaf = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.06, 0.22), palmLeafMat);
+          leaf.position.set(px + 0.12 + Math.cos(a) * 0.3, 1.82, pz + Math.sin(a) * 0.3);
+          leaf.rotation.y = -a;
+          leaf.rotation.z = -0.3;
+          model.add(leaf);
+        }
+      });
+      break;
+    }
+
     case 'pelabuhan':
     default: {
       // Pelabuhan Nusantara dengan gapura biru & kapal kecil

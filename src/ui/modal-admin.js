@@ -59,12 +59,14 @@ import {
   DIMENSION_PUBLIC_BOARDS,
   PUBLIC_FACILITY_BOARDS,
   SPOT_PUBLIC_BOARDS,
+  SUMATRA_PUBLIC_BOARDS,
   hasCustomPublicBoard,
   resolveCosmosBoardLinks,
   resolveDemoHouseBoardLinks,
   resolveDimensionBoardLinks,
   resolvePublicBoardLinks,
   resolveSpotBoardLinks,
+  resolveSumatraBoardLinks,
 } from '../config/islands.js';
 import { confirmDeleteAction } from './modal-confirm.js';
 import {
@@ -881,7 +883,7 @@ export function openModalAdmin({
             </form>
           </section>
 
-          <!-- 5. Kelola Seluruh Papan Publik — 23 Area dalam 5 Kelompok (system_config/public_boards — v2.3) -->
+          <!-- 5. Kelola Seluruh Papan Publik — 25 Area dalam 6 Kelompok (system_config/public_boards — v2.4) -->
           ${(() => {
             const facCustomCount = PUBLIC_FACILITY_BOARDS.filter((f) =>
               hasCustomPublicBoard(f.boardKey)
@@ -898,18 +900,23 @@ export function openModalAdmin({
             const dimensionCustomCount = DIMENSION_PUBLIC_BOARDS.filter((d) =>
               hasCustomPublicBoard(d.boardKey)
             ).length;
+            const sumatraCustomCount = SUMATRA_PUBLIC_BOARDS.filter((s) =>
+              hasCustomPublicBoard(s.boardKey)
+            ).length;
             const totalAreas =
               PUBLIC_FACILITY_BOARDS.length +
               DEMO_HOUSE_BOARDS.length +
               SPOT_PUBLIC_BOARDS.length +
               COSMOS_PUBLIC_BOARDS.length +
-              DIMENSION_PUBLIC_BOARDS.length;
+              DIMENSION_PUBLIC_BOARDS.length +
+              SUMATRA_PUBLIC_BOARDS.length;
             const totalCustomCount =
               facCustomCount +
               demoCustomCount +
               spotCustomCount +
               cosmosCustomCount +
-              dimensionCustomCount;
+              dimensionCustomCount +
+              sumatraCustomCount;
 
             const groups = [
               {
@@ -1023,6 +1030,29 @@ export function openModalAdmin({
                   count: resolveDimensionBoardLinks(dimBoard.dimensionId).length,
                 })),
               },
+              {
+                id: 'sumatra',
+                emoji: '🌿',
+                title: `Showcase Sumatra (${SUMATRA_PUBLIC_BOARDS.length} Rumah)`,
+                shortLabel: `🌿 Showcase Sumatra (${SUMATRA_PUBLIC_BOARDS.length})`,
+                subtitle:
+                  'Komplek Pertanian (Sawah & Kebun) & Rumah Pusat Kota Teknologi (hanya aktif di mode Showcase/Demo).',
+                customCount: sumatraCustomCount,
+                totalCount: SUMATRA_PUBLIC_BOARDS.length,
+                borderClass: 'border-lime-400/25 bg-slate-950/45',
+                titleClass: 'text-lime-200',
+                badgeClass: 'border-lime-400/35 bg-lime-500/15 text-lime-200',
+                btnClass:
+                  'border-lime-400/40 bg-lime-500/15 text-lime-100 hover:bg-lime-400 hover:text-slate-950',
+                items: SUMATRA_PUBLIC_BOARDS.map((sumBoard) => ({
+                  boardKey: sumBoard.boardKey,
+                  emoji: sumBoard.emoji,
+                  name: sumBoard.shortName || sumBoard.name,
+                  metaLabel: sumBoard.boardKey,
+                  isCustom: hasCustomPublicBoard(sumBoard.boardKey),
+                  count: resolveSumatraBoardLinks(sumBoard.boardKey).length,
+                })),
+              },
             ];
 
             const visibleGroups =
@@ -1115,7 +1145,7 @@ export function openModalAdmin({
                   🌐 Kelola Seluruh Papan Publik (${totalAreas} Area)
                 </h3>
                 <p class="mt-0.5 text-[11px] text-slate-300/90">
-                  Kelola langsung 7 Fasilitas Publik, 4 Slot Rumah Demo, 3 Spot Persinggahan, 4 Dunia Kosmos NTT, &amp; 5 Panca Dimensi Maluku dalam 1 dokumen <code class="text-amber-300">system_config/public_boards</code> (${totalAreas} dari maks. 25 kunci, 0 Read tambahan).
+                  Kelola langsung 7 Fasilitas Publik, 4 Slot Rumah Demo, 3 Spot Persinggahan, 4 Dunia Kosmos NTT, 5 Panca Dimensi Maluku, &amp; 2 Showcase Sumatra dalam 1 dokumen <code class="text-amber-300">system_config/public_boards</code> (${totalAreas} dari maks. 25 kunci, 0 Read tambahan).
                 </p>
               </div>
               <span class="shrink-0 rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold text-amber-200">

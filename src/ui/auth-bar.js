@@ -313,9 +313,14 @@ export function initAuthBar({
           </div>
 
           <div class="space-y-1">
-            <label for="select-create-house-model" class="block text-xs font-semibold text-slate-200">
-              Bentuk / Model Bangunan
-            </label>
+            <div class="flex items-center justify-between gap-2">
+              <label for="select-create-house-model" class="block text-xs font-semibold text-slate-200">
+                Bentuk / Model Bangunan
+              </label>
+              <span id="create-house-model-count" class="text-[10px] text-emerald-300/90">
+                ${getHouseModelsForTheme(selectedThemeId).length} Pilihan
+              </span>
+            </div>
             <select
               id="select-create-house-model"
               name="houseModel"
@@ -403,6 +408,7 @@ export function initAuthBar({
     const themeDescEl = dialog.querySelector('#create-theme-desc');
     const modelSelect = dialog.querySelector('#select-create-house-model');
     const modelDescEl = dialog.querySelector('#create-house-model-desc');
+    const modelCountEl = dialog.querySelector('#create-house-model-count');
     const errorEl = dialog.querySelector('#create-house-error');
     const submitBtn = dialog.querySelector('#btn-submit-create-house');
 
@@ -426,6 +432,10 @@ export function initAuthBar({
       if (modelDescEl) {
         const models = getHouseModelsForTheme(selectedThemeId);
         modelDescEl.textContent = models[0]?.description || '';
+      }
+      if (modelCountEl) {
+        const count = getHouseModelsForTheme(selectedThemeId).length;
+        modelCountEl.textContent = count > 1 ? `${count} Pilihan` : 'Model Bawaan';
       }
     });
 

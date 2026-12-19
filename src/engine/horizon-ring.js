@@ -63,8 +63,16 @@ function normalizeHorizonPhase(phaseOrIsNight) {
   return 'siang';
 }
 
+const VISUAL_ONLY_HORIZON_SET = new Set(['pegunungan', 'gurun', 'kota-teknologi']);
+
+function resolveVisualHorizonId(raw) {
+  const clean = String(raw || '').trim().toLowerCase();
+  if (VISUAL_ONLY_HORIZON_SET.has(clean)) return clean;
+  return normalizeHorizonTheme(clean);
+}
+
 function buildHorizonPanoramaTexture(themeId = DEFAULT_HORIZON_THEME, phaseOrIsNight = 'siang') {
-  const theme = normalizeHorizonTheme(themeId);
+  const theme = resolveVisualHorizonId(themeId);
   const phase = normalizeHorizonPhase(phaseOrIsNight);
   const isNight = phase === 'malam';
   const isDusk = phase === 'sore';
@@ -207,6 +215,164 @@ function buildHorizonPanoramaTexture(themeId = DEFAULT_HORIZON_THEME, phaseOrIsN
       ctx.arc(x + 20, horizonY - 2, 14, Math.PI, 0);
       ctx.fill();
     }
+  } else if (theme === 'pegunungan') {
+    // Puncak pegunungan pinus & kabut sejuk 360° (khusus visual Kabin Pegunungan)
+    const farPeakGrad = ctx.createLinearGradient(0, horizonY - 148, 0, horizonY + 4);
+    farPeakGrad.addColorStop(0, isNight ? '#1e293b' : isDusk ? '#7c5d6e' : '#64748b');
+    farPeakGrad.addColorStop(0.42, isNight ? '#1e3a4c' : isDusk ? '#5f5560' : '#4b6b78');
+    farPeakGrad.addColorStop(1, isNight ? '#0f2922' : isDusk ? '#3b4a3e' : '#2f5946');
+    ctx.fillStyle = farPeakGrad;
+    ctx.beginPath();
+    ctx.moveTo(0, horizonY + 4);
+    for (let x = 0; x <= w; x += 32) {
+      const m = 78 + Math.sin((x / w) * Math.PI * 6 + 0.3) * 42 + Math.cos((x / w) * Math.PI * 10) * 20;
+      ctx.lineTo(x, horizonY - m);
+    }
+    ctx.lineTo(w, horizonY + 4);
+    ctx.closePath();
+    ctx.fill();
+
+    // Puncak salju/kabut tipis pada puncak tertinggi
+    ctx.fillStyle = isNight
+      ? 'rgba(148, 163, 184, 0.25)'
+      : isDusk
+        ? 'rgba(254, 215, 170, 0.48)'
+        : 'rgba(241, 245, 249, 0.65)';
+    for (let x = 48; x < w; x += 170) {
+      ctx.beginPath();
+      ctx.moveTo(x, horizonY - 118);
+      ctx.lineTo(x - 24, horizonY - 82);
+      ctx.lineTo(x + 26, horizonY - 84);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // Lereng hutan pinus gelap menengah
+    ctx.fillStyle = isNight ? '#0c231a' : isDusk ? '#263d2d' : '#1b4d36';
+    ctx.beginPath();
+    ctx.moveTo(0, horizonY + 4);
+    for (let x = 0; x <= w; x += 16) {
+      const pineTip = 24 + ((x * 13) % 28) + Math.sin((x / w) * Math.PI * 8) * 10;
+      ctx.lineTo(x, horizonY - pineTip);
+      ctx.lineTo(x + 8, horizonY - pineTip + 14);
+    }
+    ctx.lineTo(w, horizonY + 4);
+    ctx.closePath();
+    ctx.fill();
+
+    // Lembah pinus di bawah garis horizon
+    const valleyGrad = ctx.createLinearGradient(0, horizonY, 0, h);
+    valleyGrad.addColorStop(0, isNight ? '#112920' : isDusk ? '#314b34' : '#2f5e3e');
+    valleyGrad.addColorStop(1, isNight ? '#0a1914' : isDusk ? '#233627' : '#244730');
+    ctx.fillStyle = valleyGrad;
+    ctx.fillRect(0, horizonY, w, h - horizonY);
+  } else if (theme === 'gurun') {
+    // Hamparan bukit pasir emas gurun 360° (khusus visual Rumah Oasis Gurun)
+    const duneFar = ctx.createLinearGradient(0, horizonY - 78, 0, horizonY + 6);
+    duneFar.addColorStop(0, isNight ? '#3b2f2f' : isDusk ? '#c26b36' : '#e4b86a');
+    duneFar.addColorStop(1, isNight ? '#292020' : isDusk ? '#9a4d24' : '#c99346');
+    ctx.fillStyle = duneFar;
+    ctx.beginPath();
+    ctx.moveTo(0, horizonY + 6);
+    for (let x = 0; x <= w; x += 32) {
+      const dh = 32 + Math.sin((x / w) * Math.PI * 6 + 0.6) * 24 + Math.cos((x / w) * Math.PI * 4) * 14;
+      ctx.lineTo(x, horizonY - dh);
+    }
+    ctx.lineTo(w, horizonY + 6);
+    ctx.closePath();
+    ctx.fill();
+
+    // Lapisan bukit pasir depan lebih hangat
+    const duneNear = ctx.createLinearGradient(0, horizonY - 36, 0, h);
+    duneNear.addColorStop(0, isNight ? '#2a221d' : isDusk ? '#b45c2a' : '#dfb163');
+    duneNear.addColorStop(0.45, isNight ? '#1f1916' : isDusk ? '#8c4420' : '#d29e4f');
+    duneNear.addColorStop(1, isNight ? '#14110f' : isDusk ? '#6c341a' : '#be893f');
+    ctx.fillStyle = duneNear;
+    ctx.beginPath();
+    ctx.moveTo(0, h);
+    ctx.lineTo(0, horizonY - 12);
+    for (let x = 0; x <= w; x += 32) {
+      const dh = 14 + Math.sin((x / w) * Math.PI * 8 + 2.1) * 14;
+      ctx.lineTo(x, horizonY - dh);
+    }
+    ctx.lineTo(w, h);
+    ctx.closePath();
+    ctx.fill();
+
+    // Garis kilau punggung bukit pasir lembut
+    ctx.strokeStyle = isNight
+      ? 'rgba(226, 200, 160, 0.16)'
+      : isDusk
+        ? 'rgba(253, 186, 116, 0.45)'
+        : 'rgba(254, 243, 199, 0.55)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    for (let x = 0; x <= w; x += 32) {
+      const dh = 14 + Math.sin((x / w) * Math.PI * 8 + 2.1) * 14;
+      if (x === 0) ctx.moveTo(x, horizonY - dh);
+      else ctx.lineTo(x, horizonY - dh);
+    }
+    ctx.stroke();
+  } else if (theme === 'kota-teknologi') {
+    // Siluet pencakar langit kota teknologi modern beraksen cyan/biru 360°
+    const groundGrad = ctx.createLinearGradient(0, horizonY, 0, h);
+    groundGrad.addColorStop(0, isNight ? '#0b1220' : isDusk ? '#262b3d' : '#334155');
+    groundGrad.addColorStop(1, isNight ? '#070b14' : isDusk ? '#1b2030' : '#1e293b');
+    ctx.fillStyle = groundGrad;
+    ctx.fillRect(0, horizonY, w, h - horizonY);
+
+    // Lapisan menara jauh
+    let tx = 0;
+    let tidx = 0;
+    while (tx < w) {
+      const bw = 26 + ((tidx * 17) % 30);
+      const bh = 62 + ((tidx * 41) % 86);
+      ctx.fillStyle = isNight ? '#111c33' : isDusk ? '#3b3c58' : '#475569';
+      ctx.fillRect(tx, horizonY - bh, bw - 3, bh + 4);
+      // Antena / puncak menara teknologi
+      if (tidx % 3 === 0) {
+        ctx.fillRect(tx + Math.floor(bw / 2) - 2, horizonY - bh - 16, 3, 16);
+      }
+      tx += bw + 4;
+      tidx += 1;
+    }
+
+    // Lapisan pencakar langit kaca depan + garis cahaya cyan
+    tx = 10;
+    tidx = 0;
+    while (tx < w) {
+      const bw = 28 + ((tidx * 23) % 32);
+      const bh = 44 + ((tidx * 37) % 84);
+      ctx.fillStyle = isNight ? '#091124' : isDusk ? '#1e253d' : '#1e293b';
+      ctx.fillRect(tx, horizonY - bh + 2, bw - 4, bh + 4);
+
+      // Garis aksen LED cyan vertikal/atas
+      ctx.fillStyle = isNight
+        ? 'rgba(34, 211, 238, 0.85)'
+        : isDusk
+          ? 'rgba(56, 189, 248, 0.78)'
+          : 'rgba(103, 232, 249, 0.65)';
+      ctx.fillRect(tx + 2, horizonY - bh + 4, bw - 8, 2.5);
+      if (tidx % 2 === 0) {
+        ctx.fillRect(tx + 3, horizonY - bh + 6, 2, bh - 12);
+      }
+
+      // Grid jendela kaca cyan/biru
+      ctx.fillStyle = isNight
+        ? 'rgba(125, 211, 252, 0.75)'
+        : isDusk
+          ? 'rgba(186, 230, 253, 0.68)'
+          : 'rgba(224, 242, 254, 0.58)';
+      for (let wy = horizonY - bh + 12; wy < horizonY - 8; wy += 9) {
+        for (let wx = tx + 6; wx < tx + bw - 9; wx += 7) {
+          if ((wx + wy) % 3 !== 0) {
+            ctx.fillRect(wx, wy, 3.5, 4);
+          }
+        }
+      }
+      tx += bw + 12;
+      tidx += 1;
+    }
   } else {
     // Tema `kota`: Perbukitan hijau di belakang + siluet perkotaan tenang + taman hijau di kaki gedung
     const hillBackGrad = ctx.createLinearGradient(0, horizonY - 118, 0, horizonY + 4);
@@ -321,7 +487,7 @@ export function createHorizonRing() {
   let lastKey = `${DEFAULT_HORIZON_THEME}:siang`;
 
   function setTheme(themeId = DEFAULT_HORIZON_THEME, phaseOrIsNight = 'siang') {
-    const cleanTheme = normalizeHorizonTheme(themeId);
+    const cleanTheme = resolveVisualHorizonId(themeId);
     const phase = normalizeHorizonPhase(phaseOrIsNight);
     const key = `${cleanTheme}:${phase}`;
     if (key === lastKey) return;

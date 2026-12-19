@@ -198,7 +198,7 @@ export function setupRaycaster({
   }
 
   function canAccessInteractive(group) {
-    if (!group) return false;
+    if (!group || !isObjectVisible(group)) return false;
     if (group.userData?.isInterior && !isCameraInsideHouse(camera)) {
       return false;
     }

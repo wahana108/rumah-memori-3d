@@ -258,12 +258,35 @@ export function getThemeConfig(themeId) {
   return THEME_BY_ID.get(normalizeThemeId(themeId)) || ENVIRONMENT_THEMES[0];
 }
 
+export const INLAND_STANDARD_HOUSE_MODELS = Object.freeze([
+  'sawah-kebun',
+  'kota-teknologi',
+  'kabin-pegunungan',
+  'oasis-gurun',
+]);
+
+const INLAND_STANDARD_MODEL_SET = new Set(INLAND_STANDARD_HOUSE_MODELS);
+
+/**
+ * Mengecek apakah sebuah `houseModel` pada tema `standar` adalah model pedalaman
+ * non-pesisir (sawah, kota teknologi, pegunungan pinus, gurun).
+ */
+export function isInlandStandardHouseModel(houseModel = '') {
+  return INLAND_STANDARD_MODEL_SET.has(String(houseModel || '').trim().toLowerCase());
+}
+
 /**
  * Mengembalikan daftar titik jangkar 3D (`treasureAnchors`) standar untuk tema rumah tertentu.
+ * Pada 4 model pedalaman (`sawah-kebun`, `kota-teknologi`, `kabin-pegunungan`, `oasis-gurun`),
+ * titik perahu pantai (`mountStyle === 'boat'`) otomatis dikecualikan.
  */
-export function getThemeTreasureAnchors(themeId) {
+export function getThemeTreasureAnchors(themeId, houseModel = '') {
   const cfg = getThemeConfig(themeId);
-  return Array.isArray(cfg?.treasureAnchors) ? cfg.treasureAnchors : [];
+  const anchors = Array.isArray(cfg?.treasureAnchors) ? cfg.treasureAnchors : [];
+  if (normalizeThemeId(themeId) === DEFAULT_THEME_ID && isInlandStandardHouseModel(houseModel)) {
+    return anchors.filter((a) => a.mountStyle !== 'boat');
+  }
+  return anchors;
 }
 
 /**
@@ -620,6 +643,126 @@ export function createInteractiveRoomDoor({
   doorPivot.add(studioLeaf);
   styleLeafGroups['studio-bengkel'] = studioLeaf;
 
+  // 8) `sawah-kebun`: Pintu kayu natural agraria + lis anyaman bambu hangat
+  const bambooStyleMat = new THREE.MeshStandardMaterial({ color: 0xb7a069, roughness: 0.78 });
+  const rusticWoodStyleMat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.76 });
+  const sawahFrame = new THREE.Group();
+  const sawahCanopyBar = new THREE.Mesh(new THREE.BoxGeometry(1.98, 0.16, 0.34), bambooStyleMat);
+  sawahCanopyBar.position.set(0, 2.5, 0.03);
+  sawahFrame.add(sawahCanopyBar);
+  sawahFrame.visible = false;
+  group.add(sawahFrame);
+  styleFrameGroups['sawah-kebun'] = sawahFrame;
+
+  const sawahLeaf = new THREE.Group();
+  [-0.36, 0, 0.36].forEach((px) => {
+    const slat = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.16, 0.04), bambooStyleMat);
+    slat.position.set(0.74 + px, 1.18, 0.06);
+    sawahLeaf.add(slat);
+  });
+  [0.62, 1.72].forEach((py) => {
+    const brace = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.1, 0.045), rusticWoodStyleMat);
+    brace.position.set(0.74, py, 0.065);
+    sawahLeaf.add(brace);
+  });
+  sawahLeaf.visible = false;
+  doorPivot.add(sawahLeaf);
+  styleLeafGroups['sawah-kebun'] = sawahLeaf;
+
+  // 9) `kota-teknologi`: Pintu kaca geser modern berbingkai metalik-cyan
+  const techGlassStyleMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x0284c7,
+    emissiveIntensity: 0.32,
+    transparent: true,
+    opacity: 0.78,
+    roughness: 0.16,
+  });
+  const techFrame = new THREE.Group();
+  [-0.86, 0.86].forEach((sx) => {
+    const led = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.38, 0.36), cyanLedStyleMat);
+    led.position.set(sx, 1.24, 0.03);
+    techFrame.add(led);
+  });
+  const techTrack = new THREE.Mesh(new THREE.BoxGeometry(2.02, 0.14, 0.38), steelStyleMat);
+  techTrack.position.set(0, 2.52, 0.04);
+  techFrame.add(techTrack);
+  techFrame.visible = false;
+  group.add(techFrame);
+  styleFrameGroups['kota-teknologi'] = techFrame;
+
+  const techLeaf = new THREE.Group();
+  const techPane = new THREE.Mesh(new THREE.BoxGeometry(1.22, 2.02, 0.04), techGlassStyleMat);
+  techPane.position.set(0.74, 1.18, 0.06);
+  techLeaf.add(techPane);
+  const techBar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.85, 0.07), cyanLedStyleMat);
+  techBar.position.set(1.22, 1.15, 0.08);
+  techLeaf.add(techBar);
+  techLeaf.visible = false;
+  doorPivot.add(techLeaf);
+  styleLeafGroups['kota-teknologi'] = techLeaf;
+
+  // 10) `kabin-pegunungan`: Pintu kayu solid gelondongan berengsel besi tempa
+  const pineLogStyleMat = new THREE.MeshStandardMaterial({ color: 0x6b3f22, roughness: 0.82 });
+  const cabinFrame = new THREE.Group();
+  [-0.86, 0.86].forEach((sx) => {
+    const logPost = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 2.52, 7), pineLogStyleMat);
+    logPost.position.set(sx, 1.26, 0.08);
+    cabinFrame.add(logPost);
+  });
+  const logHeader = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 2.04, 7), pineLogStyleMat);
+  logHeader.rotation.z = Math.PI / 2;
+  logHeader.position.set(0, 2.5, 0.08);
+  cabinFrame.add(logHeader);
+  cabinFrame.visible = false;
+  group.add(cabinFrame);
+  styleFrameGroups['kabin-pegunungan'] = cabinFrame;
+
+  const cabinLeaf = new THREE.Group();
+  [0.52, 1.82].forEach((hy) => {
+    const ironHinge = new THREE.Mesh(new THREE.BoxGeometry(1.28, 0.1, 0.05), steelStyleMat);
+    ironHinge.position.set(0.68, hy, 0.07);
+    cabinLeaf.add(ironHinge);
+  });
+  const cabinDiag = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.08, 0.045), pineLogStyleMat);
+  cabinDiag.position.set(0.74, 1.18, 0.065);
+  cabinDiag.rotation.z = 0.72;
+  cabinLeaf.add(cabinDiag);
+  cabinLeaf.visible = false;
+  doorPivot.add(cabinLeaf);
+  styleLeafGroups['kabin-pegunungan'] = cabinLeaf;
+
+  // 11) `oasis-gurun`: Pintu lengkung batu pasir terakota berukir kuningan
+  const sandstoneStyleMat = new THREE.MeshStandardMaterial({ color: 0xd6a76c, roughness: 0.84 });
+  const terracottaStyleMat = new THREE.MeshStandardMaterial({ color: 0xb45c36, roughness: 0.78 });
+  const oasisFrame = new THREE.Group();
+  const sandArch = new THREE.Mesh(
+    new THREE.TorusGeometry(0.86, 0.14, 7, 16, Math.PI),
+    sandstoneStyleMat
+  );
+  sandArch.position.set(0, 1.86, 0.1);
+  oasisFrame.add(sandArch);
+  oasisFrame.visible = false;
+  group.add(oasisFrame);
+  styleFrameGroups['oasis-gurun'] = oasisFrame;
+
+  const oasisLeaf = new THREE.Group();
+  const oasisArchTrim = new THREE.Mesh(
+    new THREE.TorusGeometry(0.46, 0.04, 6, 14, Math.PI),
+    goldCarveStyleMat
+  );
+  oasisArchTrim.position.set(0.74, 1.54, 0.07);
+  oasisLeaf.add(oasisArchTrim);
+  const oasisMedallion = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), goldCarveStyleMat);
+  oasisMedallion.position.set(0.74, 1.05, 0.08);
+  oasisLeaf.add(oasisMedallion);
+  const oasisBasePanel = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.45, 0.04), terracottaStyleMat);
+  oasisBasePanel.position.set(0.74, 0.48, 0.06);
+  oasisLeaf.add(oasisBasePanel);
+  oasisLeaf.visible = false;
+  doorPivot.add(oasisLeaf);
+  styleLeafGroups['oasis-gurun'] = oasisLeaf;
+
   // Simbol gembok merah-emas (tampil menonjol saat kamar privat tertutup/terkunci bagi pengunjung)
   const lockBadge = new THREE.Group();
   lockBadge.position.set(0.74, 1.32, 0.12);
@@ -690,9 +833,17 @@ export function applyRoomDoorThemeStyle(doorGroup, themeId = 'standar', houseMod
   const cleanTheme = normalizeThemeId(themeId);
   const cleanModel = String(houseModel || 'tropis-modern').trim().toLowerCase();
 
+  const STANDAR_CUSTOM_DOOR_MODELS = new Set([
+    'pendopo-nusantara',
+    'studio-bengkel',
+    'sawah-kebun',
+    'kota-teknologi',
+    'kabin-pegunungan',
+    'oasis-gurun',
+  ]);
   let activeStyleKey = 'standar';
   if (cleanTheme === 'standar') {
-    if (cleanModel === 'pendopo-nusantara' || cleanModel === 'studio-bengkel') {
+    if (STANDAR_CUSTOM_DOOR_MODELS.has(cleanModel)) {
       activeStyleKey = cleanModel;
     }
   } else {
@@ -715,6 +866,10 @@ export function applyRoomDoorThemeStyle(doorGroup, themeId = 'standar', houseMod
     'luar-angkasa': { frame: 0x475569, leaf: 0x1e293b },
     'pendopo-nusantara': { frame: 0x5c3419, leaf: 0x78350f },
     'studio-bengkel': { frame: 0x1e293b, leaf: 0x334155 },
+    'sawah-kebun': { frame: 0x78532a, leaf: 0xa17242 },
+    'kota-teknologi': { frame: 0x1e293b, leaf: 0x0f172a },
+    'kabin-pegunungan': { frame: 0x5c3419, leaf: 0x7c4a2d },
+    'oasis-gurun': { frame: 0xc28f55, leaf: 0x9c5531 },
   };
   const pal = paletteMap[activeStyleKey] || paletteMap.standar;
   refs.frameMats.forEach((m) => m.color.setHex(pal.frame));
