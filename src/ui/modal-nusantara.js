@@ -81,6 +81,17 @@ const ACTIVE_ISLAND_SVG_STYLE = Object.freeze({
     pinX: 446,
     pinY: 254,
   },
+  maluku: {
+    selected: 'fill-indigo-400 stroke-indigo-100 stroke-[2.2]',
+    idle: 'fill-indigo-500/80 stroke-indigo-200 stroke-[1.6] hover:fill-indigo-400/95',
+    label: 'fill-indigo-200 font-bold',
+    ringStroke: '#818cf8',
+    ringFill: '#6366f1',
+    badgeBg: '#1e1b4b',
+    badgeStroke: '#818cf8',
+    pinX: 564,
+    pinY: 162,
+  },
 });
 
 const ACTIVE_PILL_STYLE = Object.freeze({
@@ -118,6 +129,13 @@ const ACTIVE_PILL_STYLE = Object.freeze({
     cta: 'bg-fuchsia-400 text-slate-950 hover:bg-fuchsia-300',
     cardBorder: 'border-fuchsia-400/35 bg-fuchsia-950/30',
     badge: 'border-fuchsia-300/50 bg-fuchsia-400/20 text-fuchsia-200',
+  },
+  maluku: {
+    selected: 'border-indigo-300 bg-indigo-400/95 text-slate-950 font-bold shadow-sm',
+    idle: 'border-indigo-400/45 bg-indigo-500/15 text-indigo-200 hover:bg-indigo-500/25',
+    cta: 'bg-indigo-400 text-slate-950 hover:bg-indigo-300',
+    cardBorder: 'border-indigo-400/35 bg-indigo-950/35',
+    badge: 'border-indigo-300/50 bg-indigo-400/20 text-indigo-200',
   },
 });
 
@@ -238,7 +256,7 @@ function buildNusantaraSvg(selectedId) {
   <svg
     viewBox="0 0 800 320"
     role="img"
-    aria-label="Peta 2D Interaktif Kepulauan Indonesia — 5 Pulau Aktif (Bali, Jawa, Kalimantan, Sulawesi, Nusa Tenggara)"
+    aria-label="Peta 2D Interaktif Kepulauan Indonesia — 6 Pulau Aktif (Bali, Jawa, Kalimantan, Sulawesi, Nusa Tenggara, Maluku)"
     class="h-auto w-full select-none"
   >
     <defs>
@@ -272,7 +290,7 @@ function buildNusantaraSvg(selectedId) {
       0° KHATULISTIWA
     </text>
 
-    <!-- Jalur penghubung pelayaran & kosmos antar 5 Pulau Aktif -->
+    <!-- Jalur penghubung pelayaran, kosmos, & elemen antar 6 Pulau Aktif -->
     <g fill="none" stroke-linecap="round" stroke-dasharray="4 4" opacity="0.65">
       <path d="M 278 236 Q 312 224 338 244" stroke="#22d3ee" stroke-width="1.6" />
       <path d="M 346 238 Q 336 190 326 156" stroke="#a78bfa" stroke-width="1.6" />
@@ -280,6 +298,8 @@ function buildNusantaraSvg(selectedId) {
       <path d="M 366 134 Q 402 126 426 140" stroke="#7dd3fc" stroke-width="1.4" />
       <path d="M 358 248 Q 398 258 438 252" stroke="#e879f9" stroke-width="1.6" />
       <path d="M 448 182 Q 454 212 448 242" stroke="#e879f9" stroke-width="1.4" />
+      <path d="M 492 146 Q 524 148 548 158" stroke="#818cf8" stroke-width="1.6" />
+      <path d="M 484 250 Q 532 222 558 180" stroke="#818cf8" stroke-width="1.4" />
     </g>
 
     <!-- 1. SUMATRA (Cadangan Ekspansi) -->
@@ -390,23 +410,25 @@ function buildNusantaraSvg(selectedId) {
       </text>
     </g>
 
-    <!-- 6. MALUKU (Cadangan Ekspansi) -->
+    <!-- 6. PULAU MALUKU (AKTIF #6 — Panca Dimensi Elemen) -->
     <g
       data-island-select="maluku"
       role="button"
       tabindex="0"
-      aria-label="Kepulauan Maluku — Wilayah Belum Dipetakan"
+      aria-label="Pulau Maluku — Pulau Aktif (Panca Dimensi Elemen)"
       aria-pressed="${selectedId === 'maluku'}"
       class="nusantara-island cursor-pointer focus:outline-none"
     >
-      <path d="M 544 104 L 560 96 L 566 112 L 578 108 L 572 126 L 560 132 L 558 148 L 548 146 L 550 124 L 540 116 Z" class="transition-all duration-200 ${islandClass('maluku')}" />
-      <path d="M 534 166 L 550 165 L 552 176 L 534 176 Z" class="transition-all duration-200 ${islandClass('maluku')}" />
-      <path d="M 558 164 L 598 166 L 596 178 L 558 176 Z" class="transition-all duration-200 ${islandClass('maluku')}" />
-      <circle cx="586" cy="212" r="5" class="transition-all duration-200 ${islandClass('maluku')}" />
-      <circle cx="566" cy="224" r="4.5" class="transition-all duration-200 ${islandClass('maluku')}" />
+      <path d="M 544 104 L 560 96 L 566 112 L 578 108 L 572 126 L 560 132 L 558 148 L 548 146 L 550 124 L 540 116 Z" filter="url(#island-active-glow)" class="transition-all duration-200 ${islandClass('maluku')}" />
+      <path d="M 534 166 L 550 165 L 552 176 L 534 176 Z" filter="url(#island-active-glow)" class="transition-all duration-200 ${islandClass('maluku')}" />
+      <path d="M 558 164 L 598 166 L 596 178 L 558 176 Z" filter="url(#island-active-glow)" class="transition-all duration-200 ${islandClass('maluku')}" />
+      <circle cx="586" cy="212" r="5" filter="url(#island-active-glow)" class="transition-all duration-200 ${islandClass('maluku')}" />
+      <circle cx="566" cy="224" r="4.5" filter="url(#island-active-glow)" class="transition-all duration-200 ${islandClass('maluku')}" />
       <rect x="528" y="94" width="76" height="138" fill="transparent" />
-      <text x="568" y="196" text-anchor="middle" font-size="11" class="pointer-events-none ${labelClass('maluku')}">
-        Maluku
+      ${renderPulseIfSelected('maluku')}
+      <rect x="524" y="184" width="84" height="18" rx="9" fill="#1e1b4b" fill-opacity="0.92" stroke="#818cf8" stroke-width="1" />
+      <text x="566" y="196.5" text-anchor="middle" font-size="10" class="pointer-events-none ${labelClass('maluku')}">
+        ★ Maluku
       </text>
     </g>
 
@@ -461,7 +483,7 @@ function buildNusantaraSvg(selectedId) {
     <g transform="translate(602, 16)">
       <rect x="0" y="0" width="184" height="44" rx="10" fill="#0f172a" fill-opacity="0.65" stroke="#334155" stroke-width="1" />
       <circle cx="15" cy="15" r="4.5" fill="#34d399" />
-      <text x="26" y="18.5" font-size="10" fill="#d1fae5" font-weight="600">5 Pulau Aktif (Terbuka)</text>
+      <text x="26" y="18.5" font-size="10" fill="#d1fae5" font-weight="600">6 Pulau Aktif (Terbuka)</text>
       <circle cx="15" cy="31" r="4.5" fill="#475569" stroke="#94a3b8" stroke-width="1" />
       <text x="26" y="34.5" font-size="10" fill="#cbd5e1">Cadangan Ekspansi</text>
     </g>
@@ -485,6 +507,7 @@ export function openModalNusantara({
   activeSpotId = '',
   activeFacilityId = '',
   activeCosmosId = '',
+  activeDimensionId = '',
   onEnterIsland = () => {},
   onSelectIslandLandmark = () => {},
 } = {}) {
@@ -559,10 +582,10 @@ export function openModalNusantara({
           <div class="space-y-2 border-t border-white/10 pt-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-[11px] font-bold uppercase tracking-wider text-slate-200">
-                🧭 4 Konsep &amp; Landmark di ${escapeHtml(selected.name)}
+                🧭 ${selected.landmarks.length} ${selected.layoutMode === 'elements-5' ? 'Dimensi Elemen' : 'Konsep &amp; Landmark'} di ${escapeHtml(selected.name)}
               </span>
               <span class="rounded-full border border-white/15 bg-slate-950/60 px-2 py-0.5 text-[10px] text-slate-300">
-                Maks. 4 Konsep/Pulau • 0 Biaya DB
+                ${selected.layoutMode === 'elements-5' ? 'Panca Dimensi 360° • 0 Biaya DB' : 'Maks. 4 Konsep/Pulau • 0 Biaya DB'}
               </span>
             </div>
 
@@ -577,33 +600,43 @@ export function openModalNusantara({
                   const isCosmosActive =
                     landmark.action?.type === 'cosmos' &&
                     activeCosmosId === landmark.action.cosmosId;
+                  const isDimensionActive =
+                    landmark.action?.type === 'dimension' &&
+                    activeDimensionId === landmark.action.dimensionId;
                   const isThemeActive =
                     landmark.action?.type === 'theme-picker' &&
                     !activeSpotId &&
                     !activeFacilityId &&
                     !activeCosmosId &&
+                    !activeDimensionId &&
                     !isOnIslandStage &&
                     activeThemeId === landmark.action.themeId;
                   const isHighlighted =
-                    isSpotActive || isFacilityActive || isCosmosActive || isThemeActive;
+                    isSpotActive ||
+                    isFacilityActive ||
+                    isCosmosActive ||
+                    isDimensionActive ||
+                    isThemeActive;
                   const actionHint =
                     landmark.interior?.templateId
                       ? 'Masuk Interior 3D'
-                      : landmark.action?.type === 'cosmos'
-                        ? 'Masuk Dunia Kosmos'
-                        : landmark.action?.type === 'facility'
-                          ? 'Masuk Fasilitas 3D'
-                          : landmark.action?.type === 'spot'
-                            ? landmark.id === 'pelabuhan-sulawesi'
-                              ? 'Ke Spot Dermaga'
-                              : 'Masuk Spot 3D'
-                            : landmark.action?.type === 'theme-picker'
-                              ? 'Pilih Rumah / Demo'
-                              : landmark.action?.type === 'collection-board'
-                                ? 'Buka Koleksi'
-                                : landmark.action?.type === 'nusantara-port'
-                                  ? 'Ke Spot Dermaga'
-                                  : 'Masuk Wilayah';
+                      : landmark.action?.type === 'dimension'
+                        ? 'Masuk Dimensi 3D'
+                        : landmark.action?.type === 'cosmos'
+                          ? 'Masuk Dunia Kosmos'
+                          : landmark.action?.type === 'facility'
+                            ? 'Masuk Fasilitas 3D'
+                            : landmark.action?.type === 'spot'
+                              ? landmark.id === 'pelabuhan-sulawesi'
+                                ? 'Ke Spot Dermaga'
+                                : 'Masuk Spot 3D'
+                              : landmark.action?.type === 'theme-picker'
+                                ? 'Pilih Rumah / Demo'
+                                : landmark.action?.type === 'collection-board'
+                                  ? 'Buka Koleksi'
+                                  : landmark.action?.type === 'nusantara-port'
+                                    ? 'Ke Spot Dermaga'
+                                    : 'Masuk Wilayah';
 
                   return `
                     <button
@@ -651,7 +684,7 @@ export function openModalNusantara({
           </div>
 
           <div class="rounded-xl border border-slate-700/80 bg-slate-950/55 px-3.5 py-2.5 text-xs leading-relaxed text-slate-300">
-            <strong class="text-amber-200">Cadangan Ekspansi Nusantara:</strong> Pemetaan 3D untuk <strong>${escapeHtml(selected.name)}</strong> belum dibuka. Sementara itu, jelajahi <strong>5 Pulau Aktif</strong> yang sudah terbuka penuh (<strong>Bali</strong>, <strong>Jawa &amp; Perairan</strong>, <strong>Kalimantan</strong>, <strong>Sulawesi</strong>, dan <strong>Kepulauan Nusa Tenggara</strong>).
+            <strong class="text-amber-200">Cadangan Ekspansi Nusantara:</strong> Pemetaan 3D untuk <strong>${escapeHtml(selected.name)}</strong> belum dibuka. Sementara itu, jelajahi <strong>6 Pulau Aktif</strong> yang sudah terbuka penuh (<strong>Bali</strong>, <strong>Jawa &amp; Perairan</strong>, <strong>Kalimantan</strong>, <strong>Sulawesi</strong>, <strong>Kepulauan Nusa Tenggara</strong>, dan <strong>Pulau Maluku</strong>).
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -689,14 +722,14 @@ export function openModalNusantara({
                 Kepulauan Indonesia • 2D SVG Ringan
               </span>
               <span class="rounded-full border border-emerald-300/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-200">
-                5 Pulau Aktif • Maks. 4 Konsep/Pulau
+                6 Pulau Aktif • Panca Dimensi Maluku
               </span>
             </div>
             <h2 id="modal-nusantara-title" class="text-lg font-bold tracking-tight text-white">
               🗺️ Peta Nusantara
             </h2>
             <p class="modal-landscape-desc text-xs text-slate-300">
-              Pilih salah satu dari 5 Pulau Aktif (Bali, Jawa, Kalimantan, Sulawesi, Nusa Tenggara) untuk masuk Peta Pulau 3D atau langsung menuju konsepnya.
+              Pilih salah satu dari 6 Pulau Aktif (Bali, Jawa, Kalimantan, Sulawesi, Nusa Tenggara, Maluku) untuk masuk Peta Pulau 3D atau langsung menuju konsep/dimensinya.
             </p>
           </div>
           <button

@@ -15,6 +15,7 @@
 
 import * as THREE from 'three';
 import { createTreasurePropManager } from './treasure-props.js';
+import { createElementHorizonPortals } from './element-horizon.js';
 import {
   TIME_CYCLE_PRESETS,
   createStaticStarField,
@@ -2146,6 +2147,11 @@ export function createSpotsScene() {
   // Properti 3D Perburuan Harta Karun (Tahap 2 Benda Anomali & Tahap 3 Peti Harta Karun) khusus Scene Spot
   const treasureProps = createTreasurePropManager(scene, interactiveObjects, registerSpotInteractive);
 
+  // 5 Lambang Portal Elemen Pulau Maluku (hanya pada Spot Terbuka: spot-dermaga & spot-airship, BUKAN kapal selam)
+  const elementHorizonPortals = createElementHorizonPortals(interactiveObjects);
+  elementHorizonPortals.setVisible(false);
+  scene.add(elementHorizonPortals.container);
+
   let activeSpotId = 'spot-dermaga';
   let isSpotVisible = false;
   let isStarFieldAllowed = false;
@@ -2153,6 +2159,9 @@ export function createSpotsScene() {
 
   function syncStarVisibility() {
     starField.visible = isSpotVisible && isStarFieldAllowed && !isTopView;
+    const isOpenSpot = activeSpotId === 'spot-dermaga' || activeSpotId === 'spot-airship';
+    elementHorizonPortals.setVisible(isSpotVisible && isOpenSpot);
+    elementHorizonPortals.setTopViewMode(isTopView);
   }
 
   function setTopViewMode(nextTopView) {
@@ -2256,6 +2265,7 @@ export function createSpotsScene() {
     isSpotVisible = false;
     isStarFieldAllowed = false;
     starField.visible = false;
+    elementHorizonPortals.setVisible(false);
     spotWarmLight.intensity = 0;
     for (const entry of Object.values(spotBuilders)) {
       entry.group.visible = false;
@@ -2270,6 +2280,7 @@ export function createSpotsScene() {
       active.update(elapsedTime, delta);
     }
 
+    elementHorizonPortals.update(elapsedTime);
     treasureProps.update(elapsedTime);
 
     if (tapMarker.visible) {
@@ -2297,6 +2308,7 @@ export function createSpotsScene() {
     starField.geometry.dispose();
     starField.material.dispose();
     treasureProps.dispose();
+    elementHorizonPortals.dispose();
     Object.values(spotBuilders).forEach((entry) => entry.dispose?.());
   }
 

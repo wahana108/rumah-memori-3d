@@ -20,6 +20,7 @@
 
 import * as THREE from 'three';
 import { createHorizonRing } from './horizon-ring.js';
+import { createElementHorizonPortals } from './element-horizon.js';
 import { drawFittedSignText } from './sign-text.js';
 import { createTreasurePropManager } from './treasure-props.js';
 import {
@@ -3915,6 +3916,11 @@ export function createFacilitiesScene() {
   navPortals.container.visible = false;
   scene.add(navPortals.container);
 
+  // 5 Lambang Portal Elemen Pulau Maluku di ujung horizon 4 arah mata angin + Andromeda di zenith (v2.3)
+  const elementHorizonPortals = createElementHorizonPortals(interactiveObjects);
+  elementHorizonPortals.setVisible(false);
+  scene.add(elementHorizonPortals.container);
+
   // Properti 3D Perburuan Harta Karun modular khusus Scene Fasilitas Publik
   const treasureProps = createTreasurePropManager(
     scene,
@@ -3930,6 +3936,8 @@ export function createFacilitiesScene() {
   function syncHorizonVisibility() {
     horizonRing.mesh.visible = isFacilityVisible && !isTopView;
     starField.visible = isFacilityVisible && isStarFieldAllowed && !isTopView;
+    elementHorizonPortals.setVisible(isFacilityVisible);
+    elementHorizonPortals.setTopViewMode(isTopView);
   }
 
   function setTopViewMode(nextTopView) {
@@ -4059,6 +4067,7 @@ export function createFacilitiesScene() {
     plazaWarmLight.intensity = 0;
     horizonRing.mesh.visible = false;
     starField.visible = false;
+    elementHorizonPortals.setVisible(false);
     tapMarker.visible = false;
     treasureProps.setDisplay({ mode: 'none' });
   }
@@ -4073,6 +4082,7 @@ export function createFacilitiesScene() {
       navPortals.update(elapsedTime);
     }
 
+    elementHorizonPortals.update(elapsedTime);
     treasureProps.update(elapsedTime);
 
     if (tapMarker.visible) {
@@ -4100,6 +4110,7 @@ export function createFacilitiesScene() {
     starField.geometry.dispose();
     starField.material.dispose();
     horizonRing.dispose();
+    elementHorizonPortals.dispose();
     navPortals.dispose();
     treasureProps.dispose();
     Object.values(builders).forEach((entry) => entry.dispose?.());

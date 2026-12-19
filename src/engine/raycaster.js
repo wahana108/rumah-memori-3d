@@ -115,6 +115,10 @@ export function setupRaycaster({
   onSelectFacilityExit = () => {},
   onSelectFacilityTransit = () => {},
   onSelectCosmosTransit = () => {},
+  onSelectElementHorizon = () => {},
+  onSelectDimensionPad = () => {},
+  onSelectDimensionSkyPortal = () => {},
+  onSelectDimensionExit = () => {},
   onSelectTreasure = () => {},
   onTapFloor,
   onHoverChange = () => {},
@@ -366,6 +370,17 @@ export function setupRaycaster({
         onSelectFacilityTransit(interactiveId, interactiveGroup.userData);
       } else if (interactiveType === 'cosmos-transit') {
         onSelectCosmosTransit(interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'element-horizon') {
+        onSelectElementHorizon(
+          interactiveGroup.userData.targetDimensionId || interactiveId,
+          interactiveGroup.userData
+        );
+      } else if (interactiveType === 'dimension-pad') {
+        onSelectDimensionPad(interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'dimension-sky-portal') {
+        onSelectDimensionSkyPortal(interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'dimension-exit') {
+        onSelectDimensionExit(interactiveId, interactiveGroup.userData);
       } else if (
         interactiveType === 'treasure-stage1' ||
         interactiveType === 'treasure-stage2' ||

@@ -417,3 +417,144 @@ export function buildFallbackCosmosLinks(cosmosId) {
     note: item.note || item.description || '',
   }));
 }
+
+/**
+ * Tautan fallback bawaan untuk 5 Dimensi Elemen Pulau Maluku (Fase v2.3).
+ * Otomatis digunakan bila Admin belum menyimpan daftar kustom pada `system_config/public_boards`.
+ */
+export const DIMENSION_FALLBACK_LINKS = Object.freeze({
+  'maluku-tanah': Object.freeze([
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.motherEarthMarket,
+      id: 'dim-tanah-earth',
+    }),
+    Object.freeze({
+      id: 'dim-tanah-geology',
+      title: '🪨 USGS Earth & Mineral Resources — Inti Bumi & Geologi',
+      category: 'Elemen Tanah',
+      description: 'Referensi geologi, mineral kristal, struktur batuan bumi, dan fondasi kehidupan daratan.',
+      url: 'https://www.usgs.gov/science/science-explorer/geology',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.mindmapper,
+      id: 'dim-tanah-mindmapper',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.cclEbook,
+      id: 'dim-tanah-ebook',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.inspiraBetterWorldYoutube,
+      id: 'dim-tanah-yt',
+    }),
+  ]),
+  'maluku-air': Object.freeze([
+    Object.freeze({
+      id: 'dim-air-ocean',
+      title: '💧 NOAA Ocean Exploration — Dunia Bawah Air & Arus Samudra',
+      category: 'Elemen Air',
+      description: 'Eksplorasi samudra, aliran air bumi, terumbu karang, dan ekosistem laut dalam.',
+      url: 'https://oceanexplorer.noaa.gov/',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.cclLatihan,
+      id: 'dim-air-latihan',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.cclPlaylist,
+      id: 'dim-air-playlist',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.insighttest,
+      id: 'dim-air-insighttest',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.motherEarthMarket,
+      id: 'dim-air-earth',
+    }),
+  ]),
+  'maluku-api': Object.freeze([
+    Object.freeze({
+      id: 'dim-api-sun',
+      title: '🔥 NASA Solar Dynamics — Jantung Bintang & Energi Matahari',
+      category: 'Elemen Api',
+      description: 'Mengenal energi fusi bintang, plasma surya, dan kobaran semangat transformasi kosmos.',
+      url: 'https://science.nasa.gov/sun/',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.cclGamingHub,
+      id: 'dim-api-gaming',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.cclLatihan,
+      id: 'dim-api-latihan',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.insighttest,
+      id: 'dim-api-insighttest',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.inspiraBetterWorldYoutube,
+      id: 'dim-api-yt',
+    }),
+  ]),
+  'maluku-angin': Object.freeze([
+    Object.freeze({
+      id: 'dim-angin-atmosphere',
+      title: '💨 NASA Atmosphere & Wind — Arus Awan & Langit Terbuka',
+      category: 'Elemen Angin',
+      description: 'Dinamika atmosfer, arus angin global, dan kejernihan ruang pikir yang lapang.',
+      url: 'https://science.nasa.gov/earth/earth-atmosphere/',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.mindmapper,
+      id: 'dim-angin-mindmapper',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.cclEbook,
+      id: 'dim-angin-ebook',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.cclPlaylist,
+      id: 'dim-angin-playlist',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.inspiraBetterWorldYoutube,
+      id: 'dim-angin-yt',
+    }),
+  ]),
+  'maluku-eter': Object.freeze([
+    Object.freeze({
+      id: 'dim-eter-andromeda',
+      title: '🌌 NASA Andromeda Galaxy (M31) — Galaksi Spiral Tetangga',
+      category: 'Elemen Eter',
+      description: 'Menjelajahi Galaksi Spiral Andromeda, ruang hampa akasa, dan skala luas alam semesta.',
+      url: 'https://science.nasa.gov/mission/hubble/science/explore-the-night-sky/hubble-messier-catalog/messier-31/',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.cclEbook,
+      id: 'dim-eter-ebook',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.mindmapper,
+      id: 'dim-eter-mindmapper',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.insighttest,
+      id: 'dim-eter-insighttest',
+    }),
+    Object.freeze({
+      ...ECOSYSTEM_LINKS.cclGamingHub,
+      id: 'dim-eter-gaming',
+    }),
+  ]),
+});
+
+export function buildFallbackDimensionLinks(dimensionId) {
+  const clean = String(dimensionId || '').trim().toLowerCase();
+  const list = DIMENSION_FALLBACK_LINKS[clean] || [];
+  return list.map((item) => ({
+    ...item,
+    note: item.note || item.description || '',
+  }));
+}

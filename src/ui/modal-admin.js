@@ -56,11 +56,13 @@ import { DEFAULT_PLATFORM_HELP_URL } from '../config/demo-data.js';
 import {
   COSMOS_PUBLIC_BOARDS,
   DEMO_HOUSE_BOARDS,
+  DIMENSION_PUBLIC_BOARDS,
   PUBLIC_FACILITY_BOARDS,
   SPOT_PUBLIC_BOARDS,
   hasCustomPublicBoard,
   resolveCosmosBoardLinks,
   resolveDemoHouseBoardLinks,
+  resolveDimensionBoardLinks,
   resolvePublicBoardLinks,
   resolveSpotBoardLinks,
 } from '../config/islands.js';
@@ -879,7 +881,7 @@ export function openModalAdmin({
             </form>
           </section>
 
-          <!-- 5. Kelola Seluruh Papan Publik — 18 Area dalam 4 Kelompok (system_config/public_boards — v2.1) -->
+          <!-- 5. Kelola Seluruh Papan Publik — 23 Area dalam 5 Kelompok (system_config/public_boards — v2.3) -->
           ${(() => {
             const facCustomCount = PUBLIC_FACILITY_BOARDS.filter((f) =>
               hasCustomPublicBoard(f.boardKey)
@@ -893,13 +895,21 @@ export function openModalAdmin({
             const cosmosCustomCount = COSMOS_PUBLIC_BOARDS.filter((c) =>
               hasCustomPublicBoard(c.boardKey)
             ).length;
+            const dimensionCustomCount = DIMENSION_PUBLIC_BOARDS.filter((d) =>
+              hasCustomPublicBoard(d.boardKey)
+            ).length;
             const totalAreas =
               PUBLIC_FACILITY_BOARDS.length +
               DEMO_HOUSE_BOARDS.length +
               SPOT_PUBLIC_BOARDS.length +
-              COSMOS_PUBLIC_BOARDS.length;
+              COSMOS_PUBLIC_BOARDS.length +
+              DIMENSION_PUBLIC_BOARDS.length;
             const totalCustomCount =
-              facCustomCount + demoCustomCount + spotCustomCount + cosmosCustomCount;
+              facCustomCount +
+              demoCustomCount +
+              spotCustomCount +
+              cosmosCustomCount +
+              dimensionCustomCount;
 
             const groups = [
               {
@@ -988,6 +998,29 @@ export function openModalAdmin({
                   metaLabel: cosmosBoard.boardKey,
                   isCustom: hasCustomPublicBoard(cosmosBoard.boardKey),
                   count: resolveCosmosBoardLinks(cosmosBoard.cosmosId).length,
+                })),
+              },
+              {
+                id: 'dimensions',
+                emoji: '✨',
+                title: `Panca Dimensi Maluku (${DIMENSION_PUBLIC_BOARDS.length} Elemen)`,
+                shortLabel: `✨ Dimensi Maluku (${DIMENSION_PUBLIC_BOARDS.length})`,
+                subtitle:
+                  'Dimensi Tanah, Dimensi Air, Dimensi Api, Dimensi Angin, & Dimensi Eter (Andromeda).',
+                customCount: dimensionCustomCount,
+                totalCount: DIMENSION_PUBLIC_BOARDS.length,
+                borderClass: 'border-indigo-400/25 bg-slate-950/45',
+                titleClass: 'text-indigo-200',
+                badgeClass: 'border-indigo-400/35 bg-indigo-500/15 text-indigo-200',
+                btnClass:
+                  'border-indigo-400/40 bg-indigo-500/15 text-indigo-100 hover:bg-indigo-400 hover:text-slate-950',
+                items: DIMENSION_PUBLIC_BOARDS.map((dimBoard) => ({
+                  boardKey: dimBoard.boardKey,
+                  emoji: dimBoard.emoji,
+                  name: dimBoard.shortName || dimBoard.name,
+                  metaLabel: dimBoard.boardKey,
+                  isCustom: hasCustomPublicBoard(dimBoard.boardKey),
+                  count: resolveDimensionBoardLinks(dimBoard.dimensionId).length,
                 })),
               },
             ];
@@ -1082,7 +1115,7 @@ export function openModalAdmin({
                   🌐 Kelola Seluruh Papan Publik (${totalAreas} Area)
                 </h3>
                 <p class="mt-0.5 text-[11px] text-slate-300/90">
-                  Kelola langsung 7 Fasilitas Publik, 4 Slot Rumah Demo, 3 Spot Persinggahan, &amp; 4 Dunia Kosmos NTT dalam 1 dokumen <code class="text-amber-300">system_config/public_boards</code> (18 dari maks. 25 kunci, 0 Read tambahan).
+                  Kelola langsung 7 Fasilitas Publik, 4 Slot Rumah Demo, 3 Spot Persinggahan, 4 Dunia Kosmos NTT, &amp; 5 Panca Dimensi Maluku dalam 1 dokumen <code class="text-amber-300">system_config/public_boards</code> (${totalAreas} dari maks. 25 kunci, 0 Read tambahan).
                 </p>
               </div>
               <span class="shrink-0 rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold text-amber-200">

@@ -18,6 +18,7 @@ import {
   ECOSYSTEM_LINKS,
   buildFallbackCosmosLinks,
   buildFallbackDemoSlots,
+  buildFallbackDimensionLinks,
   buildFallbackSpotLinks,
 } from './demo-data.js';
 
@@ -640,7 +641,142 @@ export const ISLANDS_CONFIG = Object.freeze({
     ]),
   }),
 
-  // 3 Pulau Cadangan (Belum Dipetakan — Cadangan Ekspansi)
+  maluku: Object.freeze({
+    id: 'maluku',
+    name: 'Pulau Maluku',
+    shortName: 'Maluku',
+    emoji: '✨',
+    status: 'active',
+    badge: 'Pulau Aktif #6',
+    regionTag: 'Panca Dimensi Elemen & Galaksi Andromeda',
+    description:
+      'Gugusan 5 pulau mistis terpisah di perairan timur Nusantara: 4 penjuru elemen (Tanah, Air, Api, Angin) mengitari pusaran Eter / Galaksi Spiral Andromeda dengan 5 dataran terbang terpisah & portal langit berotasi acak.',
+    contourRotation: 0,
+    contourScale: Object.freeze({ x: 1.0, z: 1.0 }),
+    layoutMode: 'elements-5',
+    decorStyle: 'maluku-elements',
+    palette: Object.freeze({
+      skyHex: 0x090b1f,
+      fogHex: 0x15183a,
+      hemiSkyHex: 0xc4b5fd,
+      hemiGroundHex: 0x1e1b4b,
+      sunHex: 0xfef3c7,
+      oceanHex: 0x061b33,
+      lagoonHex: 0x818cf8,
+      beachHex: 0x64748b,
+      landHex: 0x1e293b,
+      hillHex: 0x312e81,
+      roadHex: 0xa78bfa,
+      treePrimaryHex: 0x0d9488,
+      treeSecondaryHex: 0x38bdf8,
+      crystalHex: 0xc084fc,
+      accentHex: '#a78bfa',
+    }),
+    landmarks: Object.freeze([
+      Object.freeze({
+        id: 'maluku-tanah',
+        name: 'Dimensi Tanah',
+        shortName: 'Dimensi Tanah',
+        emoji: '🪨',
+        direction: 'Utara',
+        subtitle: 'Ngarai Batu & Akar Kristal 360°',
+        description:
+          'Dimensi langit kubah batu berlapis & kristal bumi dengan 5 dataran terbang terpisah, Monolit Prasasti, lambang astral, & 5 portal langit berotasi.',
+        accentHex: '#d97706',
+        roofHex: '#92400e',
+        modelKind: 'dim-tanah',
+        boardKey: 'maluku-tanah',
+        boardAccentClass: 'bg-amber-500/15 text-amber-200 border-amber-400/35',
+        isletLandHex: 0x78350f,
+        isletBeachHex: 0xb45309,
+        isletLagoonHex: 0xf59e0b,
+        quadrantPos: Object.freeze({ x: 0, z: -15.4, direction: 'Utara' }),
+        action: Object.freeze({ type: 'dimension', dimensionId: 'maluku-tanah' }),
+      }),
+      Object.freeze({
+        id: 'maluku-air',
+        name: 'Dimensi Air',
+        shortName: 'Dimensi Air',
+        emoji: '💧',
+        direction: 'Timur',
+        subtitle: 'Langit Bawah Air & Berkas Cahaya 360°',
+        description:
+          'Dimensi biru-toska menyeluruh serasa berada di dalam air dengan gelembung naik, Pilar Tirta Kaca, 5 dataran terbang terpisah, & portal langit acak.',
+        accentHex: '#22d3ee',
+        roofHex: '#0284c7',
+        modelKind: 'dim-air',
+        boardKey: 'maluku-air',
+        boardAccentClass: 'bg-cyan-500/15 text-cyan-200 border-cyan-400/35',
+        isletLandHex: 0x0e7490,
+        isletBeachHex: 0x06b6d4,
+        isletLagoonHex: 0x22d3ee,
+        quadrantPos: Object.freeze({ x: 15.8, z: 0, direction: 'Timur' }),
+        action: Object.freeze({ type: 'dimension', dimensionId: 'maluku-air' }),
+      }),
+      Object.freeze({
+        id: 'maluku-api',
+        name: 'Dimensi Api',
+        shortName: 'Dimensi Api',
+        emoji: '🔥',
+        direction: 'Selatan',
+        subtitle: 'Jantung Bintang & Bara Kosmos 360°',
+        description:
+          'Dimensi merah-jingga-obsidian berpendar seperti jantung bintang dengan bara api melayang, Piramida Obor Abadi, & 5 dataran terbang terpisah.',
+        accentHex: '#fb7185',
+        roofHex: '#dc2626',
+        modelKind: 'dim-api',
+        boardKey: 'maluku-api',
+        boardAccentClass: 'bg-rose-500/15 text-rose-200 border-rose-400/35',
+        isletLandHex: 0x7f1d1d,
+        isletBeachHex: 0xc2410c,
+        isletLagoonHex: 0xf97316,
+        quadrantPos: Object.freeze({ x: 0, z: 15.4, direction: 'Selatan' }),
+        action: Object.freeze({ type: 'dimension', dimensionId: 'maluku-api' }),
+      }),
+      Object.freeze({
+        id: 'maluku-angin',
+        name: 'Dimensi Angin',
+        shortName: 'Dimensi Angin',
+        emoji: '💨',
+        direction: 'Barat',
+        subtitle: 'Pusaran Awan Perak & Arus Udara 360°',
+        description:
+          'Dimensi langit pusaran awan putih-perak 360° dengan hembusan angin lembut, Gerbang Kincir Cahaya, 5 dataran terbang terpisah, & lambang astral.',
+        accentHex: '#e2e8f0',
+        roofHex: '#38bdf8',
+        modelKind: 'dim-angin',
+        boardKey: 'maluku-angin',
+        boardAccentClass: 'bg-slate-400/15 text-slate-100 border-slate-300/35',
+        isletLandHex: 0x475569,
+        isletBeachHex: 0x94a3b8,
+        isletLagoonHex: 0xbae6fd,
+        quadrantPos: Object.freeze({ x: -15.8, z: 0, direction: 'Barat' }),
+        action: Object.freeze({ type: 'dimension', dimensionId: 'maluku-angin' }),
+      }),
+      Object.freeze({
+        id: 'maluku-eter',
+        name: 'Dimensi Eter (Andromeda)',
+        shortName: 'Dimensi Eter',
+        emoji: '🌌',
+        direction: 'Pusat',
+        subtitle: 'Galaksi Spiral Andromeda & Akasa 360°',
+        description:
+          'Dimensi kosmos akasa dengan Galaksi Spiral Andromeda besar di puncak langit, nebula berkerlip, Cincin Kosmos Tengah, & 5 dataran terbang terpisah.',
+        accentHex: '#c084fc',
+        roofHex: '#7c3aed',
+        modelKind: 'dim-eter',
+        boardKey: 'maluku-eter',
+        boardAccentClass: 'bg-violet-500/15 text-violet-200 border-violet-400/35',
+        isletLandHex: 0x3b0764,
+        isletBeachHex: 0x6d28d9,
+        isletLagoonHex: 0xc084fc,
+        quadrantPos: Object.freeze({ x: 0, z: 0, direction: 'Pusat' }),
+        action: Object.freeze({ type: 'dimension', dimensionId: 'maluku-eter' }),
+      }),
+    ]),
+  }),
+
+  // 2 Pulau Cadangan (Belum Dipetakan — Cadangan Ekspansi)
   sumatra: Object.freeze({
     id: 'sumatra',
     name: 'Pulau Sumatra',
@@ -651,19 +787,6 @@ export const ISLANDS_CONFIG = Object.freeze({
     regionTag: 'Gugusan Barat Nusantara',
     description:
       'Bentang pegunungan Bukit Barisan dan danau vulkanik yang disiapkan sebagai cadangan ekspansi memori wilayah barat.',
-    accentHex: '#94a3b8',
-    landmarks: Object.freeze([]),
-  }),
-  maluku: Object.freeze({
-    id: 'maluku',
-    name: 'Kepulauan Maluku',
-    shortName: 'Maluku',
-    emoji: '🧭',
-    status: 'locked',
-    badge: 'Wilayah Belum Dipetakan — Cadangan Ekspansi',
-    regionTag: 'Kepulauan Rempah Timur',
-    description:
-      'Gugusan kepulauan bahari bersejarah di perairan timur Nusantara sebagai cadangan ekspansi arsip sejarah & pelayaran.',
     accentHex: '#94a3b8',
     landmarks: Object.freeze([]),
   }),
@@ -688,8 +811,8 @@ export const ALL_ISLANDS_LIST = Object.freeze([
   ISLANDS_CONFIG.kalimantan,
   ISLANDS_CONFIG.sulawesi,
   ISLANDS_CONFIG['nusa-tenggara'],
-  ISLANDS_CONFIG.sumatra,
   ISLANDS_CONFIG.maluku,
+  ISLANDS_CONFIG.sumatra,
   ISLANDS_CONFIG.papua,
 ]);
 
@@ -1180,6 +1303,118 @@ export function resolveCosmosBoardLinks(cosmosId) {
   );
 }
 
+/**
+ * Daftar 5 Dimensi Elemen Pulau Maluku yang dikelola Admin di `system_config/public_boards` (Fase v2.3).
+ * Total kunci public_boards = 7 Fasilitas + 4 Rumah Demo + 3 Spot + 4 Kosmos NTT + 5 Dimensi Maluku = 23 kunci (batas rules: 25).
+ */
+export const DIMENSION_PUBLIC_BOARDS = Object.freeze([
+  Object.freeze({
+    boardKey: 'maluku-tanah',
+    dimensionId: 'maluku-tanah',
+    islandId: 'maluku',
+    name: 'Monolit Prasasti Dimensi Tanah',
+    shortName: 'Dimensi Tanah',
+    emoji: '🪨',
+    location: 'Pulau Maluku • Panca Dimensi (Utara • Elemen Tanah)',
+    description:
+      'Monolit batu & akar kristal Dimensi Tanah berisi tautan kurasi Admin, Pin Pribadi, & Jejak Penjelajah.',
+    accentClass: 'bg-amber-500/15 text-amber-200 border-amber-400/35',
+    footprintBoardId: 'facility-maluku-tanah',
+  }),
+  Object.freeze({
+    boardKey: 'maluku-air',
+    dimensionId: 'maluku-air',
+    islandId: 'maluku',
+    name: 'Pilar Tirta Kaca Dimensi Air',
+    shortName: 'Dimensi Air',
+    emoji: '💧',
+    location: 'Pulau Maluku • Panca Dimensi (Timur • Elemen Air)',
+    description:
+      'Pilar tirta bawah air Dimensi Air berisi tautan kurasi Admin, Pin Pribadi, & Jejak Samudra.',
+    accentClass: 'bg-cyan-500/15 text-cyan-200 border-cyan-400/35',
+    footprintBoardId: 'facility-maluku-air',
+  }),
+  Object.freeze({
+    boardKey: 'maluku-api',
+    dimensionId: 'maluku-api',
+    islandId: 'maluku',
+    name: 'Piramida Obor Abadi Dimensi Api',
+    shortName: 'Dimensi Api',
+    emoji: '🔥',
+    location: 'Pulau Maluku • Panca Dimensi (Selatan • Elemen Api)',
+    description:
+      'Obor abadi jantung bintang Dimensi Api berisi tautan kurasi Admin, Pin Pribadi, & Jejak Bara.',
+    accentClass: 'bg-rose-500/15 text-rose-200 border-rose-400/35',
+    footprintBoardId: 'facility-maluku-api',
+  }),
+  Object.freeze({
+    boardKey: 'maluku-angin',
+    dimensionId: 'maluku-angin',
+    islandId: 'maluku',
+    name: 'Gerbang Kincir Cahaya Dimensi Angin',
+    shortName: 'Dimensi Angin',
+    emoji: '💨',
+    location: 'Pulau Maluku • Panca Dimensi (Barat • Elemen Angin)',
+    description:
+      'Gerbang kincir cahaya arus awan Dimensi Angin berisi tautan kurasi Admin, Pin Pribadi, & Jejak Langit.',
+    accentClass: 'bg-slate-400/15 text-slate-100 border-slate-300/35',
+    footprintBoardId: 'facility-maluku-angin',
+  }),
+  Object.freeze({
+    boardKey: 'maluku-eter',
+    dimensionId: 'maluku-eter',
+    islandId: 'maluku',
+    name: 'Cincin Kosmos Dimensi Eter (Andromeda)',
+    shortName: 'Dimensi Eter (Andromeda)',
+    emoji: '🌌',
+    location: 'Pulau Maluku • Panca Dimensi (Pusat / Zenith • Elemen Eter)',
+    description:
+      'Cincin kosmos Galaksi Spiral Andromeda berisi tautan akasa kurasi Admin, Pin Pribadi, & Jejak Bintang.',
+    accentClass: 'bg-violet-500/15 text-violet-200 border-violet-400/35',
+    footprintBoardId: 'facility-maluku-eter',
+  }),
+]);
+
+export function getDimensionPublicBoardMeta(boardKeyOrDimId) {
+  const clean = String(boardKeyOrDimId || '').trim().toLowerCase();
+  return (
+    DIMENSION_PUBLIC_BOARDS.find(
+      (item) => item.boardKey === clean || item.dimensionId === clean
+    ) || null
+  );
+}
+
+/**
+ * Resolusi tautan 1 papan Dimensi Elemen Pulau Maluku (0 Read Firestore tambahan):
+ * 1. Prioritaskan daftar kustom Admin di `getCachedPublicBoards().boards[boardKey]`.
+ * 2. Jika belum dikustomisasi Admin, kembalikan fallback bawaan ekosistem dari `demo-data.js`.
+ */
+export function resolveDimensionBoardLinks(dimensionId) {
+  const meta = getDimensionPublicBoardMeta(dimensionId);
+  if (!meta) return [];
+
+  const cachedBoards = getCachedPublicBoards()?.boards || {};
+  if (Object.prototype.hasOwnProperty.call(cachedBoards, meta.boardKey)) {
+    const adminList = Array.isArray(cachedBoards[meta.boardKey])
+      ? cachedBoards[meta.boardKey]
+      : [];
+    return adminList
+      .filter((item) => item && item.title && item.url)
+      .map((item) => ({
+        id: item.id,
+        title: item.title,
+        url: item.url,
+        description: item.note || '',
+        note: item.note || '',
+        category: 'Kurasi Admin',
+      }));
+  }
+
+  return buildFallbackDimensionLinks(meta.dimensionId).filter(
+    (item) => item && item.title && item.url
+  );
+}
+
 export function resolvePublicBoardLinks(boardKey) {
   const demoMeta = getDemoHouseBoardMeta(boardKey);
   if (demoMeta) {
@@ -1192,6 +1427,10 @@ export function resolvePublicBoardLinks(boardKey) {
   const cosmosMeta = getCosmosPublicBoardMeta(boardKey);
   if (cosmosMeta) {
     return resolveCosmosBoardLinks(cosmosMeta.cosmosId);
+  }
+  const dimensionMeta = getDimensionPublicBoardMeta(boardKey);
+  if (dimensionMeta) {
+    return resolveDimensionBoardLinks(dimensionMeta.dimensionId);
   }
   const meta = getPublicFacilityBoardMeta(boardKey);
   return resolveLandmarkCollectionLinks(meta?.landmark || null, { boardKey });

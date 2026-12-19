@@ -21,6 +21,7 @@ import * as THREE from 'three';
 import { drawFittedSignText } from './sign-text.js';
 import { createTreasurePropManager } from './treasure-props.js';
 import { createStaticStarField } from './time-cycle.js';
+import { createElementHorizonPortals } from './element-horizon.js';
 
 export const COSMOS_WORLD_IDS = Object.freeze([
   'ntt-roket',
@@ -2722,6 +2723,11 @@ export function createCosmosScene() {
   navPortals.container.visible = false;
   scene.add(navPortals.container);
 
+  // 5 Lambang Portal Elemen Pulau Maluku di ujung horizon 4 arah mata angin + Andromeda di zenith (v2.3)
+  const elementHorizonPortals = createElementHorizonPortals(interactiveObjects);
+  elementHorizonPortals.setVisible(false);
+  scene.add(elementHorizonPortals.container);
+
   // Properti 3D Perburuan Harta Karun modular
   const treasureProps = createTreasurePropManager(
     scene,
@@ -2735,10 +2741,12 @@ export function createCosmosScene() {
 
   function setTopViewMode(nextTopView) {
     isTopView = Boolean(nextTopView);
+    elementHorizonPortals.setTopViewMode(isTopView);
   }
 
   function setPlayerPionPosition(x, z, isDroneView = false, floorY = 0) {
     isTopView = Boolean(isDroneView);
+    elementHorizonPortals.setTopViewMode(isTopView);
     playerPion.position.set(x, floorY, z);
     const ud = playerPion.userData;
     if (isDroneView) {
@@ -2789,6 +2797,8 @@ export function createCosmosScene() {
 
     starField.visible = true;
     navPortals.container.visible = true;
+    elementHorizonPortals.setVisible(true);
+    elementHorizonPortals.setTopViewMode(isTopView);
     tapMarker.visible = false;
     return cfg;
   }
@@ -2800,6 +2810,7 @@ export function createCosmosScene() {
     }
     starField.visible = false;
     navPortals.container.visible = false;
+    elementHorizonPortals.setVisible(false);
     tapMarker.visible = false;
     treasureProps.setDisplay({ mode: 'none' });
   }
@@ -2815,6 +2826,7 @@ export function createCosmosScene() {
       navPortals.update(elapsedTime);
     }
 
+    elementHorizonPortals.update(elapsedTime);
     treasureProps.update(elapsedTime);
 
     if (tapMarker.visible) {
@@ -2842,6 +2854,7 @@ export function createCosmosScene() {
     starField.geometry.dispose();
     starField.material.dispose();
     navPortals.dispose();
+    elementHorizonPortals.dispose();
     treasureProps.dispose();
     Object.values(builders).forEach((entry) => entry.dispose?.());
   }

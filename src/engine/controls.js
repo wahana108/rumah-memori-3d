@@ -298,6 +298,11 @@ export function setupControls({
     return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
   }
 
+  // Pastikan urutan Euler kamera selalu YXZ (yaw dulu, lalu pitch) agar drag atas-bawah 100% konsisten di semua arah hadap
+  if (camera?.rotation) {
+    camera.rotation.order = 'YXZ';
+  }
+
   function applyCameraRotation() {
     camera.rotation.y = yaw;
     camera.rotation.x = pitch;

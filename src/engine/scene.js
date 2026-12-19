@@ -36,6 +36,7 @@ import {
   createHorizonRing,
   normalizeHorizonTheme,
 } from './horizon-ring.js';
+import { createElementHorizonPortals } from './element-horizon.js';
 import {
   DEFAULT_STANDARD_HOUSE_MODEL,
   getHouseModelConfig,
@@ -3089,6 +3090,10 @@ export function createHouseScene(container) {
   const horizonRing = createHorizonRing();
   standardEnvGroup.add(horizonRing.mesh);
 
+  // 5 Lambang Portal Elemen Pulau Maluku di ujung horizon 4 arah mata angin + Andromeda di zenith (v2.3)
+  const elementHorizonPortals = createElementHorizonPortals(interactiveObjects);
+  scene.add(elementHorizonPortals.container);
+
   // Lanskap horizon minim-void (teluk laut timur, bukit jauh, & awan) untuk tema standar
   const standardHorizon = buildStandardHorizonScenery();
   standardEnvGroup.add(standardHorizon.group);
@@ -3328,6 +3333,7 @@ export function createHouseScene(container) {
 
     // Animasi lingkungan tema khusus aktif (awan, ombak, lentera gua, gelembung & ikan)
     themeEnvironments.update(elapsedTime, delta);
+    elementHorizonPortals.update(elapsedTime);
     treasureProps.update(elapsedTime);
 
     // Animasi Pion 3D melayang lembut di titik berdiri pengguna
@@ -3400,6 +3406,7 @@ export function createHouseScene(container) {
   function syncHorizonRingVisibility() {
     horizonRing.mesh.visible = isHorizonAllowedByEnv && !isTopViewActive;
     starField.visible = isStarFieldAllowedByEnv && !isTopViewActive;
+    elementHorizonPortals.setTopViewMode(isTopViewActive);
   }
 
   function applyHouseNightLights(factor = 0, { includeYard = false } = {}) {
@@ -3882,6 +3889,8 @@ export function createHouseScene(container) {
 
     standardEnvGroup.visible = !isSpecialEnv;
     isHorizonAllowedByEnv = !isSpecialEnv;
+    const isOpenOutdoorTheme = envTheme.id !== 'gua-basement' && envTheme.id !== 'bawah-air';
+    elementHorizonPortals.setVisible(isOpenOutdoorTheme);
     syncHorizonRingVisibility();
     horizonPortals.container.visible = !isSpecialEnv;
     house.visible = !hideHouse;
@@ -4268,6 +4277,7 @@ export function createHouseScene(container) {
     treasureProps.setDisplay({ mode: 'none' });
     standardEnvGroup.visible = true;
     isHorizonAllowedByEnv = false;
+    elementHorizonPortals.setVisible(false);
     syncHorizonRingVisibility();
     horizonPortals.container.visible = false;
     garageGroup.visible = false;
@@ -4336,6 +4346,7 @@ export function createHouseScene(container) {
       activeMuralTexture?.dispose();
       activeFenceTexture?.dispose();
       horizonRing.dispose();
+      elementHorizonPortals.dispose();
       garageSignLabel.material.map?.dispose();
       emblemSignMat.map?.dispose();
       skyDomeMat.map?.dispose();

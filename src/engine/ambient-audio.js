@@ -48,12 +48,20 @@ function resolveAmbientProfile(ctx) {
   const stage = String(ctx?.stage || 'building');
   const themeId = String(ctx?.themeId || 'standar');
   const spotId = String(ctx?.spotId || '');
+  const dimensionId = String(ctx?.dimensionId || '');
   const timePhase = String(ctx?.timePhase || 'siang');
   const isIndoor = Boolean(ctx?.isIndoor);
   const isTopView = Boolean(ctx?.isTopView);
 
   // Mode Atas, Interior tertutup, Peta Pulau 3D, & Dunia Kosmos NTT tetap hening tenang (0 burung di luar angkasa)
   if (isTopView || stage === 'interior' || stage === 'island' || stage === 'cosmos') {
+    return 'silent';
+  }
+
+  // Panca Dimensi Elemen Pulau Maluku (v2.3): 0 kicau burung / jangkrik; hening tenang atau desau elemen halus
+  if (stage === 'dimension') {
+    if (dimensionId === 'maluku-air') return 'underwater';
+    if (dimensionId === 'maluku-angin') return 'sky-breeze';
     return 'silent';
   }
 
