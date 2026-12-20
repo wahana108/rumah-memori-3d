@@ -737,15 +737,15 @@ export function createPapuaMonumentScene() {
 
     sealBarsGroup.visible = !isVoidGateOpen;
     if (isVoidGateOpen) {
-      // Gerbang berpendar merah-hijau terbuka penuh (siap Tahap 3 v2.6)
+      // Gerbang berpendar merah-hijau terbuka penuh — langsung masuk Arena Benteng Void Hunter (Tahap 3)
       voidPortalMat.color.setHex(0x10b981);
       voidPortalMat.emissive.setHex(0xef4444);
       voidPortalMat.emissiveIntensity = 1.15;
       voidGateInteractive.userData.label =
-        '🎭 Gerbang Benteng Void Hunter — TERBUKA PENUH (Siap Tahap 3 v2.6)';
+        '🎭 Gerbang Benteng Void Hunter — TERBUKA (Klik untuk Masuk Tahap 3)';
       updateSignSprite(
         voidGateLabel,
-        '🎭 Gerbang Void Hunter — TERBUKA (Siap v2.6)',
+        '🎭 Benteng Void Hunter — KLIK MASUK',
         '#34d399'
       );
     } else if (isStage2Treasure) {

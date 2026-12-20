@@ -109,6 +109,56 @@ body.hud-hidden [data-hud-panel] * {
   animation-play-state: paused !important;
 }
 
+/* Tahap 3 (v2.6): Efek Layar Merayap CSS Ringan (0% beban saat display: none / tidak aktif) */
+#void-chase-vignette {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(0, 0, 0, 0) var(--void-vignette-inner, 58%),
+    rgba(var(--void-vignette-rgb, 6, 52, 42), var(--void-vignette-alpha, 0.28)) 100%
+  );
+  transition: opacity 220ms ease;
+}
+
+#void-chase-flash {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  pointer-events: none;
+}
+
+@keyframes void-flash-fade {
+  0% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.void-flash-damage {
+  background: radial-gradient(circle at center, rgba(239, 68, 68, 0.45), rgba(127, 29, 29, 0.88));
+  animation: void-flash-fade 540ms ease-out forwards;
+}
+
+.void-flash-portal {
+  background: radial-gradient(circle at center, rgba(45, 212, 191, 0.48), rgba(15, 23, 42, 0.82));
+  animation: void-flash-fade 360ms ease-out forwards;
+}
+
+.void-flash-yantra {
+  background: radial-gradient(circle at center, rgba(254, 240, 138, 0.52), rgba(13, 148, 136, 0.45));
+  animation: void-flash-fade 380ms ease-out forwards;
+}
+
+.void-flash-heaven {
+  background: radial-gradient(circle at center, rgba(255, 255, 255, 0.78), rgba(254, 240, 138, 0.5));
+  animation: void-flash-fade 420ms ease-out forwards;
+}
+
 /* Responsivitas ringkas untuk layar HP sempit (portrait <= 420px) & mendatar (landscape <= 500px) */
 .modal-scroll-body {
   overscroll-behavior: contain;
@@ -183,6 +233,16 @@ body.hud-hidden [data-hud-panel] * {
     padding: 0.25rem 0.45rem !important;
     font-size: 0.65rem !important;
   }
+
+  #void-chase-hud {
+    top: 3.7rem !important;
+  }
+
+  .void-chase-hud-card {
+    padding: 0.28rem 0.45rem !important;
+    gap: 0.3rem !important;
+    font-size: 0.64rem !important;
+  }
 }
 
 @media (max-height: 500px) {
@@ -240,10 +300,21 @@ body.hud-hidden [data-hud-panel] * {
   dialog#modal-jelajah,
   dialog#modal-gerbang,
   dialog#modal-tema,
-  dialog#modal-anomaly-hunt {
+  dialog#modal-anomaly-hunt,
+  dialog#modal-void-chase {
     width: calc(100% - 1rem);
     max-height: 94dvh;
     border-radius: 1rem;
+  }
+
+  #void-chase-hud {
+    top: 3.15rem !important;
+  }
+
+  .void-chase-hud-card {
+    padding: 0.24rem 0.5rem !important;
+    gap: 0.35rem !important;
+    font-size: 0.65rem !important;
   }
 
   dialog#modal-ccl-embed {

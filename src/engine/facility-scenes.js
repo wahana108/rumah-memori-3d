@@ -24,6 +24,7 @@ import { createElementHorizonPortals } from './element-horizon.js';
 import { drawFittedSignText } from './sign-text.js';
 import { createTreasurePropManager } from './treasure-props.js';
 import { createAnomalyPropManager } from '../game/anomaly-prop.js';
+import { createYantraSafePropManager } from '../game/yantra-safe-prop.js';
 import {
   TIME_CYCLE_PRESETS,
   createStaticStarField,
@@ -3936,6 +3937,13 @@ export function createFacilitiesScene() {
     registerFacilityInteractive
   );
 
+  // Properti 3D Portabel Suaka Yantra Tahap 3 (v2.6 — 0 beban saat nonaktif/idle)
+  const yantraProp = createYantraSafePropManager(
+    scene,
+    interactiveObjects,
+    registerFacilityInteractive
+  );
+
   let activeFacilityId = 'bali-sekolah';
   let isTopView = false;
   let isFacilityVisible = false;
@@ -4079,6 +4087,7 @@ export function createFacilitiesScene() {
     tapMarker.visible = false;
     treasureProps.setDisplay({ mode: 'none' });
     anomalyProp.setDisplay({ visible: false });
+    yantraProp.setDisplay({ visible: false });
   }
 
   function update(elapsedTime, delta = 0.016, { isIdle = false } = {}) {
@@ -4094,6 +4103,7 @@ export function createFacilitiesScene() {
     elementHorizonPortals.update(elapsedTime);
     treasureProps.update(elapsedTime);
     anomalyProp.update(elapsedTime, { isIdle });
+    yantraProp.update(elapsedTime, { isIdle });
 
     if (tapMarker.visible) {
       const pulse = 1 + Math.sin(elapsedTime * 6) * 0.14;
@@ -4124,6 +4134,7 @@ export function createFacilitiesScene() {
     navPortals.dispose();
     treasureProps.dispose();
     anomalyProp.dispose();
+    yantraProp.dispose();
     Object.values(builders).forEach((entry) => entry.dispose?.());
   }
 
@@ -4141,6 +4152,8 @@ export function createFacilitiesScene() {
     setTreasureDisplay: treasureProps.setDisplay,
     setAnomalyDisplay: anomalyProp.setDisplay,
     getAnomalyWorldPosition: anomalyProp.getWorldPosition,
+    setYantraDisplay: yantraProp.setDisplay,
+    getYantraWorldPosition: yantraProp.getWorldPosition,
     hideAll,
     update,
     dispose,

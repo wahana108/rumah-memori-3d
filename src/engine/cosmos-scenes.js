@@ -21,6 +21,7 @@ import * as THREE from 'three';
 import { drawFittedSignText } from './sign-text.js';
 import { createTreasurePropManager } from './treasure-props.js';
 import { createAnomalyPropManager } from '../game/anomaly-prop.js';
+import { createYantraSafePropManager } from '../game/yantra-safe-prop.js';
 import { createStaticStarField } from './time-cycle.js';
 import { createElementHorizonPortals } from './element-horizon.js';
 
@@ -2743,6 +2744,13 @@ export function createCosmosScene() {
     registerCosmosInteractive
   );
 
+  // Properti 3D Portabel Suaka Yantra Tahap 3 (v2.6 — 0 beban saat nonaktif/idle)
+  const yantraProp = createYantraSafePropManager(
+    scene,
+    interactiveObjects,
+    registerCosmosInteractive
+  );
+
   let activeCosmosId = 'ntt-roket';
   let isTopView = false;
   let isCosmosVisible = false;
@@ -2822,6 +2830,7 @@ export function createCosmosScene() {
     tapMarker.visible = false;
     treasureProps.setDisplay({ mode: 'none' });
     anomalyProp.setDisplay({ visible: false });
+    yantraProp.setDisplay({ visible: false });
   }
 
   function update(elapsedTime, delta = 0.016, { isIdle = false } = {}) {
@@ -2838,6 +2847,7 @@ export function createCosmosScene() {
     elementHorizonPortals.update(elapsedTime);
     treasureProps.update(elapsedTime);
     anomalyProp.update(elapsedTime, { isIdle });
+    yantraProp.update(elapsedTime, { isIdle });
 
     if (tapMarker.visible) {
       const pulse = 1 + Math.sin(elapsedTime * 6) * 0.14;
@@ -2867,6 +2877,7 @@ export function createCosmosScene() {
     elementHorizonPortals.dispose();
     treasureProps.dispose();
     anomalyProp.dispose();
+    yantraProp.dispose();
     Object.values(builders).forEach((entry) => entry.dispose?.());
   }
 
@@ -2883,6 +2894,8 @@ export function createCosmosScene() {
     setTreasureDisplay: treasureProps.setDisplay,
     setAnomalyDisplay: anomalyProp.setDisplay,
     getAnomalyWorldPosition: anomalyProp.getWorldPosition,
+    setYantraDisplay: yantraProp.setDisplay,
+    getYantraWorldPosition: yantraProp.getWorldPosition,
     hideAll,
     update,
     dispose,

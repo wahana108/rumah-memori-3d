@@ -22,7 +22,9 @@
  *      dan membuka Perburuan Harta Karun langsung aktif tanpa cooldown.
  * 3. Siap Tahap 3 (`stage === 'void_gate_unlocked'`):
  *    - Dipicu saat pemain menemukan & mengklaim **Peti Harta Karun** → membangunkan Void Hunter
- *      dan membuka penuh Gerbang Benteng di Pulau Papua / Monumen Papua (jembatan menuju v2.6).
+ *      dan membuka penuh Gerbang Benteng di Pulau Papua / Monumen Papua (Tahap 3 v2.6).
+ *    - Peti Harta Karun TIDAK langsung membuka Klaim Spotlight 27 Jam; hak Klaim Spotlight 27 Jam
+ *      hanya terbuka resmi setelah pemain menuntaskan Tahap 3 (3/3 Suaka Yantra).
  */
 
 import { getThemeTreasureAnchors, normalizeThemeId } from '../engine/themes.js';

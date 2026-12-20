@@ -702,7 +702,7 @@ export function openModalNusantara({
                       ? 'Masuk Monumen 3D'
                       : landmark.action?.type === 'papua-locked'
                         ? isVoidHunterUnlocked
-                          ? '🔓 Terbuka (v2.6)'
+                          ? '🎭 Masuk Benteng'
                           : landmark.lockKind === 'void-hunter' && gameStage === 'treasure_hunt'
                             ? '🗺️ Tahap 2'
                             : '🔒 Terkunci'

@@ -16,6 +16,7 @@
 import * as THREE from 'three';
 import { createTreasurePropManager } from './treasure-props.js';
 import { createAnomalyPropManager } from '../game/anomaly-prop.js';
+import { createYantraSafePropManager } from '../game/yantra-safe-prop.js';
 import { createElementHorizonPortals } from './element-horizon.js';
 import {
   TIME_CYCLE_PRESETS,
@@ -2151,6 +2152,9 @@ export function createSpotsScene() {
   // Properti 3D Portabel Perburuan 13 Benda Anomali (v2.5 — 0 beban saat nonaktif/idle)
   const anomalyProp = createAnomalyPropManager(scene, interactiveObjects, registerSpotInteractive);
 
+  // Properti 3D Portabel Suaka Yantra Tahap 3 (v2.6 — 0 beban saat nonaktif/idle)
+  const yantraProp = createYantraSafePropManager(scene, interactiveObjects, registerSpotInteractive);
+
   // 5 Lambang Portal Elemen Pulau Maluku (hanya pada Spot Terbuka: spot-dermaga & spot-airship, BUKAN kapal selam)
   const elementHorizonPortals = createElementHorizonPortals(interactiveObjects);
   elementHorizonPortals.setVisible(false);
@@ -2277,6 +2281,7 @@ export function createSpotsScene() {
     tapMarker.visible = false;
     treasureProps.setDisplay({ mode: 'none' });
     anomalyProp.setDisplay({ visible: false });
+    yantraProp.setDisplay({ visible: false });
   }
 
   function update(elapsedTime, delta = 0.016, { isIdle = false } = {}) {
@@ -2288,6 +2293,7 @@ export function createSpotsScene() {
     elementHorizonPortals.update(elapsedTime);
     treasureProps.update(elapsedTime);
     anomalyProp.update(elapsedTime, { isIdle });
+    yantraProp.update(elapsedTime, { isIdle });
 
     if (tapMarker.visible) {
       const pulse = 1 + Math.sin(elapsedTime * 6) * 0.14;
@@ -2315,6 +2321,7 @@ export function createSpotsScene() {
     starField.material.dispose();
     treasureProps.dispose();
     anomalyProp.dispose();
+    yantraProp.dispose();
     elementHorizonPortals.dispose();
     Object.values(spotBuilders).forEach((entry) => entry.dispose?.());
   }
@@ -2332,6 +2339,8 @@ export function createSpotsScene() {
     setTreasureDisplay: treasureProps.setDisplay,
     setAnomalyDisplay: anomalyProp.setDisplay,
     getAnomalyWorldPosition: anomalyProp.getWorldPosition,
+    setYantraDisplay: yantraProp.setDisplay,
+    getYantraWorldPosition: yantraProp.getWorldPosition,
     hideAll,
     update,
     dispose,

@@ -27,6 +27,7 @@ import {
 } from './themes.js';
 import { createTreasurePropManager } from './treasure-props.js';
 import { createAnomalyPropManager } from '../game/anomaly-prop.js';
+import { createYantraSafePropManager } from '../game/yantra-safe-prop.js';
 import { drawFittedSignText } from './sign-text.js';
 import {
   DEFAULT_WALL_PATTERN,
@@ -4212,6 +4213,9 @@ export function createHouseScene(container) {
   // Properti 3D Portabel Perburuan 13 Benda Anomali (v2.5 — 0 beban saat nonaktif/idle)
   const anomalyProp = createAnomalyPropManager(scene, interactiveObjects, registerInteractiveGroup);
 
+  // Properti 3D Portabel Suaka Yantra Tahap 3 (v2.6 — 0 beban saat nonaktif/idle)
+  const yantraProp = createYantraSafePropManager(scene, interactiveObjects, registerInteractiveGroup);
+
   function setPlayerPionPosition(x, z, isDroneView = false, floorY = 0) {
     playerPion.position.set(x, floorY, z);
     const ud = playerPion.userData;
@@ -4308,6 +4312,7 @@ export function createHouseScene(container) {
     elementHorizonPortals.update(elapsedTime);
     treasureProps.update(elapsedTime);
     anomalyProp.update(elapsedTime, { isIdle });
+    yantraProp.update(elapsedTime, { isIdle });
 
     // Animasi Pion 3D melayang lembut di titik berdiri pengguna
     const pud = playerPion.userData;
@@ -5370,6 +5375,7 @@ export function createHouseScene(container) {
     themeEnvironments.hideAll();
     treasureProps.setDisplay({ mode: 'none' });
     anomalyProp.setDisplay({ visible: false });
+    yantraProp.setDisplay({ visible: false });
     standardEnvGroup.visible = true;
     isHorizonAllowedByEnv = false;
     elementHorizonPortals.setVisible(false);
@@ -5441,6 +5447,8 @@ export function createHouseScene(container) {
     setTreasureDisplay: treasureProps.setDisplay,
     setAnomalyDisplay: anomalyProp.setDisplay,
     getAnomalyWorldPosition: anomalyProp.getWorldPosition,
+    setYantraDisplay: yantraProp.setDisplay,
+    getYantraWorldPosition: yantraProp.getWorldPosition,
     updateVisuals,
     dispose() {
       clearMuralTimeout();
@@ -5473,6 +5481,7 @@ export function createHouseScene(container) {
       returnPortal.userData.labelSprite?.material?.map?.dispose();
       treasureProps.dispose();
       anomalyProp.dispose();
+      yantraProp.dispose();
       themeEnvironments.dispose();
       stepTrail.dispose();
       renderer.dispose();

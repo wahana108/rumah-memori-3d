@@ -121,9 +121,15 @@ export function setupRaycaster({
   onSelectDimensionExit = () => {},
   onSelectTreasure = () => {},
   onSelectGameAnomaly = () => {},
+  onSelectGameYantra = () => {},
   onSelectPapuaAltar = () => {},
   onSelectPapuaVoidGate = () => {},
   onSelectPapuaExit = () => {},
+  onSelectVoidPortal = () => {},
+  onSelectVoidSigilPad = () => {},
+  onSelectVoidHeavenExit = () => {},
+  onSelectVoidHeavenGuide = () => {},
+  onSelectVoidHeavenView = () => {},
   onTapFloor,
   onHoverChange = () => {},
   onInteriorBlocked = () => {},
@@ -393,12 +399,24 @@ export function setupRaycaster({
         onSelectTreasure(interactiveType, interactiveGroup.userData);
       } else if (interactiveType === 'game-anomaly') {
         onSelectGameAnomaly(interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'game-yantra') {
+        onSelectGameYantra(interactiveId, interactiveGroup.userData);
       } else if (interactiveType === 'game-papua-altar') {
         onSelectPapuaAltar(interactiveId, interactiveGroup.userData);
       } else if (interactiveType === 'game-papua-void-gate') {
         onSelectPapuaVoidGate(interactiveId, interactiveGroup.userData);
       } else if (interactiveType === 'game-papua-exit') {
         onSelectPapuaExit(interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'void-portal') {
+        onSelectVoidPortal(interactiveGroup.userData.doorIndex, interactiveGroup.userData);
+      } else if (interactiveType === 'void-sigil-pad') {
+        onSelectVoidSigilPad(interactiveGroup.userData.padIndex, interactiveGroup.userData);
+      } else if (interactiveType === 'void-heaven-exit') {
+        onSelectVoidHeavenExit(interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'void-heaven-guide') {
+        onSelectVoidHeavenGuide(interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'void-heaven-view') {
+        onSelectVoidHeavenView(interactiveGroup.userData.targetView, interactiveGroup.userData);
       } else if (interactiveType === 'slot') {
         onSelectSlot(interactiveId);
       }

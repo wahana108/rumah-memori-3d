@@ -63,6 +63,7 @@ export function createAnomalyHud({
   onExitHunt = () => {},
   onGoPapuaMonument = () => {},
   onGoPapuaIsland = () => {},
+  onEnterVoidFortress = () => {},
   onOpenTreasureJournal = () => {},
 } = {}) {
   const headerContainer = document.querySelector('#hud-top-bar > header');
@@ -116,8 +117,8 @@ export function createAnomalyHud({
     if (snapshot.stage === 'void_gate_unlocked') {
       badgeToneClass = 'border-rose-400/80 bg-gradient-to-r from-rose-950/85 to-emerald-950/85 text-amber-100';
       detailHtml = `
-        <span class="shrink-0 font-bold text-rose-200">🎭 Gerbang Papua Terbuka</span>
-        <span class="hidden truncate text-[10px] text-emerald-200 sm:inline sm:text-[11px]">Void Hunter Terbangun • Siap v2.6</span>
+        <span class="shrink-0 font-bold text-rose-200">🎭 Benteng Void Hunter Terbuka</span>
+        <span class="hidden truncate text-[10px] text-emerald-200 sm:inline sm:text-[11px]">Masuk Papua • Lolos 3 Suaka → Klaim 27 Jam</span>
       `;
       sig = 'void_gate_unlocked';
     } else if (snapshot.stage === 'treasure_hunt') {
@@ -197,11 +198,18 @@ export function createAnomalyHud({
         </div>`;
     } else if (stage === 'void_gate_unlocked') {
       stageCardHtml = `
-        <div class="space-y-2 rounded-xl border border-rose-400/60 bg-gradient-to-br from-rose-950/60 via-slate-900/80 to-emerald-950/60 p-3.5 text-xs">
-          <div class="font-extrabold text-amber-200">⚠️ Tahap 1 &amp; 2 Selesai — Void Hunter Terbangun!</div>
+        <div class="space-y-2.5 rounded-xl border border-rose-400/60 bg-gradient-to-br from-rose-950/60 via-slate-900/80 to-emerald-950/60 p-3.5 text-xs">
+          <div class="font-extrabold text-amber-200">⚠️ Harta Karun Diambil — Void Hunter Terbangun!</div>
           <p class="text-[11px] leading-relaxed text-slate-200">
-            13 Benda Anomali &amp; Peti Harta Karun telah diklaim. <strong>Gerbang Benteng Void Hunter di Pulau Papua kini terbuka penuh</strong> (jembatan langsung ke Tahap 3: Pelarian 3 Nyawa di Fase v2.6).
+            <strong>Gerbang Benteng Void Hunter di Pulau Papua kini terbuka penuh.</strong> Loloslah dari Benteng Void Hunter &amp; temukan <strong>3/3 Suaka Yantra</strong> untuk secara resmi membuka hak <strong>🌟 Klaim Spotlight 27 Jam</strong>!
           </p>
+          <button
+            type="button"
+            data-anomaly-enter-fortress
+            class="w-full cursor-pointer rounded-xl bg-gradient-to-r from-emerald-400 to-teal-300 px-3.5 py-2 text-xs font-extrabold text-slate-950 shadow-sm transition hover:brightness-110 active:scale-95"
+          >
+            🎭 Masuk Benteng Void Hunter (Tahap 3)
+          </button>
         </div>`;
     } else if (stage === 'treasure_hunt') {
       const targetTitle = treasureHint?.title || 'Lihat Jurnal Petunjuk Harta Karun';
@@ -424,6 +432,10 @@ export function createAnomalyHud({
       dialog.close();
       onOpenTreasureJournal();
     });
+    dialog.querySelector('[data-anomaly-enter-fortress]')?.addEventListener('click', () => {
+      dialog.close();
+      onEnterVoidFortress();
+    });
     dialog.querySelector('[data-anomaly-start]')?.addEventListener('click', () => {
       dialog.close();
       onStartHunt();
@@ -529,9 +541,10 @@ export function createAnomalyHud({
   }
 
   /**
-   * Kartu Peralihan Dramatis saat Peti Harta Karun diklaim di akhir Tahap 2!
+   * Kartu Peralihan Dramatis saat Peti Harta Karun diambil di akhir Tahap 2 (Opsi A — v2.6):
+   * TIDAK langsung membuka Klaim Spotlight 27 Jam — memicu masuk ke Benteng Void Hunter!
    */
-  function openVoidGateUnlockedModal({ onClaimSpotlight = null } = {}) {
+  function openVoidGateUnlockedModal() {
     const dialog = ensureDialog();
     dialog.innerHTML = `
       <div class="modal-landscape-shell flex max-h-[90dvh] flex-col bg-gradient-to-b from-rose-950/90 via-slate-950/92 to-emerald-950/85">
@@ -559,38 +572,34 @@ export function createAnomalyHud({
             🎭
           </div>
           <p class="text-sm font-extrabold leading-snug text-white">
-            Gerbang Benteng di Pulau Papua Kini Terbuka!
+            Loloslah dari Benteng Void Hunter di Pulau Papua untuk Mengklaim Spotlight 27 Jam!
           </p>
           <p class="text-xs leading-relaxed text-slate-200">
-            Segel kuno telah pecah oleh Peti Harta Karun. Seluruh 13 Pilar Relik &amp; Gerbang Benteng Void Hunter di <strong>Pulau Papua</strong> kini berpendar merah-hijau — siap menyambut <strong>Tahap 3: Pelarian 3 Nyawa dari Void Hunter (Fase v2.6)</strong>!
+            Segel kuno telah pecah saat Peti Harta Karun disentuh. Masuki <strong>Benteng Void Hunter</strong> dengan <strong>3 Nyawa</strong>, tembus portal keluar ke dunia memori, lalu amankan <strong>3/3 Suaka Yantra</strong> agar hak eksklusif <strong>🌟 Klaim Spotlight 27 Jam</strong> resmi terbuka!
           </p>
 
           <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
             <button
               type="button"
-              data-void-go-monument
-              class="cursor-pointer rounded-xl bg-gradient-to-r from-emerald-400 to-teal-300 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-md transition hover:brightness-110 active:scale-95"
+              data-void-enter-fortress
+              class="cursor-pointer rounded-xl bg-gradient-to-r from-emerald-400 to-teal-300 px-4 py-2.5 text-xs font-extrabold text-slate-950 shadow-md transition hover:brightness-110 active:scale-95"
             >
-              🎭 Menuju Pulau Papua / Monumen Void Hunter
+              🎭 Masuk Benteng Void Hunter
             </button>
             <button
               type="button"
               data-void-go-island
               class="cursor-pointer rounded-xl border border-rose-400/55 bg-rose-500/15 px-3.5 py-2.5 text-xs font-bold text-rose-100 transition hover:bg-rose-500/25 active:scale-95"
             >
-              🗻 Peta 3D Papua
+              🗺 Ke Pulau Papua
             </button>
-            ${
-              typeof onClaimSpotlight === 'function'
-                ? `<button
-                    type="button"
-                    data-void-claim-spotlight
-                    class="cursor-pointer rounded-xl border border-amber-300/60 bg-amber-500/20 px-3.5 py-2.5 text-xs font-bold text-amber-100 transition hover:bg-amber-500/30 active:scale-95"
-                  >
-                    🏆 Klaim Juara Siklus 27-Jam
-                  </button>`
-                : ''
-            }
+            <button
+              type="button"
+              data-void-go-monument
+              class="cursor-pointer rounded-xl border border-teal-400/45 bg-teal-500/15 px-3.5 py-2.5 text-xs font-semibold text-teal-100 transition hover:bg-teal-500/25 active:scale-95"
+            >
+              🧭 Monumen Papua
+            </button>
             <button
               type="button"
               data-void-replay
@@ -606,6 +615,10 @@ export function createAnomalyHud({
     dialog.querySelectorAll('[data-close-anomaly]').forEach((btn) => {
       btn.addEventListener('click', () => dialog.close());
     });
+    dialog.querySelector('[data-void-enter-fortress]')?.addEventListener('click', () => {
+      dialog.close();
+      onEnterVoidFortress();
+    });
     dialog.querySelector('[data-void-go-monument]')?.addEventListener('click', () => {
       dialog.close();
       onGoPapuaMonument();
@@ -613,10 +626,6 @@ export function createAnomalyHud({
     dialog.querySelector('[data-void-go-island]')?.addEventListener('click', () => {
       dialog.close();
       onGoPapuaIsland();
-    });
-    dialog.querySelector('[data-void-claim-spotlight]')?.addEventListener('click', () => {
-      dialog.close();
-      onClaimSpotlight?.();
     });
     dialog.querySelector('[data-void-replay]')?.addEventListener('click', () => {
       dialog.close();

@@ -94,7 +94,7 @@ import { openModalAdmin, isModalAdminOpen } from './ui/modal-admin.js';
 import { openModalNusantara, isModalNusantaraOpen } from './ui/modal-nusantara.js';
 import { isModalYoutubeOpen } from './ui/modal-youtube.js';
 import { isModalCclEmbedOpen } from './ui/modal-ccl-embed.js';
-import { isModalConfirmOpen } from './ui/modal-confirm.js';
+import { confirmDeleteAction, isModalConfirmOpen } from './ui/modal-confirm.js';
 import {
   openModalTreasureJournal,
   openModalTreasureClaim,
@@ -163,6 +163,13 @@ import {
   resolvePlayerLocationContext,
 } from './game/anomaly-hunt-state.js';
 import { createAnomalyHud, isModalAnomalyOpen } from './game/anomaly-hud.js';
+import { createVoidChaseController } from './game/void-chase-state.js';
+import { createVoidChaseScenes, HEAVEN_SUBVIEW_META } from './game/void-chase-scenes.js';
+import { createVoidChaseAudioEngine } from './game/void-chase-audio.js';
+import {
+  createVoidChaseHud,
+  isModalVoidChaseOpen,
+} from './game/void-chase-hud.js';
 
 const container = document.getElementById('scene-container');
 const authBarContainer = document.getElementById('auth-bar-container');
@@ -233,7 +240,7 @@ let featuredConfig = getCachedFeaturedConfig();
 let treasureProgress = loadTreasureProgress();
 let currentHuntPlan = resolveCycleHuntPlan({ publicHouses: [], featuredConfig });
 let hasPreloadedPublicCache = false;
-let activeStage = 'building'; // 'building' | 'island' | 'spot' | 'interior' | 'facility' | 'cosmos' | 'dimension' | 'papua-monument'
+let activeStage = 'building'; // 'building' | 'island' | 'spot' | 'interior' | 'facility' | 'cosmos' | 'dimension' | 'papua-monument' | 'void-fortress' | 'void-hell' | 'void-heaven'
 let activeIslandId = DEFAULT_ISLAND_ID; // 'bali' | 'jawa' | 'kalimantan' | 'sulawesi' | 'nusa-tenggara' | 'maluku' | 'sumatra' | 'papua'
 let activeSpotId = ''; // '' | 'spot-dermaga' | 'spot-kapal-selam' | 'spot-airship'
 let activeFacilityId = ''; // '' | 'bali-sekolah' | 'bali-pasar' | 'bali-balai-latihan' | 'sulawesi-bengkel'
@@ -343,6 +350,7 @@ function getActiveStageViewMode() {
   if (activeStage === 'cosmos') return cosmosControls?.getViewMode?.() || 'walk';
   if (activeStage === 'dimension') return dimensionControls?.getViewMode?.() || 'walk';
   if (activeStage === 'papua-monument') return papuaMonumentControls?.getViewMode?.() || 'walk';
+  if (isVoidArenaStage()) return voidChaseControls?.getViewMode?.() || 'walk';
   if (activeStage === 'spot') return spotControls?.getViewMode?.() || 'walk';
   if (activeStage === 'building') return controls?.getViewMode?.() || 'walk';
   return 'walk';
@@ -377,6 +385,7 @@ const isModalOpen = () =>
   isModalCclEmbedOpen() ||
   isModalTreasureOpen() ||
   isModalAnomalyOpen() ||
+  isModalVoidChaseOpen() ||
   isModalConfirmOpen() ||
   isCreateHouseDialogOpen();
 
@@ -402,6 +411,9 @@ const isFacilityInputBlocked = () => isModalOpen() || activeStage !== 'facility'
 const isCosmosInputBlocked = () => isModalOpen() || activeStage !== 'cosmos';
 const isDimensionInputBlocked = () => isModalOpen() || activeStage !== 'dimension';
 const isPapuaMonumentInputBlocked = () => isModalOpen() || activeStage !== 'papua-monument';
+const isVoidArenaStage = () =>
+  activeStage === 'void-fortress' || activeStage === 'void-hell' || activeStage === 'void-heaven';
+const isVoidArenaInputBlocked = () => isModalOpen() || !isVoidArenaStage();
 
 const isCurrentUserOwner = () =>
   Boolean(
@@ -502,6 +514,8 @@ const {
   setTreasureDisplay: setBuildingTreasureDisplay,
   setAnomalyDisplay: setBuildingAnomalyDisplay,
   getAnomalyWorldPosition: getBuildingAnomalyWorldPosition,
+  setYantraDisplay: setBuildingYantraDisplay,
+  getYantraWorldPosition: getBuildingYantraWorldPosition,
   updateVisuals: updateBuildingVisuals,
 } = createHouseScene(container);
 
@@ -975,10 +989,7 @@ function handleSelectIslandLandmark(landmark, islandCfg, { fromModal = false } =
     const snap = anomalyHunt.getSnapshot();
     if (action.lockKind === 'void-hunter') {
       if (snap.isVoidGateUnlocked) {
-        showToast(
-          '🎭 Gerbang Benteng Void Hunter telah TERBUKA (Tahap 1 & 2 selesai)! Arena Pengejaran Bos hadir di Fase v2.6 — masuk Monumen Papua untuk melihat gerbangnya.',
-          'success'
-        );
+        startOrEnterVoidFortress({ resetRun: !voidChase.getSnapshot().active });
       } else if (snap.isStage2Treasure) {
         showToast(
           '🗺️ 13/13 Benda Anomali terkumpul! Selesaikan Tahap 2 (klaim Peti Harta Karun) untuk membangunkan Void Hunter & membuka Gerbang Benteng.',
@@ -1214,12 +1225,514 @@ const anomalyHud = createAnomalyHud({
   onGoPapuaIsland() {
     navigateToIsland('papua', { pushReturnHistory: activeStage !== 'island' });
   },
+  onEnterVoidFortress() {
+    startOrEnterVoidFortress({ resetRun: true });
+  },
   onOpenTreasureJournal() {
     openTreasureJournalModal();
   },
 });
 if (anomalyHud.badgeElement && !hudPanels.includes(anomalyHud.badgeElement)) {
   hudPanels.push(anomalyHud.badgeElement);
+}
+
+// 2h. Mesin Portabel Tahap 3 Final — Void Hunter, Dimensi Neraka/Surga, 3 Suaka Yantra (v2.6, 0 DB, 0% beban saat nonaktif)
+const voidChaseScenes = createVoidChaseScenes();
+const voidChaseAudio = createVoidChaseAudioEngine();
+const voidChase = createVoidChaseController({
+  onChange() {
+    syncVoidChaseVisuals();
+  },
+});
+const voidChaseHud = createVoidChaseHud({
+  onOpenNusantara() {
+    if (isVoidArenaStage()) {
+      showToast(
+        '🎭 Anda sedang berada di dalam arena Void Hunter! Temukan pintu portal keluar atau klik 🏳 Menyerah.',
+        'info'
+      );
+      return;
+    }
+    openNusantaraModal();
+  },
+  onRequestSurrender() {
+    handleRequestVoidSurrender();
+  },
+  onClaimSpotlight27h() {
+    openSpotlight27hClaimModal();
+  },
+  onReplayOrExplore() {
+    voidChase.surrenderAndStop();
+    voidChaseAudio.stopAll();
+    voidChaseHud.clearAllVisuals();
+    voidChaseScenes.hideAll();
+    syncVoidChaseVisuals();
+    showToast('✨ Kembali ke jelajah normal Rumah Memori 3D.', 'info');
+  },
+  onReturnSafeAfterGameOver() {
+    voidChase.surrenderAndStop();
+    voidChaseAudio.stopAll();
+    voidChaseHud.clearAllVisuals();
+    voidChaseScenes.hideAll();
+    navigateToIsland('papua', { pushReturnHistory: false });
+  },
+});
+if (voidChaseHud.hudElement && !hudPanels.includes(voidChaseHud.hudElement)) {
+  hudPanels.push(voidChaseHud.hudElement);
+}
+
+let lastVoidHudUpdateMs = 0;
+
+function computeVoidChaseUrgency(snap, hunterDistance = Infinity) {
+  if (!snap?.active || snap.phase === 'heaven') return 0;
+  const timeUrgency = Math.max(0, Math.min(1, 1 - (snap.timerRatio ?? 1)));
+  const proxUrgency =
+    Number.isFinite(hunterDistance) && hunterDistance < 14
+      ? Math.max(0, Math.min(1, 1 - hunterDistance / 14))
+      : 0;
+  return Math.max(timeUrgency, proxUrgency);
+}
+
+function syncVoidChaseAudioState(snap = voidChase.getSnapshot(), hunterDistance = Infinity) {
+  const isBlocked = Boolean(document.hidden || isModalOpen());
+  if (!snap?.active) {
+    voidChaseAudio.stopAll();
+    return;
+  }
+  voidChaseAudio.updateState({
+    platformAudioEnabled: ambientAudio.isEnabled(),
+    chaseActive: true,
+    phase: snap.phase,
+    blocked: isBlocked,
+    introHold: Boolean(snap.isIntroActive),
+    urgency: computeVoidChaseUrgency(snap, hunterDistance),
+  });
+}
+
+function syncVoidChaseVisuals() {
+  setBuildingYantraDisplay({ visible: false });
+  facilities.setYantraDisplay({ visible: false });
+  spots.setYantraDisplay({ visible: false });
+  cosmos.setYantraDisplay({ visible: false });
+  dimensions.setYantraDisplay({ visible: false });
+
+  const snap = voidChase.getSnapshot();
+  if (!snap.active) {
+    voidChaseHud.clearAllVisuals();
+    voidChaseAudio.stopAll();
+    voidChaseScenes.resetCameraShake();
+    return;
+  }
+
+  // Render Prop 3D Suaka Yantra HANYA ketika `phase === 'escape_world'` & lokasi luar cocok!
+  if (snap.phase === 'escape_world') {
+    const playerCtx = getCurrentPlayerHuntContext();
+    const yantraSpawn = voidChase.resolveYantraSpawnForScene(playerCtx);
+    if (yantraSpawn) {
+      const payload = {
+        visible: true,
+        position: yantraSpawn.position,
+        label: yantraSpawn.label,
+      };
+      if (activeStage === 'building') setBuildingYantraDisplay(payload);
+      else if (activeStage === 'facility') facilities.setYantraDisplay(payload);
+      else if (activeStage === 'spot') spots.setYantraDisplay(payload);
+      else if (activeStage === 'cosmos') cosmos.setYantraDisplay(payload);
+      else if (activeStage === 'dimension') dimensions.setYantraDisplay(payload);
+    }
+  }
+
+  const hunterDist = isVoidArenaStage() ? voidChaseScenes.getHunterDistance() : Infinity;
+  voidChaseHud.updateHud(snap, { hunterDistance: hunterDist });
+  syncVoidChaseAudioState(snap, hunterDist);
+}
+
+function enterVoidArena(arenaStage, { toastMessage = '', heavenView = '' } = {}) {
+  const snap = voidChase.getSnapshot();
+  const camCfg = voidChaseScenes.setActiveArena(arenaStage, {
+    layerIndex: snap.voidLayerIndex,
+    shiftCount: snap.voidShiftCount,
+    heavenView: heavenView || snap.heavenView || 'plaza',
+    isIntroStare: arenaStage === 'void-fortress' && snap.isIntroActive,
+  });
+  if (!camCfg) return;
+
+  activeInteriorContext = null;
+  interiors.hideAll();
+  spots.hideAll();
+  facilities.hideAll();
+  cosmos.hideAll();
+  dimensions.hideAll();
+  resetThemeForIsland();
+
+  activeStage = arenaStage;
+  setHoverHintText(null);
+  buildingRaycaster.clearHover();
+  island.clearHover();
+  spotRaycaster.clearHover();
+  interiorRaycaster.clearHover();
+  facilityRaycaster.clearHover();
+  cosmosRaycaster.clearHover();
+  dimensionRaycaster.clearHover();
+  papuaMonumentRaycaster.clearHover();
+  voidChaseRaycaster.clearHover();
+
+  voidChaseControls.setZoneConfig(camCfg);
+  voidChaseControls.resetPosition();
+  syncHouseVisualsAndHUD();
+  syncVoidChaseVisuals();
+  wakeRenderer({ forceRender: true });
+
+  if (toastMessage) {
+    showToast(toastMessage, 'info');
+  }
+}
+
+function startOrEnterVoidFortress({ resetRun = true } = {}) {
+  if (resetRun || !voidChase.getSnapshot().active) {
+    voidChase.startChase({ phase: 'fortress', resetLives: true, resetYantra: true });
+  } else {
+    voidChase.enterArena('fortress', { resetTimer: true, withIntro: true });
+  }
+  voidChaseHud.triggerFlash('portal');
+  voidChaseAudio.playPortalShift({ toHeaven: false });
+  enterVoidArena('void-fortress', {
+    toastMessage:
+      '👁️ Void Hunter menatapmu di balik kabut… perhatikan lorong sekitar dan bersiap lari!',
+  });
+}
+
+function navigateToYantraTargetLocation(target, { toastMessage = '' } = {}) {
+  if (!target) return;
+  if (target.stage === 'facility' && target.facilityId) {
+    navigateToFacility(target.facilityId, { pushReturnHistory: false, toastMessage });
+  } else if (target.stage === 'spot' && target.spotId) {
+    navigateToSpot(target.spotId, { pushReturnHistory: false });
+    if (toastMessage) showToast(toastMessage, 'info');
+  } else if (target.stage === 'cosmos' && target.cosmosId) {
+    navigateToCosmos(target.cosmosId, { pushReturnHistory: false, toastMessage });
+  } else if (target.stage === 'dimension' && target.dimensionId) {
+    navigateToDimension(target.dimensionId, { pushReturnHistory: false, toastMessage });
+  } else {
+    navigateToDemoModel(
+      target.themeId || DEFAULT_THEME_ID,
+      target.houseModel || 'tropis-modern',
+      {
+        pushReturnHistory: false,
+        originIslandId: target.islandId || 'bali',
+      }
+    );
+    if (toastMessage) showToast(toastMessage, 'info');
+  }
+}
+
+function showFirstEscapeGuideOrToast({ shouldShowGuide, snapshot, fromHeaven = false }) {
+  const target = snapshot?.activeYantraTarget;
+  if (shouldShowGuide) {
+    voidChaseHud.openFirstEscapeGuideModal(snapshot, {
+      onStartRun() {
+        voidChase.confirmEscapeGuideStart();
+        syncVoidChaseVisuals();
+        wakeRenderer({ forceRender: true });
+        showToast(
+          target
+            ? `🏃 Waktu berjalan! Menuju Suaka Yantra 1/3: ${target.islandEmoji} ${target.islandShortName} → ${target.emoji} ${target.shortName}!`
+            : '🏃 Waktu pelarian dimulai! Temukan 3 Suaka Yantra!',
+          'success'
+        );
+      },
+    });
+    return;
+  }
+
+  showToast(
+    target
+      ? `${fromHeaven ? '✨ Keluar dari Surga!' : '🏃 Lolos ke Dunia Memori!'} Segera tuju Suaka Yantra ${snapshot.yantraFound + 1}/3 di ${target.islandEmoji} ${target.islandShortName} → ${target.emoji} ${target.shortName}!`
+      : '🏃 Lolos ke Dunia Memori! Cari 3 Suaka Yantra sebelum waktu habis!',
+    'success'
+  );
+}
+
+function handleSelectVoidPortal(doorIndex, data) {
+  const curSnap = voidChase.getSnapshot();
+  if (curSnap.isIntroActive) {
+    showToast('👁️ Void Hunter masih menatapmu… bersiaplah sesaat lagi!', 'info');
+    return;
+  }
+
+  const arenaPhase = data?.arenaPhase || (activeStage === 'void-hell' ? 'hell' : 'fortress');
+  const role = voidChase.resolvePortalRole(arenaPhase, doorIndex);
+
+  if (role === 'escape') {
+    voidChaseAudio.playPortalShift({ toHeaven: false });
+    voidChaseHud.triggerFlash('portal');
+    const escapeRes = voidChase.escapeToNormalWorld({ resetTimer: true, triggerFirstGuide: true });
+    voidChaseScenes.hideAll();
+    navigateToDemoTheme(DEFAULT_THEME_ID, { pushReturnHistory: false });
+    syncVoidChaseVisuals();
+    showFirstEscapeGuideOrToast({
+      shouldShowGuide: escapeRes.shouldShowGuide,
+      snapshot: escapeRes.snapshot,
+      fromHeaven: false,
+    });
+    return;
+  }
+
+  if (role === 'hell') {
+    voidChaseAudio.playPortalShift({ toHeaven: false });
+    voidChaseHud.triggerFlash('damage');
+    voidChase.enterArena('hell', { incrementShift: true });
+    enterVoidArena('void-hell', {
+      toastMessage:
+        '🔥 Nasib Sial! Portal melemparmu ke Dimensi Neraka — Labirin Bara! 11 portal menyesatkan & Void Hunter memburu aktif!',
+    });
+    return;
+  }
+
+  if (role === 'heaven') {
+    voidChaseAudio.playPortalShift({ toHeaven: true });
+    voidChaseHud.triggerFlash('heaven');
+    voidChase.enterArena('heaven', { heavenView: 'plaza' });
+    enterVoidArena('void-heaven', {
+      heavenView: 'plaza',
+      toastMessage:
+        '✨ Anugerah Langka! Anda masuk Dimensi Surga — Waktu JEDA & Void Hunter tidak dapat masuk. Jelajahi 3 pemandangan putih atau baca Prasasti Petunjuk!',
+    });
+    return;
+  }
+
+  if (role === 'fortress') {
+    voidChaseAudio.playPortalShift({ toHeaven: false });
+    voidChaseHud.triggerFlash('portal');
+    const nextSnap = voidChase.enterArena('fortress', { incrementShift: true, withIntro: false });
+    enterVoidArena('void-fortress', {
+      toastMessage: `🎭 Portal melempar balik ke Benteng Void Hunter (${nextSnap.voidLayerName})! Batas waktu menyusut ke ${nextSnap.currentTimerCapSec}d.`,
+    });
+    return;
+  }
+
+  // Lapisan 2: Geser Ruang Void (di Benteng) atau Putar Balik Neraka (di Neraka)
+  // Mengacak ulang portal, memutar arah kamera untuk disorientasi, & menyusutkan batas timer (40→32→25→19→15d)
+  voidChaseAudio.playPortalShift({ toHeaven: false });
+  voidChaseHud.triggerFlash(arenaPhase === 'hell' ? 'damage' : 'portal');
+  const nextSnap = voidChase.applyVoidShift(arenaPhase);
+  const shiftPose = voidChaseScenes.applyShiftDisorientation(activeStage, {
+    layerIndex: nextSnap.voidLayerIndex,
+    shiftCount: nextSnap.voidShiftCount,
+  });
+  voidChaseControls.setPose(shiftPose);
+  syncHouseVisualsAndHUD();
+  syncVoidChaseVisuals();
+
+  if (arenaPhase === 'hell') {
+    showToast(
+      `🔥 Labirin Bara menyesatkanmu! Arah berputar & batas waktu menyusut ke ${nextSnap.currentTimerCapSec}d.`,
+      'info'
+    );
+  } else {
+    showToast(
+      `🌀 Ruang Void bergeser ke ${nextSnap.voidLayerName}! Portal diacak ulang & batas waktu menyusut ke ${nextSnap.currentTimerCapSec}d.`,
+      'info'
+    );
+  }
+  wakeRenderer({ forceRender: true });
+}
+
+function handleSelectVoidSigilPad(padIndex, data) {
+  const curSnap = voidChase.getSnapshot();
+  if (curSnap.isIntroActive) {
+    showToast('👁️ Tunggu pengejaran dimulai untuk memakai Sigil Lantai!', 'info');
+    return;
+  }
+  const arenaPhase = data?.arenaPhase || (activeStage === 'void-hell' ? 'hell' : 'fortress');
+  const padRes = voidChaseScenes.activateFloorSigilPad(arenaPhase, padIndex);
+  if (!padRes.ok) {
+    showToast(`⏳ Sigil lantai sedang memulihkan daya (${padRes.cooldown}d)...`, 'info');
+    return;
+  }
+
+  const bonusRes = voidChase.applySigilTimeBonus(arenaPhase);
+  voidChaseAudio.playSigilBoost();
+  voidChaseHud.triggerFlash('yantra');
+  voidChaseControls.setPose(padRes.pose);
+  syncVoidChaseVisuals();
+  showToast(
+    `⚡ Sigil Lantai aktif! Posisi bergeser menjauhi Void Hunter (+${bonusRes.addedSec}d napas singkat).`,
+    'success'
+  );
+  wakeRenderer({ forceRender: true });
+}
+
+function handleSelectVoidHeavenView(targetView = 'plaza') {
+  const meta = voidChaseScenes.setHeavenSubView(targetView);
+  voidChase.setHeavenView(meta.id);
+  voidChaseAudio.playPortalShift({ toHeaven: true });
+  voidChaseHud.triggerFlash('heaven');
+  voidChaseControls.setZoneConfig(meta.camera);
+  voidChaseControls.resetPosition();
+  syncHouseVisualsAndHUD();
+  syncVoidChaseVisuals();
+  showToast(`${meta.emoji} Memasuki ${meta.title} — Waktu tetap dijeda.`, 'info');
+  wakeRenderer({ forceRender: true });
+}
+
+function handleSelectVoidHeavenExit() {
+  voidChaseAudio.playPortalShift({ toHeaven: true });
+  voidChaseHud.triggerFlash('heaven');
+  const escapeRes = voidChase.escapeToNormalWorld({ resetTimer: true, triggerFirstGuide: true });
+  voidChaseScenes.hideAll();
+  const target = escapeRes.snapshot.activeYantraTarget;
+  // Keluar dari Dimensi Surga: arahkan langsung ke pulau lokasi Suaka Yantra agar peluang selamat lebih besar!
+  if (target?.islandId) {
+    navigateToIsland(target.islandId, { pushReturnHistory: false });
+  } else {
+    navigateToDemoTheme(DEFAULT_THEME_ID, { pushReturnHistory: false });
+  }
+  syncVoidChaseVisuals();
+  showFirstEscapeGuideOrToast({
+    shouldShowGuide: escapeRes.shouldShowGuide,
+    snapshot: escapeRes.snapshot,
+    fromHeaven: true,
+  });
+}
+
+function handleSelectGameYantra() {
+  const res = voidChase.collectActiveYantra();
+  if (!res) return;
+
+  voidChaseHud.triggerFlash('yantra');
+
+  if (res.victory) {
+    voidChaseAudio.stopAll();
+    voidChaseAudio.playVictoryFanfare();
+    voidChaseScenes.hideAll();
+    voidChaseHud.clearAllVisuals();
+    syncVoidChaseVisuals();
+    wakeRenderer({ forceRender: true });
+    showToast(
+      '🏆 3/3 Suaka Yantra Terlindungi! Anda lolos dari Void Hunter — Hak Klaim Spotlight 27 Jam resmi terbuka!',
+      'success'
+    );
+    voidChaseHud.openVictoryModal({ livesRemaining: res.snapshot.lives });
+    return;
+  }
+
+  voidChaseAudio.playYantraSafe();
+  // Bersihkan efek layar merayap seketika dengan snapshot timer baru (penuh)
+  voidChaseHud.updateHud(res.snapshot, { hunterDistance: Infinity });
+  syncVoidChaseVisuals();
+  wakeRenderer({ forceRender: true });
+  const next = res.nextTarget;
+  showToast(
+    next
+      ? `🛡️ Suaka Yantra ${res.yantraFound}/3 Ditemukan! Waktu Dipulihkan — Segera Menuju ${next.islandEmoji} ${next.islandShortName} → ${next.emoji} ${next.shortName}!`
+      : `🛡️ Suaka Yantra ${res.yantraFound}/3 Ditemukan! Waktu Dipulihkan!`,
+    'success'
+  );
+}
+
+function handleVoidChaseFailure(reason = 'caught') {
+  const res = voidChase.registerFailure(reason);
+  voidChaseHud.triggerFlash('damage');
+  voidChaseAudio.playLifeLost();
+
+  if (!res.gameOver) {
+    const causeLabel = reason === 'timeout' ? 'Waktu Habis' : 'Tertangkap Void Hunter';
+    enterVoidArena('void-fortress', {
+      toastMessage: `💀 ${causeLabel}! Sisa Nyawa: ${res.remainingLives}/3 — Kembali ke Benteng Void Hunter (peta pintu diacak ulang).`,
+    });
+    return;
+  }
+
+  // 0/3 Nyawa -> GAME OVER: bersihkan seluruh efek chase & reset siklus penuh kembali ke Tahap 1 (0/13)
+  voidChaseAudio.stopAll();
+  voidChaseHud.clearAllVisuals();
+  voidChaseScenes.hideAll();
+  anomalyHunt.resetHunt();
+  treasureProgress = resetTreasureProgress();
+  syncTreasureState();
+  syncVoidChaseVisuals();
+  navigateToIsland('papua', { pushReturnHistory: false });
+  voidChaseHud.openGameOverModal({ reason });
+}
+
+async function handleRequestVoidSurrender() {
+  const confirmed = await confirmDeleteAction({
+    title: 'Menyerah & Keluar dari Tahap 3?',
+    itemLabel: 'Pelarian Void Hunter (Tahap 3)',
+    message:
+      'Yakin ingin menyerah dan berhenti dari pengejaran Void Hunter sekarang? Seluruh efek layar, timer, dan audio pengejaran akan dibersihkan, lalu Anda kembali ke mode jelajah normal.',
+    confirmText: '🏳 Ya, Keluar Game',
+    cancelText: 'Lanjut Bertahan',
+    tone: 'warning',
+  });
+  if (!confirmed) return;
+
+  const wasInArena = isVoidArenaStage();
+  voidChase.surrenderAndStop();
+  voidChaseAudio.stopAll();
+  voidChaseHud.clearAllVisuals();
+  voidChaseScenes.hideAll();
+  syncVoidChaseVisuals();
+  if (wasInArena) {
+    navigateToIsland('papua', { pushReturnHistory: false });
+  }
+  showToast(
+    '🏳 Anda keluar dari Tahap 3. Seluruh efek pengejaran dibersihkan — kembali ke jelajah normal.',
+    'info'
+  );
+  wakeRenderer({ forceRender: true });
+}
+
+async function openSpotlight27hClaimModal() {
+  await ensurePublicHousesCachedOnce();
+  syncTreasureState();
+  openModalTreasureClaim({
+    huntPlan: currentHuntPlan,
+    currentUser,
+    userHouses: authBar.getUserHouses(),
+    loadFreshFeatured: () => loadFeaturedConfigOnce({ forceRefresh: true }),
+    async onClaimWinner(chosenHouse) {
+      const updated = await claimCycleWinner(currentUser, {
+        cycleId: currentHuntPlan.cycleId,
+        cycleEndMs: currentHuntPlan.cycleEndMs,
+        house: chosenHouse,
+      });
+      featuredConfig = updated;
+      treasureProgress = saveTreasureProgress(3);
+      syncTreasureState();
+      showToast(
+        `🏆 Selamat! "${chosenHouse.nama || chosenHouse.name || chosenHouse.slug}" kini menjadi Juara Siklus Spotlight 27 Jam!`,
+        'success'
+      );
+      return updated;
+    },
+    onCompleteWithoutWrite(fresh) {
+      if (fresh) featuredConfig = fresh;
+      treasureProgress = saveTreasureProgress(3);
+      syncTreasureState();
+    },
+    onVisitWinner(slug) {
+      navigateToHouseSlug(slug, { pushReturnHistory: true });
+    },
+  });
+}
+
+function jumpToActiveYantraForAdmin() {
+  let snap = voidChase.getSnapshot();
+  if (!snap.active || snap.phase !== 'escape_world') {
+    snap = voidChase.escapeToNormalWorld({ resetTimer: true, triggerFirstGuide: false }).snapshot;
+  }
+  const target = snap.activeYantraTarget;
+  if (!target) {
+    showToast('Target Suaka Yantra aktif belum tersedia.', 'info');
+    return;
+  }
+  voidChaseScenes.hideAll();
+  navigateToYantraTargetLocation(target, {
+    toastMessage: `⚡ Admin Lompat ke Suaka Yantra (${snap.yantraFound + 1}/3): ${target.emoji} ${target.name} (${target.islandName})`,
+  });
+  syncVoidChaseVisuals();
 }
 const anomalyTempVec = new THREE.Vector3();
 let active27hTreasurePosition = null;
@@ -1317,6 +1830,7 @@ function syncAnomalyHuntVisuals() {
         ? 'Pulau Papua • 13/13 Pilar • Tahap 2: Buru Harta Karun • 0 Biaya DB'
         : `Pulau Papua • 13 Pilar Relik (${snap.foundCount}/13) • 0 Biaya DB`;
   }
+  syncVoidChaseVisuals();
 }
 
 function updateAnomalyRadarProximity(nowMs) {
@@ -1516,6 +2030,7 @@ function syncTreasureHUDAndProps() {
     activeStage === 'cosmos' ||
     activeStage === 'dimension' ||
     activeStage === 'papua-monument' ||
+    isVoidArenaStage() ||
     !currentHuntPlan
   ) {
     syncAnomalyHuntVisuals();
@@ -1669,56 +2184,24 @@ async function handleSelectTreasureObject(interactiveType) {
   }
 
   if (interactiveType === 'treasure-stage3' && treasureProgress.stage === 2) {
+    // Penyesuaian Akhir Tahap 2 (Opsi A — v2.6):
+    // Peti Harta Karun TIDAK langsung membuka tombol Klaim Spotlight 27 Jam;
+    // Peti Harta Karun murni membuka Gerbang Benteng Void Hunter (Tahap 3),
+    // dan hak Klaim Spotlight 27 Jam baru terbuka resmi saat menang Tahap 3 (3/3 Suaka Yantra).
     const gameSnap = anomalyHunt.getSnapshot();
-    const openLegacySpotlightClaim = () => {
-      openModalTreasureClaim({
-        huntPlan: currentHuntPlan,
-        currentUser,
-        userHouses: authBar.getUserHouses(),
-        loadFreshFeatured: () => loadFeaturedConfigOnce({ forceRefresh: true }),
-        async onClaimWinner(chosenHouse) {
-          const updated = await claimCycleWinner(currentUser, {
-            cycleId: currentHuntPlan.cycleId,
-            cycleEndMs: currentHuntPlan.cycleEndMs,
-            house: chosenHouse,
-          });
-          featuredConfig = updated;
-          treasureProgress = saveTreasureProgress(3);
-          syncTreasureState();
-          showToast(
-            `🏆 Selamat! "${chosenHouse.nama || chosenHouse.name || chosenHouse.slug}" kini menjadi Juara Siklus!`,
-            'success'
-          );
-          return updated;
-        },
-        onCompleteWithoutWrite(fresh) {
-          if (fresh) featuredConfig = fresh;
-          treasureProgress = saveTreasureProgress(3);
-          syncTreasureState();
-        },
-        onVisitWinner(slug) {
-          navigateToHouseSlug(slug, { pushReturnHistory: true });
-        },
-      });
-    };
-
-    if (!gameSnap.dismissed && gameSnap.isStage2Treasure) {
-      anomalyHunt.completeTreasureHunt();
-      treasureProgress = saveTreasureProgress(3);
-      ambientAudio.playAnomalyChime({ isFinal: true });
-      syncTreasureState();
-      wakeRenderer({ forceRender: true });
-      showToast(
-        '⚠️ Harta Karun Diambil — Void Hunter Terbangun! Gerbang Benteng di Pulau Papua Kini Terbuka!',
-        'success'
-      );
-      anomalyHud.openVoidGateUnlockedModal({
-        onClaimSpotlight: openLegacySpotlightClaim,
-      });
-      return;
+    if (gameSnap.dismissed) {
+      anomalyHunt.startHunt();
     }
-
-    openLegacySpotlightClaim();
+    anomalyHunt.completeTreasureHunt();
+    treasureProgress = saveTreasureProgress(3);
+    ambientAudio.playAnomalyChime({ isFinal: true });
+    syncTreasureState();
+    wakeRenderer({ forceRender: true });
+    showToast(
+      '⚠️ Harta Karun Diambil — Void Hunter Terbangun! Loloslah dari Benteng Void Hunter di Pulau Papua untuk Mengklaim Spotlight 27 Jam!',
+      'success'
+    );
+    anomalyHud.openVoidGateUnlockedModal();
   }
 }
 
@@ -1794,6 +2277,7 @@ function syncStageUI() {
   const isCosmos = activeStage === 'cosmos';
   const isDimension = activeStage === 'dimension';
   const isPapuaMonument = activeStage === 'papua-monument';
+  const isVoidArena = isVoidArenaStage();
   const territory = getTerritoryConfig(activeTerritoryId);
   const spotCfg = activeSpotId ? getSpotConfig(activeSpotId) : null;
   const facCfg = activeFacilityId ? getFacilityConfig(activeFacilityId) : null;
@@ -1908,6 +2392,8 @@ function syncStageUI() {
   if (resetButton) {
     resetButton.title = isInterior
       ? 'Kembalikan kamera ke posisi awal ruangan interior'
+      : isVoidArena
+        ? 'Kembalikan sudut kamera ke posisi awal arena'
       : isPapuaMonument
         ? 'Kembalikan kamera ke gerbang selatan Monumen Papua'
         : isSpot
@@ -1923,6 +2409,8 @@ function syncStageUI() {
   if (resetPosLabelEl) {
     resetPosLabelEl.textContent = isInterior
       ? 'Reset Posisi Ruangan'
+      : isVoidArena
+        ? 'Reset Posisi Arena'
       : isPapuaMonument
         ? 'Reset Posisi Monumen'
         : isSpot
@@ -1960,12 +2448,20 @@ function syncStageUI() {
     const dimensionHintText = `<p><strong class="text-white">${dimCfg?.emoji || '✨'} ${dimCfg?.name || 'Dimensi Elemen'} (Langit Murni 360°):</strong> WASD / Panah • Drag menoleh • Tap dataran • Zoom −/+ (Wide FOV 84°) • Mode Atas</p><p><strong class="text-white">Navigasi Astral &amp; Portal:</strong> Klik <strong>Lambang Astral</strong> (lompat antar 5 dataran) • <strong>Monumen Elemen</strong> (3 Tab) • Dongak ke <strong>5 Portal Langit Identik</strong></p>`;
     const papuaMonumentHintText =
       '<p><strong class="text-white">🧭 Monumen Perburuan Papua (Mode Jalan 360°):</strong> WASD / Panah • Drag menoleh • Tap lantai • Zoom −/+ (Wide FOV 84°) • Mode Atas</p><p><strong class="text-white">Interaksi Plaza:</strong> Klik <strong>🔮 Altar Pemantau Anomali</strong> (Progres &amp; Kontrol) • <strong>Gerbang Segel Void Hunter</strong> (utara) • <strong>↩ Pulau Papua</strong> (selatan)</p>';
+    const voidArenaHintText =
+      activeStage === 'void-heaven'
+        ? '<p><strong class="text-white">✨ Dimensi Surga — Suaka Cahaya (Waktu Jeda):</strong> WASD / Panah • Drag menoleh • Tap lantai • Void Hunter tidak dapat masuk</p><p><strong class="text-white">Jelajah Damai:</strong> Kunjungi <strong>3 Pemandangan Putih</strong> (Awan, Cermin, Serambi), baca <strong>📜 Prasasti</strong>, atau keluar lewat <strong>✨ Gerbang Cahaya</strong></p>'
+        : activeStage === 'void-hell'
+          ? '<p><strong class="text-white">🔥 Dimensi Neraka — Labirin Bara (0 Petunjuk):</strong> WASD / Panah • Drag menoleh • Tap lantai untuk berlari cepat menghindari Void Hunter!</p><p><strong class="text-white">11 Portal Mistik Berliku:</strong> Hanya 1 portal lolos ke dunia normal; 2 Sigil Lantai (+4d) membantu mengecoh Void Hunter</p>'
+          : '<p><strong class="text-white">🎭 Benteng Void Hunter (Tahap 3 • 0 Petunjuk):</strong> WASD / Panah • Drag menoleh • Tap lantai untuk menghindar dari Void Hunter!</p><p><strong class="text-white">9 Portal Mistik &amp; 4 Sigil Lantai (+6d):</strong> Waspadai pergeseran ruang Void yang menyusutkan waktu (40→32→25→19→15d)</p>';
     controlsHintEl.innerHTML = isIsland
       ? `<p><strong class="text-white">${islandCfg.name} (${islandCfg.regionTag}):</strong> Drag untuk putar • Scroll / Cubit 2 jari / +/- untuk zoom</p><p><strong class="text-white">${islandCfg.landmarks.length} ${islandCfg.layoutMode === 'elements-5' ? 'Dimensi Elemen' : islandCfg.layoutMode === 'papua-game' ? 'Wilayah Game Papua' : 'Konsep Pulau'}:</strong> Klik landmark (${landmarkNames}) • Gunakan <strong>🗺️ Peta Nusantara</strong> untuk pindah pulau</p>`
       : isInterior
         ? isRoomInterior
           ? `<p><strong class="text-white">${activeInteriorTpl?.name || 'Interior Kamar 3D'}:</strong> WASD / Panah • Drag menoleh • Zoom −/+ (Wide FOV 84°) • Mode Atas</p><p><strong class="text-white">Interaksi:</strong> Klik <strong>${activeInteriorTpl?.primaryHint || 'Meja Belajar'}</strong> (Tautan) • <strong>${activeInteriorTpl?.pinHint || 'Lemari Memori'}</strong> (Pin Saya) • <strong>${activeInteriorTpl?.exitHint || 'Pintu Keluar'}</strong></p>`
           : '<p><strong class="text-white">Interior Modular 3D (0 DB):</strong> WASD / Panah • Drag menoleh • Zoom −/+ (Wide FOV 84°) • Mode Atas</p><p><strong class="text-white">Interaksi:</strong> Klik <strong>Layar / Konsol Utama</strong> (Koleksi CCL) • <strong>Papan Pin Samping</strong> • <strong>Pintu Keluar</strong></p>'
+        : isVoidArena
+          ? voidArenaHintText
         : isPapuaMonument
           ? papuaMonumentHintText
           : isDimension
@@ -2138,8 +2634,67 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
     }
   }
 
-  // Pastikan seluruh grup Interior 3D tersembunyi saat berada di Rumah, Pulau, Fasilitas, Kosmos, Dimensi, Monumen Papua, atau Spot
+  // Pastikan seluruh grup Interior 3D tersembunyi saat berada di Rumah, Pulau, Fasilitas, Kosmos, Dimensi, Monumen Papua, Arena Void, atau Spot
   interiors.hideAll();
+
+  if (isVoidArenaStage()) {
+    spots.hideAll();
+    facilities.hideAll();
+    cosmos.hideAll();
+    dimensions.hideAll();
+    resetThemeForIsland();
+
+    const isHell = activeStage === 'void-hell';
+    const isHeaven = activeStage === 'void-heaven';
+    const vcSnap = voidChase.getSnapshot();
+    const heavenMeta = isHeaven
+      ? HEAVEN_SUBVIEW_META[vcSnap.heavenView] || HEAVEN_SUBVIEW_META.plaza
+      : null;
+
+    if (houseEmblemEl) {
+      houseEmblemEl.textContent = isHeaven ? heavenMeta.emoji : isHell ? '🔥' : '🎭';
+    }
+    houseTitleEl.textContent = isHeaven
+      ? heavenMeta.title
+      : isHell
+        ? 'Dimensi Neraka — Labirin Bara'
+        : `Benteng Void Hunter — ${vcSnap.voidLayerName}`;
+    houseSubtitleEl.textContent = isHeaven
+      ? heavenMeta.subtitle
+      : isHell
+        ? `Tahap 3 • Labirin Bara • 11 Portal Mistik (0 Petunjuk) • Batas ${vcSnap.currentTimerCapSec}d`
+        : `Tahap 3 • 9 Portal Mistik • 4 Sigil Lantai (+6d) • Batas ${vcSnap.currentTimerCapSec}d`;
+    houseStatusDotEl.className = isHeaven
+      ? 'h-2 w-2 shrink-0 rounded-full bg-amber-300'
+      : isHell
+        ? 'h-2 w-2 shrink-0 animate-pulse rounded-full bg-orange-400'
+        : 'h-2 w-2 shrink-0 animate-pulse rounded-full bg-rose-500';
+
+    if (floorDownButton) {
+      floorDownButton.classList.add('hidden');
+      floorDownButton.classList.remove('flex');
+    }
+    syncViewModeUI(voidChaseControls.getViewMode());
+
+    if (returnThemeButton) {
+      returnThemeButton.classList.remove('hidden');
+      returnThemeButton.classList.add('flex');
+      if (returnThemeLabel) {
+        returnThemeLabel.textContent = '🏳 Menyerah';
+      }
+    }
+    document.title = `${houseEmblemEl?.textContent || '🎭'} ${houseTitleEl.textContent} — Rumah Memori 3D`;
+
+    syncStageUI();
+    syncTreasureState();
+    syncAmbientAudioContext({ isIndoor: !isHeaven });
+    wakeRenderer({ forceRender: true });
+    return;
+  }
+
+  // Isolasi penuh: bersihkan arena Void Hunter (fog, shake, boss, hover) saat berada di dunia normal!
+  voidChaseScenes.hideAll();
+  voidChaseRaycaster?.clearHover?.();
 
   if (activeStage === 'papua-monument') {
     activeGameId = 'papua-monumen';
@@ -2527,6 +3082,9 @@ function setActiveStage(nextStage) {
   if (nextStage !== 'cosmos') {
     cosmos.hideAll();
   }
+  if (nextStage !== 'void-fortress' && nextStage !== 'void-hell' && nextStage !== 'void-heaven') {
+    voidChaseScenes.hideAll();
+  }
   activeStage = nextStage;
   setHoverHintText(null);
   buildingRaycaster.clearHover();
@@ -2536,6 +3094,7 @@ function setActiveStage(nextStage) {
   facilityRaycaster.clearHover();
   cosmosRaycaster.clearHover();
   papuaMonumentRaycaster.clearHover();
+  voidChaseRaycaster.clearHover();
   syncHouseVisualsAndHUD();
 }
 
@@ -4382,6 +4941,28 @@ const papuaMonumentControls = setupControls({
   },
 });
 
+// 3h. Inisialisasi Kontrol Hybrid khusus 3 Arena Void Hunter (Benteng, Neraka, Surga — YXZ, Pion 3D, Tap-to-Go)
+const voidChaseControls = setupControls({
+  camera: voidChaseScenes.camera,
+  domElement: renderer.domElement,
+  tapMarker: voidChaseScenes.tapMarker,
+  isBlockedByUI: isVoidArenaInputBlocked,
+  onModeChange(mode) {
+    const isTop = mode === 'drone' || mode === 'top';
+    if (isVoidArenaStage()) {
+      ambientAudio.setContext({ isTopView: isTop });
+      syncViewModeUI(mode);
+      wakeRenderer({ forceRender: true });
+    }
+  },
+  onUpdatePlayerPosition: voidChaseScenes.setPlayerPionPosition,
+  onSpawnStepTrail: voidChaseScenes.spawnStepTrail,
+  onClearStepTrail: voidChaseScenes.clearStepTrail,
+  onFootstep() {
+    ambientAudio.playFootstep({ isIndoor: activeStage !== 'void-heaven' });
+  },
+});
+
 // 4. Inisialisasi Raycaster Bangunan (rak, gerbang, & 2 portal benda langit)
 const buildingRaycaster = setupRaycaster({
   camera: buildingCamera,
@@ -4620,6 +5201,9 @@ const buildingRaycaster = setupRaycaster({
   onSelectGameAnomaly() {
     handleSelectGameAnomaly();
   },
+  onSelectGameYantra() {
+    handleSelectGameYantra();
+  },
   onSelectReturn() {
     navigateReturnFromTheme();
   },
@@ -4691,6 +5275,9 @@ const spotRaycaster = setupRaycaster({
   },
   onSelectGameAnomaly() {
     handleSelectGameAnomaly();
+  },
+  onSelectGameYantra() {
+    handleSelectGameYantra();
   },
   onTapFloor(point) {
     spotControls.moveTo(point);
@@ -4835,6 +5422,9 @@ const facilityRaycaster = setupRaycaster({
   onSelectGameAnomaly() {
     handleSelectGameAnomaly();
   },
+  onSelectGameYantra() {
+    handleSelectGameYantra();
+  },
   onTapFloor(point) {
     facilityControls.moveTo(point);
   },
@@ -4921,6 +5511,9 @@ const cosmosRaycaster = setupRaycaster({
   onSelectGameAnomaly() {
     handleSelectGameAnomaly();
   },
+  onSelectGameYantra() {
+    handleSelectGameYantra();
+  },
   onTapFloor(point) {
     cosmosControls.moveTo(point);
   },
@@ -4995,6 +5588,9 @@ const dimensionRaycaster = setupRaycaster({
   onSelectGameAnomaly() {
     handleSelectGameAnomaly();
   },
+  onSelectGameYantra() {
+    handleSelectGameYantra();
+  },
   onTapFloor(point) {
     dimensionControls.moveTo(point);
   },
@@ -5025,11 +5621,7 @@ const papuaMonumentRaycaster = setupRaycaster({
   onSelectPapuaVoidGate() {
     const snap = anomalyHunt.getSnapshot();
     if (snap.isVoidGateUnlocked) {
-      showToast(
-        '🎭 Gerbang Benteng Void Hunter TERBUKA penuh! Arena Pengejaran Bos & Dimensi Surga/Neraka siap di Fase v2.6.',
-        'success'
-      );
-      anomalyHud.openVoidGateUnlockedModal();
+      startOrEnterVoidFortress({ resetRun: !voidChase.getSnapshot().active });
     } else if (snap.isStage2Treasure) {
       showToast(
         '🗺️ 13/13 Pilar sudah menyala! Selesaikan Tahap 2 (klaim Peti Harta Karun) untuk membuka Gerbang Void Hunter.',
@@ -5052,6 +5644,37 @@ const papuaMonumentRaycaster = setupRaycaster({
   },
   onTapFloor(point) {
     papuaMonumentControls.moveTo(point);
+  },
+  onHoverChange(label) {
+    setHoverHintText(label ? `Klik: ${label}` : null);
+  },
+});
+
+// 4h. Inisialisasi Raycaster khusus 3 Arena Void Hunter (`src/game/void-chase-scenes.js`)
+const voidChaseRaycaster = setupRaycaster({
+  camera: voidChaseScenes.camera,
+  domElement: renderer.domElement,
+  interactiveObjects: voidChaseScenes.interactiveObjects,
+  walkableObjects: voidChaseScenes.walkableObjects,
+  obstacleObjects: voidChaseScenes.obstacleObjects,
+  isBlockedByUI: isVoidArenaInputBlocked,
+  onSelectVoidPortal(doorIndex, data) {
+    handleSelectVoidPortal(doorIndex, data);
+  },
+  onSelectVoidSigilPad(padIndex, data) {
+    handleSelectVoidSigilPad(padIndex, data);
+  },
+  onSelectVoidHeavenExit() {
+    handleSelectVoidHeavenExit();
+  },
+  onSelectVoidHeavenGuide() {
+    voidChaseHud.openHeavenGuideModal(voidChase.getSnapshot());
+  },
+  onSelectVoidHeavenView(targetView) {
+    handleSelectVoidHeavenView(targetView);
+  },
+  onTapFloor(point) {
+    voidChaseControls.moveTo(point);
   },
   onHoverChange(label) {
     setHoverHintText(label ? `Klik: ${label}` : null);
@@ -5227,6 +5850,76 @@ const authBar = initAuthBar({
         },
         onEnterPapuaMonument() {
           navigateToPapuaMonument({ pushReturnHistory: true });
+        },
+        // Mode Uji Langsung Tahap 3 (Void Hunter, Surga/Neraka, 3 Suaka Yantra, & Klaim Spotlight 27 Jam — v2.6)
+        getVoidSnapshot: () => voidChase.getSnapshot(),
+        onEnterVoidFortress() {
+          anomalyHunt.setAdminTestPreset('void_gate_unlocked');
+          startOrEnterVoidFortress({ resetRun: true });
+        },
+        onEnterVoidHell() {
+          anomalyHunt.setAdminTestPreset('void_gate_unlocked');
+          voidChase.startChase({ phase: 'hell', resetLives: true, resetYantra: true });
+          voidChaseHud.triggerFlash('damage');
+          voidChaseAudio.playPortalShift({ toHeaven: false });
+          enterVoidArena('void-hell', {
+            toastMessage:
+              '🔥 Admin Uji Dimensi Neraka — Labirin Bara! 11 portal mistik menyesatkan, 2 Sigil Lantai (+4d), & Void Hunter memburu aktif.',
+          });
+        },
+        onEnterVoidHeaven(viewId = 'plaza') {
+          anomalyHunt.setAdminTestPreset('void_gate_unlocked');
+          const cleanView = HEAVEN_SUBVIEW_META[viewId] ? viewId : 'plaza';
+          const meta = HEAVEN_SUBVIEW_META[cleanView];
+          voidChase.startChase({
+            phase: 'heaven',
+            resetLives: true,
+            resetYantra: false,
+            heavenView: cleanView,
+          });
+          voidChaseHud.triggerFlash('heaven');
+          voidChaseAudio.playPortalShift({ toHeaven: true });
+          enterVoidArena('void-heaven', {
+            heavenView: cleanView,
+            toastMessage: `${meta.emoji} Admin Uji ${meta.title} — Timer JEDA total & Void Hunter tidak dapat masuk.`,
+          });
+        },
+        onStartVoidEscapeWorld() {
+          anomalyHunt.setAdminTestPreset('void_gate_unlocked');
+          voidChase.startChase({
+            phase: 'fortress',
+            resetLives: true,
+            resetYantra: true,
+            skipIntro: true,
+          });
+          const escapeRes = voidChase.escapeToNormalWorld({
+            resetTimer: true,
+            triggerFirstGuide: true,
+          });
+          voidChaseScenes.hideAll();
+          navigateToDemoTheme(DEFAULT_THEME_ID, { pushReturnHistory: false });
+          syncVoidChaseVisuals();
+          showFirstEscapeGuideOrToast({
+            shouldShowGuide: escapeRes.shouldShowGuide,
+            snapshot: escapeRes.snapshot,
+            fromHeaven: false,
+          });
+        },
+        onJumpToActiveYantra() {
+          jumpToActiveYantraForAdmin();
+        },
+        onSimulateStage3Victory() {
+          anomalyHunt.setAdminTestPreset('void_gate_unlocked');
+          const snap = voidChase.simulateVictoryForAdmin();
+          voidChaseAudio.stopAll();
+          voidChaseAudio.playVictoryFanfare();
+          voidChaseScenes.hideAll();
+          voidChaseHud.clearAllVisuals();
+          if (isVoidArenaStage()) {
+            navigateToIsland('papua', { pushReturnHistory: false });
+          }
+          syncVoidChaseVisuals();
+          voidChaseHud.openVictoryModal({ livesRemaining: snap.lives });
         },
       },
       onFeaturedConfigUpdated(updated) {
@@ -5456,6 +6149,7 @@ toggleAudioButton?.addEventListener('click', () => {
   });
   ambientAudio.setModalBlocked(isModalOpen());
   syncAudioButtonUI();
+  syncVoidChaseAudioState();
   if (isNowEnabled) {
     showToast('🔊 Audio alam & langkah kaki aktif (otomatis jeda saat idle/modal/pindah tab).', 'success');
   } else {
@@ -5483,6 +6177,13 @@ document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
 syncFullscreenUI();
 
 toggleIslandButton?.addEventListener('click', () => {
+  if (isVoidArenaStage()) {
+    showToast(
+      '🎭 Anda sedang di dalam arena Void Hunter! Temukan pintu portal keluar atau tekan 🏳 Menyerah di HUD.',
+      'info'
+    );
+    return;
+  }
   if (activeStage === 'island') {
     if (activeSpotId && isValidSpotId(activeSpotId)) {
       navigateToSpot(activeSpotId, { pushReturnHistory: false });
@@ -5503,6 +6204,13 @@ toggleIslandButton?.addEventListener('click', () => {
 });
 
 openNusantaraButton?.addEventListener('click', () => {
+  if (isVoidArenaStage()) {
+    showToast(
+      '🎭 Anda sedang di dalam arena Void Hunter! Temukan pintu portal keluar atau tekan 🏳 Menyerah di HUD.',
+      'info'
+    );
+    return;
+  }
   openNusantaraModal();
 });
 
@@ -5519,12 +6227,22 @@ openTreasureButton?.addEventListener('click', () => {
 });
 
 returnThemeButton?.addEventListener('click', () => {
+  if (isVoidArenaStage()) {
+    handleRequestVoidSurrender();
+    return;
+  }
   navigateReturnFromTheme();
 });
 
 toggleViewButton?.addEventListener('click', () => {
   if (activeStage === 'interior') {
     interiorControls.toggleViewMode();
+  } else if (isVoidArenaStage()) {
+    if (activeStage === 'void-heaven') {
+      voidChaseControls.toggleViewMode();
+    } else {
+      showToast('🎭 Mode Atas tidak tersedia di dalam Benteng/Neraka Void Hunter — fokus berlari!', 'info');
+    }
   } else if (activeStage === 'papua-monument') {
     papuaMonumentControls.toggleViewMode();
   } else if (activeStage === 'dimension') {
@@ -5550,6 +6268,8 @@ buildingZoomInButton?.addEventListener('click', () => {
   const fovState =
     activeStage === 'interior'
       ? interiorControls.zoomIn()
+      : isVoidArenaStage()
+        ? voidChaseControls.zoomIn()
       : activeStage === 'papua-monument'
         ? papuaMonumentControls.zoomIn()
         : activeStage === 'dimension'
@@ -5570,6 +6290,8 @@ buildingZoomOutButton?.addEventListener('click', () => {
   const fovState =
     activeStage === 'interior'
       ? interiorControls.zoomOut()
+      : isVoidArenaStage()
+        ? voidChaseControls.zoomOut()
       : activeStage === 'papua-monument'
         ? papuaMonumentControls.zoomOut()
         : activeStage === 'dimension'
@@ -5594,6 +6316,8 @@ buildingZoomOutButton?.addEventListener('click', () => {
 resetButton?.addEventListener('click', () => {
   if (activeStage === 'interior') {
     interiorControls.resetPosition();
+  } else if (isVoidArenaStage()) {
+    voidChaseControls.resetPosition();
   } else if (activeStage === 'papua-monument') {
     papuaMonumentControls.resetPosition();
   } else if (activeStage === 'dimension') {
@@ -5655,6 +6379,7 @@ window.addEventListener('popstate', () => {
 function getActiveStageCamera() {
   if (activeStage === 'island') return island.camera;
   if (activeStage === 'interior') return interiors.camera;
+  if (isVoidArenaStage()) return voidChaseScenes.camera;
   if (activeStage === 'papua-monument') return papuaMonument.camera;
   if (activeStage === 'dimension') return dimensions.camera;
   if (activeStage === 'cosmos') return cosmos.camera;
@@ -5670,6 +6395,7 @@ function getCameraPoseSignature(cam) {
 
 function isAnyCameraMoving() {
   if (activeStage === 'building' && controls.isMoving()) return true;
+  if (isVoidArenaStage() && voidChaseControls.isMoving()) return true;
   if (activeStage === 'papua-monument' && papuaMonumentControls.isMoving()) return true;
   if (activeStage === 'dimension' && dimensionControls.isMoving()) return true;
   if (activeStage === 'cosmos' && cosmosControls.isMoving()) return true;
@@ -5681,6 +6407,7 @@ function isAnyCameraMoving() {
 }
 
 function renderActiveSceneOnce(delta, elapsed, { isIdle = false } = {}) {
+  let voidArenaResult = null;
   if (activeStage === 'island') {
     island.update(elapsed, delta);
     renderer.render(island.scene, island.camera);
@@ -5688,6 +6415,15 @@ function renderActiveSceneOnce(delta, elapsed, { isIdle = false } = {}) {
     interiorControls.update(delta);
     interiors.update(elapsed, delta, { isIdle });
     renderer.render(interiors.scene, interiors.camera);
+  } else if (isVoidArenaStage()) {
+    voidChaseControls.update(delta);
+    const vcSnap = voidChase.getSnapshot();
+    voidArenaResult = voidChaseScenes.update(elapsed, delta, {
+      isIdle: activeStage === 'void-heaven' && isIdle,
+      chasePaused: isModalOpen(),
+      introActive: Boolean(vcSnap.isIntroActive),
+    });
+    renderer.render(voidChaseScenes.scene, voidChaseScenes.camera);
   } else if (activeStage === 'papua-monument') {
     papuaMonumentControls.update(delta);
     papuaMonument.update(elapsed, delta, { isIdle });
@@ -5714,6 +6450,7 @@ function renderActiveSceneOnce(delta, elapsed, { isIdle = false } = {}) {
     renderer.render(buildingScene, buildingCamera);
   }
   lastCamSignature = getCameraPoseSignature(getActiveStageCamera());
+  return voidArenaResult;
 }
 
 function scheduleModalResumeCheck() {
@@ -5723,9 +6460,11 @@ function scheduleModalResumeCheck() {
     if (document.hidden) return;
     if (isModalOpen()) {
       ambientAudio.setModalBlocked(true);
+      syncVoidChaseAudioState();
       scheduleModalResumeCheck();
     } else {
       ambientAudio.setModalBlocked(false);
+      syncVoidChaseAudioState();
       wakeRenderer({ forceRender: true });
     }
   }, MODAL_POLL_MS);
@@ -5740,10 +6479,12 @@ function wakeRenderer({ forceRender = false } = {}) {
   if (!isRenderLoopReady || document.hidden) return;
   if (isModalOpen()) {
     ambientAudio.setModalBlocked(true);
+    syncVoidChaseAudioState();
     scheduleModalResumeCheck();
     return;
   }
   ambientAudio.setModalBlocked(false);
+  syncVoidChaseAudioState();
   if (modalResumeTimer) {
     window.clearTimeout(modalResumeTimer);
     modalResumeTimer = 0;
@@ -5760,6 +6501,7 @@ function animate(now = performance.now()) {
   // 1. Auto-pause penuh saat tab tidak terlihat
   if (document.hidden) {
     ambientAudio.setDocumentHidden(true);
+    syncVoidChaseAudioState();
     return;
   }
 
@@ -5768,6 +6510,7 @@ function animate(now = performance.now()) {
     wasModalPaused = true;
     ambientAudio.setModalBlocked(true);
     anomalyHud.setEcoPaused(true);
+    syncVoidChaseAudioState();
     scheduleModalResumeCheck();
     return;
   }
@@ -5776,12 +6519,18 @@ function animate(now = performance.now()) {
     wasModalPaused = false;
     ambientAudio.setModalBlocked(false);
     anomalyHud.setEcoPaused(false);
+    syncVoidChaseAudioState();
     forceNextFrame = true;
     clock.getDelta();
   }
 
   // 3. Mode Idle Otomatis (setelah 6 detik diam & kamera tidak bergerak → ~9 FPS)
+  // Saat Tahap 3 sedang aktif berjalan (kecuali Dimensi Surga yg jeda), pertahankan loop mulus agar timer & pengejaran presisi.
+  const chaseSnapBefore = voidChase.getSnapshot();
+  const isLiveChaseTick = Boolean(chaseSnapBefore.active && chaseSnapBefore.phase !== 'heaven');
+
   const isIdle =
+    !isLiveChaseTick &&
     !forceNextFrame &&
     now - lastInteractionMs >= ECO_IDLE_TIMEOUT_MS &&
     !isAnyCameraMoving();
@@ -5801,7 +6550,35 @@ function animate(now = performance.now()) {
 
   const delta = Math.min(clock.getDelta(), 0.12);
   const elapsed = clock.elapsedTime;
-  renderActiveSceneOnce(delta, elapsed, { isIdle });
+  const voidArenaResult = renderActiveSceneOnce(delta, elapsed, { isIdle });
+
+  // 4. Loop Tahap 3 Terisolasi — 0% dijalankan saat `chaseSnapBefore.active === false`!
+  if (chaseSnapBefore.active) {
+    if (voidArenaResult?.caught) {
+      handleVoidChaseFailure('caught');
+    } else {
+      const tickRes = voidChase.tickTimer(delta, { externallyPaused: false });
+      if (tickRes.introJustEnded) {
+        voidChaseScenes.triggerEyeFlare();
+        voidChaseAudio.playIntroSting();
+        voidChaseHud.triggerFlash('damage');
+        const postIntroSnap = voidChase.getSnapshot();
+        voidChaseHud.updateHud(postIntroSnap, {
+          hunterDistance: voidArenaResult?.hunterDistance ?? Infinity,
+        });
+        syncVoidChaseAudioState(postIntroSnap, voidArenaResult?.hunterDistance ?? Infinity);
+        showToast('👁️ Mata Void Hunter menyala tajam — LARI! Cari portal dimensi!', 'error');
+      } else if (tickRes.expired) {
+        handleVoidChaseFailure('timeout');
+      } else if (now - lastVoidHudUpdateMs >= 120) {
+        lastVoidHudUpdateMs = now;
+        const latestSnap = voidChase.getSnapshot();
+        const hunterDist = voidArenaResult?.hunterDistance ?? Infinity;
+        voidChaseHud.updateHud(latestSnap, { hunterDistance: hunterDist });
+        syncVoidChaseAudioState(latestSnap, hunterDist);
+      }
+    }
+  }
 
   rafId = requestAnimationFrame(animate);
 }
@@ -5824,6 +6601,7 @@ document.addEventListener(
   'close',
   () => {
     ambientAudio.setModalBlocked(isModalOpen());
+    syncVoidChaseAudioState();
     wakeRenderer({ forceRender: true });
   },
   true
@@ -5832,6 +6610,7 @@ document.addEventListener(
 // Hentikan render penuh saat tab disembunyikan & lanjutkan mulus saat kembali terlihat
 document.addEventListener('visibilitychange', () => {
   ambientAudio.setDocumentHidden(document.hidden);
+  syncVoidChaseAudioState();
   if (document.hidden) {
     if (rafId) {
       cancelAnimationFrame(rafId);
@@ -5857,6 +6636,20 @@ isRenderLoopReady = true;
 // Muat rumah berdasarkan ?rumah=<slug> (tanpa mewajibkan login) & sinkronkan cache perburuan
 loadHouseFromUrl().finally(() => {
   ensurePublicHousesCachedOnce();
+  const savedChase = voidChase.getSnapshot();
+  if (savedChase.active && savedChase.isArenaPhase) {
+    const arenaMap = {
+      fortress: 'void-fortress',
+      hell: 'void-hell',
+      heaven: 'void-heaven',
+    };
+    const targetArena = arenaMap[savedChase.phase];
+    if (targetArena) {
+      enterVoidArena(targetArena);
+    }
+  } else {
+    syncVoidChaseVisuals();
+  }
 });
 
 wakeRenderer({ forceRender: true });

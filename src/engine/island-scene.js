@@ -3802,7 +3802,7 @@ export function createIslandScene({
         ? `🔓 ${activePapuaVoidGateLandmark.name}`
         : `🔒 ${activePapuaVoidGateLandmark.name}`,
       subtitle: isUnlocked
-        ? 'TERBUKA • Siap Tahap 3 (v2.6)'
+        ? 'TERBUKA • Klik Masuk Arena Tahap 3'
         : isStage2
           ? 'Tahap 2 • Klaim Peti Harta Karun'
           : `Tahap 1 • ${clampedCount}/13 Benda Anomali`,

@@ -25,6 +25,7 @@ import * as THREE from 'three';
 import { drawFittedSignText } from './sign-text.js';
 import { createTreasurePropManager } from './treasure-props.js';
 import { createAnomalyPropManager } from '../game/anomaly-prop.js';
+import { createYantraSafePropManager } from '../game/yantra-safe-prop.js';
 
 export const DIMENSION_IDS = Object.freeze([
   'maluku-tanah',
@@ -2125,6 +2126,13 @@ export function createDimensionScene() {
     registerDimensionInteractive
   );
 
+  // Properti 3D Portabel Suaka Yantra Tahap 3 (v2.6 — 0 beban saat nonaktif/idle)
+  const yantraProp = createYantraSafePropManager(
+    scene,
+    interactiveObjects,
+    registerDimensionInteractive
+  );
+
   let activeDimensionId = '';
   let activePlateauId = 'center';
   let isTopView = false;
@@ -2225,6 +2233,7 @@ export function createDimensionScene() {
     playerPion.visible = false;
     treasureProps.setDisplay({ mode: 'none' });
     anomalyProp.setDisplay({ visible: false });
+    yantraProp.setDisplay({ visible: false });
   }
 
   function setTopViewMode(isTop) {
@@ -2258,6 +2267,7 @@ export function createDimensionScene() {
     skyPortals.update(elapsedTime, delta);
     treasureProps.update(elapsedTime);
     anomalyProp.update(elapsedTime, { isIdle });
+    yantraProp.update(elapsedTime, { isIdle });
 
     if (tapMarker.visible) {
       const pulse = 1 + Math.sin(elapsedTime * 6) * 0.14;
@@ -2291,6 +2301,7 @@ export function createDimensionScene() {
     Object.values(worlds).forEach((w) => w.dispose());
     treasureProps.dispose?.();
     anomalyProp.dispose();
+    yantraProp.dispose();
   }
 
   return {
@@ -2312,6 +2323,8 @@ export function createDimensionScene() {
     setTreasureDisplay: treasureProps.setDisplay,
     setAnomalyDisplay: anomalyProp.setDisplay,
     getAnomalyWorldPosition: anomalyProp.getWorldPosition,
+    setYantraDisplay: yantraProp.setDisplay,
+    getYantraWorldPosition: yantraProp.getWorldPosition,
     hideAll,
     update,
     dispose,

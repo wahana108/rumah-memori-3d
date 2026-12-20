@@ -658,7 +658,31 @@ export function openModalAdmin({
                     !snap.dismissed && snap.isStage1Anomalies && snap.remainingInteriorCount > 0;
                   const canJumpTreasure = !snap.dismissed && snap.isStage2Treasure && Boolean(treasureHint);
 
-                  return `<!-- 1d. Mode Uji Game 3 Tahap (Khusus Admin — Fase v2.5, terlipat rapi) -->
+                  const voidSnap =
+                    typeof currentGameDebug.getVoidSnapshot === 'function'
+                      ? currentGameDebug.getVoidSnapshot()
+                      : null;
+                  const voidPhaseLabelMap = {
+                    idle: 'Nonaktif',
+                    fortress: '🎭 Benteng Void Hunter',
+                    hell: '🔥 Dimensi Neraka',
+                    heaven: '✨ Dimensi Surga (Jeda)',
+                    escape_world: '🏃 Pelarian Dunia Normal',
+                    victory: '🏆 Menang (3/3 Suaka)',
+                    gameover: '💀 Game Over',
+                  };
+                  const voidPhaseText = voidSnap
+                    ? voidPhaseLabelMap[voidSnap.phase] || voidSnap.phase
+                    : 'Nonaktif';
+                  const voidTimerText = !voidSnap?.active
+                    ? '—'
+                    : voidSnap.phase === 'heaven'
+                      ? '✨ JEDA (Surga)'
+                      : `${Math.ceil(voidSnap.timerSec || 0)}d`;
+                  const activeYantra = voidSnap?.activeYantraTarget || null;
+                  const canJumpYantra = Boolean(voidSnap?.active && activeYantra);
+
+                  return `<!-- 1d. Mode Uji Game 3 Tahap (Khusus Admin — Fase v2.5 & v2.6, terlipat rapi) -->
           <details
             id="details-admin-game-test"
             ${isGameTestExpanded ? 'open' : ''}
@@ -769,6 +793,124 @@ export function openModalAdmin({
                   🧭 Masuk Monumen Papua
                 </button>
               </div>
+
+              ${
+                voidSnap
+                  ? `<!-- Seksi Khusus Uji Tahap 3 (Void Hunter, Surga/Neraka, 3 Suaka Yantra & Klaim 27 Jam — Fase v2.6) -->
+              <div class="space-y-2.5 rounded-xl border border-rose-400/40 bg-rose-950/25 p-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-[11px] font-bold uppercase tracking-wider text-rose-200">
+                    🎭 Uji Langsung Tahap 3 — Void Hunter &amp; 3 Suaka Yantra
+                  </span>
+                  <span class="rounded-full border border-rose-400/45 bg-rose-500/20 px-2 py-0.5 font-mono text-[10px] font-bold text-rose-100">
+                    phase=${escapeHtml(voidSnap.phase)}
+                  </span>
+                </div>
+
+                <div class="grid gap-1.5 rounded-lg border border-white/10 bg-slate-950/70 p-2.5 text-[11px] text-slate-200 sm:grid-cols-2">
+                  <div>
+                    <span class="text-slate-400">Fase:</span>
+                    <strong class="text-white">${escapeHtml(voidPhaseText)}</strong>
+                  </div>
+                  <div>
+                    <span class="text-slate-400">Nyawa / Waktu:</span>
+                    <strong class="text-rose-200">❤️ ${escapeHtml(String(voidSnap.lives))}/${escapeHtml(String(voidSnap.maxLives))}</strong>
+                    • <strong class="font-mono text-amber-200">${escapeHtml(voidTimerText)}</strong>
+                  </div>
+                  <div>
+                    <span class="text-slate-400">Progres Suaka:</span>
+                    <strong class="text-teal-200">🛡️ ${escapeHtml(String(voidSnap.yantraFound))}/${escapeHtml(String(voidSnap.targetYantra))}</strong>
+                  </div>
+                  <div>
+                    <span class="text-slate-400">Geser Void / Batas:</span>
+                    <strong class="font-mono text-fuchsia-200">${escapeHtml(String(voidSnap.voidShiftCount || 0))}× • ${escapeHtml(String(voidSnap.currentTimerCapSec || 40))}d</strong>
+                    <span class="text-[10px] text-slate-400">(${
+                      voidSnap.isIntroActive
+                        ? 'Intimidasi 3.5d'
+                        : voidSnap.isSealActive
+                          ? `Segel ${Math.ceil(voidSnap.sealRemainingSec)}d`
+                          : 'Terbuka'
+                    })</span>
+                  </div>
+                  <div class="truncate sm:col-span-2">
+                    <span class="text-slate-400">Suaka Aktif:</span>
+                    <strong class="text-amber-200">${
+                      activeYantra
+                        ? `${escapeHtml(activeYantra.islandEmoji)} ${escapeHtml(activeYantra.islandShortName)} → ${escapeHtml(activeYantra.emoji)} ${escapeHtml(activeYantra.shortName)}`
+                        : 'Belum diacak'
+                    }</strong>
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap gap-1.5">
+                  <button
+                    id="btn-admin-void-fortress"
+                    type="button"
+                    class="cursor-pointer rounded-lg border border-emerald-400/55 bg-emerald-500/20 px-2.5 py-1.5 text-[11px] font-bold text-emerald-100 transition hover:bg-emerald-500/30 active:scale-95"
+                  >
+                    🎭 Masuk Benteng Void Hunter
+                  </button>
+                  <button
+                    id="btn-admin-void-hell"
+                    type="button"
+                    class="cursor-pointer rounded-lg border border-orange-400/55 bg-orange-500/20 px-2.5 py-1.5 text-[11px] font-bold text-orange-100 transition hover:bg-orange-500/30 active:scale-95"
+                  >
+                    🔥 Uji Dimensi Neraka
+                  </button>
+                  <button
+                    id="btn-admin-void-heaven"
+                    type="button"
+                    class="cursor-pointer rounded-lg border border-amber-300/60 bg-amber-400/20 px-2.5 py-1.5 text-[11px] font-bold text-amber-100 transition hover:bg-amber-400/30 active:scale-95"
+                  >
+                    ✨ Uji Dimensi Surga (Timer Jeda)
+                  </button>
+                  <button
+                    id="btn-admin-void-heaven-clouds"
+                    type="button"
+                    class="cursor-pointer rounded-lg border border-sky-300/55 bg-sky-400/15 px-2.5 py-1.5 text-[11px] font-bold text-sky-100 transition hover:bg-sky-400/25 active:scale-95"
+                  >
+                    ☁️ Awan Putih
+                  </button>
+                  <button
+                    id="btn-admin-void-heaven-mirror"
+                    type="button"
+                    class="cursor-pointer rounded-lg border border-cyan-300/55 bg-cyan-400/15 px-2.5 py-1.5 text-[11px] font-bold text-cyan-100 transition hover:bg-cyan-400/25 active:scale-95"
+                  >
+                    🪞 Cermin Langit
+                  </button>
+                  <button
+                    id="btn-admin-void-heaven-colonnade"
+                    type="button"
+                    class="cursor-pointer rounded-lg border border-yellow-300/55 bg-yellow-400/15 px-2.5 py-1.5 text-[11px] font-bold text-yellow-100 transition hover:bg-yellow-400/25 active:scale-95"
+                  >
+                    🏛️ Serambi Cahaya
+                  </button>
+                  <button
+                    id="btn-admin-void-escape"
+                    type="button"
+                    class="cursor-pointer rounded-lg border border-teal-300/55 bg-teal-500/20 px-2.5 py-1.5 text-[11px] font-bold text-teal-100 transition hover:bg-teal-500/30 active:scale-95"
+                  >
+                    🏃 Uji Pelarian Dunia Normal (0/3 Yantra)
+                  </button>
+                  <button
+                    id="btn-admin-void-jump-yantra"
+                    type="button"
+                    ${canJumpYantra ? '' : 'disabled'}
+                    class="cursor-pointer rounded-lg bg-amber-400 px-2.5 py-1.5 text-[11px] font-extrabold text-slate-950 transition hover:bg-amber-300 active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    ⚡ Lompat ke Lokasi Suaka Yantra Aktif
+                  </button>
+                  <button
+                    id="btn-admin-void-victory"
+                    type="button"
+                    class="cursor-pointer rounded-lg bg-gradient-to-r from-amber-300 to-emerald-300 px-2.5 py-1.5 text-[11px] font-extrabold text-slate-950 transition hover:brightness-110 active:scale-95"
+                  >
+                    🏆 Simulasi Menang Tahap 3 (Buka Klaim 27 Jam)
+                  </button>
+                </div>
+              </div>`
+                  : ''
+              }
             </div>
           </details>`;
                 })()
@@ -2071,6 +2213,60 @@ export function openModalAdmin({
         if (typeof currentGameDebug?.onEnterPapuaMonument !== 'function') return;
         dialog.close();
         currentGameDebug.onEnterPapuaMonument();
+      });
+
+      dialog.querySelector('#btn-admin-void-fortress')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onEnterVoidFortress !== 'function') return;
+        dialog.close();
+        currentGameDebug.onEnterVoidFortress();
+      });
+
+      dialog.querySelector('#btn-admin-void-hell')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onEnterVoidHell !== 'function') return;
+        dialog.close();
+        currentGameDebug.onEnterVoidHell();
+      });
+
+      dialog.querySelector('#btn-admin-void-heaven')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onEnterVoidHeaven !== 'function') return;
+        dialog.close();
+        currentGameDebug.onEnterVoidHeaven('plaza');
+      });
+
+      dialog.querySelector('#btn-admin-void-heaven-clouds')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onEnterVoidHeaven !== 'function') return;
+        dialog.close();
+        currentGameDebug.onEnterVoidHeaven('clouds');
+      });
+
+      dialog.querySelector('#btn-admin-void-heaven-mirror')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onEnterVoidHeaven !== 'function') return;
+        dialog.close();
+        currentGameDebug.onEnterVoidHeaven('mirror');
+      });
+
+      dialog.querySelector('#btn-admin-void-heaven-colonnade')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onEnterVoidHeaven !== 'function') return;
+        dialog.close();
+        currentGameDebug.onEnterVoidHeaven('colonnade');
+      });
+
+      dialog.querySelector('#btn-admin-void-escape')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onStartVoidEscapeWorld !== 'function') return;
+        dialog.close();
+        currentGameDebug.onStartVoidEscapeWorld();
+      });
+
+      dialog.querySelector('#btn-admin-void-jump-yantra')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onJumpToActiveYantra !== 'function') return;
+        dialog.close();
+        currentGameDebug.onJumpToActiveYantra();
+      });
+
+      dialog.querySelector('#btn-admin-void-victory')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onSimulateStage3Victory !== 'function') return;
+        dialog.close();
+        currentGameDebug.onSimulateStage3Victory();
       });
 
       const readBudgetEl = dialog.querySelector('#limits-read-budget');

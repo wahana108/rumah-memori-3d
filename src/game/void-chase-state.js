@@ -1,0 +1,776 @@
+/**
+ * Mesin State Pelarian Tahap 3 & Sistem 3 Nyawa — Void Hunter (Fase v2.6 — Portabel di `src/game/`).
+ *
+ * Prinsip Desain & Isolasi:
+ * - 0 Read/Write Firestore, 0 perubahan `firestore.rules` & `src/config/rumah-store.js`.
+ * - Disimpan murni di `sessionStorage` agar ringan, instan, & hilang bersih saat tab ditutup
+ *   atau saat pemain Menyerah / Menang / Game Over.
+ * - Saat `active === false`, 0% loop, 0% overlay CSS, dan 0% audio chase dijalankan.
+ *
+ * Keseimbangan Gameplay & Mekanisme 2 Lapisan Waktu:
+ * 1. Fase Intimidasi Pembuka (`VOID_INTRO_DURATION_SEC = 3.5d`):
+ *    Setiap masuk Benteng Void Hunter (awal maupun ulang nyawa), timer & pengejaran ditahan 3.5d
+ *    saat Void Hunter menatap pemain dari balik kabut.
+ * 2. Fase Segel Awal (`VOID_SEAL_DURATION_SEC = 14d`):
+ *    Selama 14 detik pertama setelah pengejaran dimulai, portal jalan keluar masih tersegel —
+ *    klik portal pada jendela ini hanya menggeser lapisan Void atau melempar ke Neraka/Surga.
+ * 3. Lapisan 1 — Pad Sigil Lantai: teleport sudut lain + tambahan waktu singkat (`+6d` Benteng, `+4d` Neraka) + cooldown per pad.
+ * 4. Lapisan 2 — Portal Dimensi (9 di Benteng, 11 di Neraka, 0 petunjuk):
+ *    Setiap geser ruang Void mereset timer dengan batas maksimum menyusut (`40 → 32 → 25 → 19 → 15d`)
+ *    dan menaikkan tipis kecepatan Void Hunter.
+ * 5. Tanpa Pity Boost: mengulang nyawa memakai probabilitas & kerumitan 100% identik.
+ * 6. Dimensi Surga (`heaven`): timer jeda total, 0 Void Hunter, 3 pemandangan putih damai + Pelataran Utama.
+ * 7. Popup Panduan Keluar Pertama (`hasSeenEscapeGuide`): jeda timer otomatis 1× saat pertama keluar ke `escape_world`.
+ */
+
+import {
+  OUTDOOR_LOCATION_CATALOG,
+  getHuntLocationById,
+  getIslandMetaForHunt,
+  pickSafeAnchor,
+} from './anomaly-hunt-state.js';
+
+export const VOID_MAX_LIVES = 3;
+export const VOID_TARGET_YANTRA = 3;
+export const VOID_INTRO_DURATION_SEC = 3.5;
+export const VOID_SEAL_DURATION_SEC = 14;
+export const VOID_SHIFT_TIMER_CAPS = Object.freeze([40, 32, 25, 19, 15]);
+export const VOID_TIMER_ESCAPE_SEC = 95;
+export const VOID_SIGIL_BONUS_FORTRESS_SEC = 6;
+export const VOID_SIGIL_BONUS_HELL_SEC = 4;
+export const VOID_CATCH_DISTANCE_METERS = 1.85;
+export const VOID_SHAKE_DISTANCE_METERS = 6.0;
+
+export const VOID_LAYER_LABELS = Object.freeze([
+  'Aula Obsidian Hijau',
+  'Lorong Bayangan Ungu Pekat',
+  'Ruang Pilar Hampa Abu-Abu',
+]);
+
+export const HEAVEN_VIEW_IDS = Object.freeze(['plaza', 'clouds', 'mirror', 'colonnade']);
+
+const SESSION_STORAGE_KEY = 'rumah_memori_void_chase_v26';
+
+// 9 Portal di Benteng Void Hunter (5 geser ruang Void, 2 Neraka, 1 Surga langka, 1 Keluar Asli)
+const FORTRESS_BASE_ROLES = Object.freeze([
+  'shift',
+  'shift',
+  'shift',
+  'shift',
+  'shift',
+  'hell',
+  'hell',
+  'heaven',
+  'escape',
+]);
+
+// 11 Portal di Dimensi Neraka — jauh lebih kejam & menyesatkan (8 putar balik Neraka, 2 lempar balik Benteng, 1 Keluar Asli)
+const HELL_BASE_ROLES = Object.freeze([
+  'decoy',
+  'decoy',
+  'decoy',
+  'decoy',
+  'decoy',
+  'decoy',
+  'decoy',
+  'decoy',
+  'fortress',
+  'fortress',
+  'escape',
+]);
+
+function shuffleArray(list) {
+  const arr = [...list];
+  for (let i = arr.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+export function getShrinkingTimerCap(shiftCount = 0) {
+  const idx = Math.max(0, Math.min(VOID_SHIFT_TIMER_CAPS.length - 1, Math.floor(Number(shiftCount) || 0)));
+  return VOID_SHIFT_TIMER_CAPS[idx];
+}
+
+function pickRandomYantraTarget(excludeLocationId = '') {
+  const candidates = OUTDOOR_LOCATION_CATALOG.filter(
+    (loc) => loc.locationId !== excludeLocationId
+  );
+  const pool = candidates.length > 0 ? candidates : OUTDOOR_LOCATION_CATALOG;
+  const chosen = pool[Math.floor(Math.random() * pool.length)];
+  const anchor = pickSafeAnchor(chosen.getAnchors(), { random: true });
+  const islandMeta = getIslandMetaForHunt(chosen.islandId);
+
+  return {
+    locationId: chosen.locationId,
+    stage: chosen.stage,
+    islandId: chosen.islandId,
+    islandName: islandMeta.name,
+    islandShortName: islandMeta.shortName,
+    islandEmoji: islandMeta.emoji,
+    name: chosen.name,
+    shortName: chosen.shortName,
+    emoji: chosen.emoji,
+    facilityId: chosen.facilityId || '',
+    spotId: chosen.spotId || '',
+    cosmosId: chosen.cosmosId || '',
+    dimensionId: chosen.dimensionId || '',
+    themeId: chosen.themeId || 'standar',
+    houseModel: chosen.houseModel || '',
+    anchorId: anchor.id,
+    anchorAreaLabel: anchor.areaLabel || 'area terbuka',
+    position: [...anchor.position],
+  };
+}
+
+function createIdleState() {
+  const initialCap = getShrinkingTimerCap(0);
+  return {
+    active: false,
+    phase: 'idle', // 'idle' | 'fortress' | 'hell' | 'heaven' | 'escape_world' | 'victory' | 'gameover'
+    lives: VOID_MAX_LIVES,
+    maxLives: VOID_MAX_LIVES,
+    yantraFound: 0,
+    targetYantra: VOID_TARGET_YANTRA,
+    timerSec: initialCap,
+    maxTimerSec: initialCap,
+    timerPaused: true,
+    introRemainingSec: 0,
+    chaseElapsedSec: 0,
+    voidShiftCount: 0,
+    voidLayerIndex: 0, // 0 = Hijau Obsidian, 1 = Ungu Pekat, 2 = Hampa Abu-Abu
+    heavenView: 'plaza', // 'plaza' | 'clouds' | 'mirror' | 'colonnade'
+    hasSeenEscapeGuide: false,
+    activeYantraTarget: null,
+    lastYantraLocationId: '',
+    fortressPortals: shuffleArray(FORTRESS_BASE_ROLES),
+    hellPortals: shuffleArray(HELL_BASE_ROLES),
+    portalShuffleCount: 0,
+    canClaimSpotlight: false,
+    startedAt: 0,
+    completedAt: 0,
+  };
+}
+
+function readStateFromSession() {
+  try {
+    const raw = window.sessionStorage?.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return createIdleState();
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return createIdleState();
+
+    const validPhases = [
+      'idle',
+      'fortress',
+      'hell',
+      'heaven',
+      'escape_world',
+      'victory',
+      'gameover',
+    ];
+    const phase = validPhases.includes(parsed.phase) ? parsed.phase : 'idle';
+    const active =
+      Boolean(parsed.active) && ['fortress', 'hell', 'heaven', 'escape_world'].includes(phase);
+    const shiftCount = Math.max(0, Math.floor(Number(parsed.voidShiftCount) || 0));
+    const fallbackCap = phase === 'escape_world' ? VOID_TIMER_ESCAPE_SEC : getShrinkingTimerCap(shiftCount);
+
+    return {
+      active,
+      phase: active ? phase : phase === 'victory' ? 'victory' : 'idle',
+      lives: Math.max(0, Math.min(VOID_MAX_LIVES, Number(parsed.lives) ?? VOID_MAX_LIVES)),
+      maxLives: VOID_MAX_LIVES,
+      yantraFound: Math.max(0, Math.min(VOID_TARGET_YANTRA, Number(parsed.yantraFound) || 0)),
+      targetYantra: VOID_TARGET_YANTRA,
+      timerSec: Math.max(0, Number(parsed.timerSec) || fallbackCap),
+      maxTimerSec: Math.max(15, Number(parsed.maxTimerSec) || fallbackCap),
+      timerPaused: phase === 'heaven' ? true : Boolean(parsed.timerPaused),
+      introRemainingSec: Math.max(0, Math.min(VOID_INTRO_DURATION_SEC, Number(parsed.introRemainingSec) || 0)),
+      chaseElapsedSec: Math.max(0, Number(parsed.chaseElapsedSec) || 0),
+      voidShiftCount: shiftCount,
+      voidLayerIndex: ((Number(parsed.voidLayerIndex) || 0) % 3 + 3) % 3,
+      heavenView: HEAVEN_VIEW_IDS.includes(parsed.heavenView) ? parsed.heavenView : 'plaza',
+      hasSeenEscapeGuide: Boolean(parsed.hasSeenEscapeGuide),
+      activeYantraTarget: parsed.activeYantraTarget || null,
+      lastYantraLocationId: String(parsed.lastYantraLocationId || ''),
+      fortressPortals:
+        Array.isArray(parsed.fortressPortals) && parsed.fortressPortals.length === FORTRESS_BASE_ROLES.length
+          ? parsed.fortressPortals
+          : shuffleArray(FORTRESS_BASE_ROLES),
+      hellPortals:
+        Array.isArray(parsed.hellPortals) && parsed.hellPortals.length === HELL_BASE_ROLES.length
+          ? parsed.hellPortals
+          : shuffleArray(HELL_BASE_ROLES),
+      portalShuffleCount: Number(parsed.portalShuffleCount) || 0,
+      canClaimSpotlight: Boolean(parsed.canClaimSpotlight),
+      startedAt: Number(parsed.startedAt) || 0,
+      completedAt: Number(parsed.completedAt) || 0,
+    };
+  } catch {
+    return createIdleState();
+  }
+}
+
+function writeStateToSession(state) {
+  try {
+    if (!state.active && !state.canClaimSpotlight && state.phase === 'idle') {
+      window.sessionStorage?.removeItem(SESSION_STORAGE_KEY);
+      return;
+    }
+    window.sessionStorage?.setItem(SESSION_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Abaikan bila sessionStorage dibatasi
+  }
+}
+
+export function createVoidChaseController({ onChange = () => {} } = {}) {
+  let state = readStateFromSession();
+  let lastSessionSaveSec = -1;
+
+  function persistAndNotify(reason = 'update', { persist = true } = {}) {
+    if (persist) {
+      writeStateToSession(state);
+    }
+    onChange(getSnapshot(), reason);
+  }
+
+  function getSnapshot() {
+    const isArenaPhase =
+      state.phase === 'fortress' || state.phase === 'hell' || state.phase === 'heaven';
+    const isHeaven = state.phase === 'heaven';
+    const isIntroActive = state.active && state.phase === 'fortress' && state.introRemainingSec > 0;
+    const isSealActive =
+      state.active &&
+      (state.phase === 'fortress' || state.phase === 'hell') &&
+      state.chaseElapsedSec < VOID_SEAL_DURATION_SEC;
+    const isEffectivelyPaused = !state.active || state.timerPaused || isHeaven || isIntroActive;
+    const timerRatio =
+      state.maxTimerSec > 0
+        ? Math.max(0, Math.min(1, state.timerSec / state.maxTimerSec))
+        : 1;
+
+    return {
+      active: state.active,
+      phase: state.phase,
+      lives: state.lives,
+      maxLives: state.maxLives,
+      yantraFound: state.yantraFound,
+      targetYantra: state.targetYantra,
+      timerSec: state.timerSec,
+      maxTimerSec: state.maxTimerSec,
+      timerRatio,
+      timerPaused: isEffectivelyPaused,
+      introRemainingSec: state.introRemainingSec,
+      isIntroActive,
+      chaseElapsedSec: state.chaseElapsedSec,
+      sealRemainingSec: Math.max(0, VOID_SEAL_DURATION_SEC - state.chaseElapsedSec),
+      isSealActive,
+      voidShiftCount: state.voidShiftCount,
+      currentTimerCapSec: getShrinkingTimerCap(state.voidShiftCount),
+      voidLayerIndex: state.voidLayerIndex,
+      voidLayerName: VOID_LAYER_LABELS[state.voidLayerIndex] || VOID_LAYER_LABELS[0],
+      heavenView: state.heavenView,
+      hasSeenEscapeGuide: state.hasSeenEscapeGuide,
+      isHeaven,
+      isArenaPhase,
+      isEscapeWorld: state.active && state.phase === 'escape_world',
+      activeYantraTarget: state.activeYantraTarget ? { ...state.activeYantraTarget } : null,
+      fortressPortals: [...state.fortressPortals],
+      hellPortals: [...state.hellPortals],
+      portalShuffleCount: state.portalShuffleCount,
+      canClaimSpotlight: state.canClaimSpotlight,
+    };
+  }
+
+  /**
+   * Memulai atau mereset sesi Tahap 3 di fase pilihan (default: `'fortress'` dengan 3 nyawa penuh,
+   * 3.5d intimidasi pembuka, batas awal 40d, & 0 pergeseran).
+   */
+  function startChase({
+    phase = 'fortress',
+    resetLives = true,
+    resetYantra = true,
+    heavenView = 'plaza',
+    skipIntro = false,
+  } = {}) {
+    const targetPhase = ['fortress', 'hell', 'heaven', 'escape_world'].includes(phase)
+      ? phase
+      : 'fortress';
+    const isEscape = targetPhase === 'escape_world';
+    const nextCap = isEscape ? VOID_TIMER_ESCAPE_SEC : getShrinkingTimerCap(0);
+    const nextTarget =
+      !resetYantra && state.activeYantraTarget
+        ? state.activeYantraTarget
+        : pickRandomYantraTarget(state.lastYantraLocationId);
+    const nextIntro = targetPhase === 'fortress' && !skipIntro ? VOID_INTRO_DURATION_SEC : 0;
+
+    state = {
+      ...state,
+      active: true,
+      phase: targetPhase,
+      lives: resetLives ? VOID_MAX_LIVES : Math.max(1, state.lives || VOID_MAX_LIVES),
+      maxLives: VOID_MAX_LIVES,
+      yantraFound: resetYantra ? 0 : state.yantraFound,
+      targetYantra: VOID_TARGET_YANTRA,
+      timerSec: nextCap,
+      maxTimerSec: nextCap,
+      timerPaused: targetPhase === 'heaven',
+      introRemainingSec: nextIntro,
+      chaseElapsedSec: 0,
+      voidShiftCount: 0,
+      voidLayerIndex: 0,
+      heavenView: HEAVEN_VIEW_IDS.includes(heavenView) ? heavenView : 'plaza',
+      hasSeenEscapeGuide: resetYantra ? false : state.hasSeenEscapeGuide,
+      activeYantraTarget: nextTarget,
+      lastYantraLocationId: nextTarget?.locationId || state.lastYantraLocationId,
+      fortressPortals: shuffleArray(FORTRESS_BASE_ROLES),
+      hellPortals: shuffleArray(HELL_BASE_ROLES),
+      portalShuffleCount: state.portalShuffleCount + 1,
+      canClaimSpotlight: false,
+      startedAt: state.startedAt || Date.now(),
+      completedAt: 0,
+    };
+    lastSessionSaveSec = Math.ceil(state.timerSec);
+    persistAndNotify(`start-${targetPhase}`);
+    return getSnapshot();
+  }
+
+  /**
+   * Berpindah antar 3 arena 3D khusus (`fortress`, `hell`, `heaven`) sambil menjaga nyawa & progres Suaka.
+   */
+  function enterArena(
+    arenaPhase,
+    { resetTimer = false, heavenView = 'plaza', withIntro = false, incrementShift = false } = {}
+  ) {
+    if (!['fortress', 'hell', 'heaven'].includes(arenaPhase)) return getSnapshot();
+
+    if (!state.active) {
+      return startChase({
+        phase: arenaPhase,
+        resetLives: true,
+        resetYantra: true,
+        heavenView,
+        skipIntro: !withIntro && arenaPhase !== 'fortress',
+      });
+    }
+
+    const nextTarget =
+      state.activeYantraTarget || pickRandomYantraTarget(state.lastYantraLocationId);
+    const nextShiftCount = incrementShift ? state.voidShiftCount + 1 : state.voidShiftCount;
+    const capForShift = getShrinkingTimerCap(nextShiftCount);
+
+    let nextTimerSec = state.timerSec;
+    let nextMaxTimerSec = state.maxTimerSec;
+    if (resetTimer || incrementShift || nextTimerSec <= 0) {
+      nextTimerSec = capForShift;
+      nextMaxTimerSec = capForShift;
+    } else if (arenaPhase === 'hell' && state.phase === 'fortress') {
+      // Dilempar dari Benteng ke Neraka: timer menyusut sesuai jumlah pergeseran saat ini
+      nextTimerSec = Math.min(Math.max(state.timerSec, 18), capForShift);
+      nextMaxTimerSec = capForShift;
+    } else if (arenaPhase === 'fortress' && state.phase === 'hell') {
+      nextTimerSec = capForShift;
+      nextMaxTimerSec = capForShift;
+    }
+
+    state = {
+      ...state,
+      active: true,
+      phase: arenaPhase,
+      timerSec: nextTimerSec,
+      maxTimerSec: nextMaxTimerSec,
+      timerPaused: arenaPhase === 'heaven',
+      introRemainingSec: arenaPhase === 'fortress' && withIntro ? VOID_INTRO_DURATION_SEC : 0,
+      voidShiftCount: nextShiftCount,
+      heavenView: arenaPhase === 'heaven' && HEAVEN_VIEW_IDS.includes(heavenView) ? heavenView : state.heavenView,
+      activeYantraTarget: nextTarget,
+      lastYantraLocationId: nextTarget?.locationId || state.lastYantraLocationId,
+      fortressPortals:
+        arenaPhase === 'fortress' ? shuffleArray(FORTRESS_BASE_ROLES) : state.fortressPortals,
+      hellPortals:
+        arenaPhase === 'hell' ? shuffleArray(HELL_BASE_ROLES) : state.hellPortals,
+      portalShuffleCount: state.portalShuffleCount + 1,
+    };
+    lastSessionSaveSec = Math.ceil(state.timerSec);
+    persistAndNotify(`enter-${arenaPhase}`);
+    return getSnapshot();
+  }
+
+  /**
+   * Lapisan 2: Pergeseran Ruang Void (di Benteng maupun putar balik di Neraka):
+   * - Mengacak ulang total seluruh fungsi portal.
+   * - Memutar lapisan visual Void (`0 -> 1 -> 2`) saat di Benteng.
+   * - Mereset timer dengan batas maksimum yang terus menyusut (`40 -> 32 -> 25 -> 19 -> 15d`).
+   */
+  function applyVoidShift(arenaPhase = state.phase) {
+    const nextShiftCount = state.voidShiftCount + 1;
+    const nextCap = getShrinkingTimerCap(nextShiftCount);
+    const nextLayer =
+      arenaPhase === 'fortress'
+        ? (state.voidLayerIndex + 1 + Math.floor(Math.random() * 2)) % 3
+        : state.voidLayerIndex;
+
+    state = {
+      ...state,
+      voidShiftCount: nextShiftCount,
+      voidLayerIndex: nextLayer,
+      timerSec: nextCap,
+      maxTimerSec: nextCap,
+      timerPaused: false,
+      fortressPortals:
+        arenaPhase === 'fortress' ? shuffleArray(FORTRESS_BASE_ROLES) : state.fortressPortals,
+      hellPortals:
+        arenaPhase === 'hell' ? shuffleArray(HELL_BASE_ROLES) : state.hellPortals,
+      portalShuffleCount: state.portalShuffleCount + 1,
+    };
+    lastSessionSaveSec = Math.ceil(state.timerSec);
+    persistAndNotify('void-shift');
+    return getSnapshot();
+  }
+
+  /**
+   * Lapisan 1: Bonus waktu singkat dari Pad Sigil Lantai (`+6d` Benteng, `+4d` Neraka).
+   */
+  function applySigilTimeBonus(arenaPhase = state.phase) {
+    if (!state.active || (arenaPhase !== 'fortress' && arenaPhase !== 'hell')) {
+      return { addedSec: 0, snapshot: getSnapshot() };
+    }
+    const bonus = arenaPhase === 'hell' ? VOID_SIGIL_BONUS_HELL_SEC : VOID_SIGIL_BONUS_FORTRESS_SEC;
+    const hardCeil = Math.max(state.maxTimerSec + bonus, 45);
+    const nextSec = Math.min(hardCeil, state.timerSec + bonus);
+    const addedSec = Math.max(0, Math.round(nextSec - state.timerSec));
+    state = {
+      ...state,
+      timerSec: nextSec,
+      maxTimerSec: Math.max(state.maxTimerSec, nextSec),
+    };
+    lastSessionSaveSec = Math.ceil(state.timerSec);
+    persistAndNotify('sigil-bonus');
+    return { addedSec: bonus, snapshot: getSnapshot() };
+  }
+
+  /**
+   * Memperbarui sub-pemandangan aktif di Dimensi Surga (`plaza | clouds | mirror | colonnade`).
+   */
+  function setHeavenView(viewId = 'plaza') {
+    const clean = HEAVEN_VIEW_IDS.includes(viewId) ? viewId : 'plaza';
+    state = {
+      ...state,
+      heavenView: clean,
+      timerPaused: true,
+    };
+    persistAndNotify('heaven-view');
+    return getSnapshot();
+  }
+
+  /**
+   * Lolos dari Benteng / Neraka / Surga menuju dunia memori normal untuk mencari Suaka Yantra.
+   * Jika ini pertama kalinya keluar dalam sesi (`!hasSeenEscapeGuide`), otomatis jeda timer
+   * untuk menampilkan Popup Panduan Suaka Yantra!
+   */
+  function escapeToNormalWorld({ resetTimer = true, triggerFirstGuide = true } = {}) {
+    const nextTarget =
+      state.activeYantraTarget || pickRandomYantraTarget(state.lastYantraLocationId);
+    const nextTimer = resetTimer
+      ? VOID_TIMER_ESCAPE_SEC
+      : Math.max(30, state.timerSec || VOID_TIMER_ESCAPE_SEC);
+    const shouldShowGuide = Boolean(triggerFirstGuide && !state.hasSeenEscapeGuide);
+
+    state = {
+      ...state,
+      active: true,
+      phase: 'escape_world',
+      lives: Math.max(1, state.lives || VOID_MAX_LIVES),
+      timerSec: nextTimer,
+      maxTimerSec: VOID_TIMER_ESCAPE_SEC,
+      timerPaused: shouldShowGuide,
+      introRemainingSec: 0,
+      activeYantraTarget: nextTarget,
+      lastYantraLocationId: nextTarget?.locationId || state.lastYantraLocationId,
+    };
+    lastSessionSaveSec = Math.ceil(state.timerSec);
+    persistAndNotify('escape-world');
+    return {
+      shouldShowGuide,
+      snapshot: getSnapshot(),
+    };
+  }
+
+  /**
+   * Dipanggil saat pemain menekan "🏃 Mulai Lari!" pada Popup Panduan Keluar Pertama.
+   */
+  function confirmEscapeGuideStart() {
+    state = {
+      ...state,
+      hasSeenEscapeGuide: true,
+      timerPaused: state.phase === 'heaven',
+    };
+    persistAndNotify('escape-guide-confirmed');
+    return getSnapshot();
+  }
+
+  /**
+   * Resolusi peran portal di Benteng (`0..8`) atau Neraka (`0..10`).
+   * Selama Fase Segel Awal (`chaseElapsedSec < 14d`), portal `'escape'` masih tersegel
+   * sehingga otomatis berbelok menjadi geser ruang (`'shift'` di Benteng / `'decoy'` di Neraka)!
+   */
+  function resolvePortalRole(arenaPhase, doorIndex) {
+    const idx = Math.max(0, Number(doorIndex) || 0);
+    const isSealed = state.chaseElapsedSec < VOID_SEAL_DURATION_SEC;
+
+    if (arenaPhase === 'hell') {
+      const raw = state.hellPortals[idx % state.hellPortals.length] || 'decoy';
+      if (raw === 'escape' && isSealed) {
+        return 'decoy';
+      }
+      return raw;
+    }
+
+    const raw = state.fortressPortals[idx % state.fortressPortals.length] || 'shift';
+    if (raw === 'escape' && isSealed) {
+      return 'shift';
+    }
+    return raw;
+  }
+
+  function setTimerPaused(paused) {
+    const next = state.phase === 'heaven' ? true : Boolean(paused);
+    if (next === state.timerPaused) return;
+    state = {
+      ...state,
+      timerPaused: next,
+    };
+    persistAndNotify('pause-change', { persist: false });
+  }
+
+  /**
+   * Menjalankan detak fase intimidasi 3.5 detik & timer mundur Tahap 3.
+   */
+  function tickTimer(deltaSec, { externallyPaused = false } = {}) {
+    if (!state.active) return { expired: false, introJustEnded: false };
+    const dt = Math.max(0, Math.min(0.25, Number(deltaSec) || 0));
+
+    // 1. Fase Intimidasi Pembuka 3.5 detik di Benteng Void Hunter (timer & kejar ditahan)
+    if (state.phase === 'fortress' && state.introRemainingSec > 0) {
+      if (externallyPaused) return { expired: false, introJustEnded: false };
+      const nextIntro = Math.max(0, state.introRemainingSec - dt);
+      const introJustEnded = nextIntro <= 0;
+      state = {
+        ...state,
+        introRemainingSec: nextIntro,
+      };
+      if (introJustEnded) {
+        persistAndNotify('intro-ended');
+      }
+      return { expired: false, introJustEnded, timerSec: state.timerSec };
+    }
+
+    if (externallyPaused || state.timerPaused || state.phase === 'heaven') {
+      return { expired: false, introJustEnded: false };
+    }
+    if (
+      state.phase !== 'fortress' &&
+      state.phase !== 'hell' &&
+      state.phase !== 'escape_world'
+    ) {
+      return { expired: false, introJustEnded: false };
+    }
+
+    const nextChaseElapsed =
+      state.phase === 'fortress' || state.phase === 'hell'
+        ? state.chaseElapsedSec + dt
+        : state.chaseElapsedSec;
+    const nextSec = Math.max(0, state.timerSec - dt);
+
+    state = {
+      ...state,
+      chaseElapsedSec: nextChaseElapsed,
+      timerSec: nextSec,
+    };
+
+    const wholeSec = Math.ceil(nextSec);
+    if (wholeSec !== lastSessionSaveSec) {
+      lastSessionSaveSec = wholeSec;
+      writeStateToSession(state);
+    }
+
+    return {
+      expired: nextSec <= 0,
+      introJustEnded: false,
+      timerSec: nextSec,
+    };
+  }
+
+  /**
+   * Penalti tertangkap Void Hunter (< 1.85m) atau timer habis:
+   * - Kurangi 1 nyawa.
+   * - Sisa > 0: kembali ke Benteng Void Hunter dengan tingkat kesulitan & probabilitas 100% SAMA
+   *   (tanpa pity boost!), 3.5d intimidasi baru, segel awal baru, batas 40d segar, & portal diacak ulang.
+   * - Sisa === 0: GAME OVER.
+   */
+  function registerFailure(reason = 'caught') {
+    if (!state.active) {
+      return { gameOver: false, remainingLives: state.lives, reason };
+    }
+
+    const nextLives = Math.max(0, state.lives - 1);
+
+    if (nextLives > 0) {
+      const initialCap = getShrinkingTimerCap(0);
+      state = {
+        ...state,
+        active: true,
+        phase: 'fortress',
+        lives: nextLives,
+        timerSec: initialCap,
+        maxTimerSec: initialCap,
+        timerPaused: false,
+        introRemainingSec: VOID_INTRO_DURATION_SEC,
+        chaseElapsedSec: 0,
+        voidShiftCount: 0,
+        voidLayerIndex: 0,
+        // Probabilitas 100% sama tanpa pity boost
+        fortressPortals: shuffleArray(FORTRESS_BASE_ROLES),
+        hellPortals: shuffleArray(HELL_BASE_ROLES),
+        portalShuffleCount: state.portalShuffleCount + 1,
+      };
+      lastSessionSaveSec = Math.ceil(state.timerSec);
+      persistAndNotify('life-lost');
+      return {
+        gameOver: false,
+        remainingLives: nextLives,
+        reason,
+        snapshot: getSnapshot(),
+      };
+    }
+
+    state = {
+      ...createIdleState(),
+      active: false,
+      phase: 'gameover',
+      lives: 0,
+      canClaimSpotlight: false,
+    };
+    persistAndNotify('gameover');
+    return {
+      gameOver: true,
+      remainingLives: 0,
+      reason,
+      snapshot: getSnapshot(),
+    };
+  }
+
+  function collectActiveYantra() {
+    if (!state.active || state.phase !== 'escape_world') return null;
+
+    const prevTarget = state.activeYantraTarget;
+    const nextCount = Math.min(VOID_TARGET_YANTRA, state.yantraFound + 1);
+
+    if (nextCount >= VOID_TARGET_YANTRA) {
+      state = {
+        ...state,
+        active: false,
+        phase: 'victory',
+        yantraFound: VOID_TARGET_YANTRA,
+        timerSec: VOID_TIMER_ESCAPE_SEC,
+        maxTimerSec: VOID_TIMER_ESCAPE_SEC,
+        timerPaused: true,
+        canClaimSpotlight: true,
+        completedAt: Date.now(),
+      };
+      persistAndNotify('victory');
+      return {
+        victory: true,
+        yantraFound: VOID_TARGET_YANTRA,
+        collectedLocationName: prevTarget?.shortName || prevTarget?.name || 'Suaka Yantra',
+        nextTarget: null,
+        snapshot: getSnapshot(),
+      };
+    }
+
+    const nextTarget = pickRandomYantraTarget(prevTarget?.locationId || state.lastYantraLocationId);
+    state = {
+      ...state,
+      active: true,
+      phase: 'escape_world',
+      yantraFound: nextCount,
+      timerSec: VOID_TIMER_ESCAPE_SEC,
+      maxTimerSec: VOID_TIMER_ESCAPE_SEC,
+      timerPaused: false,
+      activeYantraTarget: nextTarget,
+      lastYantraLocationId: nextTarget?.locationId || state.lastYantraLocationId,
+    };
+    lastSessionSaveSec = Math.ceil(state.timerSec);
+    persistAndNotify('yantra-collected');
+    return {
+      victory: false,
+      yantraFound: nextCount,
+      collectedLocationName: prevTarget?.shortName || prevTarget?.name || 'Suaka Yantra',
+      nextTarget,
+      snapshot: getSnapshot(),
+    };
+  }
+
+  function resolveYantraSpawnForScene(playerCtx) {
+    if (!state.active || state.phase !== 'escape_world') return null;
+    if (!state.activeYantraTarget || !playerCtx?.locationId) return null;
+    if (playerCtx.locationId !== state.activeYantraTarget.locationId) return null;
+
+    const loc = getHuntLocationById(state.activeYantraTarget.locationId);
+    const anchors = loc ? loc.getAnchors() : playerCtx.anchors || [];
+    const anchor = pickSafeAnchor(anchors, {
+      preferredAnchorId: state.activeYantraTarget.anchorId,
+      random: false,
+    });
+
+    return {
+      target: state.activeYantraTarget,
+      position: anchor.position || state.activeYantraTarget.position,
+      yantraNum: state.yantraFound + 1,
+      label: `🛡️ Suaka Yantra (${state.yantraFound + 1}/${VOID_TARGET_YANTRA}) — Klik untuk Amankan Diri & Reset Waktu!`,
+    };
+  }
+
+  function surrenderAndStop() {
+    state = createIdleState();
+    lastSessionSaveSec = -1;
+    persistAndNotify('surrender');
+    return getSnapshot();
+  }
+
+  function simulateVictoryForAdmin() {
+    state = {
+      ...state,
+      active: false,
+      phase: 'victory',
+      lives: Math.max(1, state.lives || VOID_MAX_LIVES),
+      yantraFound: VOID_TARGET_YANTRA,
+      timerSec: VOID_TIMER_ESCAPE_SEC,
+      maxTimerSec: VOID_TIMER_ESCAPE_SEC,
+      timerPaused: true,
+      canClaimSpotlight: true,
+      completedAt: Date.now(),
+    };
+    persistAndNotify('admin-victory');
+    return getSnapshot();
+  }
+
+  return {
+    getSnapshot,
+    startChase,
+    enterArena,
+    applyVoidShift,
+    applySigilTimeBonus,
+    setHeavenView,
+    escapeToNormalWorld,
+    confirmEscapeGuideStart,
+    resolvePortalRole,
+    setTimerPaused,
+    tickTimer,
+    registerFailure,
+    collectActiveYantra,
+    resolveYantraSpawnForScene,
+    surrenderAndStop,
+    simulateVictoryForAdmin,
+  };
+}
