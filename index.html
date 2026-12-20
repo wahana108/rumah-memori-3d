@@ -2,126 +2,153 @@
 <html lang="id">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
     <title>Rumah Memori 3D — Virtual Sanctuary</title>
   </head>
   <body class="h-dvh w-screen overflow-hidden bg-slate-950 text-slate-100 antialiased">
     <!-- Kanvas Dunia 3D (1 WebGLRenderer bersama untuk Bangunan & Peta Pulau) -->
     <div id="scene-container" class="fixed inset-0 h-full w-full touch-none"></div>
 
-    <!-- HUD Atas Terpadu (1 Baris Flex: Kiri Identitas & Navigasi, Kanan Auth/Akun) -->
+    <!-- Wadah HUD Atas Terpadu Anti-Tabrakan (1 Alur Tumpuk Vertikal Flex, pointer-events: none) -->
     <div
-      id="hud-top-bar"
-      data-hud-panel
-      class="pointer-events-none fixed inset-x-0 top-0 z-10 flex items-start justify-between gap-2 p-2 sm:gap-3 sm:p-4"
+      id="hud-top-stack"
+      class="hud-top-stack pointer-events-none fixed inset-x-0 top-0 z-30 flex flex-col items-stretch gap-1.5"
     >
-      <!-- Kiri Atas: Identitas Rumah / Lokasi Aktif + Navigasi Cepat -->
-      <header class="flex min-w-0 flex-1 flex-col items-start gap-1.5 sm:max-w-xl sm:gap-2">
-        <div class="hud-glass hud-house-badge pointer-events-auto inline-flex max-w-full min-w-0 items-center gap-2 rounded-xl border border-white/15 px-2.5 py-1.5 shadow-md shadow-slate-950/20 sm:gap-2.5 sm:px-3 sm:py-2">
-          <span
-            id="house-emblem"
-            class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-amber-300/35 bg-slate-900/45 text-base leading-none sm:h-8 sm:w-8 sm:text-lg"
-            aria-hidden="true"
-          >
-            🏡
-          </span>
-          <div class="min-w-0 flex-1">
-            <div class="flex min-w-0 items-center gap-1.5">
-              <span id="house-status-dot" class="h-2 w-2 shrink-0 rounded-full bg-emerald-400"></span>
-              <h1 id="house-title" class="truncate text-xs font-bold tracking-tight text-white sm:text-sm">
-                Rumah Demo (Contoh)
-              </h1>
-            </div>
-            <p id="house-subtitle" class="hud-house-subtitle truncate text-[10px] text-slate-200/90 sm:text-[11px]">
-              Mode Baca • Data Demo Lokal
-            </p>
-          </div>
-        </div>
-
-        <!-- Navigasi Pulau Aktif, Peta Nusantara, Jelajah Publik, Perburuan & Kembali -->
-        <div class="hud-top-nav pointer-events-auto flex max-w-full flex-wrap items-center gap-1 sm:gap-1.5">
-          <button
-            id="btn-toggle-island"
-            type="button"
-            aria-pressed="false"
-            title="Beralih antara Peta 3D Pulau Aktif dan Bangunan"
-            class="hud-glass flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-teal-300/40 px-2.5 py-1.5 text-xs font-semibold text-teal-100 shadow-md shadow-slate-950/20 transition hover:border-teal-300/70 hover:bg-slate-900/65 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-teal-400 sm:px-3"
-          >
-            <span id="btn-toggle-island-icon" aria-hidden="true">🏝️</span>
-            <span id="btn-toggle-island-label">Pulau Bali</span>
-          </button>
-
-          <button
-            id="btn-open-nusantara"
-            type="button"
-            title="Buka Peta Besar Kepulauan Indonesia (Peta Nusantara)"
-            class="hud-glass flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-emerald-300/40 px-2.5 py-1.5 text-xs font-semibold text-emerald-100 shadow-md shadow-slate-950/20 transition hover:border-emerald-300/70 hover:bg-slate-900/65 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-emerald-400 sm:px-3"
-          >
-            <span aria-hidden="true">🗺️</span>
-            <span>Peta Nusantara</span>
-          </button>
-
-          <button
-            id="btn-open-jelajah"
-            type="button"
-            title="Jelajahi daftar pulau & rumah publik"
-            class="hud-glass flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-sky-300/40 px-2.5 py-1.5 text-xs font-semibold text-sky-100 shadow-md shadow-slate-950/20 transition hover:border-sky-300/70 hover:bg-slate-900/65 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-sky-400 sm:px-3"
-          >
-            <span aria-hidden="true">🌐</span>
-            <span>Jelajah Publik</span>
-          </button>
-
-          <button
-            id="btn-open-treasure"
-            type="button"
-            title="Buka Jurnal Petunjuk Perburuan 3 Tahap"
-            class="hud-glass flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-amber-300/45 px-2.5 py-1.5 text-xs font-semibold text-amber-100 shadow-md shadow-slate-950/20 transition hover:border-amber-300/80 hover:bg-slate-900/65 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-amber-400 sm:px-3"
-          >
-            <span aria-hidden="true">🧭</span>
-            <span>Perburuan</span>
-            <span
-              id="btn-treasure-badge"
-              class="rounded-full bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-200"
-            >
-              0/3
-            </span>
-          </button>
-
-          <button
-            id="btn-return-theme"
-            type="button"
-            title="Kembali ke rumah sebelumnya atau halaman standar"
-            class="hud-glass hidden min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-amber-300/50 px-2.5 py-1.5 text-xs font-semibold text-amber-100 shadow-md shadow-slate-950/20 transition hover:border-amber-300/80 hover:bg-slate-900/65 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-amber-400 sm:px-3"
-          >
-            <span aria-hidden="true">↩️</span>
-            <span id="btn-return-theme-label">Kembali</span>
-          </button>
-        </div>
-      </header>
-
-      <!-- Kanan Atas: Bar Autentikasi Opsional & Manajemen Rumah -->
+      <!-- 1. Banner Status Tipis Global Circuit Breaker (tampil otomatis saat Mode Hemat Kuota aktif) -->
       <div
-        id="auth-bar-container"
-        class="pointer-events-auto flex max-w-[44vw] shrink-0 justify-end sm:max-w-[48vw] md:max-w-none"
+        id="circuit-breaker-banner"
+        data-hud-panel
+        role="status"
+        aria-live="polite"
+        class="hud-glass pointer-events-none mx-auto hidden max-w-[94vw] items-center gap-2 rounded-full border border-amber-400/55 bg-amber-950/75 px-3 py-1 text-center text-[11px] font-semibold text-amber-100 shadow-md"
+      ></div>
+
+      <!-- 2. HUD Atas Platform Standar (Kiri: Identitas & Navigasi, Kanan: Auth/Akun) -->
+      <div
+        id="hud-top-bar"
+        data-hud-panel
+        class="pointer-events-none flex w-full items-start justify-between gap-2 sm:gap-3"
+      >
+        <!-- Kiri Atas: Identitas Rumah / Lokasi Aktif + Navigasi Cepat -->
+        <header class="flex min-w-0 flex-1 flex-col items-start gap-1.5 sm:max-w-xl sm:gap-2">
+          <div class="hud-glass hud-house-badge pointer-events-auto inline-flex max-w-full min-w-0 items-center gap-2 rounded-xl border border-white/15 px-2.5 py-1.5 shadow-md shadow-slate-950/20 sm:gap-2.5 sm:px-3 sm:py-2">
+            <span
+              id="house-emblem"
+              class="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-amber-300/35 bg-slate-900/45 text-base leading-none sm:h-8 sm:w-8 sm:text-lg"
+              aria-hidden="true"
+            >
+              🏡
+            </span>
+            <div class="min-w-0 flex-1">
+              <div class="flex min-w-0 items-center gap-1.5">
+                <span id="house-status-dot" class="h-2 w-2 shrink-0 rounded-full bg-emerald-400"></span>
+                <h1 id="house-title" class="truncate text-xs font-bold tracking-tight text-white sm:text-sm">
+                  Rumah Demo (Contoh)
+                </h1>
+              </div>
+              <p id="house-subtitle" class="hud-house-subtitle truncate text-[10px] text-slate-200/90 sm:text-[11px]">
+                Mode Baca • Data Demo Lokal
+              </p>
+            </div>
+          </div>
+
+          <!-- Navigasi Pulau Aktif, Peta Nusantara, Jelajah Publik, Perburuan & Kembali -->
+          <div class="hud-top-nav pointer-events-auto flex max-w-full flex-wrap items-center gap-1 sm:gap-1.5">
+            <button
+              id="btn-toggle-island"
+              type="button"
+              aria-pressed="false"
+              title="Beralih antara Peta 3D Pulau Aktif dan Bangunan"
+              class="hud-glass flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-teal-300/40 px-2.5 py-1.5 text-xs font-semibold text-teal-100 shadow-md shadow-slate-950/20 transition hover:border-teal-300/70 hover:bg-slate-900/65 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-teal-400 sm:px-3"
+            >
+              <span id="btn-toggle-island-icon" aria-hidden="true">🏝️</span>
+              <span id="btn-toggle-island-label">Pulau Bali</span>
+            </button>
+
+            <button
+              id="btn-open-nusantara"
+              type="button"
+              title="Buka Peta Besar Kepulauan Indonesia (Peta Nusantara)"
+              class="hud-glass flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-emerald-300/40 px-2.5 py-1.5 text-xs font-semibold text-emerald-100 shadow-md shadow-slate-950/20 transition hover:border-emerald-300/70 hover:bg-slate-900/65 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-emerald-400 sm:px-3"
+            >
+              <span aria-hidden="true">🗺️</span>
+              <span>Peta Nusantara</span>
+            </button>
+
+            <button
+              id="btn-open-jelajah"
+              type="button"
+              title="Jelajahi daftar pulau & rumah publik"
+              class="hud-glass flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-sky-300/40 px-2.5 py-1.5 text-xs font-semibold text-sky-100 shadow-md shadow-slate-950/20 transition hover:border-sky-300/70 hover:bg-slate-900/65 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-sky-400 sm:px-3"
+            >
+              <span aria-hidden="true">🌐</span>
+              <span>Jelajah Publik</span>
+            </button>
+
+            <button
+              id="btn-open-treasure"
+              type="button"
+              title="Buka Jurnal Petunjuk Perburuan 3 Tahap"
+              class="hud-glass flex min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-amber-300/45 px-2.5 py-1.5 text-xs font-semibold text-amber-100 shadow-md shadow-slate-950/20 transition hover:border-amber-300/80 hover:bg-slate-900/65 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-amber-400 sm:px-3"
+            >
+              <span aria-hidden="true">🧭</span>
+              <span>Perburuan</span>
+              <span
+                id="btn-treasure-badge"
+                class="rounded-full bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-200"
+              >
+                0/3
+              </span>
+            </button>
+
+            <button
+              id="btn-return-theme"
+              type="button"
+              title="Kembali ke rumah sebelumnya atau halaman standar"
+              class="hud-glass hidden min-h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-amber-300/50 px-2.5 py-1.5 text-xs font-semibold text-amber-100 shadow-md shadow-slate-950/20 transition hover:border-amber-300/80 hover:bg-slate-900/65 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-amber-400 sm:px-3"
+            >
+              <span aria-hidden="true">↩️</span>
+              <span id="btn-return-theme-label">Kembali</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Kanan Atas: Bar Autentikasi Opsional & Manajemen Rumah -->
+        <div
+          id="auth-bar-container"
+          class="pointer-events-auto flex max-w-[44vw] shrink-0 justify-end sm:max-w-[48vw] md:max-w-none"
+        ></div>
+      </div>
+
+      <!-- 3. Slot HUD Game Esensial Atas (Anomali Tahap 1 / Tahap 2 / Void Hunter Tahap 3 / Intimidasi / Pil Mode Game) -->
+      <div
+        id="hud-top-game-slot"
+        class="hud-top-game-slot pointer-events-none flex w-full flex-col items-center gap-1.5"
+      >
+        <!-- Pil Kecil Kembali ke Mode Game (hanya tampil saat game aktif & user menekan 🏠 Standar) -->
+        <button
+          id="btn-reenter-game-hud"
+          data-hud-panel
+          type="button"
+          title="Kembali ke tampilan Mode Game yang super-lega (tanpa mengganggu progres/timer)"
+          class="hud-glass pointer-events-auto hidden max-w-[94vw] cursor-pointer items-center gap-1.5 rounded-full border border-emerald-300/65 bg-emerald-950/82 px-3 py-1 text-[11px] font-bold text-emerald-100 shadow-md shadow-slate-950/35 transition hover:border-emerald-200 hover:bg-emerald-900/85 active:scale-95 focus:outline-none focus:ring-2 focus:ring-emerald-400 sm:text-xs"
+        >
+          <span aria-hidden="true">🎮</span>
+          <span id="btn-reenter-game-hud-label" class="truncate">Mode Game</span>
+        </button>
+      </div>
+
+      <!-- 4. Notifikasi Toast Ringkas (selalu tepat di bawah HUD atas aktif, 0 tabrakan) -->
+      <div
+        id="toast-banner"
+        role="status"
+        aria-live="polite"
+        class="hud-glass pointer-events-none mx-auto hidden max-w-[92vw] rounded-xl border border-white/20 px-3.5 py-1.5 text-center text-xs font-medium text-slate-100 shadow-lg"
       ></div>
     </div>
-
-    <!-- Banner Status Tipis Global Circuit Breaker (tampil otomatis saat Mode Hemat Kuota aktif) -->
-    <div
-      id="circuit-breaker-banner"
-      data-hud-panel
-      role="status"
-      aria-live="polite"
-      class="hud-glass pointer-events-none fixed top-2 left-1/2 z-20 hidden max-w-[92vw] -translate-x-1/2 items-center gap-2 rounded-full border border-amber-400/55 bg-amber-950/75 px-3.5 py-1 text-[11px] font-semibold text-amber-100 shadow-md"
-    ></div>
-
-    <!-- Notifikasi Toast Ringkas (Atas Tengah) -->
-    <div
-      id="toast-banner"
-      role="status"
-      aria-live="polite"
-      class="hud-glass pointer-events-none fixed top-24 left-1/2 z-30 hidden max-w-[90vw] -translate-x-1/2 rounded-xl border border-white/20 px-4 py-2 text-center text-xs font-medium text-slate-100 shadow-lg sm:top-20"
-    ></div>
 
     <!-- Pill Status Hover Objek Interaktif (PC) -->
     <div
@@ -130,10 +157,11 @@
       class="hud-glass pointer-events-none fixed bottom-16 left-1/2 z-10 hidden -translate-x-1/2 rounded-full border border-emerald-300/45 px-4 py-1.5 text-xs font-medium text-emerald-100 shadow-md"
     ></div>
 
-    <!-- Petunjuk Navigasi Ringkas (Pojok Kiri Bawah, di atas utilitas pada PC) -->
+    <!-- Petunjuk Navigasi Ringkas (Pojok Kiri Bawah, di atas utilitas pada PC — sembunyi di Mode Game) -->
     <aside
       id="controls-hint"
       data-hud-panel
+      data-standard-only
       class="hud-glass pointer-events-none fixed bottom-16 left-3 z-10 hidden max-w-xs rounded-xl border border-white/15 px-3 py-2 text-[11px] leading-snug text-slate-200/95 shadow-md shadow-slate-950/15 sm:bottom-[4.25rem] sm:left-4 sm:block"
     >
       <p><strong class="text-white">PC:</strong> WASD / Panah untuk jalan • Drag untuk menoleh</p>
@@ -143,7 +171,7 @@
     <!-- HUD Bawah Terpadu (1 Kontainer Flex Anti-Tumpang-Tindih di Semua Ukuran HP) -->
     <div
       id="hud-bottom-bar"
-      class="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-end justify-between gap-1.5 px-2 pb-2 sm:gap-3 sm:px-4 sm:pb-4"
+      class="hud-bottom-bar pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-end justify-between gap-1.5 sm:gap-3"
     >
       <!-- Utilitas Kiri Bawah: Tombol Fokus (selalu dapat dijangkau), Fullscreen, Siklus Waktu & Audio -->
       <div
@@ -156,7 +184,7 @@
             type="button"
             aria-pressed="false"
             aria-label="Sembunyikan HUD (Mode Fokus)"
-            title="Mode Fokus — Sembunyikan / tampilkan seluruh panel HUD"
+            title="Mode Fokus — Sembunyikan / tampilkan HUD (saat game aktif, strip esensial tetap tampil)"
             class="hud-glass hud-ctrl-btn flex min-h-10 min-w-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-white/20 px-2.5 py-2 text-xs font-semibold text-slate-100 shadow-md shadow-slate-950/20 transition hover:border-white/40 hover:bg-slate-900/65 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-sky-400 sm:min-h-11 sm:px-3"
           >
             <span id="btn-toggle-hud-icon" class="inline-flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden="true">
@@ -171,6 +199,7 @@
           <button
             id="btn-toggle-fullscreen"
             data-hud-panel
+            data-standard-only
             type="button"
             aria-pressed="false"
             aria-label="Aktifkan Layar Penuh"
@@ -189,10 +218,11 @@
           </button>
         </div>
 
-        <!-- Kontrol Atmosfer Mikro: Siklus Waktu 1-Tap & Toggle Audio Prosedural (ikut sembunyi di Mode Fokus) -->
+        <!-- Kontrol Atmosfer Mikro: Siklus Waktu 1-Tap & Toggle Audio Prosedural (ikut sembunyi di Mode Fokus & Mode Game) -->
         <div
           id="hud-atmosphere-bar"
           data-hud-panel
+          data-standard-only
           class="flex items-center gap-1 sm:gap-1.5"
         >
           <button
@@ -220,8 +250,86 @@
         </div>
       </div>
 
-      <!-- Kanan Bawah: Kontrol Cepat Bangunan/Spot/Interior & Peta Pulau -->
-      <div class="flex min-w-0 flex-1 items-end justify-end">
+      <!-- Bar Navigasi Inti Mode Game (1 baris ramping ramah jempol, tampil HANYA saat body.game-hud-mode aktif) -->
+      <div
+        id="hud-game-bottom-bar"
+        data-hud-panel
+        class="hud-game-bottom-bar pointer-events-auto hidden min-w-0 flex-nowrap items-center justify-end gap-1 sm:gap-1.5"
+      >
+        <button
+          id="btn-game-map"
+          type="button"
+          title="Buka Peta Nusantara"
+          class="hud-glass hud-game-btn inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-xl border border-emerald-300/50 px-2.5 py-1.5 text-xs font-semibold text-emerald-100 shadow-md shadow-slate-950/25 transition hover:border-emerald-200 hover:bg-slate-900/75 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-emerald-400 sm:min-h-10 sm:px-3"
+        >
+          <span aria-hidden="true">🗺️</span>
+          <span>Peta</span>
+        </button>
+
+        <button
+          id="btn-game-return"
+          type="button"
+          title="Kembali / keluar dari ruangan atau lokasi ini"
+          class="hud-glass hud-game-btn hidden min-h-9 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-xl border border-amber-300/55 px-2.5 py-1.5 text-xs font-semibold text-amber-100 shadow-md shadow-slate-950/25 transition hover:border-amber-200 hover:bg-slate-900/75 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-amber-400 sm:min-h-10 sm:px-3"
+        >
+          <span aria-hidden="true">↩️</span>
+          <span id="btn-game-return-label" class="hud-game-return-label">Kembali</span>
+        </button>
+
+        <button
+          id="btn-game-floor-down"
+          type="button"
+          title="Turun kembali ke Lantai 1"
+          class="hud-glass hud-game-btn hidden min-h-9 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-xl border border-amber-300/55 px-2 py-1.5 text-xs font-semibold text-amber-100 shadow-md shadow-slate-950/25 transition hover:border-amber-200 hover:bg-slate-900/75 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-amber-400 sm:min-h-10 sm:px-2.5"
+        >
+          <span aria-hidden="true">⬇️</span>
+          <span>Lt.1</span>
+        </button>
+
+        <button
+          id="btn-game-audio"
+          type="button"
+          aria-pressed="false"
+          aria-label="Aktifkan atau matikan audio game"
+          title="Audio Prosedural: Mati"
+          class="hud-glass hud-game-btn hud-game-icon-btn inline-flex min-h-9 min-w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-white/20 px-2 py-1.5 text-xs font-semibold text-slate-200 shadow-md shadow-slate-950/25 transition hover:border-white/45 hover:bg-slate-900/75 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-sky-400 sm:min-h-10 sm:min-w-10"
+        >
+          <span id="btn-game-audio-icon" aria-hidden="true">🔇</span>
+        </button>
+
+        <button
+          id="btn-game-standard"
+          type="button"
+          title="Kembali ke tampilan HUD Mode Standar (TANPA mereset atau menghentikan progres game)"
+          class="hud-glass hud-game-btn inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-xl border border-sky-300/50 px-2.5 py-1.5 text-xs font-semibold text-sky-100 shadow-md shadow-slate-950/25 transition hover:border-sky-200 hover:bg-slate-900/75 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-sky-400 sm:min-h-10 sm:px-3"
+        >
+          <span aria-hidden="true">🏠</span>
+          <span>Standar</span>
+        </button>
+
+        <button
+          id="btn-game-surrender"
+          type="button"
+          aria-label="Menyerah dan keluar dari pengejaran Tahap 3"
+          title="Menyerah & keluar dari Tahap 3 (dengan konfirmasi)"
+          class="hud-glass hud-game-btn hud-game-icon-btn hidden min-h-9 min-w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-rose-400/60 bg-rose-950/55 px-2 py-1.5 text-xs font-bold text-rose-100 shadow-md shadow-slate-950/25 transition hover:border-rose-300 hover:bg-rose-900/75 active:scale-95 focus:outline-none focus:ring-2 focus:ring-rose-400 sm:min-h-10 sm:min-w-10"
+        >
+          <span aria-hidden="true">🏳️</span>
+        </button>
+
+        <button
+          id="btn-game-admin"
+          type="button"
+          aria-label="Buka Panel Uji Game Admin"
+          title="Panel Uji Game Admin"
+          class="hud-glass hud-game-btn hud-game-icon-btn hidden min-h-9 min-w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-amber-300/65 bg-amber-950/55 px-2 py-1.5 text-xs font-bold text-amber-100 shadow-md shadow-slate-950/25 transition hover:border-amber-200 hover:bg-amber-900/75 active:scale-95 focus:outline-none focus:ring-2 focus:ring-amber-400 sm:min-h-10 sm:min-w-10"
+        >
+          <span aria-hidden="true">🧪</span>
+        </button>
+      </div>
+
+      <!-- Kanan Bawah Mode Standar: Kontrol Cepat Bangunan/Spot/Interior & Peta Pulau -->
+      <div id="hud-standard-right" data-standard-only class="flex min-w-0 flex-1 items-end justify-end">
         <!-- Tombol Kontrol Cepat Bangunan / Spot / Interior -->
         <div
           id="building-controls-bar"

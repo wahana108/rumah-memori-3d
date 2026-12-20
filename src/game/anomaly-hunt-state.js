@@ -1070,6 +1070,43 @@ export function createAnomalyHuntController({ onChange = () => {} } = {}) {
       return getSnapshot();
     }
 
+    if (preset === 'first-stage1') {
+      const freshSpawns = generateSimultaneousSpawns();
+      const firstIdx = Math.max(
+        0,
+        freshSpawns.findIndex((s) => s.kind === 'outdoor')
+      );
+      const nextSpawns = freshSpawns.map((s, idx) => ({
+        ...s,
+        collected: idx === firstIdx,
+      }));
+      const picked = nextSpawns[firstIdx];
+      const loc = picked ? getHuntLocationById(picked.locationId) : null;
+      const isl = picked ? getIslandMetaForHunt(picked.islandId) : getIslandMetaForHunt('bali');
+      const relic = getAnomalyRelicMeta(1);
+      state = {
+        stage: 'anomalies',
+        dismissed: false,
+        foundCount: 1,
+        spawns: nextSpawns,
+        discovered: [
+          {
+            num: 1,
+            relicName: relic.name,
+            colorHex: relic.colorHex,
+            kind: picked?.kind || 'outdoor',
+            locationName: loc?.shortName || 'Lokasi Uji',
+            islandName: isl.shortName,
+            foundAt: now,
+          },
+        ],
+        stage2StartedAt: 0,
+        voidGateUnlockedAt: 0,
+      };
+      persistAndNotify('admin-first-stage1');
+      return getSnapshot();
+    }
+
     if (preset === 'almost-stage1') {
       const freshSpawns = generateSimultaneousSpawns();
       // Tandai 12 spawn sebagai terkumpul sambil memastikan minimal 4 outdoor + 3 interior masih tersisa!

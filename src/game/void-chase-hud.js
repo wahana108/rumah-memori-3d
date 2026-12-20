@@ -1,13 +1,14 @@
 /**
  * HUD Pelarian, Efek Layar Merayap CSS Ringan, & Kartu Kemenangan / Game Over Tahap 3
- * (Fase v2.6 — Portabel di `src/game/`).
+ * (Fase v2.6 + v2.6.1 — Portabel di `src/game/`).
  *
  * Prinsip Desain:
  * - Saat Tahap 3 tidak aktif, overlay CSS & HUD disembunyikan total (`display: none`) → 0% beban!
- * - Lapisan CSS *vignette* merayap (`pointer-events: none`) menyempit halus mengikuti sisa *timer*
- *   + kedekatan jarak Void Hunter, dan LANGSUNG hilang bersih di Dimensi Surga / Menang / Menyerah.
- * - Ramah layar HP *portrait* & *landscape* serta tidak tumpang-tindih dengan HUD atas/bawah.
- * - Tombol **🏳 Menyerah / Keluar** selalu tersedia di HUD chase dengan dialog konfirmasi aman.
+ * - Dipasang ke wadah tumpuk vertikal terpadu `#hud-top-game-slot` (0 `position: fixed`,
+ *   0 koordinat mati → matematis anti-tabrakan dengan HUD atas/toast/banner di HP & PC).
+ * - Strip utama ringkas 1 baris (`❤️❤️❤️ • ⏱ MM:SS • 🛡️ X/3`) + maks. 1 baris tujuan Suaka
+ *   saat `escape_world` / Surga, plus banner intimidasi di bawahnya tanpa tumpang tindih.
+ * - Beratribut `data-game-essential` agar TETAP terlihat saat Smart Focus Mode diaktifkan di Tahap 3.
  * - Kartu Kemenangan (`3/3` Suaka Yantra) membuka hak eksklusif **🌟 Klaim Spotlight 27 Jam Sekarang**.
  */
 
@@ -60,12 +61,13 @@ export function closeModalVoidChase() {
 }
 
 export function createVoidChaseHud({
-  onOpenNusantara = () => {},
-  onRequestSurrender = () => {},
   onClaimSpotlight27h = () => {},
   onReplayOrExplore = () => {},
+  onVictoryModalClosed = () => {},
   onReturnSafeAfterGameOver = () => {},
 } = {}) {
+  const topGameSlot = document.getElementById('hud-top-game-slot') || document.body;
+
   // 1. Overlay CSS Layar Merayap (pointer-events: none, display: none saat nonaktif)
   const vignetteEl = document.createElement('div');
   vignetteEl.id = 'void-chase-vignette';
@@ -80,75 +82,59 @@ export function createVoidChaseHud({
   flashEl.style.display = 'none';
   document.body.appendChild(flashEl);
 
-  // 2b. Banner Atmosfer Fase Intimidasi Pembuka 3.5 detik (non-blocking, pointer-events: none)
+  // 3. HUD Pelarian Ringkas (dalam alur tumpuk vertikal #hud-top-game-slot — 0 tabrakan!)
+  const hudWrap = document.createElement('div');
+  hudWrap.id = 'void-chase-hud';
+  hudWrap.setAttribute('data-hud-panel', '');
+  hudWrap.setAttribute('data-game-essential', '');
+  hudWrap.style.display = 'none';
+  hudWrap.className =
+    'void-chase-hud pointer-events-none flex max-w-[96vw] flex-col items-center gap-1';
+
+  const hudCard = document.createElement('div');
+  hudCard.className =
+    'void-chase-hud-card hud-glass pointer-events-auto inline-flex max-w-full flex-nowrap items-center justify-center gap-1.5 rounded-2xl border border-rose-400/55 bg-slate-950/80 px-2.5 py-1 text-[11px] font-semibold text-slate-100 shadow-xl shadow-slate-950/45 sm:gap-2.5 sm:px-3.5 sm:py-1.5 sm:text-xs';
+
+  hudCard.innerHTML = `
+    <span data-vc-lives class="inline-flex shrink-0 items-center gap-0.5 tracking-tight" title="Sisa Nyawa">❤️❤️❤️</span>
+    <span data-vc-timer class="shrink-0 whitespace-nowrap rounded-lg border border-white/15 bg-slate-900/85 px-2 py-0.5 font-mono text-[11px] font-extrabold text-amber-200 sm:text-xs">⏱ 01:15</span>
+    <span data-vc-yantra class="shrink-0 whitespace-nowrap rounded-lg border border-teal-300/45 bg-teal-950/75 px-2 py-0.5 text-[11px] font-bold text-teal-100 sm:text-xs" title="Progres Suaka Yantra">🛡️ 0/3</span>
+  `;
+
+  const targetLineEl = document.createElement('div');
+  targetLineEl.setAttribute('data-vc-target', '');
+  targetLineEl.className =
+    'hud-glass void-chase-target-line pointer-events-none hidden max-w-[92vw] truncate rounded-full border border-amber-300/55 bg-amber-950/80 px-2.5 py-0.5 text-center text-[10.5px] font-bold text-amber-100 shadow-sm sm:text-[11px]';
+
+  hudWrap.appendChild(hudCard);
+  hudWrap.appendChild(targetLineEl);
+  topGameSlot.appendChild(hudWrap);
+
+  // 4. Banner Atmosfer Fase Intimidasi Pembuka 3.5 detik (dalam alur tumpuk vertikal tepat di bawah HUD chase!)
   const introBannerEl = document.createElement('div');
   introBannerEl.id = 'void-chase-intro-banner';
+  introBannerEl.setAttribute('data-hud-panel', '');
+  introBannerEl.setAttribute('data-game-essential', '');
   introBannerEl.setAttribute('aria-live', 'polite');
   introBannerEl.style.display = 'none';
   introBannerEl.className =
-    'pointer-events-none fixed inset-x-0 top-1/3 z-35 flex justify-center px-4';
+    'void-chase-intro-banner pointer-events-none flex w-full justify-center px-2';
   introBannerEl.innerHTML = `
-    <div class="max-w-md rounded-2xl border border-rose-400/65 bg-slate-950/88 px-5 py-3.5 text-center shadow-2xl shadow-rose-950/70 backdrop-blur-md">
-      <div class="text-[10px] font-extrabold uppercase tracking-[0.22em] text-rose-300">
+    <div class="void-chase-intro-card max-w-md rounded-2xl border border-rose-400/65 bg-slate-950/88 px-3.5 py-2 text-center shadow-2xl shadow-rose-950/70 backdrop-blur-md sm:px-5 sm:py-3">
+      <div class="text-[9.5px] font-extrabold uppercase tracking-[0.2em] text-rose-300 sm:text-[10px]">
         👁️ VOID HUNTER MENATAPMU
       </div>
-      <p class="mt-1 text-xs font-bold leading-relaxed text-slate-100 sm:text-sm">
+      <p class="mt-0.5 text-[11px] font-bold leading-snug text-slate-100 sm:mt-1 sm:text-xs">
         Void Hunter telah menemukanmu… perhatikan sekeliling dan bersiap lari!
       </p>
     </div>
   `;
-  document.body.appendChild(introBannerEl);
-
-  // 3. HUD Pelarian Ringkas (ditaruh di pojok bawah-tengah di atas bar kontrol / atau atas-tengah agar anti tabrak)
-  const hudWrap = document.createElement('div');
-  hudWrap.id = 'void-chase-hud';
-  hudWrap.setAttribute('data-hud-panel', '');
-  hudWrap.style.display = 'none';
-  hudWrap.className =
-    'pointer-events-none fixed inset-x-0 top-[4.15rem] z-30 flex justify-center px-2 sm:top-[4.4rem] sm:px-4';
-
-  const hudCard = document.createElement('div');
-  hudCard.className =
-    'void-chase-hud-card hud-glass pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1.5 rounded-2xl border border-rose-400/55 bg-slate-950/78 px-2.5 py-1.5 text-[11px] font-semibold text-slate-100 shadow-xl shadow-slate-950/50 sm:gap-2.5 sm:px-3.5 sm:py-2 sm:text-xs';
-
-  hudCard.innerHTML = `
-    <span data-vc-lives class="inline-flex items-center gap-0.5 tracking-tight" title="Sisa Nyawa">❤️❤️❤️</span>
-    <span data-vc-timer class="rounded-lg border border-white/15 bg-slate-900/85 px-2 py-0.5 font-mono text-xs font-extrabold text-amber-200">⏱ 01:15</span>
-    <span data-vc-yantra class="rounded-lg border border-teal-300/45 bg-teal-950/75 px-2 py-0.5 font-bold text-teal-100" title="Progres Suaka Yantra">🛡️ 0/3</span>
-    <span data-vc-target class="hidden max-w-[15rem] truncate rounded-lg border border-amber-300/45 bg-amber-950/70 px-2 py-0.5 text-[10.5px] font-bold text-amber-100 sm:max-w-[20rem]"></span>
-    <button
-      type="button"
-      data-vc-open-map
-      class="hidden cursor-pointer items-center gap-1 rounded-lg border border-sky-300/55 bg-sky-500/20 px-2 py-0.5 text-[10.5px] font-bold text-sky-100 transition hover:bg-sky-500/35 active:scale-95"
-      title="Buka Peta Nusantara untuk menuju pulau Suaka Yantra"
-    >
-      🗺 Peta
-    </button>
-    <button
-      type="button"
-      data-vc-surrender
-      class="cursor-pointer rounded-lg border border-rose-400/60 bg-rose-500/20 px-2 py-0.5 text-[10.5px] font-bold text-rose-100 transition hover:bg-rose-500/35 active:scale-95"
-      title="Menyerah & keluar dari Tahap 3 (kembali ke jelajah normal)"
-    >
-      🏳 Menyerah
-    </button>
-  `;
-  hudWrap.appendChild(hudCard);
-  document.body.appendChild(hudWrap);
+  topGameSlot.appendChild(introBannerEl);
 
   const livesEl = hudCard.querySelector('[data-vc-lives]');
   const timerEl = hudCard.querySelector('[data-vc-timer]');
   const yantraEl = hudCard.querySelector('[data-vc-yantra]');
-  const targetEl = hudCard.querySelector('[data-vc-target]');
-  const openMapBtn = hudCard.querySelector('[data-vc-open-map]');
-  const surrenderBtn = hudCard.querySelector('[data-vc-surrender]');
-
-  openMapBtn?.addEventListener('click', () => {
-    onOpenNusantara();
-  });
-  surrenderBtn?.addEventListener('click', () => {
-    onRequestSurrender();
-  });
+  const targetEl = targetLineEl;
 
   let flashTimer = 0;
   let lastHudSig = '';
@@ -226,22 +212,22 @@ export function createVoidChaseHud({
 
     if (timerEl) {
       if (snapshot.phase === 'heaven') {
-        timerEl.textContent = '✨ WAKTU JEDA — DIMENSI SURGA';
+        timerEl.textContent = '✨ WAKTU JEDA — SURGA';
         timerEl.className =
-          'rounded-lg border border-amber-300/80 bg-amber-400/20 px-2.5 py-0.5 text-[10.5px] font-extrabold text-amber-100';
+          'shrink-0 whitespace-nowrap rounded-lg border border-amber-300/80 bg-amber-400/20 px-2 py-0.5 text-[10px] font-extrabold text-amber-100 sm:px-2.5 sm:text-[11px]';
       } else if (snapshot.isIntroActive) {
         timerEl.textContent = `👁 BERSIAP (${formatTimerMMSS(secCeil)})`;
         timerEl.className =
-          'animate-pulse rounded-lg border border-rose-400/75 bg-rose-950/85 px-2.5 py-0.5 font-mono text-[11px] font-extrabold text-rose-200';
+          'animate-pulse shrink-0 whitespace-nowrap rounded-lg border border-rose-400/75 bg-rose-950/85 px-2 py-0.5 font-mono text-[10.5px] font-extrabold text-rose-200 sm:text-[11px]';
       } else {
         const isDanger = secCeil <= 15;
         const isWarn = secCeil <= 30;
         timerEl.textContent = `⏱ ${formatTimerMMSS(secCeil)}`;
         timerEl.className = isDanger
-          ? 'animate-pulse rounded-lg border border-rose-400 bg-rose-950/90 px-2 py-0.5 font-mono text-xs font-extrabold text-rose-200'
+          ? 'animate-pulse shrink-0 whitespace-nowrap rounded-lg border border-rose-400 bg-rose-950/90 px-2 py-0.5 font-mono text-[11px] font-extrabold text-rose-200 sm:text-xs'
           : isWarn
-            ? 'rounded-lg border border-amber-400/75 bg-amber-950/85 px-2 py-0.5 font-mono text-xs font-extrabold text-amber-200'
-            : 'rounded-lg border border-white/15 bg-slate-900/85 px-2 py-0.5 font-mono text-xs font-extrabold text-emerald-200';
+            ? 'shrink-0 whitespace-nowrap rounded-lg border border-amber-400/75 bg-amber-950/85 px-2 py-0.5 font-mono text-[11px] font-extrabold text-amber-200 sm:text-xs'
+            : 'shrink-0 whitespace-nowrap rounded-lg border border-white/15 bg-slate-900/85 px-2 py-0.5 font-mono text-[11px] font-extrabold text-emerald-200 sm:text-xs';
       }
     }
 
@@ -254,17 +240,11 @@ export function createVoidChaseHud({
         targetEl.textContent = `🎯 ${targetLoc.islandEmoji} ${targetLoc.islandShortName} → ${targetLoc.emoji} ${targetLoc.shortName}`;
         targetEl.title = `Suaka Yantra aktif di ${targetLoc.islandName} → ${targetLoc.name} (${targetLoc.anchorAreaLabel})`;
         targetEl.classList.remove('hidden');
-        targetEl.classList.add('inline-block');
+        targetEl.classList.add('block');
       } else {
         targetEl.classList.add('hidden');
-        targetEl.classList.remove('inline-block');
+        targetEl.classList.remove('block');
       }
-    }
-
-    if (openMapBtn) {
-      const showMapBtn = snapshot.phase === 'escape_world';
-      openMapBtn.classList.toggle('hidden', !showMapBtn);
-      openMapBtn.classList.toggle('inline-flex', showMapBtn);
     }
 
     // Gaya tepi kartu HUD sesuai arena
@@ -354,17 +334,33 @@ export function createVoidChaseHud({
       </div>
     `;
 
+    let handledVictoryExit = false;
+    const notifyVictoryClosed = (reason = 'close') => {
+      if (handledVictoryExit) return;
+      handledVictoryExit = true;
+      onVictoryModalClosed(reason);
+    };
+
     dialog.querySelectorAll('[data-vc-close]').forEach((btn) => {
       btn.addEventListener('click', () => dialog.close());
     });
     dialog.querySelector('[data-vc-claim-spotlight]')?.addEventListener('click', () => {
       dialog.close();
+      notifyVictoryClosed('claim');
       onClaimSpotlight27h();
     });
     dialog.querySelector('[data-vc-replay]')?.addEventListener('click', () => {
       dialog.close();
+      notifyVictoryClosed('replay');
       onReplayOrExplore();
     });
+    dialog.addEventListener(
+      'close',
+      () => {
+        notifyVictoryClosed('dismiss');
+      },
+      { once: true }
+    );
 
     if (!dialog.open) dialog.showModal();
   }
@@ -579,7 +575,7 @@ export function createVoidChaseHud({
                     ${escapeHtml(target.islandEmoji)} ${escapeHtml(target.islandName)} → ${escapeHtml(target.emoji)} ${escapeHtml(target.name)}
                   </div>
                   <div class="mt-0.5 text-[11px] text-amber-100/90">
-                    Gunakan tombol <strong>🗺 Peta</strong> di HUD atas untuk cepat menuju pulau tujuan, lalu cari pilar cahaya emas-toska!
+                    Gunakan tombol <strong>🗺 Peta</strong> di bar bawah untuk cepat menuju pulau tujuan, lalu cari pilar cahaya emas-toska!
                   </div>
                 </div>`
               : ''
@@ -617,6 +613,7 @@ export function createVoidChaseHud({
 
   return {
     hudElement: hudWrap,
+    introElement: introBannerEl,
     updateHud,
     triggerFlash,
     clearAllVisuals,

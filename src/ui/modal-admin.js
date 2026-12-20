@@ -728,6 +728,13 @@ export function openModalAdmin({
                   </button>
                   <button
                     type="button"
+                    data-admin-game-preset="first-stage1"
+                    class="cursor-pointer rounded-lg border border-teal-400/50 bg-teal-500/15 px-2.5 py-1.5 text-[11px] font-bold text-teal-100 transition hover:bg-teal-500/25 active:scale-95"
+                  >
+                    🔮 Tahap 1 (1/13)
+                  </button>
+                  <button
+                    type="button"
                     data-admin-game-preset="almost-stage1"
                     class="cursor-pointer rounded-lg border border-orange-400/50 bg-orange-500/15 px-2.5 py-1.5 text-[11px] font-bold text-orange-100 transition hover:bg-orange-500/25 active:scale-95"
                   >
@@ -2174,6 +2181,7 @@ export function openModalAdmin({
           currentGameDebug.onApplyPreset(preset);
           const labels = {
             reset: '↺ Siklus 3 Tahap direset ke 0/13 (25 titik baru diacak).',
+            'first-stage1': '🔮 Tahap 1 diatur ke 1/13 — Mode Game Otomatis langsung aktif!',
             'almost-stage1': '🔥 Tahap 1 diatur ke 12/13 — ambil 1 anomali lagi untuk menguji pemicu Tahap 2!',
             treasure_hunt: '🗺️ Langsung masuk Tahap 2: Perburuan Peti Harta Karun aktif tanpa cooldown!',
             void_gate_unlocked: '🎭 Langsung Siap Tahap 3: Gerbang Benteng Void Hunter di Papua kini TERBUKA!',

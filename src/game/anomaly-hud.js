@@ -1,14 +1,11 @@
 /**
- * HUD Mikro Detektor Sinyal Eksplorasi Lokal & Modal Alur 3 Tahap (Fase v2.5 — `src/game/`).
+ * HUD Mikro Detektor Sinyal Eksplorasi Lokal & Modal Alur 3 Tahap (Fase v2.5 + v2.6.1 — `src/game/`).
  *
  * - Terisolasi penuh di `src/game/` (0 biaya DB, 0 aset eksternal).
- * - Lencana HUD mikro diletakkan di `<header>` HUD atas sehingga otomatis ikut sembunyi di
- *   Mode Fokus (`body.hud-hidden`) & anti tumpang-tindih di HP portrait/landscape.
- * - Mendukung 3 Tahap Eksplorasi Terpadu:
- *   1. Tahap 1 (`anomalies`): `🔮 X/13` + Detektor Sinyal Lokal 5 Tingkat (`⚡`, `🔥`, `🚪`, `🌊`, `❄️`)
- *      + petunjuk lokasi/ruangan singkat untuk 3 penemuan awal (`0/13`–`2/13`).
- *   2. Tahap 2 (`treasure_hunt`): `🗺️ Tahap 2: Memburu Harta Karun` beserta petunjuk peti harta.
- *   3. Siap Tahap 3 (`void_gate_unlocked`): `🎭 Gerbang Void Hunter Terbuka • Ke Papua`.
+ * - Dipasang langsung ke wadah vertikal terpadu `#hud-top-game-slot` (anti-tabrakan 100% di HP & PC).
+ * - Memiliki atribut `data-game-essential` agar TETAP tampil di Mode Game (`body.game-hud-mode`)
+ *   maupun Smart Focus Mode saat permainan sedang aktif (`body.hud-hidden.game-active`).
+ * - Ringkas: 1 strip utama + maksimal 1 baris arahan singkat bila relevan.
  * - Patuh penuh Smart Eco Mode (`setEcoPaused(true)` menjeda animasi denyut CSS).
  */
 
@@ -66,24 +63,57 @@ export function createAnomalyHud({
   onEnterVoidFortress = () => {},
   onOpenTreasureJournal = () => {},
 } = {}) {
-  const headerContainer = document.querySelector('#hud-top-bar > header');
+  const slotContainer =
+    document.getElementById('hud-top-game-slot') ||
+    document.querySelector('#hud-top-bar > header') ||
+    document.body;
+
+  const wrapEl = document.createElement('div');
+  wrapEl.id = 'anomaly-hud-wrap';
+  wrapEl.setAttribute('data-hud-panel', '');
+  wrapEl.setAttribute('data-game-essential', '');
+  wrapEl.className =
+    'anomaly-hud-wrap pointer-events-none hidden max-w-[96vw] flex-col items-center gap-1';
+
+  const rowEl = document.createElement('div');
+  rowEl.className = 'flex max-w-full items-center justify-center gap-1.5';
+
   const badgeBtn = document.createElement('button');
   badgeBtn.id = 'btn-anomaly-radar-hud';
   badgeBtn.type = 'button';
-  badgeBtn.setAttribute('data-hud-panel', '');
-  badgeBtn.title = 'Status Eksplorasi 3 Tahap & Detektor Sinyal — Klik untuk rincian';
+  badgeBtn.title = 'Status Eksplorasi 3 Tahap & Detektor Sinyal — Klik untuk rincian / Reset';
   badgeBtn.className =
-    'hud-glass pointer-events-auto hidden max-w-full cursor-pointer items-center gap-1.5 rounded-xl border border-teal-300/50 px-2.5 py-1 text-left text-[11px] font-semibold text-teal-100 shadow-md shadow-slate-950/25 transition hover:border-teal-200 hover:bg-slate-900/75 active:scale-95 focus:outline-none focus:ring-2 focus:ring-teal-400 sm:gap-2 sm:px-3 sm:py-1.5 sm:text-xs';
+    'hud-glass pointer-events-auto inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-xl border border-teal-300/50 px-2.5 py-1 text-left text-[11px] font-semibold text-teal-100 shadow-md shadow-slate-950/25 transition hover:border-teal-200 hover:bg-slate-900/75 active:scale-95 focus:outline-none focus:ring-2 focus:ring-teal-400 sm:gap-2 sm:px-3 sm:py-1.5 sm:text-xs';
 
   badgeBtn.addEventListener('click', () => {
     onOpenStatus();
   });
 
-  if (headerContainer) {
-    headerContainer.appendChild(badgeBtn);
-  } else {
-    document.body.appendChild(badgeBtn);
-  }
+  const quickActionBtn = document.createElement('button');
+  quickActionBtn.id = 'btn-anomaly-quick-action';
+  quickActionBtn.type = 'button';
+  quickActionBtn.className =
+    'hud-glass pointer-events-auto hidden shrink-0 cursor-pointer items-center gap-1 rounded-xl border border-amber-300/65 bg-amber-500/20 px-2.5 py-1 text-[11px] font-bold text-amber-100 shadow-md shadow-slate-950/25 transition hover:bg-amber-500/35 active:scale-95 focus:outline-none focus:ring-2 focus:ring-amber-400 sm:px-3 sm:py-1.5 sm:text-xs';
+
+  let currentQuickActionMode = '';
+  quickActionBtn.addEventListener('click', () => {
+    if (currentQuickActionMode === 'treasure') {
+      onOpenTreasureJournal();
+    } else if (currentQuickActionMode === 'papua') {
+      onGoPapuaIsland();
+    }
+  });
+
+  const hintLineEl = document.createElement('div');
+  hintLineEl.id = 'anomaly-hud-hint-line';
+  hintLineEl.className =
+    'hud-glass pointer-events-none hidden max-w-[92vw] truncate rounded-full border border-white/15 bg-slate-950/75 px-2.5 py-0.5 text-center text-[10px] font-semibold text-slate-100 shadow-sm sm:text-[11px]';
+
+  rowEl.appendChild(badgeBtn);
+  rowEl.appendChild(quickActionBtn);
+  wrapEl.appendChild(rowEl);
+  wrapEl.appendChild(hintLineEl);
+  slotContainer.appendChild(wrapEl);
 
   let lastSignature = '';
   let isEcoPaused = false;
@@ -92,19 +122,23 @@ export function createAnomalyHud({
     const next = Boolean(paused);
     if (next === isEcoPaused) return;
     isEcoPaused = next;
-    badgeBtn.classList.toggle('anomaly-eco-paused', isEcoPaused);
+    wrapEl.classList.toggle('anomaly-eco-paused', isEcoPaused);
   }
 
   /**
-   * Memperbarui lencana HUD mikro tunggal (bersih, tidak duplikat dengan tombol harta karun lama).
+   * Memperbarui strip HUD mikro tunggal (1 strip utama + maksimal 1 baris arahan bila relevan).
    */
-  function updateHud(snapshot, localSignal = null, { treasureClueTitle = '' } = {}) {
+  function updateHud(
+    snapshot,
+    localSignal = null,
+    { treasureClueTitle = '', hiddenByStage3 = false } = {}
+  ) {
     if (!snapshot) return;
 
-    if (snapshot.dismissed) {
+    if (snapshot.dismissed || hiddenByStage3) {
       if (lastSignature !== 'hidden') {
-        badgeBtn.classList.add('hidden');
-        badgeBtn.classList.remove('inline-flex');
+        wrapEl.classList.add('hidden');
+        wrapEl.classList.remove('flex');
         lastSignature = 'hidden';
       }
       return;
@@ -112,47 +146,86 @@ export function createAnomalyHud({
 
     let badgeToneClass = 'border-teal-300/55 bg-slate-950/65 text-teal-100';
     let detailHtml = '';
+    let quickMode = '';
+    let quickLabel = '';
+    let quickTitle = '';
+    let hintText = '';
+    let hintToneClass = 'border-white/15 bg-slate-950/75 text-slate-100';
     let sig = '';
 
     if (snapshot.stage === 'void_gate_unlocked') {
-      badgeToneClass = 'border-rose-400/80 bg-gradient-to-r from-rose-950/85 to-emerald-950/85 text-amber-100';
+      badgeToneClass =
+        'border-rose-400/80 bg-gradient-to-r from-rose-950/88 to-emerald-950/88 text-amber-100';
       detailHtml = `
-        <span class="shrink-0 font-bold text-rose-200">🎭 Benteng Void Hunter Terbuka</span>
-        <span class="hidden truncate text-[10px] text-emerald-200 sm:inline sm:text-[11px]">Masuk Papua • Lolos 3 Suaka → Klaim 27 Jam</span>
+        <span class="truncate font-bold text-rose-200">🎭 Gerbang Void Hunter Terbuka</span>
       `;
+      quickMode = 'papua';
+      quickLabel = '🗻 Ke Papua';
+      quickTitle = 'Buka Pulau Papua untuk memasuki Benteng Void Hunter (Tahap 3)';
+      hintText = '🎯 Masuk Benteng di Pulau Papua → Lolos 3 Suaka Yantra → Klaim 27 Jam';
+      hintToneClass = 'border-rose-400/45 bg-rose-950/78 text-amber-100';
       sig = 'void_gate_unlocked';
     } else if (snapshot.stage === 'treasure_hunt') {
-      const clueShort = treasureClueTitle ? ` • ${treasureClueTitle}` : '';
-      badgeToneClass = 'border-amber-300/80 bg-amber-950/80 text-amber-100';
+      badgeToneClass = 'border-amber-300/80 bg-amber-950/82 text-amber-100';
       detailHtml = `
-        <span class="shrink-0 rounded-full bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">🗺️ Tahap 2</span>
-        <span class="truncate text-[10px] font-bold text-white sm:text-[11px]">Memburu Harta Karun${escapeHtml(clueShort)}</span>
+        <span class="truncate font-bold text-amber-100">🗺️ Tahap 2: Harta Karun</span>
       `;
+      quickMode = 'treasure';
+      quickLabel = '📜 Petunjuk';
+      quickTitle = 'Buka Jurnal Petunjuk Harta Karun';
+      hintText = treasureClueTitle ? `💎 Target Peti: ${treasureClueTitle}` : '';
+      hintToneClass = 'border-amber-300/50 bg-amber-950/78 text-amber-100';
       sig = `treasure_hunt:${treasureClueTitle}`;
     } else {
       // Tahap 1: Sebaran Serentak 25 Benda -> Kumpulkan 13 + Detektor Sinyal Lokal 5 Tingkat
       const r = localSignal || LOCAL_SIGNAL_META.cold;
       badgeToneClass = r.badgeClass;
       const hint = snapshot.starterHint;
-      const hintTag = hint
-        ? `<span class="hidden truncate border-l border-white/20 pl-1.5 text-[10px] text-slate-200/95 md:inline">${hint.kind === 'interior' ? '🚪' : '📍'} ${escapeHtml(hint.location.shortName)}</span>`
-        : '';
       detailHtml = `
         <span class="shrink-0 rounded-full bg-white/10 px-1.5 py-0.5 text-[10px] font-bold">🔮 ${snapshot.foundCount}/${TOTAL_ANOMALIES}</span>
-        <span class="inline-flex min-w-0 items-center gap-1 text-[10px] font-bold sm:text-[11px]">
+        <span class="inline-flex min-w-0 items-center gap-1 text-[10.5px] font-bold sm:text-[11px]">
           <span class="h-2 w-2 shrink-0 rounded-full ${r.dotClass} ${r.pulseClass}"></span>
           <span class="truncate">${r.emoji} ${escapeHtml(r.label)}</span>
         </span>
-        ${hintTag}
       `;
+
+      if (r.id === 'indoor-signal') {
+        hintText = '🚪 Sinyal dari dalam ruangan — masuk lewat pintu kamar/interior!';
+        hintToneClass = 'border-fuchsia-300/60 bg-purple-950/82 text-fuchsia-100';
+      } else if (hint) {
+        hintText = `💡 Petunjuk (${snapshot.foundCount + 1}/3): ${hint.kind === 'interior' ? '🚪' : '📍'} ${hint.islandMeta.shortName} → ${hint.location.shortName}`;
+        hintToneClass = 'border-teal-300/45 bg-slate-950/78 text-teal-100';
+      }
       sig = `anomalies:${snapshot.foundCount}:${r.id}:${hint?.locationId || ''}`;
     }
 
     if (sig === lastSignature) return;
     lastSignature = sig;
 
-    badgeBtn.className = `hud-glass pointer-events-auto inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 py-1 text-left text-[11px] font-semibold shadow-md shadow-slate-950/25 transition hover:brightness-110 active:scale-95 focus:outline-none focus:ring-2 focus:ring-teal-400 sm:gap-2 sm:px-3 sm:py-1.5 sm:text-xs ${badgeToneClass}${isEcoPaused ? ' anomaly-eco-paused' : ''}`;
+    wrapEl.classList.remove('hidden');
+    wrapEl.classList.add('flex');
+
+    badgeBtn.className = `hud-glass pointer-events-auto inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 py-1 text-left text-[11px] font-semibold shadow-md shadow-slate-950/25 transition hover:brightness-110 active:scale-95 focus:outline-none focus:ring-2 focus:ring-teal-400 sm:gap-2 sm:px-3 sm:py-1.5 sm:text-xs ${badgeToneClass}`;
     badgeBtn.innerHTML = detailHtml;
+
+    currentQuickActionMode = quickMode;
+    if (quickMode) {
+      quickActionBtn.textContent = quickLabel;
+      quickActionBtn.title = quickTitle;
+      quickActionBtn.classList.remove('hidden');
+      quickActionBtn.classList.add('inline-flex');
+    } else {
+      quickActionBtn.classList.add('hidden');
+      quickActionBtn.classList.remove('inline-flex');
+    }
+
+    if (hintText) {
+      hintLineEl.textContent = hintText;
+      hintLineEl.className = `hud-glass anomaly-hud-hint-line pointer-events-none max-w-[92vw] truncate rounded-full border px-2.5 py-0.5 text-center text-[10px] font-semibold shadow-sm sm:text-[11px] ${hintToneClass}`;
+    } else {
+      hintLineEl.className = 'hidden';
+      hintLineEl.textContent = '';
+    }
   }
 
   /**
@@ -638,7 +711,7 @@ export function createAnomalyHud({
   }
 
   return {
-    badgeElement: badgeBtn,
+    badgeElement: wrapEl,
     updateHud,
     setEcoPaused,
     openStatusModal,
