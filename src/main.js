@@ -157,6 +157,12 @@ import {
   resolveCycleHuntPlan,
   saveTreasureProgress,
 } from './config/treasure-engine.js';
+import { createPapuaMonumentScene } from './game/papua-monument-scene.js';
+import {
+  createAnomalyHuntController,
+  resolvePlayerLocationContext,
+} from './game/anomaly-hunt-state.js';
+import { createAnomalyHud, isModalAnomalyOpen } from './game/anomaly-hud.js';
 
 const container = document.getElementById('scene-container');
 const authBarContainer = document.getElementById('auth-bar-container');
@@ -227,12 +233,13 @@ let featuredConfig = getCachedFeaturedConfig();
 let treasureProgress = loadTreasureProgress();
 let currentHuntPlan = resolveCycleHuntPlan({ publicHouses: [], featuredConfig });
 let hasPreloadedPublicCache = false;
-let activeStage = 'building'; // 'building' | 'island' | 'spot' | 'interior' | 'facility' | 'cosmos' | 'dimension'
-let activeIslandId = DEFAULT_ISLAND_ID; // 'bali' | 'jawa' | 'kalimantan' | 'sulawesi' | 'nusa-tenggara' | 'maluku'
+let activeStage = 'building'; // 'building' | 'island' | 'spot' | 'interior' | 'facility' | 'cosmos' | 'dimension' | 'papua-monument'
+let activeIslandId = DEFAULT_ISLAND_ID; // 'bali' | 'jawa' | 'kalimantan' | 'sulawesi' | 'nusa-tenggara' | 'maluku' | 'sumatra' | 'papua'
 let activeSpotId = ''; // '' | 'spot-dermaga' | 'spot-kapal-selam' | 'spot-airship'
 let activeFacilityId = ''; // '' | 'bali-sekolah' | 'bali-pasar' | 'bali-balai-latihan' | 'sulawesi-bengkel'
 let activeCosmosId = ''; // '' | 'ntt-roket' | 'ntt-planet-alien' | 'ntt-dataran-terbang' | 'ntt-pangkalan-orbit'
 let activeDimensionId = ''; // '' | 'maluku-tanah' | 'maluku-air' | 'maluku-api' | 'maluku-angin' | 'maluku-eter'
+let activeGameId = ''; // '' | 'papua-monumen'
 let activeInteriorContext = null; // Konteks aktif saat berada di stage 'interior'
 let activeTerritoryId = 'rumah'; // 'rumah' | 'sekolah' | 'taman' | 'bengkel'
 let currentFloorLevel = 1; // 1 | 2
@@ -335,6 +342,7 @@ function getActiveStageViewMode() {
   if (activeStage === 'facility') return facilityControls?.getViewMode?.() || 'walk';
   if (activeStage === 'cosmos') return cosmosControls?.getViewMode?.() || 'walk';
   if (activeStage === 'dimension') return dimensionControls?.getViewMode?.() || 'walk';
+  if (activeStage === 'papua-monument') return papuaMonumentControls?.getViewMode?.() || 'walk';
   if (activeStage === 'spot') return spotControls?.getViewMode?.() || 'walk';
   if (activeStage === 'building') return controls?.getViewMode?.() || 'walk';
   return 'walk';
@@ -368,6 +376,7 @@ const isModalOpen = () =>
   isModalYoutubeOpen() ||
   isModalCclEmbedOpen() ||
   isModalTreasureOpen() ||
+  isModalAnomalyOpen() ||
   isModalConfirmOpen() ||
   isCreateHouseDialogOpen();
 
@@ -392,6 +401,7 @@ const isInteriorInputBlocked = () => isModalOpen() || activeStage !== 'interior'
 const isFacilityInputBlocked = () => isModalOpen() || activeStage !== 'facility';
 const isCosmosInputBlocked = () => isModalOpen() || activeStage !== 'cosmos';
 const isDimensionInputBlocked = () => isModalOpen() || activeStage !== 'dimension';
+const isPapuaMonumentInputBlocked = () => isModalOpen() || activeStage !== 'papua-monument';
 
 const isCurrentUserOwner = () =>
   Boolean(
@@ -490,6 +500,8 @@ const {
   getMuralStatus,
   getFenceImageStatus,
   setTreasureDisplay: setBuildingTreasureDisplay,
+  setAnomalyDisplay: setBuildingAnomalyDisplay,
+  getAnomalyWorldPosition: getBuildingAnomalyWorldPosition,
   updateVisuals: updateBuildingVisuals,
 } = createHouseScene(container);
 
@@ -954,6 +966,50 @@ function handleSelectIslandLandmark(landmark, islandCfg, { fromModal = false } =
   const resolvedIsland = islandCfg || getActiveIslandConfig(activeIslandId);
   const { action } = landmark;
 
+  if (action.type === 'papua-monument') {
+    navigateToPapuaMonument({ pushReturnHistory: true });
+    return;
+  }
+
+  if (action.type === 'papua-locked') {
+    const snap = anomalyHunt.getSnapshot();
+    if (action.lockKind === 'void-hunter') {
+      if (snap.isVoidGateUnlocked) {
+        showToast(
+          '🎭 Gerbang Benteng Void Hunter telah TERBUKA (Tahap 1 & 2 selesai)! Arena Pengejaran Bos hadir di Fase v2.6 — masuk Monumen Papua untuk melihat gerbangnya.',
+          'success'
+        );
+      } else if (snap.isStage2Treasure) {
+        showToast(
+          '🗺️ 13/13 Benda Anomali terkumpul! Selesaikan Tahap 2 (klaim Peti Harta Karun) untuk membangunkan Void Hunter & membuka Gerbang Benteng.',
+          'info'
+        );
+      } else {
+        showToast(
+          `🔒 Gerbang Benteng Void Hunter terkunci — kumpulkan 13 Benda Anomali (${snap.foundCount}/13) lalu klaim Peti Harta Karun di Tahap 2 untuk membukanya.`,
+          'info'
+        );
+      }
+      return;
+    }
+    if (action.lockKind === 'neraka') {
+      showToast(
+        '🔥 Dimensi Neraka — Labirin Bara terkunci & tidak dapat dikunjungi langsung; dimensi ini hanya terbuka secara tak terduga di dalam pelarian Void Hunter.',
+        'info'
+      );
+      return;
+    }
+    if (action.lockKind === 'surga') {
+      showToast(
+        '✨ Dimensi Surga — Suaka Cahaya terkunci & tidak dapat dikunjungi langsung; dimensi ini hanya terbuka secara kebetulan sebagai jalan terang di dalam permainan Void Hunter.',
+        'info'
+      );
+      return;
+    }
+    showToast('🔒 Wilayah game ini masih bersegel.', 'info');
+    return;
+  }
+
   if (action.type === 'house-showcase') {
     const targetTheme = normalizeThemeId(action.themeId || DEFAULT_THEME_ID);
     const targetModel = resolveHouseModel(targetTheme, action.houseModel || '');
@@ -1058,6 +1114,7 @@ function handleSelectIslandLandmark(landmark, islandCfg, { fromModal = false } =
 }
 
 function openNusantaraModal() {
+  const gameSnap = anomalyHunt.getSnapshot();
   openModalNusantara({
     isOnIslandStage: activeStage === 'island',
     activeIslandId,
@@ -1067,6 +1124,9 @@ function openNusantaraModal() {
     activeFacilityId: activeStage === 'facility' ? activeFacilityId : '',
     activeCosmosId: activeStage === 'cosmos' ? activeCosmosId : '',
     activeDimensionId: activeStage === 'dimension' ? activeDimensionId : '',
+    activeGameId: activeStage === 'papua-monument' ? activeGameId : '',
+    anomalyFoundCount: gameSnap.foundCount,
+    gameStage: gameSnap.stage,
     onEnterIsland(islandId) {
       navigateToIsland(islandId, { pushReturnHistory: activeStage !== 'island' });
     },
@@ -1107,6 +1167,303 @@ const cosmos = createCosmosScene();
 // 2f. Inisialisasi Scene Terisolasi untuk 5 Dimensi Elemen Pulau Maluku (0 Biaya DB, berbagi renderer)
 const dimensions = createDimensionScene();
 
+// 2g. Inisialisasi Scene Terisolasi untuk Plaza Monumen Papua & Mesin Portabel Game 3 Tahap (`src/game/`, 0 DB)
+const papuaMonument = createPapuaMonumentScene();
+const anomalyHunt = createAnomalyHuntController({
+  onChange() {
+    syncAnomalyHuntVisuals();
+  },
+});
+const anomalyHud = createAnomalyHud({
+  onOpenStatus() {
+    const snap = anomalyHunt.getSnapshot();
+    const signal = computeCurrentLocalSignal();
+    anomalyHud.openStatusModal(snap, signal, {
+      fromMonument: activeStage === 'papua-monument',
+      treasureHint: currentHuntPlan?.stage3 || null,
+    });
+  },
+  onStartHunt() {
+    anomalyHunt.startHunt();
+    syncTreasureState();
+    showToast(
+      '🔮 Permainan 3 Tahap aktif! 25 Benda Anomali tersebar di luar & dalam ruangan — kumpulkan 13 buah.',
+      'success'
+    );
+  },
+  onResetHunt() {
+    anomalyHunt.resetHunt();
+    treasureProgress = resetTreasureProgress();
+    syncTreasureState();
+    showToast(
+      '↺ Siklus 3 Tahap direset bersih ke 0/13 — 25 titik anomali baru telah diacak!',
+      'info'
+    );
+  },
+  onExitHunt() {
+    anomalyHunt.exitHunt();
+    syncTreasureState();
+    showToast(
+      '✖ Mode Permainan 3 Tahap dinonaktifkan (0 beban animasi). Dapat dimulai ulang lewat Monumen Papua.',
+      'info'
+    );
+  },
+  onGoPapuaMonument() {
+    navigateToPapuaMonument({ pushReturnHistory: true });
+  },
+  onGoPapuaIsland() {
+    navigateToIsland('papua', { pushReturnHistory: activeStage !== 'island' });
+  },
+  onOpenTreasureJournal() {
+    openTreasureJournalModal();
+  },
+});
+if (anomalyHud.badgeElement && !hudPanels.includes(anomalyHud.badgeElement)) {
+  hudPanels.push(anomalyHud.badgeElement);
+}
+const anomalyTempVec = new THREE.Vector3();
+let active27hTreasurePosition = null;
+let lastRadarProximityCheckMs = 0;
+
+function getCurrentPlayerHuntContext() {
+  return resolvePlayerLocationContext({
+    activeStage,
+    activeIslandId,
+    activeSpotId,
+    activeFacilityId,
+    activeCosmosId,
+    activeDimensionId,
+    activeThemeId: getActiveThemeId(),
+    activeHouseModel: currentHouse?.houseModel || '',
+    activeTerritoryId,
+    isDemoHouse: Boolean(currentHouse?.isDemo),
+    activeInteriorContext,
+  });
+}
+
+function getActiveAnomalyWorldPosition() {
+  if (activeStage === 'building') return getBuildingAnomalyWorldPosition(anomalyTempVec);
+  if (activeStage === 'interior') return interiors.getAnomalyWorldPosition(anomalyTempVec);
+  if (activeStage === 'facility') return facilities.getAnomalyWorldPosition(anomalyTempVec);
+  if (activeStage === 'spot') return spots.getAnomalyWorldPosition(anomalyTempVec);
+  if (activeStage === 'cosmos') return cosmos.getAnomalyWorldPosition(anomalyTempVec);
+  if (activeStage === 'dimension') return dimensions.getAnomalyWorldPosition(anomalyTempVec);
+  if (activeStage === 'papua-monument') return papuaMonument.getAnomalyWorldPosition(anomalyTempVec);
+  return null;
+}
+
+function computeCurrentLocalSignal() {
+  const playerCtx = getCurrentPlayerHuntContext();
+  const propPos = getActiveAnomalyWorldPosition();
+  const activeCam = getActiveStageCamera();
+  const camDist =
+    propPos && activeCam ? activeCam.position.distanceTo(propPos) : Infinity;
+  return anomalyHunt.computeLocalSignal(playerCtx, camDist);
+}
+
+function syncAnomalyHuntVisuals() {
+  const snap = anomalyHunt.getSnapshot();
+  papuaMonument.syncProgress(snap.foundCount, snap.stage);
+  island.setPapuaVoidGateStatus({ stage: snap.stage, foundCount: snap.foundCount });
+
+  setBuildingAnomalyDisplay({ visible: false });
+  interiors.setAnomalyDisplay({ visible: false });
+  spots.setAnomalyDisplay({ visible: false });
+  facilities.setAnomalyDisplay({ visible: false });
+  cosmos.setAnomalyDisplay({ visible: false });
+  dimensions.setAnomalyDisplay({ visible: false });
+  papuaMonument.setAnomalyDisplay({ visible: false });
+
+  // HUD bersih 1 jalur permainan: sembunyikan lencana Harta Karun lama selama Tahap 1 & Siap Tahap 3
+  if (openTreasureButton) {
+    const showLegacyTreasureBtn = snap.dismissed || snap.isStage2Treasure;
+    openTreasureButton.classList.toggle('hidden', !showLegacyTreasureBtn);
+    openTreasureButton.classList.toggle('flex', showLegacyTreasureBtn);
+  }
+
+  const playerCtx = getCurrentPlayerHuntContext();
+  const spawn = anomalyHunt.resolveSpawnForScene(playerCtx, {
+    avoidTreasurePosition: active27hTreasurePosition,
+  });
+
+  if (spawn) {
+    const payload = {
+      visible: true,
+      position: spawn.position,
+      anomalyNum: spawn.anomalyNum,
+      colorNum: spawn.relic.colorNum,
+      ringHex: spawn.relic.ringHex,
+      label: spawn.label,
+      scale: spawn.scale || 1.0,
+    };
+    if (activeStage === 'building') setBuildingAnomalyDisplay(payload);
+    else if (activeStage === 'interior') interiors.setAnomalyDisplay(payload);
+    else if (activeStage === 'facility') facilities.setAnomalyDisplay(payload);
+    else if (activeStage === 'spot') spots.setAnomalyDisplay(payload);
+    else if (activeStage === 'cosmos') cosmos.setAnomalyDisplay(payload);
+    else if (activeStage === 'dimension') dimensions.setAnomalyDisplay(payload);
+    else if (activeStage === 'papua-monument') papuaMonument.setAnomalyDisplay(payload);
+  }
+
+  const localSignal = computeCurrentLocalSignal();
+  anomalyHud.updateHud(snap, localSignal, {
+    treasureClueTitle: currentHuntPlan?.stage3?.title || '',
+  });
+
+  if (activeStage === 'papua-monument' && houseSubtitleEl) {
+    houseSubtitleEl.textContent = snap.isVoidGateUnlocked
+      ? 'Pulau Papua • 13/13 Pilar • Gerbang Void Hunter TERBUKA • 0 Biaya DB'
+      : snap.isStage2Treasure
+        ? 'Pulau Papua • 13/13 Pilar • Tahap 2: Buru Harta Karun • 0 Biaya DB'
+        : `Pulau Papua • 13 Pilar Relik (${snap.foundCount}/13) • 0 Biaya DB`;
+  }
+}
+
+function updateAnomalyRadarProximity(nowMs) {
+  if (nowMs - lastRadarProximityCheckMs < 180) return;
+  const snap = anomalyHunt.getSnapshot();
+  if (snap.dismissed || !snap.isStage1Anomalies) return;
+  const propPos = getActiveAnomalyWorldPosition();
+  if (!propPos) return;
+  lastRadarProximityCheckMs = nowMs;
+  const localSignal = computeCurrentLocalSignal();
+  anomalyHud.updateHud(snap, localSignal, {
+    treasureClueTitle: currentHuntPlan?.stage3?.title || '',
+  });
+}
+
+function handleSelectGameAnomaly() {
+  const playerCtx = getCurrentPlayerHuntContext();
+  const result = anomalyHunt.collectCurrentAnomaly(playerCtx);
+  if (!result) return;
+
+  ambientAudio.playAnomalyChime({ isFinal: result.justUnlockedStage2 });
+
+  if (result.justUnlockedStage2) {
+    // Tahap 2 langsung terbuka tanpa cooldown: anugerahkan Peta Petunjuk Peti Harta Karun
+    treasureProgress = saveTreasureProgress(2);
+    syncTreasureState();
+    ensurePublicHousesCachedOnce();
+    wakeRenderer({ forceRender: true });
+    showToast(
+      '🗺️ 13/13 Benda Anomali Terkumpul! Peta Petunjuk Harta Karun diterima — Tahap 2 dimulai!',
+      'success'
+    );
+    anomalyHud.openStage2TreasureCard({
+      treasureHint: currentHuntPlan?.stage3 || null,
+    });
+    return;
+  }
+
+  syncAnomalyHuntVisuals();
+  wakeRenderer({ forceRender: true });
+
+  const kindTag = result.kind === 'interior' ? ' [Dalam Ruangan]' : '';
+  const sisa = Math.max(0, 13 - result.collectedNum);
+  showToast(
+    `🔮 Anomali #${result.collectedNum}/13 (${result.relic.name})${kindTag} ditemukan! Sisa ${sisa} lagi untuk membuka Tahap 2.`,
+    'success'
+  );
+}
+
+function jumpToAnomalyByKindForAdmin(kind = 'outdoor') {
+  const target = anomalyHunt.pickRemainingSpawnByKind(kind);
+  if (!target?.location) {
+    const labelKind = kind === 'interior' ? '[Interior]' : '[Luar]';
+    showToast(
+      `Tidak ada benda anomali ${labelKind} tersisa (coba klik ↺ Reset Siklus atau 🔥 Tahap 1 12/13).`,
+      'info'
+    );
+    return;
+  }
+
+  const loc = target.location;
+  const kindBadge = target.kind === 'interior' ? '[Interior]' : '[Luar]';
+  const msg = `⚡ Admin Lompat ${kindBadge}: ${loc.emoji} ${loc.name} (${target.islandMeta.name})`;
+
+  if (target.kind === 'interior') {
+    if (loc.templateId === 'interior-cinema') {
+      const islandCfg = getActiveIslandConfig(loc.islandId || 'kalimantan');
+      const lm = islandCfg?.landmarks?.find((item) => item.id === loc.landmarkId);
+      if (lm) {
+        enterLandmarkInterior(lm, islandCfg);
+        showToast(msg, 'success');
+        return;
+      }
+    }
+
+    if (loc.templateId === 'interior-kelas' && loc.parentFacilityId === 'bali-sekolah') {
+      activeFacilityId = 'bali-sekolah';
+      activeIslandId = 'bali';
+      activeSpotId = '';
+      activeCosmosId = '';
+      activeDimensionId = '';
+      activeGameId = '';
+      enterSchoolFacilityInterior('interior-kelas');
+      showToast(msg, 'success');
+      return;
+    }
+
+    // Interior kamar / kabin / gua / kapsul laut / gondola / orbit pada Rumah Demo
+    const targetTheme = normalizeThemeId(loc.parentThemeId || DEFAULT_THEME_ID);
+    const targetModel = resolveHouseModel(targetTheme, loc.parentHouseModel || '');
+    demoThemeOverride = targetTheme === DEFAULT_THEME_ID ? '' : targetTheme;
+    demoModelOverride = targetModel;
+    currentHouse = buildDemoHouseWithOverrides(targetTheme, targetModel);
+    activeTerritoryId = 'rumah';
+    activeIslandId = normalizeActiveIslandId(loc.islandId || 'bali');
+    activeSpotId = '';
+    activeFacilityId = '';
+    activeCosmosId = '';
+    activeDimensionId = '';
+    activeGameId = '';
+    spots.hideAll();
+    facilities.hideAll();
+    cosmos.hideAll();
+    dimensions.hideAll();
+    enterRoomInterior(loc.roomId || 'lantai2-publik');
+    showToast(msg, 'success');
+    return;
+  }
+
+  // Target area luar
+  if (loc.stage === 'facility' && loc.facilityId) {
+    navigateToFacility(loc.facilityId, { pushReturnHistory: true, toastMessage: msg });
+  } else if (loc.stage === 'spot' && loc.spotId) {
+    navigateToSpot(loc.spotId, { pushReturnHistory: true });
+    showToast(msg, 'success');
+  } else if (loc.stage === 'cosmos' && loc.cosmosId) {
+    navigateToCosmos(loc.cosmosId, { pushReturnHistory: true, toastMessage: msg });
+  } else if (loc.stage === 'dimension' && loc.dimensionId) {
+    navigateToDimension(loc.dimensionId, { pushReturnHistory: true, toastMessage: msg });
+  } else if (loc.stage === 'building') {
+    navigateToDemoModel(loc.themeId || DEFAULT_THEME_ID, loc.houseModel || 'tropis-modern', {
+      pushReturnHistory: true,
+      originIslandId: loc.islandId,
+    });
+    showToast(msg, 'success');
+  }
+}
+
+function jumpToTreasureChestForAdmin() {
+  const s3 = currentHuntPlan?.stage3;
+  if (!s3) {
+    showToast('Lokasi Peti Harta Karun belum tersedia.', 'info');
+    return;
+  }
+  const msg = `💎 Admin Lompat ke Peti Harta Karun Tahap 2: ${s3.title}`;
+  if (s3.kind === 'spot' && s3.spotId) {
+    navigateToSpot(s3.spotId, { pushReturnHistory: true });
+    showToast(msg, 'success');
+  } else if (s3.slug) {
+    navigateToHouseSlug(s3.slug, { pushReturnHistory: true });
+    showToast(msg, 'success');
+  } else {
+    navigateToDemoTheme(DEFAULT_THEME_ID, { pushReturnHistory: true });
+    showToast(msg, 'success');
+  }
+}
+
 /**
  * Memastikan daftar rumah publik di cache sesi terisi maksimal 1x per sesi agar
  * penentuan target Tahap 2 & Tahap 3 tetap konsisten (0 read tambahan bila sudah ter-cache).
@@ -1123,9 +1480,20 @@ async function ensurePublicHousesCachedOnce() {
 }
 
 function syncTreasureHUDAndProps() {
+  const gameSnap = anomalyHunt.getSnapshot();
+  // Di Tahap 2 (13/13 anomali terkumpul), pastikan siklus harta karun langsung siap memburu Peti Harta (stage 2) tanpa cooldown
+  if (!gameSnap.dismissed && gameSnap.isStage2Treasure && (treasureProgress?.stage ?? 0) < 2) {
+    treasureProgress = saveTreasureProgress(2);
+  }
+
   const stage = treasureProgress?.stage ?? 0;
   if (treasureBadgeEl) {
-    treasureBadgeEl.textContent = stage >= 3 ? '✓' : `${stage}/3`;
+    treasureBadgeEl.textContent =
+      !gameSnap.dismissed && gameSnap.isStage2Treasure
+        ? '💎'
+        : stage >= 3
+          ? '✓'
+          : `${stage}/3`;
   }
 
   setBuildingTreasureDisplay({ mode: 'none' });
@@ -1133,6 +1501,13 @@ function syncTreasureHUDAndProps() {
   facilities.setTreasureDisplay({ mode: 'none' });
   cosmos.setTreasureDisplay({ mode: 'none' });
   dimensions.setTreasureDisplay({ mode: 'none' });
+  active27hTreasurePosition = null;
+
+  // Selama Tahap 1 (Anomali) & setelah Gerbang Void Hunter Terbuka, kunci & sembunyikan prop Harta Karun lama
+  if (!gameSnap.dismissed && (gameSnap.isStage1Anomalies || gameSnap.isVoidGateUnlocked)) {
+    syncAnomalyHuntVisuals();
+    return;
+  }
 
   if (
     activeStage === 'island' ||
@@ -1140,32 +1515,43 @@ function syncTreasureHUDAndProps() {
     activeStage === 'facility' ||
     activeStage === 'cosmos' ||
     activeStage === 'dimension' ||
+    activeStage === 'papua-monument' ||
     !currentHuntPlan
   ) {
+    syncAnomalyHuntVisuals();
     return;
   }
-  if (activeStage === 'building' && activeTerritoryId !== 'rumah') return;
+  if (activeStage === 'building' && activeTerritoryId !== 'rumah') {
+    syncAnomalyHuntVisuals();
+    return;
+  }
 
   const locKey = getCurrentLocationKey({ activeStage, activeSpotId, currentHouse });
-  if (!locKey) return;
+  if (!locKey) {
+    syncAnomalyHuntVisuals();
+    return;
+  }
 
   const targetSetter = activeStage === 'spot' ? spots.setTreasureDisplay : setBuildingTreasureDisplay;
 
   // Tahap 1: Gulungan Peta 3D Fisik muncul jika stage === 0 & lokasi cocok target Tahap 1
   if (stage === 0 && currentHuntPlan.stage1?.locationKey === locKey && currentHuntPlan.stage1?.anchor) {
     const s1 = currentHuntPlan.stage1;
+    active27hTreasurePosition = s1.anchor.position;
     targetSetter({
       mode: 'map',
       mountStyle: s1.anchor.mountStyle || 'ground',
       position: s1.anchor.position,
       label: '🗺️ Gulungan Peta Misterius (Tahap 1)',
     });
+    syncAnomalyHuntVisuals();
     return;
   }
 
   // Tahap 2: Benda Anomali 3D hanya muncul jika stage === 1 & lokasi cocok target Tahap 2
   if (stage === 1 && currentHuntPlan.stage2?.locationKey === locKey) {
     const s2 = currentHuntPlan.stage2;
+    active27hTreasurePosition = s2.anchor.position;
     targetSetter({
       mode: 'anomaly',
       anomalyId: s2.item.id,
@@ -1173,12 +1559,14 @@ function syncTreasureHUDAndProps() {
       position: s2.anchor.position,
       label: `${s2.item.emoji} ${s2.item.name} (Benda Anomali)`,
     });
+    syncAnomalyHuntVisuals();
     return;
   }
 
   // Tahap 3: Harta Karun 3D hanya muncul jika stage === 2 & lokasi cocok target Tahap 3
   if (stage === 2 && currentHuntPlan.stage3?.locationKey === locKey) {
     const s3 = currentHuntPlan.stage3;
+    active27hTreasurePosition = s3.anchor.position;
     targetSetter({
       mode: 'chest',
       mountStyle: s3.anchor.mountStyle || 'ground',
@@ -1186,6 +1574,7 @@ function syncTreasureHUDAndProps() {
       label: '💎 Harta Karun Siklus',
     });
   }
+  syncAnomalyHuntVisuals();
 }
 
 function syncTreasureState() {
@@ -1198,6 +1587,8 @@ function syncTreasureState() {
 }
 
 function buildStage1MapCardIfMatch(slotId, { spotId = '' } = {}) {
+  const gameSnap = anomalyHunt.getSnapshot();
+  if (!gameSnap.dismissed && !gameSnap.isStage2Treasure) return null;
   syncTreasureState();
   if (treasureProgress.stage !== 0) return null;
 
@@ -1278,35 +1669,56 @@ async function handleSelectTreasureObject(interactiveType) {
   }
 
   if (interactiveType === 'treasure-stage3' && treasureProgress.stage === 2) {
-    openModalTreasureClaim({
-      huntPlan: currentHuntPlan,
-      currentUser,
-      userHouses: authBar.getUserHouses(),
-      loadFreshFeatured: () => loadFeaturedConfigOnce({ forceRefresh: true }),
-      async onClaimWinner(chosenHouse) {
-        const updated = await claimCycleWinner(currentUser, {
-          cycleId: currentHuntPlan.cycleId,
-          cycleEndMs: currentHuntPlan.cycleEndMs,
-          house: chosenHouse,
-        });
-        featuredConfig = updated;
-        treasureProgress = saveTreasureProgress(3);
-        syncTreasureState();
-        showToast(
-          `🏆 Selamat! "${chosenHouse.nama || chosenHouse.name || chosenHouse.slug}" kini menjadi Juara Siklus!`,
-          'success'
-        );
-        return updated;
-      },
-      onCompleteWithoutWrite(fresh) {
-        if (fresh) featuredConfig = fresh;
-        treasureProgress = saveTreasureProgress(3);
-        syncTreasureState();
-      },
-      onVisitWinner(slug) {
-        navigateToHouseSlug(slug, { pushReturnHistory: true });
-      },
-    });
+    const gameSnap = anomalyHunt.getSnapshot();
+    const openLegacySpotlightClaim = () => {
+      openModalTreasureClaim({
+        huntPlan: currentHuntPlan,
+        currentUser,
+        userHouses: authBar.getUserHouses(),
+        loadFreshFeatured: () => loadFeaturedConfigOnce({ forceRefresh: true }),
+        async onClaimWinner(chosenHouse) {
+          const updated = await claimCycleWinner(currentUser, {
+            cycleId: currentHuntPlan.cycleId,
+            cycleEndMs: currentHuntPlan.cycleEndMs,
+            house: chosenHouse,
+          });
+          featuredConfig = updated;
+          treasureProgress = saveTreasureProgress(3);
+          syncTreasureState();
+          showToast(
+            `🏆 Selamat! "${chosenHouse.nama || chosenHouse.name || chosenHouse.slug}" kini menjadi Juara Siklus!`,
+            'success'
+          );
+          return updated;
+        },
+        onCompleteWithoutWrite(fresh) {
+          if (fresh) featuredConfig = fresh;
+          treasureProgress = saveTreasureProgress(3);
+          syncTreasureState();
+        },
+        onVisitWinner(slug) {
+          navigateToHouseSlug(slug, { pushReturnHistory: true });
+        },
+      });
+    };
+
+    if (!gameSnap.dismissed && gameSnap.isStage2Treasure) {
+      anomalyHunt.completeTreasureHunt();
+      treasureProgress = saveTreasureProgress(3);
+      ambientAudio.playAnomalyChime({ isFinal: true });
+      syncTreasureState();
+      wakeRenderer({ forceRender: true });
+      showToast(
+        '⚠️ Harta Karun Diambil — Void Hunter Terbangun! Gerbang Benteng di Pulau Papua Kini Terbuka!',
+        'success'
+      );
+      anomalyHud.openVoidGateUnlockedModal({
+        onClaimSpotlight: openLegacySpotlightClaim,
+      });
+      return;
+    }
+
+    openLegacySpotlightClaim();
   }
 }
 
@@ -1381,6 +1793,7 @@ function syncStageUI() {
   const isFacility = activeStage === 'facility';
   const isCosmos = activeStage === 'cosmos';
   const isDimension = activeStage === 'dimension';
+  const isPapuaMonument = activeStage === 'papua-monument';
   const territory = getTerritoryConfig(activeTerritoryId);
   const spotCfg = activeSpotId ? getSpotConfig(activeSpotId) : null;
   const facCfg = activeFacilityId ? getFacilityConfig(activeFacilityId) : null;
@@ -1399,24 +1812,28 @@ function syncStageUI() {
       if (toggleIslandIcon) {
         toggleIslandIcon.textContent = spotCfg
           ? spotCfg.emoji
-          : dimCfg
-            ? dimCfg.emoji
-            : cosmosCfg
-              ? cosmosCfg.emoji
-              : facCfg
-                ? facCfg.emoji
-                : territory.emoji;
+          : activeGameId === 'papua-monumen'
+            ? '🧭'
+            : dimCfg
+              ? dimCfg.emoji
+              : cosmosCfg
+                ? cosmosCfg.emoji
+                : facCfg
+                  ? facCfg.emoji
+                  : territory.emoji;
       }
       if (toggleIslandLabel) {
         toggleIslandLabel.textContent = spotCfg
           ? `Ke ${spotCfg.shortName}`
-          : dimCfg
-            ? `Ke ${dimCfg.shortName}`
-            : cosmosCfg
-              ? `Ke ${cosmosCfg.shortName}`
-              : facCfg
-                ? `Ke ${facCfg.shortName}`
-                : `Masuk ${territory.name.split(' ')[0]}`;
+          : activeGameId === 'papua-monumen'
+            ? 'Ke Monumen'
+            : dimCfg
+              ? `Ke ${dimCfg.shortName}`
+              : cosmosCfg
+                ? `Ke ${cosmosCfg.shortName}`
+                : facCfg
+                  ? `Ke ${facCfg.shortName}`
+                  : `Masuk ${territory.name.split(' ')[0]}`;
       }
       toggleIslandButton.classList.remove(
         'hud-glass',
@@ -1436,11 +1853,13 @@ function syncStageUI() {
     } else {
       if (toggleIslandIcon) {
         toggleIslandIcon.textContent =
-          islandCfg.id === 'maluku'
-            ? '✨'
-            : islandCfg.id === 'nusa-tenggara'
-              ? '🌌'
-              : '🏝️';
+          islandCfg.id === 'papua'
+            ? '🗻'
+            : islandCfg.id === 'maluku'
+              ? '✨'
+              : islandCfg.id === 'nusa-tenggara'
+                ? '🌌'
+                : '🏝️';
       }
       if (toggleIslandLabel) toggleIslandLabel.textContent = shortIslandName;
       toggleIslandButton.classList.remove(
@@ -1489,26 +1908,30 @@ function syncStageUI() {
   if (resetButton) {
     resetButton.title = isInterior
       ? 'Kembalikan kamera ke posisi awal ruangan interior'
-      : isSpot
-        ? 'Kembalikan sudut pandang awal Spot Persinggahan'
-        : isDimension
-          ? 'Kembalikan kamera ke Dataran Utama dimensi elemen'
-          : isCosmos
-            ? 'Kembalikan kamera ke gerbang depan dunia kosmos'
-            : isFacility
-              ? 'Kembalikan kamera ke depan gerbang fasilitas'
-              : 'Kembalikan kamera ke depan gerbang';
+      : isPapuaMonument
+        ? 'Kembalikan kamera ke gerbang selatan Monumen Papua'
+        : isSpot
+          ? 'Kembalikan sudut pandang awal Spot Persinggahan'
+          : isDimension
+            ? 'Kembalikan kamera ke Dataran Utama dimensi elemen'
+            : isCosmos
+              ? 'Kembalikan kamera ke gerbang depan dunia kosmos'
+              : isFacility
+                ? 'Kembalikan kamera ke depan gerbang fasilitas'
+                : 'Kembalikan kamera ke depan gerbang';
   }
   if (resetPosLabelEl) {
     resetPosLabelEl.textContent = isInterior
       ? 'Reset Posisi Ruangan'
-      : isSpot
-        ? 'Reset Sudut Spot'
-        : isDimension
-          ? 'Reset ke Dataran Utama'
-          : isCosmos
-            ? 'Reset Posisi Kosmos'
-            : 'Reset Posisi ke Gerbang';
+      : isPapuaMonument
+        ? 'Reset Posisi Monumen'
+        : isSpot
+          ? 'Reset Sudut Spot'
+          : isDimension
+            ? 'Reset ke Dataran Utama'
+            : isCosmos
+              ? 'Reset Posisi Kosmos'
+              : 'Reset Posisi ke Gerbang';
   }
 
   if (controlsHintEl) {
@@ -1535,13 +1958,17 @@ function syncStageUI() {
             ? '<p><strong class="text-white">Dataran Terbang Melayang (360° + Jembatan Energi):</strong> WASD / Panah • Drag menoleh • Tap lantai • Zoom −/+ (Wide FOV 84°) • Mode Atas</p><p><strong class="text-white">Objek &amp; Portal:</strong> Klik <strong>Altar Puncak</strong> (3 Tab) • <strong>Pilar Pin Pribadi</strong> • <strong>Papan Jejak Langit</strong> • Jembatan Cincin Energi 360°</p>'
             : '<p><strong class="text-white">Pangkalan Orbit Nusantara (360° + Jalur EVA):</strong> WASD / Panah • Drag menoleh • Tap lantai • Zoom −/+ (Wide FOV 84°) • Mode Atas</p><p><strong class="text-white">Objek &amp; Portal:</strong> Klik <strong>Konsol Komando Orbit</strong> (3 Tab) • <strong>Loker Data Orbit</strong> • <strong>Papan Jejak Orbit</strong> • Portal EVA luar pagar</p>';
     const dimensionHintText = `<p><strong class="text-white">${dimCfg?.emoji || '✨'} ${dimCfg?.name || 'Dimensi Elemen'} (Langit Murni 360°):</strong> WASD / Panah • Drag menoleh • Tap dataran • Zoom −/+ (Wide FOV 84°) • Mode Atas</p><p><strong class="text-white">Navigasi Astral &amp; Portal:</strong> Klik <strong>Lambang Astral</strong> (lompat antar 5 dataran) • <strong>Monumen Elemen</strong> (3 Tab) • Dongak ke <strong>5 Portal Langit Identik</strong></p>`;
+    const papuaMonumentHintText =
+      '<p><strong class="text-white">🧭 Monumen Perburuan Papua (Mode Jalan 360°):</strong> WASD / Panah • Drag menoleh • Tap lantai • Zoom −/+ (Wide FOV 84°) • Mode Atas</p><p><strong class="text-white">Interaksi Plaza:</strong> Klik <strong>🔮 Altar Pemantau Anomali</strong> (Progres &amp; Kontrol) • <strong>Gerbang Segel Void Hunter</strong> (utara) • <strong>↩ Pulau Papua</strong> (selatan)</p>';
     controlsHintEl.innerHTML = isIsland
-      ? `<p><strong class="text-white">${islandCfg.name} (${islandCfg.regionTag}):</strong> Drag untuk putar • Scroll / Cubit 2 jari / +/- untuk zoom</p><p><strong class="text-white">${islandCfg.landmarks.length} ${islandCfg.layoutMode === 'elements-5' ? 'Dimensi Elemen' : 'Konsep Pulau'}:</strong> Klik landmark (${landmarkNames}) • Gunakan <strong>🗺️ Peta Nusantara</strong> untuk pindah pulau</p>`
+      ? `<p><strong class="text-white">${islandCfg.name} (${islandCfg.regionTag}):</strong> Drag untuk putar • Scroll / Cubit 2 jari / +/- untuk zoom</p><p><strong class="text-white">${islandCfg.landmarks.length} ${islandCfg.layoutMode === 'elements-5' ? 'Dimensi Elemen' : islandCfg.layoutMode === 'papua-game' ? 'Wilayah Game Papua' : 'Konsep Pulau'}:</strong> Klik landmark (${landmarkNames}) • Gunakan <strong>🗺️ Peta Nusantara</strong> untuk pindah pulau</p>`
       : isInterior
         ? isRoomInterior
           ? `<p><strong class="text-white">${activeInteriorTpl?.name || 'Interior Kamar 3D'}:</strong> WASD / Panah • Drag menoleh • Zoom −/+ (Wide FOV 84°) • Mode Atas</p><p><strong class="text-white">Interaksi:</strong> Klik <strong>${activeInteriorTpl?.primaryHint || 'Meja Belajar'}</strong> (Tautan) • <strong>${activeInteriorTpl?.pinHint || 'Lemari Memori'}</strong> (Pin Saya) • <strong>${activeInteriorTpl?.exitHint || 'Pintu Keluar'}</strong></p>`
           : '<p><strong class="text-white">Interior Modular 3D (0 DB):</strong> WASD / Panah • Drag menoleh • Zoom −/+ (Wide FOV 84°) • Mode Atas</p><p><strong class="text-white">Interaksi:</strong> Klik <strong>Layar / Konsol Utama</strong> (Koleksi CCL) • <strong>Papan Pin Samping</strong> • <strong>Pintu Keluar</strong></p>'
-        : isDimension
+        : isPapuaMonument
+          ? papuaMonumentHintText
+          : isDimension
           ? dimensionHintText
           : isCosmos
             ? cosmosHintText
@@ -1711,8 +2138,50 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
     }
   }
 
-  // Pastikan seluruh grup Interior 3D tersembunyi saat berada di Rumah, Pulau, Fasilitas, Kosmos, Dimensi, atau Spot
+  // Pastikan seluruh grup Interior 3D tersembunyi saat berada di Rumah, Pulau, Fasilitas, Kosmos, Dimensi, Monumen Papua, atau Spot
   interiors.hideAll();
+
+  if (activeStage === 'papua-monument') {
+    activeGameId = 'papua-monumen';
+    activeIslandId = 'papua';
+    spots.hideAll();
+    facilities.hideAll();
+    cosmos.hideAll();
+    dimensions.hideAll();
+    resetThemeForIsland();
+    papuaMonument.setTopViewMode(papuaMonumentControls.getViewMode() === 'drone');
+
+    const huntSnap = anomalyHunt.getSnapshot();
+    papuaMonument.syncProgress(huntSnap.foundCount, huntSnap.stage);
+
+    if (houseEmblemEl) {
+      houseEmblemEl.textContent = '🧭';
+    }
+    houseTitleEl.textContent = 'Monumen Perburuan Papua';
+    houseSubtitleEl.textContent = `Pulau Papua • 13 Pilar Relik (${huntSnap.foundCount}/13) • 0 Biaya DB`;
+    houseStatusDotEl.className = 'h-2 w-2 shrink-0 rounded-full bg-teal-400';
+
+    if (floorDownButton) {
+      floorDownButton.classList.add('hidden');
+      floorDownButton.classList.remove('flex');
+    }
+    syncViewModeUI(papuaMonumentControls.getViewMode());
+
+    if (returnThemeButton) {
+      returnThemeButton.classList.remove('hidden');
+      returnThemeButton.classList.add('flex');
+      if (returnThemeLabel) {
+        returnThemeLabel.textContent = 'Ke Papua';
+      }
+    }
+    document.title = '🧭 Monumen Perburuan Papua — Rumah Memori 3D';
+
+    syncStageUI();
+    syncTreasureState();
+    syncAmbientAudioContext({ isIndoor: false });
+    wakeRenderer({ forceRender: true });
+    return;
+  }
 
   if (activeStage === 'dimension') {
     const dimCfg = getDimensionConfig(activeDimensionId) || getDimensionConfig('maluku-eter');
@@ -2066,6 +2535,7 @@ function setActiveStage(nextStage) {
   interiorRaycaster.clearHover();
   facilityRaycaster.clearHover();
   cosmosRaycaster.clearHover();
+  papuaMonumentRaycaster.clearHover();
   syncHouseVisualsAndHUD();
 }
 
@@ -2081,7 +2551,8 @@ function enterTerritory(territoryId) {
       getPulauFromUrl() ||
       getFacilityFromUrl() ||
       getCosmosFromUrl() ||
-      getDimensionFromUrl()
+      getDimensionFromUrl() ||
+      getGameFromUrl()
   );
   if (territory.requiredTheme === DEFAULT_THEME_ID && demoThemeOverride && demoThemeOverride !== DEFAULT_THEME_ID) {
     demoThemeOverride = '';
@@ -2092,6 +2563,7 @@ function enterTerritory(territoryId) {
   activeFacilityId = '';
   activeCosmosId = '';
   activeDimensionId = '';
+  activeGameId = '';
   activeInteriorContext = null;
   interiors.hideAll();
   facilities.hideAll();
@@ -2209,6 +2681,12 @@ function getDimensionFromUrl() {
   return isValidDimensionId(raw) ? raw : '';
 }
 
+function getGameFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  const raw = String(params.get('game') || '').trim().toLowerCase();
+  return raw === 'papua-monumen' ? 'papua-monumen' : '';
+}
+
 function getPulauFromUrl() {
   const params = new URLSearchParams(window.location.search);
   const raw = String(params.get('pulau') || '').trim().toLowerCase();
@@ -2221,7 +2699,8 @@ function getCurrentRouteSnapshot() {
     activeStage === 'island' ||
     activeStage === 'facility' ||
     activeStage === 'cosmos' ||
-    activeStage === 'dimension';
+    activeStage === 'dimension' ||
+    activeStage === 'papua-monument';
   const urlDemoTema = isSpecialStage ? '' : getDemoTemaFromUrl();
   return {
     stage: activeStage,
@@ -2233,6 +2712,7 @@ function getCurrentRouteSnapshot() {
     fasilitas: activeStage === 'facility' ? activeFacilityId : '',
     kosmos: activeStage === 'cosmos' ? activeCosmosId : '',
     dimensi: activeStage === 'dimension' ? activeDimensionId : '',
+    game: activeStage === 'papua-monument' ? activeGameId : '',
   };
 }
 
@@ -2248,7 +2728,8 @@ function pushReturnSnapshot(snapshot) {
     top.pulau === snapshot.pulau &&
     top.fasilitas === snapshot.fasilitas &&
     top.kosmos === snapshot.kosmos &&
-    (top.dimensi || '') === (snapshot.dimensi || '')
+    (top.dimensi || '') === (snapshot.dimensi || '') &&
+    (top.game || '') === (snapshot.game || '')
   ) {
     return;
   }
@@ -2264,8 +2745,13 @@ function buildRouteUrl({
   fasilitas = '',
   kosmos = '',
   dimensi = '',
+  game = '',
 } = {}) {
   const params = new URLSearchParams();
+  if (game === 'papua-monumen') {
+    params.set('game', 'papua-monumen');
+    return `${window.location.pathname}?${params.toString()}`;
+  }
   if (dimensi && isValidDimensionId(dimensi)) {
     params.set('dimensi', String(dimensi).trim().toLowerCase());
     return `${window.location.pathname}?${params.toString()}`;
@@ -2339,6 +2825,9 @@ function navigateToIsland(islandId = activeIslandId, { pushReturnHistory = false
       activeDimensionId = '';
     }
   }
+  if (activeGameId && nextIslandId !== 'papua') {
+    activeGameId = '';
+  }
   activeIslandId = nextIslandId;
   activeSpotId = '';
   activeInteriorContext = null;
@@ -2355,6 +2844,7 @@ function navigateToIsland(islandId = activeIslandId, { pushReturnHistory = false
   facilityRaycaster.clearHover();
   cosmosRaycaster.clearHover();
   dimensionRaycaster.clearHover();
+  papuaMonumentRaycaster.clearHover();
 
   island.setActiveIsland(nextIslandId);
   island.resetOrbit();
@@ -2389,6 +2879,29 @@ async function loadHouseFromUrl() {
   facilityRaycaster.clearHover();
   cosmosRaycaster.clearHover();
   dimensionRaycaster.clearHover();
+  papuaMonumentRaycaster.clearHover();
+
+  const gameId = getGameFromUrl();
+  if (gameId === 'papua-monumen') {
+    activeGameId = 'papua-monumen';
+    activeIslandId = 'papua';
+    activeDimensionId = '';
+    activeCosmosId = '';
+    activeFacilityId = '';
+    activeSpotId = '';
+    activeStage = 'papua-monument';
+    demoThemeOverride = '';
+    demoModelOverride = '';
+    setHoverHintText(null);
+    buildingRaycaster.clearHover();
+    island.clearHover();
+    spotRaycaster.clearHover();
+    papuaMonumentControls.setZoneConfig(papuaMonument.cameraConfig);
+    papuaMonumentControls.resetPosition();
+    syncHouseVisualsAndHUD();
+    authBar.refreshUI();
+    return;
+  }
 
   const dimensionId = getDimensionFromUrl();
   if (dimensionId) {
@@ -2512,13 +3025,15 @@ async function loadHouseFromUrl() {
   activeFacilityId = '';
   activeCosmosId = '';
   activeDimensionId = '';
+  activeGameId = '';
   if (
     activeStage === 'spot' ||
     activeStage === 'island' ||
     activeStage === 'interior' ||
     activeStage === 'facility' ||
     activeStage === 'cosmos' ||
-    activeStage === 'dimension'
+    activeStage === 'dimension' ||
+    activeStage === 'papua-monument'
   ) {
     activeStage = 'building';
   }
@@ -2588,6 +3103,70 @@ async function loadHouseFromUrl() {
       'error'
     );
   }
+}
+
+function navigateToPapuaMonument({ pushReturnHistory = true, toastMessage = '' } = {}) {
+  if (activeStage === 'papua-monument') {
+    papuaMonumentControls.resetPosition();
+    showToast('🧭 Anda sudah berada di Plaza Monumen Perburuan Papua.', 'info');
+    return;
+  }
+
+  if (pushReturnHistory && activeStage !== 'papua-monument') {
+    pushReturnSnapshot(getCurrentRouteSnapshot());
+  }
+
+  const nextUrl = buildRouteUrl({ game: 'papua-monumen' });
+  if (window.location.pathname + window.location.search !== nextUrl) {
+    window.history.pushState(
+      {
+        stage: 'papua-monument',
+        game: 'papua-monumen',
+        slug: '',
+        demoTema: '',
+        spot: '',
+        pulau: '',
+        fasilitas: '',
+        kosmos: '',
+        dimensi: '',
+      },
+      '',
+      nextUrl
+    );
+  }
+
+  activeGameId = 'papua-monumen';
+  activeIslandId = 'papua';
+  activeDimensionId = '';
+  activeCosmosId = '';
+  activeFacilityId = '';
+  activeSpotId = '';
+  activeInteriorContext = null;
+  interiors.hideAll();
+  spots.hideAll();
+  facilities.hideAll();
+  cosmos.hideAll();
+  dimensions.hideAll();
+  activeStage = 'papua-monument';
+  setHoverHintText(null);
+  buildingRaycaster.clearHover();
+  island.clearHover();
+  spotRaycaster.clearHover();
+  interiorRaycaster.clearHover();
+  facilityRaycaster.clearHover();
+  cosmosRaycaster.clearHover();
+  dimensionRaycaster.clearHover();
+  papuaMonumentRaycaster.clearHover();
+
+  papuaMonumentControls.setZoneConfig(papuaMonument.cameraConfig);
+  papuaMonumentControls.resetPosition();
+  syncHouseVisualsAndHUD();
+  const snap = anomalyHunt.getSnapshot();
+  showToast(
+    toastMessage ||
+      `🧭 Memasuki Plaza Monumen Perburuan Papua (${snap.foundCount}/13 Pilar Relik menyala • 0 Biaya DB)`,
+    'info'
+  );
 }
 
 function navigateToDimension(
@@ -2759,6 +3338,7 @@ function navigateToCosmos(cosmosId, { pushReturnHistory = true, toastMessage = '
   activeFacilityId = '';
   activeSpotId = '';
   activeDimensionId = '';
+  activeGameId = '';
   activeInteriorContext = null;
   interiors.hideAll();
   spots.hideAll();
@@ -2773,6 +3353,7 @@ function navigateToCosmos(cosmosId, { pushReturnHistory = true, toastMessage = '
   facilityRaycaster.clearHover();
   cosmosRaycaster.clearHover();
   dimensionRaycaster.clearHover();
+  papuaMonumentRaycaster.clearHover();
 
   cosmos.setActiveCosmos(cosmosCfg.id);
   cosmosControls.setZoneConfig(cosmosCfg.camera);
@@ -2812,6 +3393,7 @@ function navigateToFacility(
   activeCosmosId = '';
   activeSpotId = '';
   activeDimensionId = '';
+  activeGameId = '';
   activeInteriorContext = null;
   interiors.hideAll();
   spots.hideAll();
@@ -2826,6 +3408,7 @@ function navigateToFacility(
   facilityRaycaster.clearHover();
   cosmosRaycaster.clearHover();
   dimensionRaycaster.clearHover();
+  papuaMonumentRaycaster.clearHover();
 
   facilities.setActiveFacility(facCfg.id, { isLoggedIn: Boolean(currentUser) });
   facilityControls.setZoneConfig(facCfg.camera);
@@ -2908,6 +3491,7 @@ function navigateToSpot(spotId, { pushReturnHistory = true } = {}) {
   activeFacilityId = '';
   activeCosmosId = '';
   activeDimensionId = '';
+  activeGameId = '';
   activeInteriorContext = null;
   interiors.hideAll();
   facilities.hideAll();
@@ -2922,6 +3506,7 @@ function navigateToSpot(spotId, { pushReturnHistory = true } = {}) {
   facilityRaycaster.clearHover();
   cosmosRaycaster.clearHover();
   dimensionRaycaster.clearHover();
+  papuaMonumentRaycaster.clearHover();
 
   spots.setActiveSpot(spotCfg.id);
   spotControls.setZoneConfig(spotCfg.camera);
@@ -2941,6 +3526,7 @@ function navigateToHouseSlug(slug, { pushReturnHistory = false } = {}) {
   activeFacilityId = '';
   activeCosmosId = '';
   activeDimensionId = '';
+  activeGameId = '';
   activeInteriorContext = null;
   interiors.hideAll();
   facilities.hideAll();
@@ -2954,6 +3540,7 @@ function navigateToHouseSlug(slug, { pushReturnHistory = false } = {}) {
   facilityRaycaster.clearHover();
   cosmosRaycaster.clearHover();
   dimensionRaycaster.clearHover();
+  papuaMonumentRaycaster.clearHover();
   controls.resetPosition();
   loadHouseFromUrl();
 }
@@ -2972,6 +3559,7 @@ function navigateToDemoTheme(themeId, { pushReturnHistory = true } = {}) {
   activeFacilityId = '';
   activeCosmosId = '';
   activeDimensionId = '';
+  activeGameId = '';
   activeInteriorContext = null;
   interiors.hideAll();
   facilities.hideAll();
@@ -2985,6 +3573,7 @@ function navigateToDemoTheme(themeId, { pushReturnHistory = true } = {}) {
   facilityRaycaster.clearHover();
   cosmosRaycaster.clearHover();
   dimensionRaycaster.clearHover();
+  papuaMonumentRaycaster.clearHover();
   controls.resetPosition();
   loadHouseFromUrl();
 
@@ -3040,6 +3629,7 @@ function navigateToDemoModel(
   activeFacilityId = '';
   activeCosmosId = '';
   activeDimensionId = '';
+  activeGameId = '';
   activeInteriorContext = null;
   interiors.hideAll();
   facilities.hideAll();
@@ -3053,6 +3643,7 @@ function navigateToDemoModel(
   facilityRaycaster.clearHover();
   cosmosRaycaster.clearHover();
   dimensionRaycaster.clearHover();
+  papuaMonumentRaycaster.clearHover();
   controls.resetPosition();
   loadHouseFromUrl();
 
@@ -3445,6 +4036,15 @@ function navigateReturnFromTheme() {
     return;
   }
 
+  if (activeStage === 'papua-monument') {
+    const topSnap = returnRouteStack[returnRouteStack.length - 1];
+    if (topSnap?.stage === 'island' && topSnap?.pulau === 'papua') {
+      returnRouteStack.pop();
+    }
+    navigateToIsland('papua', { pushReturnHistory: false });
+    return;
+  }
+
   if (activeStage === 'dimension') {
     const previousOrigin = returnRouteStack.pop();
     if (previousOrigin && previousOrigin.stage !== 'dimension') {
@@ -3759,6 +4359,29 @@ const dimensionControls = setupControls({
   },
 });
 
+// 3g. Inisialisasi Kontrol Hybrid khusus Plaza Monumen Papua (YXZ, 360°, Wide FOV 84°, Pion 3D, Tap-to-Go)
+const papuaMonumentControls = setupControls({
+  camera: papuaMonument.camera,
+  domElement: renderer.domElement,
+  tapMarker: papuaMonument.tapMarker,
+  isBlockedByUI: isPapuaMonumentInputBlocked,
+  onModeChange(mode) {
+    const isTop = mode === 'drone' || mode === 'top';
+    papuaMonument.setTopViewMode(isTop);
+    if (activeStage === 'papua-monument') {
+      ambientAudio.setContext({ isTopView: isTop });
+      syncViewModeUI(mode);
+      wakeRenderer({ forceRender: true });
+    }
+  },
+  onUpdatePlayerPosition: papuaMonument.setPlayerPionPosition,
+  onSpawnStepTrail: papuaMonument.spawnStepTrail,
+  onClearStepTrail: papuaMonument.clearStepTrail,
+  onFootstep() {
+    ambientAudio.playFootstep({ isIndoor: false });
+  },
+});
+
 // 4. Inisialisasi Raycaster Bangunan (rak, gerbang, & 2 portal benda langit)
 const buildingRaycaster = setupRaycaster({
   camera: buildingCamera,
@@ -3994,6 +4617,9 @@ const buildingRaycaster = setupRaycaster({
   onSelectTreasure(interactiveType) {
     handleSelectTreasureObject(interactiveType);
   },
+  onSelectGameAnomaly() {
+    handleSelectGameAnomaly();
+  },
   onSelectReturn() {
     navigateReturnFromTheme();
   },
@@ -4063,6 +4689,9 @@ const spotRaycaster = setupRaycaster({
   onSelectTreasure(interactiveType) {
     handleSelectTreasureObject(interactiveType);
   },
+  onSelectGameAnomaly() {
+    handleSelectGameAnomaly();
+  },
   onTapFloor(point) {
     spotControls.moveTo(point);
   },
@@ -4113,6 +4742,9 @@ const interiorRaycaster = setupRaycaster({
   },
   onSelectInteriorExit() {
     exitActiveInterior();
+  },
+  onSelectGameAnomaly() {
+    handleSelectGameAnomaly();
   },
   onTapFloor(point) {
     interiorControls.moveTo(point);
@@ -4200,6 +4832,9 @@ const facilityRaycaster = setupRaycaster({
   onSelectTreasure(interactiveType) {
     handleSelectTreasureObject(interactiveType);
   },
+  onSelectGameAnomaly() {
+    handleSelectGameAnomaly();
+  },
   onTapFloor(point) {
     facilityControls.moveTo(point);
   },
@@ -4283,6 +4918,9 @@ const cosmosRaycaster = setupRaycaster({
   onSelectTreasure(interactiveType) {
     handleSelectTreasureObject(interactiveType);
   },
+  onSelectGameAnomaly() {
+    handleSelectGameAnomaly();
+  },
   onTapFloor(point) {
     cosmosControls.moveTo(point);
   },
@@ -4354,8 +4992,66 @@ const dimensionRaycaster = setupRaycaster({
   onSelectTreasure(interactiveType) {
     handleSelectTreasureObject(interactiveType);
   },
+  onSelectGameAnomaly() {
+    handleSelectGameAnomaly();
+  },
   onTapFloor(point) {
     dimensionControls.moveTo(point);
+  },
+  onHoverChange(label) {
+    setHoverHintText(label ? `Klik: ${label}` : null);
+  },
+});
+
+// 4g. Inisialisasi Raycaster khusus Plaza Monumen Papua (`src/game/papua-monument-scene.js`)
+const papuaMonumentRaycaster = setupRaycaster({
+  camera: papuaMonument.camera,
+  domElement: renderer.domElement,
+  interactiveObjects: papuaMonument.interactiveObjects,
+  walkableObjects: papuaMonument.walkableObjects,
+  obstacleObjects: papuaMonument.obstacleObjects,
+  isBlockedByUI: isPapuaMonumentInputBlocked,
+  onSelectGameAnomaly() {
+    handleSelectGameAnomaly();
+  },
+  onSelectPapuaAltar() {
+    const snap = anomalyHunt.getSnapshot();
+    const signal = computeCurrentLocalSignal();
+    anomalyHud.openStatusModal(snap, signal, {
+      fromMonument: true,
+      treasureHint: currentHuntPlan?.stage3 || null,
+    });
+  },
+  onSelectPapuaVoidGate() {
+    const snap = anomalyHunt.getSnapshot();
+    if (snap.isVoidGateUnlocked) {
+      showToast(
+        '🎭 Gerbang Benteng Void Hunter TERBUKA penuh! Arena Pengejaran Bos & Dimensi Surga/Neraka siap di Fase v2.6.',
+        'success'
+      );
+      anomalyHud.openVoidGateUnlockedModal();
+    } else if (snap.isStage2Treasure) {
+      showToast(
+        '🗺️ 13/13 Pilar sudah menyala! Selesaikan Tahap 2 (klaim Peti Harta Karun) untuk membuka Gerbang Void Hunter.',
+        'info'
+      );
+      const signal = computeCurrentLocalSignal();
+      anomalyHud.openStatusModal(snap, signal, {
+        fromMonument: true,
+        treasureHint: currentHuntPlan?.stage3 || null,
+      });
+    } else {
+      showToast(
+        `🔒 Gerbang Segel Void Hunter masih terkunci (${snap.foundCount}/13). Kumpulkan 13 Benda Anomali lalu klaim Peti Harta Karun!`,
+        'info'
+      );
+    }
+  },
+  onSelectPapuaExit() {
+    navigateToIsland('papua', { pushReturnHistory: false });
+  },
+  onTapFloor(point) {
+    papuaMonumentControls.moveTo(point);
   },
   onHoverChange(label) {
     setHoverHintText(label ? `Klik: ${label}` : null);
@@ -4504,6 +5200,35 @@ const authBar = initAuthBar({
           };
         },
       },
+      gameDebug: {
+        getSnapshot: () => anomalyHunt.getSnapshot(),
+        getTreasureHint: () => currentHuntPlan?.stage3 || null,
+        onApplyPreset(preset) {
+          const next = anomalyHunt.setAdminTestPreset(preset);
+          if (preset === 'treasure_hunt') {
+            treasureProgress = saveTreasureProgress(2);
+          } else if (preset === 'void_gate_unlocked') {
+            treasureProgress = saveTreasureProgress(3);
+          } else {
+            treasureProgress = resetTreasureProgress();
+          }
+          syncTreasureState();
+          wakeRenderer({ forceRender: true });
+          return next;
+        },
+        onJumpByKind(kind) {
+          jumpToAnomalyByKindForAdmin(kind);
+        },
+        onJumpToTreasure() {
+          jumpToTreasureChestForAdmin();
+        },
+        onOpenPapuaIsland() {
+          navigateToIsland('papua', { pushReturnHistory: activeStage !== 'island' });
+        },
+        onEnterPapuaMonument() {
+          navigateToPapuaMonument({ pushReturnHistory: true });
+        },
+      },
       onFeaturedConfigUpdated(updated) {
         featuredConfig = updated;
         syncTreasureState();
@@ -4516,12 +5241,14 @@ const authBar = initAuthBar({
           !getFacilityFromUrl() &&
           !getCosmosFromUrl() &&
           !getDimensionFromUrl() &&
+          !getGameFromUrl() &&
           activeStage !== 'spot' &&
           activeStage !== 'island' &&
           activeStage !== 'interior' &&
           activeStage !== 'facility' &&
           activeStage !== 'cosmos' &&
-          activeStage !== 'dimension'
+          activeStage !== 'dimension' &&
+          activeStage !== 'papua-monument'
         ) {
           loadHouseFromUrl();
         }
@@ -4541,6 +5268,7 @@ const authBar = initAuthBar({
         activeFacilityId = '';
         activeCosmosId = '';
         activeDimensionId = '';
+        activeGameId = '';
         activeInteriorContext = null;
         interiors.hideAll();
         facilities.hideAll();
@@ -4758,6 +5486,8 @@ toggleIslandButton?.addEventListener('click', () => {
   if (activeStage === 'island') {
     if (activeSpotId && isValidSpotId(activeSpotId)) {
       navigateToSpot(activeSpotId, { pushReturnHistory: false });
+    } else if (activeGameId === 'papua-monumen') {
+      navigateToPapuaMonument({ pushReturnHistory: false });
     } else if (activeDimensionId && isValidDimensionId(activeDimensionId)) {
       navigateToDimension(activeDimensionId, { pushReturnHistory: false });
     } else if (activeCosmosId && isValidCosmosId(activeCosmosId)) {
@@ -4795,6 +5525,8 @@ returnThemeButton?.addEventListener('click', () => {
 toggleViewButton?.addEventListener('click', () => {
   if (activeStage === 'interior') {
     interiorControls.toggleViewMode();
+  } else if (activeStage === 'papua-monument') {
+    papuaMonumentControls.toggleViewMode();
   } else if (activeStage === 'dimension') {
     dimensionControls.toggleViewMode();
   } else if (activeStage === 'cosmos') {
@@ -4818,15 +5550,17 @@ buildingZoomInButton?.addEventListener('click', () => {
   const fovState =
     activeStage === 'interior'
       ? interiorControls.zoomIn()
-      : activeStage === 'dimension'
-        ? dimensionControls.zoomIn()
-        : activeStage === 'cosmos'
-          ? cosmosControls.zoomIn()
-          : activeStage === 'facility'
-            ? facilityControls.zoomIn()
-            : activeStage === 'spot'
-              ? spotControls.zoomIn()
-              : controls.zoomIn();
+      : activeStage === 'papua-monument'
+        ? papuaMonumentControls.zoomIn()
+        : activeStage === 'dimension'
+          ? dimensionControls.zoomIn()
+          : activeStage === 'cosmos'
+            ? cosmosControls.zoomIn()
+            : activeStage === 'facility'
+              ? facilityControls.zoomIn()
+              : activeStage === 'spot'
+                ? spotControls.zoomIn()
+                : controls.zoomIn();
   if (fovState?.targetFov === fovState?.minFov) {
     showToast(`🔍 Zoom In maksimal (${fovState.targetFov}°).`, 'info');
   }
@@ -4836,15 +5570,17 @@ buildingZoomOutButton?.addEventListener('click', () => {
   const fovState =
     activeStage === 'interior'
       ? interiorControls.zoomOut()
-      : activeStage === 'dimension'
-        ? dimensionControls.zoomOut()
-        : activeStage === 'cosmos'
-          ? cosmosControls.zoomOut()
-          : activeStage === 'facility'
-            ? facilityControls.zoomOut()
-            : activeStage === 'spot'
-              ? spotControls.zoomOut()
-              : controls.zoomOut();
+      : activeStage === 'papua-monument'
+        ? papuaMonumentControls.zoomOut()
+        : activeStage === 'dimension'
+          ? dimensionControls.zoomOut()
+          : activeStage === 'cosmos'
+            ? cosmosControls.zoomOut()
+            : activeStage === 'facility'
+              ? facilityControls.zoomOut()
+              : activeStage === 'spot'
+                ? spotControls.zoomOut()
+                : controls.zoomOut();
   if (fovState?.isMaxWide) {
     showToast(
       fovState.isIndoor
@@ -4858,6 +5594,8 @@ buildingZoomOutButton?.addEventListener('click', () => {
 resetButton?.addEventListener('click', () => {
   if (activeStage === 'interior') {
     interiorControls.resetPosition();
+  } else if (activeStage === 'papua-monument') {
+    papuaMonumentControls.resetPosition();
   } else if (activeStage === 'dimension') {
     const dimCfg = getDimensionConfig(activeDimensionId);
     if (dimCfg) {
@@ -4917,6 +5655,7 @@ window.addEventListener('popstate', () => {
 function getActiveStageCamera() {
   if (activeStage === 'island') return island.camera;
   if (activeStage === 'interior') return interiors.camera;
+  if (activeStage === 'papua-monument') return papuaMonument.camera;
   if (activeStage === 'dimension') return dimensions.camera;
   if (activeStage === 'cosmos') return cosmos.camera;
   if (activeStage === 'facility') return facilities.camera;
@@ -4931,6 +5670,7 @@ function getCameraPoseSignature(cam) {
 
 function isAnyCameraMoving() {
   if (activeStage === 'building' && controls.isMoving()) return true;
+  if (activeStage === 'papua-monument' && papuaMonumentControls.isMoving()) return true;
   if (activeStage === 'dimension' && dimensionControls.isMoving()) return true;
   if (activeStage === 'cosmos' && cosmosControls.isMoving()) return true;
   if (activeStage === 'facility' && facilityControls.isMoving()) return true;
@@ -4946,27 +5686,31 @@ function renderActiveSceneOnce(delta, elapsed, { isIdle = false } = {}) {
     renderer.render(island.scene, island.camera);
   } else if (activeStage === 'interior') {
     interiorControls.update(delta);
-    interiors.update(elapsed, delta);
+    interiors.update(elapsed, delta, { isIdle });
     renderer.render(interiors.scene, interiors.camera);
+  } else if (activeStage === 'papua-monument') {
+    papuaMonumentControls.update(delta);
+    papuaMonument.update(elapsed, delta, { isIdle });
+    renderer.render(papuaMonument.scene, papuaMonument.camera);
   } else if (activeStage === 'dimension') {
     dimensionControls.update(delta);
     dimensions.update(elapsed, delta, { isIdle });
     renderer.render(dimensions.scene, dimensions.camera);
   } else if (activeStage === 'cosmos') {
     cosmosControls.update(delta);
-    cosmos.update(elapsed, delta);
+    cosmos.update(elapsed, delta, { isIdle });
     renderer.render(cosmos.scene, cosmos.camera);
   } else if (activeStage === 'facility') {
     facilityControls.update(delta);
-    facilities.update(elapsed, delta);
+    facilities.update(elapsed, delta, { isIdle });
     renderer.render(facilities.scene, facilities.camera);
   } else if (activeStage === 'spot') {
     spotControls.update(delta);
-    spots.update(elapsed, delta);
+    spots.update(elapsed, delta, { isIdle });
     renderer.render(spots.scene, spots.camera);
   } else {
     controls.update(delta);
-    updateBuildingVisuals(elapsed, delta);
+    updateBuildingVisuals(elapsed, delta, { isIdle });
     renderer.render(buildingScene, buildingCamera);
   }
   lastCamSignature = getCameraPoseSignature(getActiveStageCamera());
@@ -5023,6 +5767,7 @@ function animate(now = performance.now()) {
   if (isModalOpen()) {
     wasModalPaused = true;
     ambientAudio.setModalBlocked(true);
+    anomalyHud.setEcoPaused(true);
     scheduleModalResumeCheck();
     return;
   }
@@ -5030,6 +5775,7 @@ function animate(now = performance.now()) {
   if (wasModalPaused) {
     wasModalPaused = false;
     ambientAudio.setModalBlocked(false);
+    anomalyHud.setEcoPaused(false);
     forceNextFrame = true;
     clock.getDelta();
   }
@@ -5039,6 +5785,11 @@ function animate(now = performance.now()) {
     !forceNextFrame &&
     now - lastInteractionMs >= ECO_IDLE_TIMEOUT_MS &&
     !isAnyCameraMoving();
+
+  anomalyHud.setEcoPaused(isIdle);
+  if (!isIdle) {
+    updateAnomalyRadarProximity(now);
+  }
 
   if (isIdle && now - lastRenderMs < ECO_IDLE_INTERVAL_MS) {
     rafId = requestAnimationFrame(animate);

@@ -24,6 +24,7 @@
 import * as THREE from 'three';
 import { drawFittedSignText } from './sign-text.js';
 import { createTreasurePropManager } from './treasure-props.js';
+import { createAnomalyPropManager } from '../game/anomaly-prop.js';
 
 export const DIMENSION_IDS = Object.freeze([
   'maluku-tanah',
@@ -2117,6 +2118,13 @@ export function createDimensionScene() {
     registerDimensionInteractive
   );
 
+  // Properti 3D Portabel Perburuan 13 Benda Anomali (v2.5 — 0 beban saat nonaktif/idle)
+  const anomalyProp = createAnomalyPropManager(
+    scene,
+    interactiveObjects,
+    registerDimensionInteractive
+  );
+
   let activeDimensionId = '';
   let activePlateauId = 'center';
   let isTopView = false;
@@ -2216,6 +2224,7 @@ export function createDimensionScene() {
     stepTrail.clear();
     playerPion.visible = false;
     treasureProps.setDisplay({ mode: 'none' });
+    anomalyProp.setDisplay({ visible: false });
   }
 
   function setTopViewMode(isTop) {
@@ -2248,6 +2257,7 @@ export function createDimensionScene() {
     }
     skyPortals.update(elapsedTime, delta);
     treasureProps.update(elapsedTime);
+    anomalyProp.update(elapsedTime, { isIdle });
 
     if (tapMarker.visible) {
       const pulse = 1 + Math.sin(elapsedTime * 6) * 0.14;
@@ -2280,6 +2290,7 @@ export function createDimensionScene() {
     stepTrail.dispose();
     Object.values(worlds).forEach((w) => w.dispose());
     treasureProps.dispose?.();
+    anomalyProp.dispose();
   }
 
   return {
@@ -2299,6 +2310,8 @@ export function createDimensionScene() {
     spawnStepTrail: stepTrail.spawn,
     clearStepTrail: stepTrail.clear,
     setTreasureDisplay: treasureProps.setDisplay,
+    setAnomalyDisplay: anomalyProp.setDisplay,
+    getAnomalyWorldPosition: anomalyProp.getWorldPosition,
     hideAll,
     update,
     dispose,

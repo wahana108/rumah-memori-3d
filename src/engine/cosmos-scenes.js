@@ -20,6 +20,7 @@
 import * as THREE from 'three';
 import { drawFittedSignText } from './sign-text.js';
 import { createTreasurePropManager } from './treasure-props.js';
+import { createAnomalyPropManager } from '../game/anomaly-prop.js';
 import { createStaticStarField } from './time-cycle.js';
 import { createElementHorizonPortals } from './element-horizon.js';
 
@@ -2735,6 +2736,13 @@ export function createCosmosScene() {
     registerCosmosInteractive
   );
 
+  // Properti 3D Portabel Perburuan 13 Benda Anomali (v2.5 — 0 beban saat nonaktif/idle)
+  const anomalyProp = createAnomalyPropManager(
+    scene,
+    interactiveObjects,
+    registerCosmosInteractive
+  );
+
   let activeCosmosId = 'ntt-roket';
   let isTopView = false;
   let isCosmosVisible = false;
@@ -2813,9 +2821,10 @@ export function createCosmosScene() {
     elementHorizonPortals.setVisible(false);
     tapMarker.visible = false;
     treasureProps.setDisplay({ mode: 'none' });
+    anomalyProp.setDisplay({ visible: false });
   }
 
-  function update(elapsedTime, delta = 0.016) {
+  function update(elapsedTime, delta = 0.016, { isIdle = false } = {}) {
     if (!isCosmosVisible) return;
     const active = builders[activeCosmosId];
     if (active?.group.visible) {
@@ -2828,6 +2837,7 @@ export function createCosmosScene() {
 
     elementHorizonPortals.update(elapsedTime);
     treasureProps.update(elapsedTime);
+    anomalyProp.update(elapsedTime, { isIdle });
 
     if (tapMarker.visible) {
       const pulse = 1 + Math.sin(elapsedTime * 6) * 0.14;
@@ -2856,6 +2866,7 @@ export function createCosmosScene() {
     navPortals.dispose();
     elementHorizonPortals.dispose();
     treasureProps.dispose();
+    anomalyProp.dispose();
     Object.values(builders).forEach((entry) => entry.dispose?.());
   }
 
@@ -2870,6 +2881,8 @@ export function createCosmosScene() {
     setTopViewMode,
     setActiveCosmos,
     setTreasureDisplay: treasureProps.setDisplay,
+    setAnomalyDisplay: anomalyProp.setDisplay,
+    getAnomalyWorldPosition: anomalyProp.getWorldPosition,
     hideAll,
     update,
     dispose,

@@ -127,6 +127,7 @@ export function openModalAdmin({
   userHouses = [],
   featuredConfig = null,
   treasureDebug = null,
+  gameDebug = null,
   onHouseCreated = () => {},
   onUserTierUpdated = () => {},
   onFeaturedConfigUpdated = () => {},
@@ -148,6 +149,8 @@ export function openModalAdmin({
   let ownedHouses = Array.isArray(userHouses) ? [...userHouses] : [];
   let currentFeatured = featuredConfig || getCachedFeaturedConfig();
   let currentTreasureDebug = treasureDebug;
+  let currentGameDebug = gameDebug;
+  let isGameTestExpanded = false;
   let draftDemoSlug = currentFeatured.demoHouseSlug || '';
   let draftHelpUrl = currentFeatured.helpUrl || '';
   let isSavingFeatured = false;
@@ -591,6 +594,184 @@ export function openModalAdmin({
               </div>
             </div>
           </section>`
+              : ''
+          }
+
+          ${
+            currentGameDebug?.getSnapshot
+              ? (() => {
+                  const snap = currentGameDebug.getSnapshot();
+                  const treasureHint =
+                    typeof currentGameDebug.getTreasureHint === 'function'
+                      ? currentGameDebug.getTreasureHint()
+                      : null;
+
+                  const stageSummaryBadge = snap.dismissed
+                    ? 'Nonaktif (Keluar)'
+                    : snap.isVoidGateUnlocked
+                      ? '🎭 Siap Tahap 3: Gerbang Void Hunter Terbuka'
+                      : snap.isStage2Treasure
+                        ? '🗺️ Tahap 2: Perburuan Harta Karun'
+                        : `🔮 Tahap 1: ${snap.foundCount}/${snap.total}`;
+
+                  const stageDetailText = snap.dismissed
+                    ? 'Permainan sedang dinonaktifkan (klik ↺ Reset Siklus untuk mengaktifkan kembali 25 sebaran).'
+                    : snap.isVoidGateUnlocked
+                      ? '⚠️ Tahap 1 & Tahap 2 selesai — Gerbang Benteng Void Hunter di Pulau Papua & Monumen Papua kini TERBUKA penuh (siap Tahap 3 v2.6).'
+                      : snap.isStage2Treasure
+                        ? `💎 Peti Harta Karun siap diburu di <strong>${escapeHtml(treasureHint?.title || 'Rumah Demo / Spot')}</strong>${
+                            treasureHint?.anchor?.areaLabel
+                              ? ` <span class="text-slate-400">(${escapeHtml(treasureHint.anchor.areaLabel)})</span>`
+                              : ''
+                          }.`
+                        : `Sebaran serentak: <strong>${snap.remainingCount}</strong> titik tersisa (<strong>${snap.remainingOutdoorCount}</strong> [Luar] • <strong>${snap.remainingInteriorCount}</strong> [Interior]).`;
+
+                  const remainingListHtml =
+                    !snap.dismissed && snap.isStage1Anomalies && snap.remainingSpawns?.length
+                      ? `<div class="mt-2 space-y-1">
+                          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                            Daftar Lokasi Anomali Tersisa (${snap.remainingSpawns.length} titik aktif)
+                          </div>
+                          <ul class="max-h-36 space-y-1 overflow-y-auto rounded-lg border border-white/10 bg-slate-900/75 p-2 text-[10px] leading-snug">
+                            ${snap.remainingSpawns
+                              .map((sp) => {
+                                const isInt = sp.kind === 'interior';
+                                const tagCls = isInt
+                                  ? 'border-fuchsia-400/45 bg-fuchsia-500/15 text-fuchsia-200'
+                                  : 'border-teal-400/45 bg-teal-500/15 text-teal-200';
+                                return `<li class="flex items-center justify-between gap-2 rounded-md border border-white/5 bg-slate-950/60 px-2 py-1">
+                                  <span class="min-w-0 truncate text-slate-100">
+                                    <span class="mr-1 inline-block rounded border px-1 py-0.5 font-mono text-[9px] font-bold ${tagCls}">${isInt ? '[Interior]' : '[Luar]'}</span>
+                                    ${escapeHtml(sp.location?.emoji || '🔮')} <strong>${escapeHtml(sp.location?.name || sp.locationId)}</strong>
+                                  </span>
+                                  <span class="shrink-0 text-[9px] text-slate-400">${escapeHtml(sp.islandMeta?.emoji || '')} ${escapeHtml(sp.islandMeta?.shortName || '')}</span>
+                                </li>`;
+                              })
+                              .join('')}
+                          </ul>
+                        </div>`
+                      : '';
+
+                  const canJumpOutdoor =
+                    !snap.dismissed && snap.isStage1Anomalies && snap.remainingOutdoorCount > 0;
+                  const canJumpInterior =
+                    !snap.dismissed && snap.isStage1Anomalies && snap.remainingInteriorCount > 0;
+                  const canJumpTreasure = !snap.dismissed && snap.isStage2Treasure && Boolean(treasureHint);
+
+                  return `<!-- 1d. Mode Uji Game 3 Tahap (Khusus Admin — Fase v2.5, terlipat rapi) -->
+          <details
+            id="details-admin-game-test"
+            ${isGameTestExpanded ? 'open' : ''}
+            class="rounded-2xl border border-teal-400/35 bg-teal-950/25 p-3.5"
+          >
+            <summary class="flex cursor-pointer list-none items-center justify-between gap-2 select-none">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs font-bold uppercase tracking-wider text-teal-200">
+                  🧪 Mode Uji Game 3 Tahap (Admin)
+                </span>
+                <span class="rounded-full border border-teal-400/40 bg-teal-500/15 px-2 py-0.5 text-[10px] font-bold text-teal-100">
+                  ${escapeHtml(stageSummaryBadge)}
+                </span>
+              </div>
+              <span class="text-[11px] font-semibold text-teal-300">▾ Buka/Lipat</span>
+            </summary>
+
+            <div class="mt-3 space-y-2.5 border-t border-white/10 pt-3">
+              <div class="space-y-1 rounded-xl border border-white/10 bg-slate-950/65 p-3 text-[11px] leading-relaxed text-slate-200">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span>
+                    <strong class="text-teal-200">Tahap Aktif:</strong> <strong class="text-white">${escapeHtml(stageSummaryBadge)}</strong>
+                  </span>
+                  <span class="font-mono text-[10px] text-slate-400">
+                    stage=${escapeHtml(snap.stage)}
+                  </span>
+                </div>
+                <div>${stageDetailText}</div>
+                ${remainingListHtml}
+              </div>
+
+              <div class="space-y-1.5">
+                <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  Lompat Tahap Uji Cepat (0 Biaya DB • sessionStorage)
+                </div>
+                <div class="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    data-admin-game-preset="reset"
+                    class="cursor-pointer rounded-lg border border-white/15 bg-slate-900/80 px-2.5 py-1.5 text-[11px] font-semibold text-slate-100 transition hover:border-white/35 hover:bg-slate-800 active:scale-95"
+                  >
+                    ↺ Reset Siklus (0/13)
+                  </button>
+                  <button
+                    type="button"
+                    data-admin-game-preset="almost-stage1"
+                    class="cursor-pointer rounded-lg border border-orange-400/50 bg-orange-500/15 px-2.5 py-1.5 text-[11px] font-bold text-orange-100 transition hover:bg-orange-500/25 active:scale-95"
+                  >
+                    🔥 Tahap 1 (12/13)
+                  </button>
+                  <button
+                    type="button"
+                    data-admin-game-preset="treasure_hunt"
+                    class="cursor-pointer rounded-lg border border-amber-300/60 bg-amber-500/20 px-2.5 py-1.5 text-[11px] font-bold text-amber-100 transition hover:bg-amber-500/30 active:scale-95"
+                  >
+                    🗺 Langsung Tahap 2 (Buka Harta Karun)
+                  </button>
+                  <button
+                    type="button"
+                    data-admin-game-preset="void_gate_unlocked"
+                    class="cursor-pointer rounded-lg border border-rose-400/60 bg-rose-500/20 px-2.5 py-1.5 text-[11px] font-bold text-rose-100 transition hover:bg-rose-500/30 active:scale-95"
+                  >
+                    🎭 Langsung Siap Tahap 3 (Gerbang Void Hunter Terbuka)
+                  </button>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2 pt-0.5">
+                <button
+                  id="btn-admin-game-jump-outdoor"
+                  type="button"
+                  ${canJumpOutdoor ? '' : 'disabled'}
+                  class="cursor-pointer rounded-xl bg-teal-400 px-3.5 py-2 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-teal-300 active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  ⚡ Lompat ke Anomali [Luar]
+                </button>
+                <button
+                  id="btn-admin-game-jump-interior"
+                  type="button"
+                  ${canJumpInterior ? '' : 'disabled'}
+                  class="cursor-pointer rounded-xl bg-fuchsia-400 px-3.5 py-2 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-fuchsia-300 active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  🚪 Lompat ke Anomali [Interior]
+                </button>
+                ${
+                  canJumpTreasure
+                    ? `<button
+                  id="btn-admin-game-jump-treasure"
+                  type="button"
+                  class="cursor-pointer rounded-xl bg-amber-400 px-3.5 py-2 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-amber-300 active:scale-95"
+                >
+                  💎 Lompat ke Peti Harta Karun
+                </button>`
+                    : ''
+                }
+                <button
+                  id="btn-admin-game-open-papua"
+                  type="button"
+                  class="cursor-pointer rounded-xl border border-rose-400/50 bg-rose-500/15 px-3 py-2 text-xs font-bold text-rose-100 transition hover:bg-rose-500/25 active:scale-95"
+                >
+                  🗺 Buka Pulau Papua
+                </button>
+                <button
+                  id="btn-admin-game-open-monument"
+                  type="button"
+                  class="cursor-pointer rounded-xl border border-emerald-400/50 bg-emerald-500/15 px-3 py-2 text-xs font-bold text-emerald-100 transition hover:bg-emerald-500/25 active:scale-95"
+                >
+                  🧭 Masuk Monumen Papua
+                </button>
+              </div>
+            </div>
+          </details>`;
+                })()
               : ''
           }
 
@@ -1836,6 +2017,60 @@ export function openModalAdmin({
         feedbackTone = 'success';
         onToast(feedbackMsg, 'info');
         render();
+      });
+
+      const gameDetailsEl = dialog.querySelector('#details-admin-game-test');
+      gameDetailsEl?.addEventListener('toggle', () => {
+        isGameTestExpanded = Boolean(gameDetailsEl.open);
+      });
+
+      dialog.querySelectorAll('[data-admin-game-preset]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (typeof currentGameDebug?.onApplyPreset !== 'function') return;
+          const preset = btn.getAttribute('data-admin-game-preset') || 'reset';
+          isGameTestExpanded = true;
+          currentGameDebug.onApplyPreset(preset);
+          const labels = {
+            reset: '↺ Siklus 3 Tahap direset ke 0/13 (25 titik baru diacak).',
+            'almost-stage1': '🔥 Tahap 1 diatur ke 12/13 — ambil 1 anomali lagi untuk menguji pemicu Tahap 2!',
+            treasure_hunt: '🗺️ Langsung masuk Tahap 2: Perburuan Peti Harta Karun aktif tanpa cooldown!',
+            void_gate_unlocked: '🎭 Langsung Siap Tahap 3: Gerbang Benteng Void Hunter di Papua kini TERBUKA!',
+          };
+          feedbackMsg = labels[preset] || `🧪 Preset game "${preset}" diterapkan.`;
+          feedbackTone = 'success';
+          onToast(feedbackMsg, 'success');
+          render();
+        });
+      });
+
+      dialog.querySelector('#btn-admin-game-jump-outdoor')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onJumpByKind !== 'function') return;
+        dialog.close();
+        currentGameDebug.onJumpByKind('outdoor');
+      });
+
+      dialog.querySelector('#btn-admin-game-jump-interior')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onJumpByKind !== 'function') return;
+        dialog.close();
+        currentGameDebug.onJumpByKind('interior');
+      });
+
+      dialog.querySelector('#btn-admin-game-jump-treasure')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onJumpToTreasure !== 'function') return;
+        dialog.close();
+        currentGameDebug.onJumpToTreasure();
+      });
+
+      dialog.querySelector('#btn-admin-game-open-papua')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onOpenPapuaIsland !== 'function') return;
+        dialog.close();
+        currentGameDebug.onOpenPapuaIsland();
+      });
+
+      dialog.querySelector('#btn-admin-game-open-monument')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onEnterPapuaMonument !== 'function') return;
+        dialog.close();
+        currentGameDebug.onEnterPapuaMonument();
       });
 
       const readBudgetEl = dialog.querySelector('#limits-read-budget');

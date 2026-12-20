@@ -53,8 +53,14 @@ function resolveAmbientProfile(ctx) {
   const isIndoor = Boolean(ctx?.isIndoor);
   const isTopView = Boolean(ctx?.isTopView);
 
-  // Mode Atas, Interior tertutup, Peta Pulau 3D, & Dunia Kosmos NTT tetap hening tenang (0 burung di luar angkasa)
-  if (isTopView || stage === 'interior' || stage === 'island' || stage === 'cosmos') {
+  // Mode Atas, Interior tertutup, Peta Pulau 3D, Monumen Papua, & Dunia Kosmos NTT tetap hening tenang (0 burung di luar angkasa)
+  if (
+    isTopView ||
+    stage === 'interior' ||
+    stage === 'island' ||
+    stage === 'cosmos' ||
+    stage === 'papua-monument'
+  ) {
     return 'silent';
   }
 
@@ -464,6 +470,52 @@ export function createProceduralAudioEngine({
     thumpOsc.stop(now + 0.055);
   }
 
+  /**
+   * Bunyi chime kristalin prosedural singkat saat Benda Anomali ditemukan (Fase v2.5).
+   * Hanya berbunyi bila audio `🔊` sedang aktif (0 file eksternal, auto-disconnect).
+   */
+  function playAnomalyChime({ isFinal = false } = {}) {
+    if (!enabled || isHidden) return;
+    if (!audioCtx || !masterGain) return;
+    if (isIdle) {
+      notifyUserActivity();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+    if (audioCtx.state !== 'running') return;
+
+    const now = audioCtx.currentTime;
+    const notes = isFinal
+      ? [523.25, 659.25, 783.99, 1046.5, 1318.51]
+      : [587.33, 880.0, 1174.66];
+
+    notes.forEach((freq, idx) => {
+      const startTime = now + idx * (isFinal ? 0.09 : 0.075);
+      const dur = isFinal ? 0.42 : 0.28;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = idx === notes.length - 1 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, startTime);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.015, startTime + dur);
+
+      gain.gain.setValueAtTime(0.0001, startTime);
+      gain.gain.linearRampToValueAtTime(isFinal ? 0.085 : 0.068, startTime + 0.018);
+      gain.gain.exponentialRampToValueAtTime(0.0001, startTime + dur);
+
+      osc.connect(gain);
+      gain.connect(masterGain);
+
+      osc.onended = () => {
+        osc.disconnect();
+        gain.disconnect();
+      };
+
+      osc.start(startTime);
+      osc.stop(startTime + dur + 0.02);
+    });
+  }
+
   /* ==========================================================================
    * Smart Eco Auto-Suspend (Idle > 6s, Tab Hidden, Modal/YouTube/Iframe Open)
    * ========================================================================== */
@@ -653,6 +705,7 @@ export function createProceduralAudioEngine({
     getStatus,
     setContext,
     playFootstep,
+    playAnomalyChime,
     notifyUserActivity,
     setDocumentHidden,
     setModalBlocked,

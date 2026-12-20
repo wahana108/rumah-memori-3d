@@ -64,9 +64,49 @@ body.hud-hidden [data-hud-panel] * {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .nusantara-bali-pulse {
-    animation: none;
+  .nusantara-bali-pulse,
+  .anomaly-pulse-cold,
+  .anomaly-pulse-warm,
+  .anomaly-pulse-hot,
+  .anomaly-pulse-very-hot {
+    animation: none !important;
   }
+}
+
+/* Denyut Radar Visual 4 Tingkat Perburuan 13 Anomali (otomatis jeda saat Smart Eco idle) */
+@keyframes anomaly-radar-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(1.38);
+  }
+}
+
+.anomaly-pulse-cold {
+  animation: anomaly-radar-pulse 2.6s ease-in-out infinite;
+}
+
+.anomaly-pulse-warm {
+  animation: anomaly-radar-pulse 1.5s ease-in-out infinite;
+}
+
+.anomaly-pulse-hot {
+  animation: anomaly-radar-pulse 0.85s ease-in-out infinite;
+}
+
+.anomaly-pulse-very-hot {
+  animation: anomaly-radar-pulse 0.42s ease-in-out infinite;
+}
+
+.anomaly-eco-paused .anomaly-pulse-cold,
+.anomaly-eco-paused .anomaly-pulse-warm,
+.anomaly-eco-paused .anomaly-pulse-hot,
+.anomaly-eco-paused .anomaly-pulse-very-hot {
+  animation-play-state: paused !important;
 }
 
 /* Responsivitas ringkas untuk layar HP sempit (portrait <= 420px) & mendatar (landscape <= 500px) */
@@ -199,7 +239,8 @@ body.hud-hidden [data-hud-panel] * {
   dialog#modal-nusantara,
   dialog#modal-jelajah,
   dialog#modal-gerbang,
-  dialog#modal-tema {
+  dialog#modal-tema,
+  dialog#modal-anomaly-hunt {
     width: calc(100% - 1rem);
     max-height: 94dvh;
     border-radius: 1rem;

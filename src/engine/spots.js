@@ -15,6 +15,7 @@
 
 import * as THREE from 'three';
 import { createTreasurePropManager } from './treasure-props.js';
+import { createAnomalyPropManager } from '../game/anomaly-prop.js';
 import { createElementHorizonPortals } from './element-horizon.js';
 import {
   TIME_CYCLE_PRESETS,
@@ -2147,6 +2148,9 @@ export function createSpotsScene() {
   // Properti 3D Perburuan Harta Karun (Tahap 2 Benda Anomali & Tahap 3 Peti Harta Karun) khusus Scene Spot
   const treasureProps = createTreasurePropManager(scene, interactiveObjects, registerSpotInteractive);
 
+  // Properti 3D Portabel Perburuan 13 Benda Anomali (v2.5 — 0 beban saat nonaktif/idle)
+  const anomalyProp = createAnomalyPropManager(scene, interactiveObjects, registerSpotInteractive);
+
   // 5 Lambang Portal Elemen Pulau Maluku (hanya pada Spot Terbuka: spot-dermaga & spot-airship, BUKAN kapal selam)
   const elementHorizonPortals = createElementHorizonPortals(interactiveObjects);
   elementHorizonPortals.setVisible(false);
@@ -2272,9 +2276,10 @@ export function createSpotsScene() {
     }
     tapMarker.visible = false;
     treasureProps.setDisplay({ mode: 'none' });
+    anomalyProp.setDisplay({ visible: false });
   }
 
-  function update(elapsedTime, delta = 0.016) {
+  function update(elapsedTime, delta = 0.016, { isIdle = false } = {}) {
     const active = spotBuilders[activeSpotId];
     if (active?.group.visible) {
       active.update(elapsedTime, delta);
@@ -2282,6 +2287,7 @@ export function createSpotsScene() {
 
     elementHorizonPortals.update(elapsedTime);
     treasureProps.update(elapsedTime);
+    anomalyProp.update(elapsedTime, { isIdle });
 
     if (tapMarker.visible) {
       const pulse = 1 + Math.sin(elapsedTime * 6) * 0.14;
@@ -2308,6 +2314,7 @@ export function createSpotsScene() {
     starField.geometry.dispose();
     starField.material.dispose();
     treasureProps.dispose();
+    anomalyProp.dispose();
     elementHorizonPortals.dispose();
     Object.values(spotBuilders).forEach((entry) => entry.dispose?.());
   }
@@ -2323,6 +2330,8 @@ export function createSpotsScene() {
     setTopViewMode,
     setActiveSpot,
     setTreasureDisplay: treasureProps.setDisplay,
+    setAnomalyDisplay: anomalyProp.setDisplay,
+    getAnomalyWorldPosition: anomalyProp.getWorldPosition,
     hideAll,
     update,
     dispose,

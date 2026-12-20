@@ -2209,6 +2209,287 @@ function buildLandmarkModel(landmark, houseIdentity) {
       break;
     }
 
+    case 'papua-monumen': {
+      // Miniatur Monumen Perburuan 13 Anomali (Terbuka): Plaza batu lingkaran + 13 pilar relik bercahaya + altar kristal tengah
+      const stoneMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8 });
+      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(2.75, 3.05, 0.34, 16), stoneMat);
+      plinth.position.y = 0.3;
+      model.add(plinth);
+
+      const innerRing = new THREE.Mesh(
+        new THREE.TorusGeometry(2.2, 0.08, 6, 26),
+        new THREE.MeshStandardMaterial({
+          color: 0x5eead4,
+          emissive: 0x14b8a6,
+          emissiveIntensity: 0.78,
+          roughness: 0.25,
+        })
+      );
+      innerRing.rotation.x = Math.PI / 2;
+      innerRing.position.y = 0.5;
+      model.add(innerRing);
+
+      // 13 pilar relik mini melingkar mengelilingi altar pusat
+      const pillarMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.75 });
+      const orbColors = [
+        0x2dd4bf, 0x38bdf8, 0xa78bfa, 0xf472b6, 0xfbbf24, 0x34d399, 0xfb7185,
+        0x60a5fa, 0xc084fc, 0xf97316, 0x4ade80, 0x22d3ee, 0xfde047,
+      ];
+      for (let i = 0; i < 13; i += 1) {
+        const angle = (i / 13) * Math.PI * 2;
+        const px = Math.cos(angle) * 2.15;
+        const pz = Math.sin(angle) * 2.15;
+        const pH = 1.15 + (i % 3) * 0.16;
+        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, pH, 6), pillarMat);
+        pillar.position.set(px, 0.46 + pH / 2, pz);
+        model.add(pillar);
+
+        const gem = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.14, 0),
+          new THREE.MeshStandardMaterial({
+            color: orbColors[i],
+            emissive: orbColors[i],
+            emissiveIntensity: 0.85,
+            roughness: 0.2,
+          })
+        );
+        gem.position.set(px, 0.62 + pH, pz);
+        model.add(gem);
+      }
+
+      // Altar pusat bercahaya terang
+      const altarBase = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.82, 0.95, 8), stoneMat);
+      altarBase.position.y = 0.92;
+      model.add(altarBase);
+
+      const coreGem = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.55, 0),
+        new THREE.MeshStandardMaterial({
+          color: 0x99f6e4,
+          emissive: 0x2dd4bf,
+          emissiveIntensity: 0.95,
+          roughness: 0.16,
+        })
+      );
+      coreGem.position.y = 2.08;
+      model.add(coreGem);
+
+      const halo = new THREE.Mesh(
+        new THREE.TorusGeometry(0.95, 0.06, 6, 20),
+        new THREE.MeshStandardMaterial({
+          color: 0xfde047,
+          emissive: 0xf59e0b,
+          emissiveIntensity: 0.85,
+        })
+      );
+      halo.position.y = 2.08;
+      halo.rotation.x = 0.9;
+      model.add(halo);
+      break;
+    }
+
+    case 'papua-benteng': {
+      // Miniatur Benteng Void Hunter (Terkunci): Benteng obsidian hijau-gelap + segel gembok melayang
+      const obsidianMat = new THREE.MeshStandardMaterial({
+        color: 0x0f172a,
+        emissive: 0x064e3b,
+        emissiveIntensity: 0.35,
+        roughness: 0.42,
+        metalness: 0.4,
+      });
+      const emeraldSealMat = new THREE.MeshStandardMaterial({
+        color: 0x34d399,
+        emissive: 0x059669,
+        emissiveIntensity: 0.88,
+        roughness: 0.22,
+      });
+
+      const fortBase = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.42, 3.2), obsidianMat);
+      fortBase.position.y = 0.34;
+      model.add(fortBase);
+
+      // 4 menara sudut obsidian runcing
+      [
+        [-1.35, -1.2],
+        [1.35, -1.2],
+        [-1.35, 1.2],
+        [1.35, 1.2],
+      ].forEach(([tx, tz]) => {
+        const tower = new THREE.Mesh(new THREE.BoxGeometry(0.72, 2.3, 0.72), obsidianMat);
+        tower.position.set(tx, 1.65, tz);
+        model.add(tower);
+        const spire = new THREE.Mesh(new THREE.ConeGeometry(0.46, 0.95, 4), obsidianMat);
+        spire.position.set(tx, 3.25, tz);
+        spire.rotation.y = Math.PI / 4;
+        model.add(spire);
+      });
+
+      // Gerbang tengah gelap + palang segel hijau-zamrud
+      const archWall = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.05, 1.6), obsidianMat);
+      archWall.position.set(0, 1.5, -0.2);
+      model.add(archWall);
+
+      const portalSlot = new THREE.Mesh(
+        new THREE.BoxGeometry(1.15, 1.45, 0.16),
+        new THREE.MeshStandardMaterial({
+          color: 0x022c22,
+          emissive: 0x10b981,
+          emissiveIntensity: 0.55,
+        })
+      );
+      portalSlot.position.set(0, 1.28, 0.64);
+      model.add(portalSlot);
+
+      // Cincin aura segel + simbol gembok 3D di puncak
+      const sealRing = new THREE.Mesh(new THREE.TorusGeometry(2.35, 0.08, 6, 24), emeraldSealMat);
+      sealRing.rotation.x = Math.PI / 2;
+      sealRing.position.y = 0.56;
+      model.add(sealRing);
+
+      const lockBody = new THREE.Mesh(
+        new THREE.BoxGeometry(0.68, 0.56, 0.24),
+        new THREE.MeshStandardMaterial({
+          color: 0xfbbf24,
+          emissive: 0xd97706,
+          emissiveIntensity: 0.65,
+          roughness: 0.3,
+        })
+      );
+      lockBody.position.set(0, 3.35, 0.2);
+      model.add(lockBody);
+      const lockShackle = new THREE.Mesh(
+        new THREE.TorusGeometry(0.24, 0.07, 6, 14, Math.PI),
+        new THREE.MeshStandardMaterial({
+          color: 0xfef3c7,
+          emissive: 0xf59e0b,
+          emissiveIntensity: 0.5,
+        })
+      );
+      lockShackle.position.set(0, 3.63, 0.2);
+      model.add(lockShackle);
+      break;
+    }
+
+    case 'papua-neraka': {
+      // Miniatur Dimensi Neraka — Labirin Bara (Terkunci): Kawah bara merah-obsidian + pilar api + segel gembok
+      const basaltMat = new THREE.MeshStandardMaterial({
+        color: 0x1c1917,
+        emissive: 0x450a0a,
+        emissiveIntensity: 0.32,
+        roughness: 0.85,
+      });
+      const lavaMat = new THREE.MeshStandardMaterial({
+        color: 0xfb7185,
+        emissive: 0xe11d48,
+        emissiveIntensity: 0.95,
+        roughness: 0.2,
+      });
+
+      const craterRim = new THREE.Mesh(new THREE.TorusGeometry(1.95, 0.52, 8, 16), basaltMat);
+      craterRim.rotation.x = Math.PI / 2;
+      craterRim.position.y = 0.62;
+      model.add(craterRim);
+
+      const lavaCore = new THREE.Mesh(new THREE.CylinderGeometry(1.65, 1.55, 0.25, 14), lavaMat);
+      lavaCore.position.y = 0.42;
+      model.add(lavaCore);
+
+      // 5 taring batu vulkanik menjulang mengelilingi kawah bara
+      for (let i = 0; i < 5; i += 1) {
+        const a = (i / 5) * Math.PI * 2 + 0.3;
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(0.45, 2.25, 5), basaltMat);
+        spike.position.set(Math.cos(a) * 1.9, 1.55, Math.sin(a) * 1.9);
+        spike.rotation.z = -Math.cos(a) * 0.22;
+        spike.rotation.x = Math.sin(a) * 0.22;
+        model.add(spike);
+      }
+
+      // Cincin segel merah & simbol gembok
+      const sealRing = new THREE.Mesh(
+        new THREE.TorusGeometry(1.55, 0.08, 6, 20),
+        new THREE.MeshStandardMaterial({
+          color: 0xfda4af,
+          emissive: 0xf43f5e,
+          emissiveIntensity: 0.9,
+        })
+      );
+      sealRing.position.y = 2.05;
+      sealRing.rotation.x = 1.1;
+      model.add(sealRing);
+
+      const lockBody = new THREE.Mesh(
+        new THREE.BoxGeometry(0.62, 0.52, 0.22),
+        new THREE.MeshStandardMaterial({
+          color: 0xfca5a5,
+          emissive: 0xdc2626,
+          emissiveIntensity: 0.72,
+        })
+      );
+      lockBody.position.set(0, 2.95, 0);
+      model.add(lockBody);
+      const lockShackle = new THREE.Mesh(
+        new THREE.TorusGeometry(0.22, 0.065, 6, 14, Math.PI),
+        new THREE.MeshStandardMaterial({
+          color: 0xfef2f2,
+          emissive: 0xf43f5e,
+          emissiveIntensity: 0.55,
+        })
+      );
+      lockShackle.position.set(0, 3.21, 0);
+      model.add(lockShackle);
+      break;
+    }
+
+    case 'papua-surga': {
+      // Miniatur Dimensi Surga — Suaka Cahaya (Terkunci): Kubah putih-emas bercahaya + cincin halo + segel gembok
+      const marbleMat = new THREE.MeshStandardMaterial({
+        color: 0xf8fafc,
+        emissive: 0xfef3c7,
+        emissiveIntensity: 0.3,
+        roughness: 0.35,
+      });
+      const goldMat = new THREE.MeshStandardMaterial({
+        color: 0xfde047,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 0.82,
+        roughness: 0.2,
+      });
+
+      const baseTier = new THREE.Mesh(new THREE.CylinderGeometry(2.35, 2.65, 0.36, 16), marbleMat);
+      baseTier.position.y = 0.32;
+      model.add(baseTier);
+
+      for (let i = 0; i < 6; i += 1) {
+        const a = (i / 6) * Math.PI * 2;
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 1.55, 8), marbleMat);
+        col.position.set(Math.cos(a) * 1.65, 1.25, Math.sin(a) * 1.65);
+        model.add(col);
+      }
+
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(1.55, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55),
+        marbleMat
+      );
+      dome.position.y = 1.98;
+      model.add(dome);
+
+      const haloRing = new THREE.Mesh(new THREE.TorusGeometry(2.05, 0.08, 6, 24), goldMat);
+      haloRing.rotation.x = Math.PI / 2;
+      haloRing.position.y = 2.02;
+      model.add(haloRing);
+
+      const lockBody = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.52, 0.22), goldMat);
+      lockBody.position.set(0, 3.65, 0);
+      model.add(lockBody);
+      const lockShackle = new THREE.Mesh(
+        new THREE.TorusGeometry(0.22, 0.065, 6, 14, Math.PI),
+        marbleMat
+      );
+      lockShackle.position.set(0, 3.91, 0);
+      model.add(lockShackle);
+      break;
+    }
+
     case 'pelabuhan':
     default: {
       // Pelabuhan Nusantara dengan gapura biru & kapal kecil
@@ -2477,6 +2758,9 @@ export function createIslandScene({
   let activeRumahWallMat = null;
   let activeRumahLabelSprite = null;
   let activeRumahLandmark = null;
+  let activePapuaVoidGateLabelSprite = null;
+  let activePapuaVoidGateLandmark = null;
+  let lastPapuaVoidGateStatus = { stage: 'anomalies', foundCount: 0 };
   let clickableTargets = [];
   let hoveredBuilding = null;
 
@@ -2515,6 +2799,8 @@ export function createIslandScene({
     activeRumahWallMat = null;
     activeRumahLabelSprite = null;
     activeRumahLandmark = null;
+    activePapuaVoidGateLabelSprite = null;
+    activePapuaVoidGateLandmark = null;
 
     const p = islandCfg.palette;
     const rotRad = islandCfg.contourRotation || 0;
@@ -2522,6 +2808,7 @@ export function createIslandScene({
     const sz = islandCfg.contourScale?.z ?? 1;
     const isArchipelago = islandCfg.layoutMode === 'archipelago-4';
     const isElements5 = islandCfg.layoutMode === 'elements-5';
+    const isPapuaGame = islandCfg.layoutMode === 'papua-game';
     const isMultiIslet = isArchipelago || isElements5;
     const landmarks = isElements5
       ? islandCfg.landmarks
@@ -2803,6 +3090,174 @@ export function createIslandScene({
         { x: 0, y: -0.26, z: 8.6, width: 18, depth: 18, rotY: 0.7, tex: fireMistTex, opacity: 0.62 },
         { x: -8.8, y: -0.24, z: 0, width: 18, depth: 18, rotY: -0.6, tex: windMistTex, opacity: 0.62 },
       ].forEach(addElementMistLayer);
+    } else if (isPapuaGame) {
+      // FORMAT KHUSUS PULAU PAPUA — PULAU KHUSUS GAME & KAWAH PURBA (v2.5):
+      // Pegunungan mistis, kawah purba bercahaya di tengah, & kabut cahaya radial lembut (0 THREE.Line kaku)
+      const papuaStars = createStaticStarField(210, 128, 9413);
+      papuaStars.visible = true;
+      dynamicRoot.add(papuaStars);
+
+      const lagoonShape = createOrganicShape(BASE_ORGANIC_CONTOUR, 1.2 * sx, 1.2 * sz, rotRad);
+      const lagoonGeom = new THREE.ShapeGeometry(lagoonShape, 8);
+      lagoonGeom.rotateX(-Math.PI / 2);
+      const lagoon = new THREE.Mesh(
+        lagoonGeom,
+        new THREE.MeshBasicMaterial({ color: p.lagoonHex, transparent: true, opacity: 0.36 })
+      );
+      lagoon.position.y = -0.43;
+      dynamicRoot.add(lagoon);
+
+      dynamicRoot.add(
+        createExtrudedTerrain(BASE_ORGANIC_CONTOUR, {
+          depth: 0.5,
+          scaleX: 1.06 * sx,
+          scaleZ: 1.06 * sz,
+          rotRad,
+          color: p.beachHex,
+          y: -0.34,
+        })
+      );
+
+      dynamicRoot.add(
+        createExtrudedTerrain(BASE_ORGANIC_CONTOUR, {
+          depth: 0.4,
+          scaleX: 0.94 * sx,
+          scaleZ: 0.93 * sz,
+          rotRad,
+          color: p.landHex,
+          y: 0.02,
+        })
+      );
+
+      // Rangkaian puncak pegunungan mistis khas Papua di tepi utara, barat, & timur (tidak menghalangi 4 landmark)
+      const peakMat = new THREE.MeshLambertMaterial({ color: p.hillHex });
+      const snowCapMat = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+      [
+        [0, -15.6, 3.8, 3.6, true],
+        [-5.2, -14.8, 2.7, 2.6, false],
+        [5.4, -14.6, 2.9, 2.9, true],
+        [-18.6, -1.2, 3.3, 3.1, true],
+        [-17.2, 4.6, 2.4, 2.1, false],
+        [18.8, -0.8, 3.4, 3.2, true],
+        [17.4, 4.8, 2.5, 2.2, false],
+        [0, 15.6, 2.8, 1.9, false],
+      ].forEach(([mx, mz, mr, mh, hasCap]) => {
+        const peak = new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 6), peakMat);
+        peak.position.set(mx, GROUND_Y + mh * 0.44, mz);
+        dynamicRoot.add(peak);
+        if (hasCap) {
+          const cap = new THREE.Mesh(new THREE.ConeGeometry(mr * 0.36, mh * 0.32, 6), snowCapMat);
+          cap.position.set(mx, GROUND_Y + mh * 0.78, mz);
+          dynamicRoot.add(cap);
+        }
+      });
+
+      // Kawah purba mistis di jantung pulau dengan cincin batu & kristal pemandu melayang
+      const craterOuter = new THREE.Mesh(
+        new THREE.TorusGeometry(4.1, 0.62, 8, 20),
+        new THREE.MeshLambertMaterial({ color: 0x1e293b })
+      );
+      craterOuter.rotation.x = Math.PI / 2;
+      craterOuter.position.set(0, GROUND_Y + 0.12, 0);
+      dynamicRoot.add(craterOuter);
+
+      const craterPool = new THREE.Mesh(
+        new THREE.CylinderGeometry(3.6, 3.4, 0.14, 18),
+        new THREE.MeshStandardMaterial({
+          color: 0x0f766e,
+          emissive: 0x14b8a6,
+          emissiveIntensity: 0.72,
+          roughness: 0.2,
+        })
+      );
+      craterPool.position.set(0, GROUND_Y + 0.04, 0);
+      dynamicRoot.add(craterPool);
+
+      const runeRing = new THREE.Mesh(
+        new THREE.TorusGeometry(4.9, 0.09, 6, 28),
+        new THREE.MeshStandardMaterial({
+          color: 0x2dd4bf,
+          emissive: 0x14b8a6,
+          emissiveIntensity: 0.82,
+          transparent: true,
+          opacity: 0.78,
+        })
+      );
+      runeRing.rotation.x = Math.PI / 2;
+      runeRing.position.set(0, GROUND_Y + 0.36, 0);
+      dynamicRoot.add(runeRing);
+
+      activeCompassCrystal = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.68, 0),
+        new THREE.MeshStandardMaterial({
+          color: 0x5eead4,
+          emissive: 0x14b8a6,
+          emissiveIntensity: 0.92,
+          roughness: 0.18,
+        })
+      );
+      activeCompassCrystal.position.set(0, GROUND_Y + 1.35, 0);
+      dynamicRoot.add(activeCompassCrystal);
+
+      // Kabut cahaya radial lembut (0 THREE.Line kaku) menyelimuti kawah & 4 zona game
+      const tealMistTex = createSoftCosmosMistTexture({
+        innerRgba: 'rgba(45, 212, 191, 0.26)',
+        midRgba: 'rgba(16, 185, 129, 0.12)',
+        outerRgba: 'rgba(15, 118, 110, 0.025)',
+      });
+      const crimsonMistTex = createSoftCosmosMistTexture({
+        innerRgba: 'rgba(244, 63, 94, 0.22)',
+        midRgba: 'rgba(225, 29, 72, 0.1)',
+        outerRgba: 'rgba(159, 18, 57, 0.02)',
+      });
+      const goldMistTex = createSoftCosmosMistTexture({
+        innerRgba: 'rgba(251, 191, 36, 0.22)',
+        midRgba: 'rgba(245, 158, 11, 0.1)',
+        outerRgba: 'rgba(217, 119, 6, 0.02)',
+      });
+
+      const addPapuaMist = ({ x, y, z, width, depth, rotY = 0, tex, opacity = 0.68 }) => {
+        const mistMat = new THREE.MeshBasicMaterial({
+          map: tex,
+          transparent: true,
+          opacity,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+        });
+        const plane = new THREE.Mesh(new THREE.PlaneGeometry(width, depth), mistMat);
+        plane.rotation.x = -Math.PI / 2;
+        plane.rotation.z = rotY;
+        plane.position.set(x, y, z);
+        dynamicRoot.add(plane);
+      };
+
+      [
+        { x: 0, y: GROUND_Y + 0.18, z: 0, width: 24, depth: 24, rotY: 0.2, tex: tealMistTex, opacity: 0.72 },
+        { x: -10.2, y: GROUND_Y + 0.22, z: 9.2, width: 12, depth: 12, rotY: 0.5, tex: tealMistTex, opacity: 0.56 },
+        { x: 10.2, y: GROUND_Y + 0.22, z: -9.2, width: 12, depth: 12, rotY: -0.3, tex: tealMistTex, opacity: 0.52 },
+        { x: 10.2, y: GROUND_Y + 0.24, z: 9.2, width: 12, depth: 12, rotY: 0.6, tex: crimsonMistTex, opacity: 0.56 },
+        { x: -10.2, y: GROUND_Y + 0.24, z: -9.2, width: 12, depth: 12, rotY: -0.5, tex: goldMistTex, opacity: 0.56 },
+      ].forEach(addPapuaMist);
+
+      // Pepohonan rimba gelap & bebatuan purba di tepian pulau
+      [
+        [-15.2, -5.6, 1.05],
+        [-14.6, 2.2, 0.96],
+        [15.4, -5.2, 1.04],
+        [14.8, 2.4, 0.94],
+        [-4.2, 13.6, 0.9],
+        [4.4, 13.8, 0.92],
+      ].forEach(([tx, tz, ts]) => {
+        dynamicRoot.add(createPineTree(tx, tz, ts, p.treePrimaryHex, p.treeSecondaryHex));
+      });
+
+      [
+        [-6.2, -2.8, 0.62],
+        [6.4, -2.4, 0.58],
+        [-5.8, 4.4, 0.54],
+        [6.0, 4.2, 0.6],
+      ].forEach(([rx, rz, rr]) => dynamicRoot.add(createRock(rx, rz, rr, GROUND_Y + 0.04)));
     } else {
       // 1. Laguna, pantai berpasir, & daratan utama (Format 1 Pulau Utuh untuk Bali, Jawa, Kalimantan, Sulawesi)
       const lagoonShape = createOrganicShape(BASE_ORGANIC_CONTOUR, 1.18 * sx, 1.18 * sz, rotRad);
@@ -2946,7 +3401,9 @@ export function createIslandScene({
         ? `Panca Dimensi Elemen • ${islandCfg.landmarks.length} Dimensi`
         : isArchipelago
           ? `Gugusan 4 Pulau Kosmos • ${islandCfg.landmarks.length} Dunia`
-          : `${islandCfg.regionTag} • ${islandCfg.landmarks.length} Konsep`,
+          : isPapuaGame
+            ? `Pulau Khusus Game • 1 Terbuka • 3 Bersegel`
+            : `${islandCfg.regionTag} • ${islandCfg.landmarks.length} Konsep`,
       accentHex: p.accentHex,
     });
     const bannerBaseY = isElements5 ? GROUND_Y + 6.9 : GROUND_Y + 2.75;
@@ -2984,7 +3441,7 @@ export function createIslandScene({
       }
 
       const isRumahUtama = landmark.id === 'rumah-utama';
-      const labelTitle = landmark.name;
+      const labelTitle = landmark.locked ? `🔒 ${landmark.name}` : landmark.name;
       const labelSub =
         isRumahUtama && lastHouseIdentity.nama
           ? `${landmark.direction} • ${String(lastHouseIdentity.nama).slice(0, 24)}`
@@ -3008,11 +3465,19 @@ export function createIslandScene({
         activeRumahLabelSprite = labelSprite;
         activeRumahLandmark = landmark;
       }
+      if (landmark.id === 'papua-benteng-hunter') {
+        activePapuaVoidGateLabelSprite = labelSprite;
+        activePapuaVoidGateLandmark = landmark;
+      }
 
       registerLandmarkGroup(group, landmark);
       dynamicRoot.add(group);
       landmarkGroups.push(group);
     });
+
+    if (activePapuaVoidGateLabelSprite && activePapuaVoidGateLandmark) {
+      applyPapuaVoidGateLabelTexture(lastPapuaVoidGateStatus);
+    }
 
     // 5. Render 2 Pulau Tetangga Melingkar Nusantara di Sisi Kiri (next) & Sisi Kanan (prev)
     const { next: leftNeighborCfg, prev: rightNeighborCfg } = getNeighborIslands(islandCfg.id);
@@ -3324,6 +3789,41 @@ export function createIslandScene({
     applyIslandAtmosphere(activeIslandConfig);
   }
 
+  function applyPapuaVoidGateLabelTexture({ stage = 'anomalies', foundCount = 0 } = {}) {
+    if (!activePapuaVoidGateLabelSprite?.material || !activePapuaVoidGateLandmark) return;
+    const isUnlocked = stage === 'void_gate_unlocked';
+    const isStage2 = stage === 'treasure_hunt';
+    const clampedCount = Math.max(0, Math.min(13, Number(foundCount) || 0));
+
+    const prevMap = activePapuaVoidGateLabelSprite.material.map;
+    activePapuaVoidGateLabelSprite.material.map = createIslandLabelTexture({
+      emoji: isUnlocked ? '🎭' : isStage2 ? '🗺️' : activePapuaVoidGateLandmark.emoji,
+      title: isUnlocked
+        ? `🔓 ${activePapuaVoidGateLandmark.name}`
+        : `🔒 ${activePapuaVoidGateLandmark.name}`,
+      subtitle: isUnlocked
+        ? 'TERBUKA • Siap Tahap 3 (v2.6)'
+        : isStage2
+          ? 'Tahap 2 • Klaim Peti Harta Karun'
+          : `Tahap 1 • ${clampedCount}/13 Benda Anomali`,
+      accentHex: isUnlocked ? '#ef4444' : isStage2 ? '#fbbf24' : activePapuaVoidGateLandmark.accentHex,
+    });
+    activePapuaVoidGateLabelSprite.material.needsUpdate = true;
+    prevMap?.dispose();
+  }
+
+  function setPapuaVoidGateStatus({ stage = 'anomalies', foundCount = 0 } = {}) {
+    const nextStage = String(stage || 'anomalies');
+    const nextCount = Math.max(0, Math.min(13, Number(foundCount) || 0));
+    const unchanged =
+      lastPapuaVoidGateStatus.stage === nextStage &&
+      lastPapuaVoidGateStatus.foundCount === nextCount;
+    lastPapuaVoidGateStatus = { stage: nextStage, foundCount: nextCount };
+    if (!unchanged || activePapuaVoidGateLabelSprite) {
+      applyPapuaVoidGateLabelTexture(lastPapuaVoidGateStatus);
+    }
+  }
+
   function applyIslandTheme({ nama, warnaTembok, emblemEmoji } = {}) {
     lastHouseIdentity = {
       nama: nama || '',
@@ -3393,6 +3893,7 @@ export function createIslandScene({
     getActiveIslandConfig: () => activeIslandConfig,
     setActiveIsland,
     applyIslandTheme,
+    setPapuaVoidGateStatus,
     resetIslandAtmosphere,
     resetOrbit,
     zoomIn,

@@ -120,6 +120,10 @@ export function setupRaycaster({
   onSelectDimensionSkyPortal = () => {},
   onSelectDimensionExit = () => {},
   onSelectTreasure = () => {},
+  onSelectGameAnomaly = () => {},
+  onSelectPapuaAltar = () => {},
+  onSelectPapuaVoidGate = () => {},
+  onSelectPapuaExit = () => {},
   onTapFloor,
   onHoverChange = () => {},
   onInteriorBlocked = () => {},
@@ -387,6 +391,14 @@ export function setupRaycaster({
         interactiveType === 'treasure-stage3'
       ) {
         onSelectTreasure(interactiveType, interactiveGroup.userData);
+      } else if (interactiveType === 'game-anomaly') {
+        onSelectGameAnomaly(interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'game-papua-altar') {
+        onSelectPapuaAltar(interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'game-papua-void-gate') {
+        onSelectPapuaVoidGate(interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'game-papua-exit') {
+        onSelectPapuaExit(interactiveId, interactiveGroup.userData);
       } else if (interactiveType === 'slot') {
         onSelectSlot(interactiveId);
       }

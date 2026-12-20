@@ -103,6 +103,17 @@ const ACTIVE_ISLAND_SVG_STYLE = Object.freeze({
     pinX: 118,
     pinY: 138,
   },
+  papua: {
+    selected: 'fill-rose-400 stroke-rose-100 stroke-[2.2]',
+    idle: 'fill-rose-500/80 stroke-rose-200 stroke-[1.6] hover:fill-rose-400/95',
+    label: 'fill-rose-200 font-bold',
+    ringStroke: '#fb7185',
+    ringFill: '#f43f5e',
+    badgeBg: '#4c0519',
+    badgeStroke: '#fb7185',
+    pinX: 696,
+    pinY: 174,
+  },
 });
 
 const ACTIVE_PILL_STYLE = Object.freeze({
@@ -154,6 +165,13 @@ const ACTIVE_PILL_STYLE = Object.freeze({
     cta: 'bg-lime-400 text-slate-950 hover:bg-lime-300',
     cardBorder: 'border-lime-400/35 bg-lime-950/30',
     badge: 'border-lime-300/50 bg-lime-400/20 text-lime-200',
+  },
+  papua: {
+    selected: 'border-rose-300 bg-rose-400/95 text-slate-950 font-bold shadow-sm',
+    idle: 'border-rose-400/45 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25',
+    cta: 'bg-rose-400 text-slate-950 hover:bg-rose-300',
+    cardBorder: 'border-rose-400/35 bg-rose-950/30',
+    badge: 'border-rose-300/50 bg-rose-400/20 text-rose-200',
   },
 });
 
@@ -274,7 +292,7 @@ function buildNusantaraSvg(selectedId) {
   <svg
     viewBox="0 0 800 320"
     role="img"
-    aria-label="Peta 2D Interaktif Kepulauan Indonesia — 7 Pulau Aktif (Bali, Jawa, Sumatra, Kalimantan, Sulawesi, Nusa Tenggara, Maluku)"
+    aria-label="Peta 2D Interaktif Kepulauan Indonesia — 8/8 Pulau Nusantara Aktif (Bali, Jawa, Sumatra, Kalimantan, Sulawesi, Nusa Tenggara, Maluku, Papua)"
     class="h-auto w-full select-none"
   >
     <defs>
@@ -308,7 +326,7 @@ function buildNusantaraSvg(selectedId) {
       0° KHATULISTIWA
     </text>
 
-    <!-- Jalur penghubung pelayaran, kosmos, & elemen antar 7 Pulau Aktif -->
+    <!-- Jalur penghubung pelayaran, kosmos, elemen, & game antar 8/8 Pulau Aktif -->
     <g fill="none" stroke-linecap="round" stroke-dasharray="4 4" opacity="0.65">
       <path d="M 164 190 Q 186 218 206 226" stroke="#a3e635" stroke-width="1.6" />
       <path d="M 278 236 Q 312 224 338 244" stroke="#22d3ee" stroke-width="1.6" />
@@ -319,6 +337,8 @@ function buildNusantaraSvg(selectedId) {
       <path d="M 448 182 Q 454 212 448 242" stroke="#e879f9" stroke-width="1.4" />
       <path d="M 492 146 Q 524 148 548 158" stroke="#818cf8" stroke-width="1.6" />
       <path d="M 484 250 Q 532 222 558 180" stroke="#818cf8" stroke-width="1.4" />
+      <path d="M 594 166 Q 628 158 656 164" stroke="#fb7185" stroke-width="1.6" />
+      <path d="M 518 256 Q 596 234 654 190" stroke="#2dd4bf" stroke-width="1.4" />
     </g>
 
     <!-- 1. SUMATRA (AKTIF #7 — 4 Varian Rumah Memori Baru) -->
@@ -454,21 +474,24 @@ function buildNusantaraSvg(selectedId) {
       </text>
     </g>
 
-    <!-- 7. PAPUA (Cadangan Ekspansi) -->
+    <!-- 7. PAPUA (AKTIF #8 — Pulau Khusus Game & 13 Anomali) -->
     <g
       data-island-select="papua"
       role="button"
       tabindex="0"
-      aria-label="Pulau Papua — Wilayah Belum Dipetakan"
+      aria-label="Pulau Papua — Pulau Aktif Khusus Game (Monumen 13 Anomali)"
       aria-pressed="${selectedId === 'papua'}"
       class="nusantara-island cursor-pointer focus:outline-none"
     >
       <path
         d="M 616 132 L 642 124 L 656 138 L 650 152 L 672 150 L 704 146 L 740 152 L 764 166 L 762 238 L 732 232 L 714 214 L 686 196 L 664 188 L 652 174 L 634 164 L 618 152 Z"
+        filter="url(#island-active-glow)"
         class="transition-all duration-200 ${islandClass('papua')}"
       />
-      <text x="706" y="186" text-anchor="middle" font-size="11.5" class="pointer-events-none ${labelClass('papua')}">
-        Papua
+      ${renderPulseIfSelected('papua')}
+      <rect x="664" y="198" width="84" height="18" rx="9" fill="#4c0519" fill-opacity="0.92" stroke="#fb7185" stroke-width="1" />
+      <text x="706" y="210.5" text-anchor="middle" font-size="10" class="pointer-events-none ${labelClass('papua')}">
+        ★ Papua
       </text>
     </g>
 
@@ -502,12 +525,12 @@ function buildNusantaraSvg(selectedId) {
     </g>
 
     <!-- Legenda mini pojok kanan atas -->
-    <g transform="translate(602, 16)">
-      <rect x="0" y="0" width="184" height="44" rx="10" fill="#0f172a" fill-opacity="0.65" stroke="#334155" stroke-width="1" />
+    <g transform="translate(592, 16)">
+      <rect x="0" y="0" width="194" height="44" rx="10" fill="#0f172a" fill-opacity="0.72" stroke="#334155" stroke-width="1" />
       <circle cx="15" cy="15" r="4.5" fill="#34d399" />
-      <text x="26" y="18.5" font-size="10" fill="#d1fae5" font-weight="600">7 Pulau Aktif (Terbuka)</text>
-      <circle cx="15" cy="31" r="4.5" fill="#475569" stroke="#94a3b8" stroke-width="1" />
-      <text x="26" y="34.5" font-size="10" fill="#cbd5e1">Cadangan Ekspansi</text>
+      <text x="26" y="18.5" font-size="10" fill="#d1fae5" font-weight="700">8/8 Pulau Nusantara Aktif</text>
+      <circle cx="15" cy="31" r="4.5" fill="#fb7185" />
+      <text x="26" y="34.5" font-size="10" fill="#fecdd3">Papua: Pulau Khusus Game</text>
     </g>
   </svg>`;
 }
@@ -531,6 +554,9 @@ export function openModalNusantara({
   activeFacilityId = '',
   activeCosmosId = '',
   activeDimensionId = '',
+  activeGameId = '',
+  anomalyFoundCount = 0,
+  gameStage = 'anomalies',
   onEnterIsland = () => {},
   onSelectIslandLandmark = () => {},
 } = {}) {
@@ -605,10 +631,22 @@ export function openModalNusantara({
           <div class="space-y-2 border-t border-white/10 pt-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-[11px] font-bold uppercase tracking-wider text-slate-200">
-                🧭 ${selected.landmarks.length} ${selected.layoutMode === 'elements-5' ? 'Dimensi Elemen' : 'Konsep &amp; Landmark'} di ${escapeHtml(selected.name)}
+                🧭 ${selected.landmarks.length} ${
+                  selected.layoutMode === 'elements-5'
+                    ? 'Dimensi Elemen'
+                    : selected.layoutMode === 'papua-game'
+                      ? 'Landmark Khusus Game'
+                      : 'Konsep &amp; Landmark'
+                } di ${escapeHtml(selected.name)}
               </span>
               <span class="rounded-full border border-white/15 bg-slate-950/60 px-2 py-0.5 text-[10px] text-slate-300">
-                ${selected.layoutMode === 'elements-5' ? 'Panca Dimensi 360° • 0 Biaya DB' : 'Maks. 4 Konsep/Pulau • 0 Biaya DB'}
+                ${
+                  selected.layoutMode === 'elements-5'
+                    ? 'Panca Dimensi 360° • 0 Biaya DB'
+                    : selected.layoutMode === 'papua-game'
+                      ? 'Murni Klien • 0 Slot Papan Publik • 0 Biaya DB'
+                      : 'Maks. 4 Konsep/Pulau • 0 Biaya DB'
+                }
               </span>
             </div>
 
@@ -626,12 +664,16 @@ export function openModalNusantara({
                   const isDimensionActive =
                     landmark.action?.type === 'dimension' &&
                     activeDimensionId === landmark.action.dimensionId;
+                  const isPapuaMonumentActive =
+                    landmark.action?.type === 'papua-monument' &&
+                    activeGameId === landmark.action.gameId;
                   const isThemeActive =
                     landmark.action?.type === 'theme-picker' &&
                     !activeSpotId &&
                     !activeFacilityId &&
                     !activeCosmosId &&
                     !activeDimensionId &&
+                    !activeGameId &&
                     !isOnIslandStage &&
                     activeThemeId === landmark.action.themeId;
                   const isShowcaseActive =
@@ -640,6 +682,7 @@ export function openModalNusantara({
                     !activeFacilityId &&
                     !activeCosmosId &&
                     !activeDimensionId &&
+                    !activeGameId &&
                     !isOnIslandStage &&
                     activeHouseModel === landmark.action.houseModel;
                   const isHighlighted =
@@ -647,36 +690,53 @@ export function openModalNusantara({
                     isFacilityActive ||
                     isCosmosActive ||
                     isDimensionActive ||
+                    isPapuaMonumentActive ||
                     isThemeActive ||
                     isShowcaseActive;
+                  const isVoidHunterUnlocked =
+                    landmark.lockKind === 'void-hunter' && gameStage === 'void_gate_unlocked';
+                  const isLockedGameLandmark =
+                    Boolean(landmark.locked) && !isVoidHunterUnlocked;
                   const actionHint =
-                    landmark.interior?.templateId
-                      ? 'Masuk Interior 3D'
-                      : landmark.action?.type === 'house-showcase'
-                        ? 'Masuk Rumah 3D'
-                        : landmark.action?.type === 'dimension'
-                          ? 'Masuk Dimensi 3D'
-                          : landmark.action?.type === 'cosmos'
-                            ? 'Masuk Dunia Kosmos'
-                            : landmark.action?.type === 'facility'
-                              ? 'Masuk Fasilitas 3D'
-                              : landmark.action?.type === 'spot'
-                                ? landmark.id === 'pelabuhan-sulawesi'
-                                  ? 'Ke Spot Dermaga'
-                                  : 'Masuk Spot 3D'
-                                : landmark.action?.type === 'theme-picker'
-                                  ? 'Pilih Rumah / Demo'
-                                  : landmark.action?.type === 'collection-board'
-                                    ? 'Buka Koleksi'
-                                    : landmark.action?.type === 'nusantara-port'
+                    landmark.action?.type === 'papua-monument'
+                      ? 'Masuk Monumen 3D'
+                      : landmark.action?.type === 'papua-locked'
+                        ? isVoidHunterUnlocked
+                          ? '🔓 Terbuka (v2.6)'
+                          : landmark.lockKind === 'void-hunter' && gameStage === 'treasure_hunt'
+                            ? '🗺️ Tahap 2'
+                            : '🔒 Terkunci'
+                        : landmark.interior?.templateId
+                          ? 'Masuk Interior 3D'
+                          : landmark.action?.type === 'house-showcase'
+                            ? 'Masuk Rumah 3D'
+                            : landmark.action?.type === 'dimension'
+                              ? 'Masuk Dimensi 3D'
+                              : landmark.action?.type === 'cosmos'
+                                ? 'Masuk Dunia Kosmos'
+                                : landmark.action?.type === 'facility'
+                                  ? 'Masuk Fasilitas 3D'
+                                  : landmark.action?.type === 'spot'
+                                    ? landmark.id === 'pelabuhan-sulawesi'
                                       ? 'Ke Spot Dermaga'
-                                      : 'Masuk Wilayah';
+                                      : 'Masuk Spot 3D'
+                                    : landmark.action?.type === 'theme-picker'
+                                      ? 'Pilih Rumah / Demo'
+                                      : landmark.action?.type === 'collection-board'
+                                        ? 'Buka Koleksi'
+                                        : landmark.action?.type === 'nusantara-port'
+                                          ? 'Ke Spot Dermaga'
+                                          : 'Masuk Wilayah';
 
                   return `
                     <button
                       type="button"
                       data-landmark-shortcut="${escapeHtml(landmark.id)}"
-                      class="flex cursor-pointer items-center justify-between gap-2.5 rounded-xl border border-white/15 bg-slate-950/60 px-3 py-2.5 text-left transition hover:border-white/35 hover:bg-slate-900/85 active:scale-[0.99]${
+                      class="flex cursor-pointer items-center justify-between gap-2.5 rounded-xl border ${
+                        isLockedGameLandmark
+                          ? 'border-white/10 bg-slate-950/45 opacity-85 hover:border-rose-300/35 hover:bg-slate-900/75'
+                          : 'border-white/15 bg-slate-950/60 hover:border-white/35 hover:bg-slate-900/85'
+                      } px-3 py-2.5 text-left transition active:scale-[0.99]${
                         isHighlighted ? ' ring-2 ring-emerald-300/75' : ''
                       }"
                     >
@@ -689,7 +749,13 @@ export function openModalNusantara({
                           <div class="truncate text-[10px] text-slate-300/90">${escapeHtml(landmark.subtitle)}</div>
                         </div>
                       </div>
-                      <span class="shrink-0 rounded-md border border-white/15 bg-slate-900/80 px-2 py-0.5 text-[10px] font-semibold text-sky-200">
+                      <span class="shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-semibold ${
+                        isLockedGameLandmark
+                          ? 'border-rose-400/35 bg-rose-950/60 text-rose-200'
+                          : isVoidHunterUnlocked
+                            ? 'border-emerald-400/45 bg-emerald-950/70 text-emerald-200'
+                            : 'border-white/15 bg-slate-900/80 text-sky-200'
+                      }">
                         ${isHighlighted ? 'Aktif' : actionHint}
                       </span>
                     </button>`;
@@ -756,14 +822,14 @@ export function openModalNusantara({
                 Kepulauan Indonesia • 2D SVG Ringan
               </span>
               <span class="rounded-full border border-emerald-300/40 bg-emerald-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-200">
-                7 Pulau Aktif • Showcase Sumatra
+                8/8 Pulau Nusantara Aktif • Lengkap
               </span>
             </div>
             <h2 id="modal-nusantara-title" class="text-lg font-bold tracking-tight text-white">
               🗺️ Peta Nusantara
             </h2>
             <p class="modal-landscape-desc text-xs text-slate-300">
-              Pilih salah satu dari 7 Pulau Aktif (Bali, Jawa, Sumatra, Kalimantan, Sulawesi, Nusa Tenggara, Maluku) untuk masuk Peta Pulau 3D atau langsung menuju konsep/rumah/dimensinya.
+              Seluruh 8/8 Pulau Nusantara kini terbuka (Bali, Jawa, Sumatra, Kalimantan, Sulawesi, Nusa Tenggara, Maluku, &amp; Pulau Khusus Game Papua). Klik pulau untuk masuk Peta 3D atau pintasan landmarknya.
             </p>
           </div>
           <button

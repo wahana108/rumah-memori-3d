@@ -26,6 +26,7 @@ import {
   updateRoomDoorVisual,
 } from './themes.js';
 import { createTreasurePropManager } from './treasure-props.js';
+import { createAnomalyPropManager } from '../game/anomaly-prop.js';
 import { drawFittedSignText } from './sign-text.js';
 import {
   DEFAULT_WALL_PATTERN,
@@ -4208,6 +4209,9 @@ export function createHouseScene(container) {
   // Properti 3D Perburuan Harta Karun (Tahap 2 Benda Anomali & Tahap 3 Peti Harta Karun) khusus Scene Rumah
   const treasureProps = createTreasurePropManager(scene, interactiveObjects, registerInteractiveGroup);
 
+  // Properti 3D Portabel Perburuan 13 Benda Anomali (v2.5 — 0 beban saat nonaktif/idle)
+  const anomalyProp = createAnomalyPropManager(scene, interactiveObjects, registerInteractiveGroup);
+
   function setPlayerPionPosition(x, z, isDroneView = false, floorY = 0) {
     playerPion.position.set(x, floorY, z);
     const ud = playerPion.userData;
@@ -4228,7 +4232,7 @@ export function createHouseScene(container) {
   }
 
   // Animasi halus untuk label melayang, penanda Tap-to-Go, Pion 3D, jejak langkah & benda langit
-  function updateVisuals(elapsedTime, delta = 0.016) {
+  function updateVisuals(elapsedTime, delta = 0.016, { isIdle = false } = {}) {
     for (const sprite of floatingSprites) {
       sprite.position.y =
         sprite.userData.baseY + Math.sin(elapsedTime * 2.2 + sprite.userData.phase) * 0.08;
@@ -4303,6 +4307,7 @@ export function createHouseScene(container) {
     themeEnvironments.update(elapsedTime, delta);
     elementHorizonPortals.update(elapsedTime);
     treasureProps.update(elapsedTime);
+    anomalyProp.update(elapsedTime, { isIdle });
 
     // Animasi Pion 3D melayang lembut di titik berdiri pengguna
     const pud = playerPion.userData;
@@ -5364,6 +5369,7 @@ export function createHouseScene(container) {
   function resetThemeForIsland() {
     themeEnvironments.hideAll();
     treasureProps.setDisplay({ mode: 'none' });
+    anomalyProp.setDisplay({ visible: false });
     standardEnvGroup.visible = true;
     isHorizonAllowedByEnv = false;
     elementHorizonPortals.setVisible(false);
@@ -5433,6 +5439,8 @@ export function createHouseScene(container) {
     getMuralStatus: () => ({ ...muralLoadStatus }),
     getFenceImageStatus: () => ({ ...fenceImageStatus }),
     setTreasureDisplay: treasureProps.setDisplay,
+    setAnomalyDisplay: anomalyProp.setDisplay,
+    getAnomalyWorldPosition: anomalyProp.getWorldPosition,
     updateVisuals,
     dispose() {
       clearMuralTimeout();
@@ -5464,6 +5472,7 @@ export function createHouseScene(container) {
       marketAreaLabel.material.map?.dispose();
       returnPortal.userData.labelSprite?.material?.map?.dispose();
       treasureProps.dispose();
+      anomalyProp.dispose();
       themeEnvironments.dispose();
       stepTrail.dispose();
       renderer.dispose();

@@ -5,8 +5,8 @@
  * - Menambah pulau baru di masa depan cukup menambah entri pada `ISLANDS_CONFIG`.
  * - Setiap pulau aktif dibatasi maksimal 4 konsep/landmark di 4 kuadran merata agar
  *   tampilan Peta Pulau 3D tetap lega, ringan, dan nyaman di desktop maupun HP.
- * - 5 Pulau Aktif: `bali`, `jawa`, `kalimantan`, `sulawesi`, `nusa-tenggara` (Fase v2.1).
- * - 3 Pulau Cadangan: `sumatra`, `maluku`, `papua`.
+ * - Seluruh 8/8 Pulau Nusantara kini aktif: `bali`, `jawa`, `kalimantan`, `sulawesi`,
+ *   `nusa-tenggara`, `maluku`, `sumatra`, dan `papua` (Pulau Khusus Game — Fase v2.5, 0 kunci `public_boards`).
  * - Landmark koleksi (`balai-latihan`, `cinema`, `taman-lentera`, `hanggar-arcade`, `bengkel`)
  *   dan 4 Dunia Kosmos NTT (`ntt-roket`, `ntt-planet-alien`, `ntt-dataran-terbang`, `ntt-pangkalan-orbit`)
  *   membaca cache `getCachedPublicBoards()` & `getCachedCclCatalog()` (0 Read tambahan)
@@ -895,19 +895,121 @@ export const ISLANDS_CONFIG = Object.freeze({
       }),
     ]),
   }),
-  // 1 Pulau Cadangan (Belum Dipetakan — Cadangan Ekspansi v2.5)
+  // Pulau Aktif #8 — Pulau Papua (Pulau Khusus Game — Melengkapi 8/8 Pulau Nusantara, 0 kunci public_boards — Fase v2.5)
   papua: Object.freeze({
     id: 'papua',
     name: 'Pulau Papua',
     shortName: 'Papua',
     emoji: '🗻',
-    status: 'locked',
-    badge: 'Wilayah Belum Dipetakan — Cadangan Ekspansi',
-    regionTag: 'Cakrawala Timur Nusantara',
+    status: 'active',
+    badge: 'Pulau Aktif #8 • Pulau Khusus Game & 13 Anomali',
+    regionTag: 'Pulau Khusus Game & 13 Anomali',
     description:
-      'Bentang pegunungan tinggi dan lembah purba di ujung timur Indonesia sebagai cadangan ekspansi puncak kepulauan.',
-    accentHex: '#94a3b8',
-    landmarks: Object.freeze([]),
+      'Bentang pegunungan mistis & kawah purba di ujung timur Nusantara sebagai Pulau Khusus Game: Monumen Perburuan 13 Benda Anomali (terbuka) serta 3 wilayah misteri bersegel (Benteng Void Hunter, Dimensi Neraka, & Dimensi Surga). 0 slot papan publik & 0 biaya DB.',
+    accentHex: '#fb7185',
+    accentClass: 'border-rose-400/45 bg-rose-500/15 text-rose-200',
+    layoutMode: 'papua-game',
+    contourRotation: 0.16,
+    contourScale: Object.freeze({ x: 1.15, z: 0.94 }),
+    decorStyle: 'papua-mystic',
+    palette: Object.freeze({
+      skyHex: 0x0f172a,
+      fogHex: 0x132238,
+      hemiSkyHex: 0x5eead4,
+      hemiGroundHex: 0x0f2922,
+      sunHex: 0xfef3c7,
+      oceanHex: 0x082032,
+      lagoonHex: 0x14b8a6,
+      beachHex: 0x475569,
+      landHex: 0x1e3a34,
+      hillHex: 0x132a26,
+      roadHex: 0x334155,
+      treePrimaryHex: 0x0f766e,
+      treeSecondaryHex: 0x115e59,
+      crystalHex: 0x2dd4bf,
+      accentHex: '#2dd4bf',
+    }),
+    landmarks: Object.freeze([
+      Object.freeze({
+        id: 'papua-monumen',
+        name: 'Monumen Perburuan 13 Anomali',
+        shortName: 'Monumen Anomali',
+        emoji: '🧭',
+        direction: QUADRANTS.SW.direction,
+        subtitle: 'Terbuka • Plaza 13 Pilar Relik & Altar',
+        description:
+          'Masuk ke plaza batu purba Monumen Papua untuk memantau progres 13 Pilar Relik Anomali, mengatur perburuan visual, dan membuka gerbang menuju tantangan bos.',
+        accentHex: '#2dd4bf',
+        roofHex: '#0f766e',
+        modelKind: 'papua-monumen',
+        locked: false,
+        quadrantPos: QUADRANTS.SW,
+        action: Object.freeze({ type: 'papua-monument', gameId: 'papua-monumen' }),
+      }),
+      Object.freeze({
+        id: 'papua-benteng-hunter',
+        name: 'Benteng Void Hunter',
+        shortName: 'Benteng Hunter',
+        emoji: '🎭',
+        direction: QUADRANTS.NE.direction,
+        subtitle: 'Terkunci • Butuh 13 Anomali + Harta Karun',
+        description:
+          'Gerbang benteng obsidian bersegel yang baru terbuka setelah menyelesaikan Tahap 1 (13 Anomali) & Tahap 2 (Peti Harta Karun) — menjadi arena pelarian utama di v2.6.',
+        accentHex: '#10b981',
+        roofHex: '#064e3b',
+        modelKind: 'papua-benteng',
+        locked: true,
+        lockKind: 'void-hunter',
+        quadrantPos: QUADRANTS.NE,
+        action: Object.freeze({
+          type: 'papua-locked',
+          lockKind: 'void-hunter',
+          landmarkId: 'papua-benteng-hunter',
+        }),
+      }),
+      Object.freeze({
+        id: 'papua-dimensi-neraka',
+        name: 'Dimensi Neraka — Labirin Bara',
+        shortName: 'Dimensi Neraka',
+        emoji: '🔥',
+        direction: QUADRANTS.SE.direction,
+        subtitle: 'Terkunci • Muncul Acak di Pelarian Hunter',
+        description:
+          'Kawah bara tersegel yang tidak dapat dikunjungi langsung — hanya terbuka secara tak terduga di dalam pelarian Void Hunter.',
+        accentHex: '#f43f5e',
+        roofHex: '#9f1239',
+        modelKind: 'papua-neraka',
+        locked: true,
+        lockKind: 'neraka',
+        quadrantPos: QUADRANTS.SE,
+        action: Object.freeze({
+          type: 'papua-locked',
+          lockKind: 'neraka',
+          landmarkId: 'papua-dimensi-neraka',
+        }),
+      }),
+      Object.freeze({
+        id: 'papua-dimensi-surga',
+        name: 'Dimensi Surga — Suaka Cahaya',
+        shortName: 'Dimensi Surga',
+        emoji: '✨',
+        direction: QUADRANTS.NW.direction,
+        subtitle: 'Terkunci • Jalan Terang di Permainan Hunter',
+        description:
+          'Kubah cahaya suaka tersegel yang tidak dapat dikunjungi langsung — hanya terbuka secara kebetulan sebagai jalan terang di dalam permainan Void Hunter.',
+        accentHex: '#fbbf24',
+        roofHex: '#d97706',
+        modelKind: 'papua-surga',
+        locked: true,
+        lockKind: 'surga',
+        quadrantPos: QUADRANTS.NW,
+        action: Object.freeze({
+          type: 'papua-locked',
+          lockKind: 'surga',
+          landmarkId: 'papua-dimensi-surga',
+        }),
+      }),
+    ]),
   }),
 });
 

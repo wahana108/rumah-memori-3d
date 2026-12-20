@@ -23,6 +23,7 @@ import { createHorizonRing } from './horizon-ring.js';
 import { createElementHorizonPortals } from './element-horizon.js';
 import { drawFittedSignText } from './sign-text.js';
 import { createTreasurePropManager } from './treasure-props.js';
+import { createAnomalyPropManager } from '../game/anomaly-prop.js';
 import {
   TIME_CYCLE_PRESETS,
   createStaticStarField,
@@ -3928,6 +3929,13 @@ export function createFacilitiesScene() {
     registerFacilityInteractive
   );
 
+  // Properti 3D Portabel Perburuan 13 Benda Anomali (v2.5 — 0 beban saat nonaktif/idle)
+  const anomalyProp = createAnomalyPropManager(
+    scene,
+    interactiveObjects,
+    registerFacilityInteractive
+  );
+
   let activeFacilityId = 'bali-sekolah';
   let isTopView = false;
   let isFacilityVisible = false;
@@ -4070,9 +4078,10 @@ export function createFacilitiesScene() {
     elementHorizonPortals.setVisible(false);
     tapMarker.visible = false;
     treasureProps.setDisplay({ mode: 'none' });
+    anomalyProp.setDisplay({ visible: false });
   }
 
-  function update(elapsedTime, delta = 0.016) {
+  function update(elapsedTime, delta = 0.016, { isIdle = false } = {}) {
     const active = builders[activeFacilityId];
     if (active?.group.visible) {
       active.update(elapsedTime, delta);
@@ -4084,6 +4093,7 @@ export function createFacilitiesScene() {
 
     elementHorizonPortals.update(elapsedTime);
     treasureProps.update(elapsedTime);
+    anomalyProp.update(elapsedTime, { isIdle });
 
     if (tapMarker.visible) {
       const pulse = 1 + Math.sin(elapsedTime * 6) * 0.14;
@@ -4113,6 +4123,7 @@ export function createFacilitiesScene() {
     elementHorizonPortals.dispose();
     navPortals.dispose();
     treasureProps.dispose();
+    anomalyProp.dispose();
     Object.values(builders).forEach((entry) => entry.dispose?.());
   }
 
@@ -4128,6 +4139,8 @@ export function createFacilitiesScene() {
     setActiveFacility,
     setSchoolLockerState,
     setTreasureDisplay: treasureProps.setDisplay,
+    setAnomalyDisplay: anomalyProp.setDisplay,
+    getAnomalyWorldPosition: anomalyProp.getWorldPosition,
     hideAll,
     update,
     dispose,
