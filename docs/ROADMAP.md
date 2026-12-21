@@ -37,22 +37,24 @@ Dokumen ini mencatat tahapan pengembangan **Rumah Memori 3D** secara kronologis 
 - **v2.4 (`feat/v2.4-sumatra-house-models` — Selesai):** Aktivasi Pulau ke-7 **Pulau Sumatra** bersama **4 Sub-Model Rumah Memori baru** di bawah tema `standar` (`sawah-kebun`, `kota-teknologi`, `kabin-pegunungan`, `oasis-gurun`) yang juga dapat digunakan sebagai rumah pribadi user, perbaikan fasad & properti pesisir, serta penggenapan `system_config/public_boards` tepat **25/25 kunci** (`sumatra-pertanian` & `sumatra-kota-teknologi`, 6 kelompok filter di Panel Admin, 0 perubahan `firestore.rules` & `src/config/rumah-store.js`, 0 Read/Write Firestore baru).
 - **v2.5 (`feat/v2.5-papua-13-anomalies-hunt` — Selesai):** Aktivasi Pulau ke-8 **Pulau Papua** sebagai **Pulau Khusus Game** (**8/8 Pulau Nusantara Aktif**, 0 slot `public_boards`, 0 Read/Write DB baru), Plaza **Monumen Perburuan Papua** (`?game=papua-monumen`, 13 Pilar Relik dinamis), Tahap 1 sebaran serentak **25 Benda Anomali** (~17 luar + ~8 ruang interior publik, kumpulkan 13) dengan Detektor Sinyal Lokal 5 tingkat, Tahap 2 pemicu Perburuan Harta Karun → membuka Gerbang Segel Void Hunter, serta Mode Uji Game 3 Tahap di Panel Admin.
 - **v2.6 (`feat/v2.6-void-hunter-escape-game` — Selesai):** Penuntasan **Tahap 3 Final** Alur Game 3 Tahap secara 100% portabel di `src/game/` (0 ubah `firestore.rules` & `rumah-store.js`, tetap 25/25 `public_boards`, 0 Read/Write DB baru): Sistem 3 Nyawa & 2 lapisan waktu menyusut, 3 Arena 3D Prosedural (**Benteng Void Hunter** 9 portal + 4 Sigil Lantai, **Dimensi Neraka** 11 portal + 2 Sigil Lantai, **Dimensi Surga** 4 sub-area damai dengan *timer* jeda total), pelarian lintas-dunia **3 Suaka Yantra**, layar merayap CSS + audio detak jantung prosedural, kontrol uji Admin lengkap, serta pemindahan hak eksklusif **Klaim Spotlight 27 Jam** khusus pemenang Tahap 3.
+- **v2.6.1 (`feat/v2.6.1-game-hud-mode` — Selesai):** Wadah tumpuk vertikal flex `#hud-top-stack` (`env(safe-area-inset-top)`) anti-tabrakan untuk HP *portrait*/*landscape* & PC, Mode Game Otomatis super-lega (`body.game-hud-mode`) dengan transisi instan `🏠 Standar` ↔ `🎮 Mode Game` dan bar navigasi inti bawah ramah jempol, pintasan Admin `🧪`, serta *Smart Focus Mode* kontekstual (0 ubah `firestore.rules` & `rumah-store.js`, tetap 25/25 `public_boards`).
 
 ---
 
-## Fase v2.6.1 (Sekarang — Mode Game Otomatis Super-Lega & Tata Letak HUD Anti-Tabrakan untuk HP & PC)
-**Branch:** `feat/v2.6.1-game-hud-mode`
-**Fokus:** Polesan UX HUD khusus layar HP (*portrait* & *landscape*) maupun PC agar **0 elemen atas saling menimpa** dan pandangan 3D tetap super-lega (>80% layar) sepanjang sesi bermain — **0 perubahan `firestore.rules` & `src/config/rumah-store.js`**, tetap **25/25 kunci `public_boards`**, **0 Read/Write Firestore tambahan**, **0 aset 3D/audio eksternal**, dan **0 perubahan logika inti 3D/fisika**.
+## Fase v2.6.2 (Sekarang — Petunjuk Atmosfer Dinamis & Kurva Waktu Terbalik Pelarian Void Hunter)
+**Branch:** `feat/v2.6.2-escape-atmosphere-clues`
+**Fokus:** Menghapus seluruh petunjuk koordinat/nama pulau tertulis di pelarian `escape_world`, menggantinya dengan **Kurva Waktu Terbalik berbasis sisa nyawa (`135d → 115d → 95d`)** serta **Petunjuk Atmosfer Langit 3D Dinamis prosedural non-destruktif** lintas seluruh pulau & 4–5 tempat di dalamnya — **0 perubahan `firestore.rules`, `src/config/rumah-store.js`, & `src/config/islands.js`**, tetap **25/25 kunci `public_boards`**, **0 Read/Write Firestore tambahan**, dan **0 aset 3D/audio eksternal**.
 
-1. **Wadah HUD Atas Terpadu Anti-Tabrakan (`index.html`, `src/style.css`, `src/game/anomaly-hud.js`, `src/game/void-chase-hud.js`, `src/main.js`):**
-   - Menyatukan seluruh elemen HUD atas (Circuit Breaker, header lokasi/nav/auth, HUD mikro Anomali/Tahap 2, HUD *timer*/nyawa/Suaka Tahap 3, banner intimidasi, pil kembali Mode Game, & toast) ke dalam satu alur tumpuk vertikal flex (`#hud-top-stack`) dengan dukungan `env(safe-area-inset-top)`.
-2. **Mode Game Otomatis (`body.game-hud-mode`) & Transisi Instan `🏠 Standar` ↔ `🎮 Mode Game`:**
-   - Otomatis aktif saat klik Anomali #1 (`>=1/13`), masuk Tahap 2/Tahap 3, atau preset uji game aktif Admin; otomatis keluar saat *Victory* (setelah modal tutup), *Game Over*, atau konfirmasi *Reset / Menyerah*.
-   - Menyembunyikan sementara bar Auth/Profil, kontrol platform non-esensial, dan deskripsi panjang; menyisakan 1 strip esensial atas (+ maks. 1 baris arahan) & 1 baris tombol inti bawah ramah jempol (`🗺 Peta`, `↩ Kembali`, `🔊 Audio`, `🏠 Standar`, `🏳` Tahap 3, `🧪` khusus Admin).
-   - Klik papan/rak tautan 3D opsional tetap berfungsi penuh dengan jeda *timer* otomatis saat modal terbuka.
-3. **Smart Focus Mode Kontekstual (`src/style.css`, `src/main.js`):**
-   - Saat *idle* (`0/13`): menyembunyikan 100% HUD seperti semula.
-   - Saat game aktif (Tahap 1, 2, atau 3): menyembunyikan tombol pinggir & menu platform namun **tetap mempertahankan strip esensial game** agar pemain tidak pernah kehilangan *timer* atau sinyal.
+1. **Kurva Waktu Terbalik `escape_world` & Kunci Petunjuk Eksklusif Surga (`src/game/void-chase-state.js`, `src/game/void-chase-hud.js`, `src/ui/modal-nusantara.js`, `src/main.js`):**
+   - Batas waktu pelarian mengikuti sisa nyawa: **❤️3 = 135 detik** (100% normal), **❤️2 = 115 detik** (dibalik & halus: hanya lokasi di pulau target terasa sedikit lebih cerah, pulau salah 100% normal), **❤️1 = 95 detik** (*time-attack* ekstrem merah padam neraka vs putih terang surga di dalam lokasi); reset timer tiap Suaka (`1/3`, `2/3`) selalu mengikuti batas nyawa aktif.
+   - Menghapus total nama pulau/lokasi target dari HUD, toast, & popup keluar; menggantinya dengan arahan atmosfer singkat per level nyawa serta pengecualian tunggal `heavenClueUnlocked` (berlaku 1× per Suaka hanya jika sempat masuk Dimensi Surga).
+   - Menjaga **Peta 2D Nusantara** (`modal-nusantara.js`) dan **Peta 3D Pulau** (`island-scene.js`) **100% netral** di semua kondisi nyawa agar pemain wajib masuk menjelajahi lokasi di dalam pulau.
+2. **Modul Override Atmosfer Pelarian Non-Destruktif + Jeda 4d & Fade-In 2,5d (`src/game/escape-atmosphere.js` + integrasi *scene* lokasi & `src/style.css`):**
+   - 4 mode atmosfer prosedural (`normal`, `subtle_bright`, `dread_hell`, `sanctuary_white`) khusus lokasi di dalam pulau berbasis `currentIslandId === targetIslandId` sehingga 4–5 lokasi di dalam pulau target 100% seragam.
+   - Setiap masuk lokasi baru, atmosfer mulai 100% normal dengan **jeda aktivasi `4.0 detik`** lalu transisi *fade-in* halus (`lerp` `2.5 detik`), terikat pada detak game aktif (`!timerPaused`) dan 0 *overhead* setelah mencapai `blend === 1`.
+   - Pemulihan total 100% bersih (langit, kabut, pencahayaan, Siklus Waktu Siang/Sore/Malam, dan *tint* layar) saat masuk/keluar interior, pindah ke Peta 3D Pulau, menang, *Game Over*, atau **🏳 Menyerah**.
+3. **Tombol Uji 3 Level Atmosfer di Panel Admin (`src/ui/modal-admin.js`, `src/main.js`):**
+   - Pintasan instan `❤️3 Pelarian (135d • Normal)`, `❤️2 Pelarian (115d • Cerah Halus Target)`, dan `❤️1 Pelarian (95d • Merah Padam vs Putih)` + info target eksklusif khusus Admin.
 
 ---
 
@@ -93,9 +95,12 @@ Dokumen ini mencatat tahapan pengembangan **Rumah Memori 3D** secara kronologis 
    - **Dimensi Neraka (Jebakan Acak):** Lorong merah membara yang menyesatkan dengan *timer* tetap berjalan dan sosok Void Hunter ikut membayangi.
    - **Dimensi Surga (Suaka Damai Acak):** Ruang putih bersih & terang, **Void Hunter tidak dapat masuk**, dan ***timer* berhenti sementara (*pause*)** — pemain bebas beristirahat & menjelajah sampai memutuskan keluar lewat Gerbang Cahaya Keluar (tidak otomatis memenangkan permainan; *timer* lanjut begitu keluar).
    - **Pelarian 3 Suaka Yantra & Hadiah Eksklusif Spotlight 27 Jam:** Setelah lolos keluar dari dimensi Void Hunter ke dunia memori biasa, *timer* tetap berjalan untuk mencari 3 Suaka Yantra berurutan; tiap titik yang ditemukan mereset *timer* & membersihkan overlay layar merayap, dan titik ke-3 membuka Kartu Kemenangan resmi beserta hak eksklusif **Klaim Spotlight 27 Jam** (dilengkapi audio detak jantung prosedural, tombol Menyerah/Keluar, & pintasan Mode Uji Langsung Admin).
-13. **v2.6.1 (Sekarang — Polesan UX HUD HP & PC, 0 Ubah `firestore.rules` & `rumah-store.js`) — Mode Game Otomatis Super-Lega & HUD Anti-Tabrakan:**
+13. **v2.6.1 (Selesai — Polesan UX HUD HP & PC, 0 Ubah `firestore.rules` & `rumah-store.js`) — Mode Game Otomatis Super-Lega & HUD Anti-Tabrakan:**
    - Wadah tumpuk vertikal flex `#hud-top-stack` (`env(safe-area-inset-top)`) mencegah seluruh elemen atas saling menimpa di layar HP *portrait* (`360px`–`430px`), HP *landscape* (`max-height: 500px`), dan PC.
    - Kelas otomatis `body.game-hud-mode` menyembunyikan kontrol non-esensial saat bermain, menyediakan bar navigasi inti bawah super ramping + transisi instan `🏠 Standar` ↔ `🎮 Mode Game`, pintasan Admin `🧪`, serta *Smart Focus Mode* kontekstual.
+14. **v2.6.2 (Sekarang — Portabel `src/game/`, 0 Ubah `firestore.rules`, `rumah-store.js`, & `islands.js`) — Petunjuk Atmosfer Dinamis & Kurva Waktu Terbalik Pelarian Void Hunter:**
+   - Menghapus petunjuk koordinat/nama pulau tertulis di `escape_world` (HUD, toast, & popup keluar), menjaga **Peta 2D Nusantara & Peta 3D Pulau 100% netral** di semua sisa nyawa, serta mengunci petunjuk tertulis eksklusif 1× hanya ketika pemain sempat masuk Dimensi Surga (`heavenClueUnlocked`).
+   - Kurva waktu terbalik berbasis sisa nyawa (`❤️3 = 135d` normal → `❤️2 = 115d` cerah halus hanya di lokasi pulau target → `❤️1 = 95d` merah padam neraka vs putih terang surga di dalam lokasi) dengan jeda aktivasi `4.0d` + *fade-in* halus `2.5d` (`src/game/escape-atmosphere.js`) yang pulih 100% bersih saat keluar dari `escape_world`.
 
 ---
 

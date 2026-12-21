@@ -4141,6 +4141,16 @@ export function createFacilitiesScene() {
   return {
     scene,
     camera,
+    atmosphereHandles: {
+      scene,
+      hemiLight,
+      ambientLight,
+      sunLight,
+      skyRadius: 182,
+      getSkyObjects: () => [skyDome],
+      getStarObjects: () => [starField],
+      getTintMaterials: () => [horizonRing.mesh.material],
+    },
     walkableObjects,
     obstacleObjects,
     interactiveObjects,

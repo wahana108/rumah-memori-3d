@@ -180,6 +180,30 @@ body.hud-hidden.game-active #btn-reenter-game-hud {
 }
 
 /* Tahap 3 (v2.6): Efek Layar Merayap CSS Ringan (0% beban saat display: none / tidak aktif) */
+#escape-atmosphere-tint {
+  position: fixed;
+  inset: 0;
+  z-index: 24;
+  pointer-events: none;
+  opacity: 0;
+}
+
+#escape-atmosphere-tint.escape-tint-dread-hell {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(185, 28, 28, 0.08) 32%,
+    rgba(127, 29, 29, 0.48) 100%
+  );
+}
+
+#escape-atmosphere-tint.escape-tint-sanctuary-white {
+  background: radial-gradient(
+    ellipse at center,
+    rgba(255, 255, 255, 0.05) 42%,
+    rgba(254, 249, 195, 0.32) 100%
+  );
+}
+
 #void-chase-vignette {
   position: fixed;
   inset: 0;

@@ -2329,6 +2329,15 @@ export function createSpotsScene() {
   return {
     scene,
     camera,
+    atmosphereHandles: {
+      scene,
+      hemiLight,
+      ambientLight,
+      sunLight,
+      skyRadius: 154,
+      getSkyObjects: () => [skyDome],
+      getStarObjects: () => [starField],
+    },
     walkableObjects,
     obstacleObjects,
     interactiveObjects,

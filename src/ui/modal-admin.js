@@ -840,12 +840,50 @@ export function openModalAdmin({
                     })</span>
                   </div>
                   <div class="truncate sm:col-span-2">
-                    <span class="text-slate-400">Suaka Aktif:</span>
+                    <span class="rounded border border-amber-400/45 bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-amber-200">
+                      Info Khusus Admin
+                    </span>
+                    <span class="ml-1 text-slate-400">Pulau &amp; Lokasi Suaka Aktif:</span>
                     <strong class="text-amber-200">${
                       activeYantra
-                        ? `${escapeHtml(activeYantra.islandEmoji)} ${escapeHtml(activeYantra.islandShortName)} → ${escapeHtml(activeYantra.emoji)} ${escapeHtml(activeYantra.shortName)}`
+                        ? `${escapeHtml(activeYantra.islandEmoji)} ${escapeHtml(activeYantra.islandName)} → ${escapeHtml(activeYantra.emoji)} ${escapeHtml(activeYantra.name)}`
                         : 'Belum diacak'
                     }</strong>
+                    ${
+                      voidSnap.heavenClueUnlocked
+                        ? '<span class="ml-1 rounded bg-amber-400/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-100">✨ Surga 1× Aktif</span>'
+                        : ''
+                    }
+                  </div>
+                </div>
+
+                <!-- 3 Tombol Uji Instan Level Atmosfer & Timer Pelarian (v2.6.2) -->
+                <div class="space-y-1.5 rounded-lg border border-teal-400/30 bg-slate-950/60 p-2">
+                  <div class="text-[10px] font-bold uppercase tracking-wider text-teal-200">
+                    🌈 Uji Cepat 3 Level Atmosfer &amp; Kurva Waktu Pelarian (v2.6.2)
+                  </div>
+                  <div class="flex flex-wrap gap-1.5">
+                    <button
+                      id="btn-admin-void-escape-3"
+                      type="button"
+                      class="cursor-pointer rounded-lg border border-emerald-400/55 bg-emerald-500/20 px-2.5 py-1.5 text-[11px] font-bold text-emerald-100 transition hover:bg-emerald-500/30 active:scale-95"
+                    >
+                      ❤️3 Pelarian (135d • Normal)
+                    </button>
+                    <button
+                      id="btn-admin-void-escape-2"
+                      type="button"
+                      class="cursor-pointer rounded-lg border border-amber-300/55 bg-amber-500/20 px-2.5 py-1.5 text-[11px] font-bold text-amber-100 transition hover:bg-amber-500/30 active:scale-95"
+                    >
+                      ❤️2 Pelarian (115d • Cerah Halus Target)
+                    </button>
+                    <button
+                      id="btn-admin-void-escape-1"
+                      type="button"
+                      class="cursor-pointer rounded-lg border border-red-400/70 bg-gradient-to-r from-red-700/45 to-amber-300/30 px-2.5 py-1.5 text-[11px] font-extrabold text-amber-50 transition hover:brightness-110 active:scale-95"
+                    >
+                      ❤️1 Pelarian (95d • Merah Padam vs Putih)
+                    </button>
                   </div>
                 </div>
 
@@ -2257,6 +2295,24 @@ export function openModalAdmin({
         if (typeof currentGameDebug?.onEnterVoidHeaven !== 'function') return;
         dialog.close();
         currentGameDebug.onEnterVoidHeaven('colonnade');
+      });
+
+      dialog.querySelector('#btn-admin-void-escape-3')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onStartVoidEscapeWorldAtLives !== 'function') return;
+        dialog.close();
+        currentGameDebug.onStartVoidEscapeWorldAtLives(3);
+      });
+
+      dialog.querySelector('#btn-admin-void-escape-2')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onStartVoidEscapeWorldAtLives !== 'function') return;
+        dialog.close();
+        currentGameDebug.onStartVoidEscapeWorldAtLives(2);
+      });
+
+      dialog.querySelector('#btn-admin-void-escape-1')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onStartVoidEscapeWorldAtLives !== 'function') return;
+        dialog.close();
+        currentGameDebug.onStartVoidEscapeWorldAtLives(1);
       });
 
       dialog.querySelector('#btn-admin-void-escape')?.addEventListener('click', () => {

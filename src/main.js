@@ -170,6 +170,7 @@ import {
   createVoidChaseHud,
   isModalVoidChaseOpen,
 } from './game/void-chase-hud.js';
+import { createEscapeAtmosphereController } from './game/escape-atmosphere.js';
 
 const container = document.getElementById('scene-container');
 const authBarContainer = document.getElementById('auth-bar-container');
@@ -539,6 +540,7 @@ const {
   scene: buildingScene,
   camera: buildingCamera,
   renderer,
+  atmosphereHandles: buildingAtmosphereHandles,
   walkableObjects,
   obstacleObjects,
   interactiveObjects,
@@ -1264,6 +1266,7 @@ const anomalyHud = createAnomalyHud({
       voidChaseAudio.stopAll();
       voidChaseHud.clearAllVisuals();
       voidChaseScenes.hideAll();
+      escapeAtmosphere.restoreAll();
     }
     hasClosedVictoryModal = false;
     anomalyHunt.resetHunt();
@@ -1297,6 +1300,7 @@ const anomalyHud = createAnomalyHud({
       voidChaseAudio.stopAll();
       voidChaseHud.clearAllVisuals();
       voidChaseScenes.hideAll();
+      escapeAtmosphere.restoreAll();
     }
     hasClosedVictoryModal = false;
     anomalyHunt.exitHunt();
@@ -1328,6 +1332,17 @@ if (anomalyHud.badgeElement && !hudPanels.includes(anomalyHud.badgeElement)) {
 }
 
 // 2h. Mesin Portabel Tahap 3 Final — Void Hunter, Dimensi Neraka/Surga, 3 Suaka Yantra (v2.6, 0 DB, 0% beban saat nonaktif)
+// Catatan v2.6.2: Peta 3D Pulau (`island`) & interior sengaja dikecualikan agar 100% netral di semua sisa nyawa!
+const escapeAtmosphere = createEscapeAtmosphereController({
+  scenes: {
+    building: buildingAtmosphereHandles,
+    facility: facilities.atmosphereHandles,
+    spot: spots.atmosphereHandles,
+    cosmos: cosmos.atmosphereHandles,
+    dimension: dimensions.atmosphereHandles,
+    'papua-monument': papuaMonument.atmosphereHandles,
+  },
+});
 const voidChaseScenes = createVoidChaseScenes();
 const voidChaseAudio = createVoidChaseAudioEngine();
 const voidChase = createVoidChaseController({
@@ -1338,6 +1353,7 @@ const voidChase = createVoidChaseController({
 const voidChaseHud = createVoidChaseHud({
   onClaimSpotlight27h() {
     hasClosedVictoryModal = true;
+    escapeAtmosphere.restoreAll();
     setGameHudMode(false);
     openSpotlight27hClaimModal();
   },
@@ -1347,12 +1363,14 @@ const voidChaseHud = createVoidChaseHud({
     voidChaseAudio.stopAll();
     voidChaseHud.clearAllVisuals();
     voidChaseScenes.hideAll();
+    escapeAtmosphere.restoreAll();
     setGameHudMode(false);
     syncVoidChaseVisuals();
     showToast('✨ Kembali ke jelajah normal Mode Standar Rumah Memori 3D.', 'info');
   },
   onVictoryModalClosed() {
     hasClosedVictoryModal = true;
+    escapeAtmosphere.restoreAll();
     setGameHudMode(false);
   },
   onReturnSafeAfterGameOver() {
@@ -1361,6 +1379,7 @@ const voidChaseHud = createVoidChaseHud({
     voidChaseAudio.stopAll();
     voidChaseHud.clearAllVisuals();
     voidChaseScenes.hideAll();
+    escapeAtmosphere.restoreAll();
     setGameHudMode(false);
     navigateToIsland('papua', { pushReturnHistory: false });
   },
@@ -1543,6 +1562,18 @@ function syncVoidChaseAudioState(snap = voidChase.getSnapshot(), hunterDistance 
   });
 }
 
+function getCurrentEscapeLocationKey(playerCtx) {
+  if (activeStage === 'building') {
+    return `building:${playerCtx?.locationId || 'house'}:${currentHouse?.slug || 'demo'}:${getActiveThemeId()}:${currentHouse?.houseModel || ''}`;
+  }
+  if (activeStage === 'facility') return `facility:${activeFacilityId}`;
+  if (activeStage === 'spot') return `spot:${activeSpotId}`;
+  if (activeStage === 'cosmos') return `cosmos:${activeCosmosId}`;
+  if (activeStage === 'dimension') return `dimension:${activeDimensionId}`;
+  if (activeStage === 'papua-monument') return 'papua-monument';
+  return `${activeStage}:${activeIslandId}`;
+}
+
 function syncVoidChaseVisuals() {
   setBuildingYantraDisplay({ visible: false });
   facilities.setYantraDisplay({ visible: false });
@@ -1552,6 +1583,7 @@ function syncVoidChaseVisuals() {
 
   const snap = voidChase.getSnapshot();
   if (!snap.active) {
+    escapeAtmosphere.restoreAll();
     voidChaseHud.clearAllVisuals();
     voidChaseAudio.stopAll();
     voidChaseScenes.resetCameraShake();
@@ -1571,9 +1603,21 @@ function syncVoidChaseVisuals() {
     hiddenByStage3: true,
   });
 
+  const playerCtx = getCurrentPlayerHuntContext();
+
+  // Terapkan / pulihkan Override Atmosfer Pelarian Dinamis (v2.6.2) khusus lokasi di dalam pulau
+  // (Peta 3D Pulau & interior 100% netral; lokasi baru mulai 100% normal + jeda 4.0d + fade-in 2.5d)
+  const escapeMode = escapeAtmosphere.sync({
+    activeStage,
+    locationKey: getCurrentEscapeLocationKey(playerCtx),
+    isEscapeWorld: snap.phase === 'escape_world',
+    lives: snap.lives,
+    currentIslandId: playerCtx?.islandId || activeIslandId,
+    targetIslandId: snap.activeYantraTarget?.islandId || '',
+  });
+
   // Render Prop 3D Suaka Yantra HANYA ketika `phase === 'escape_world'` & lokasi luar cocok!
   if (snap.phase === 'escape_world') {
-    const playerCtx = getCurrentPlayerHuntContext();
     const yantraSpawn = voidChase.resolveYantraSpawnForScene(playerCtx);
     if (yantraSpawn) {
       const payload = {
@@ -1590,12 +1634,16 @@ function syncVoidChaseVisuals() {
   }
 
   const hunterDist = isVoidArenaStage() ? voidChaseScenes.getHunterDistance() : Infinity;
-  voidChaseHud.updateHud(snap, { hunterDistance: hunterDist });
+  voidChaseHud.updateHud(snap, {
+    hunterDistance: hunterDist,
+    escapeAtmosphereMode: escapeMode,
+  });
   syncVoidChaseAudioState(snap, hunterDist);
   syncGameHudModeUI();
 }
 
 function enterVoidArena(arenaStage, { toastMessage = '', heavenView = '' } = {}) {
+  escapeAtmosphere.restoreAll();
   const snap = voidChase.getSnapshot();
   const camCfg = voidChaseScenes.setActiveArena(arenaStage, {
     layerIndex: snap.voidLayerIndex,
@@ -1677,7 +1725,10 @@ function navigateToYantraTargetLocation(target, { toastMessage = '' } = {}) {
 }
 
 function showFirstEscapeGuideOrToast({ shouldShowGuide, snapshot, fromHeaven = false }) {
-  const target = snapshot?.activeYantraTarget;
+  const hasHeavenClue = Boolean(snapshot?.heavenClueUnlocked && snapshot?.activeYantraTarget);
+  const target = hasHeavenClue ? snapshot.activeYantraTarget : null;
+  const timerCap = Math.round(snapshot?.maxTimerSec || 135);
+
   if (shouldShowGuide) {
     voidChaseHud.openFirstEscapeGuideModal(snapshot, {
       onStartRun() {
@@ -1686,8 +1737,8 @@ function showFirstEscapeGuideOrToast({ shouldShowGuide, snapshot, fromHeaven = f
         wakeRenderer({ forceRender: true });
         showToast(
           target
-            ? `🏃 Waktu berjalan! Menuju Suaka Yantra 1/3: ${target.islandEmoji} ${target.islandShortName} → ${target.emoji} ${target.shortName}!`
-            : '🏃 Waktu pelarian dimulai! Temukan 3 Suaka Yantra!',
+            ? `✨ Waktu berjalan (${timerCap}d)! Petunjuk Surga (1×): ${target.islandEmoji} ${target.islandShortName} → ${target.emoji} ${target.shortName}!`
+            : `🏃 Waktu pelarian dimulai (${timerCap}d)! Cari 3 Suaka Yantra di Nusantara!`,
           'success'
         );
       },
@@ -1696,9 +1747,9 @@ function showFirstEscapeGuideOrToast({ shouldShowGuide, snapshot, fromHeaven = f
   }
 
   showToast(
-    target
-      ? `${fromHeaven ? '✨ Keluar dari Surga!' : '🏃 Lolos ke Dunia Memori!'} Segera tuju Suaka Yantra ${snapshot.yantraFound + 1}/3 di ${target.islandEmoji} ${target.islandShortName} → ${target.emoji} ${target.shortName}!`
-      : '🏃 Lolos ke Dunia Memori! Cari 3 Suaka Yantra sebelum waktu habis!',
+    fromHeaven && target
+      ? `✨ Keluar dari Surga (${timerCap}d)! Petunjuk Surga (1×): ${target.islandEmoji} ${target.islandShortName} → ${target.emoji} ${target.shortName}!`
+      : `🏃 Lolos ke Dunia Memori (${timerCap}d)! Cari Suaka Yantra ${snapshot.yantraFound + 1}/3 sebelum waktu habis!`,
     'success'
   );
 }
@@ -1829,7 +1880,11 @@ function handleSelectVoidHeavenView(targetView = 'plaza') {
 function handleSelectVoidHeavenExit() {
   voidChaseAudio.playPortalShift({ toHeaven: true });
   voidChaseHud.triggerFlash('heaven');
-  const escapeRes = voidChase.escapeToNormalWorld({ resetTimer: true, triggerFirstGuide: true });
+  const escapeRes = voidChase.escapeToNormalWorld({
+    resetTimer: true,
+    triggerFirstGuide: true,
+    fromHeaven: true,
+  });
   voidChaseScenes.hideAll();
   const target = escapeRes.snapshot.activeYantraTarget;
   // Keluar dari Dimensi Surga: arahkan langsung ke pulau lokasi Suaka Yantra agar peluang selamat lebih besar!
@@ -1853,6 +1908,7 @@ function handleSelectGameYantra() {
   voidChaseHud.triggerFlash('yantra');
 
   if (res.victory) {
+    escapeAtmosphere.restoreAll();
     voidChaseAudio.stopAll();
     voidChaseAudio.playVictoryFanfare();
     voidChaseScenes.hideAll();
@@ -1868,20 +1924,16 @@ function handleSelectGameYantra() {
   }
 
   voidChaseAudio.playYantraSafe();
-  // Bersihkan efek layar merayap seketika dengan snapshot timer baru (penuh)
-  voidChaseHud.updateHud(res.snapshot, { hunterDistance: Infinity });
   syncVoidChaseVisuals();
   wakeRenderer({ forceRender: true });
-  const next = res.nextTarget;
   showToast(
-    next
-      ? `🛡️ Suaka Yantra ${res.yantraFound}/3 Ditemukan! Waktu Dipulihkan — Segera Menuju ${next.islandEmoji} ${next.islandShortName} → ${next.emoji} ${next.shortName}!`
-      : `🛡️ Suaka Yantra ${res.yantraFound}/3 Ditemukan! Waktu Dipulihkan!`,
+    `🛡️ Suaka Yantra ${res.yantraFound}/3 Ditemukan! Waktu dipulihkan ke ${res.snapshot.maxTimerSec}d — cari Suaka berikutnya!`,
     'success'
   );
 }
 
 function handleVoidChaseFailure(reason = 'caught') {
+  escapeAtmosphere.restoreAll();
   const res = voidChase.registerFailure(reason);
   voidChaseHud.triggerFlash('damage');
   voidChaseAudio.playLifeLost();
@@ -1896,6 +1948,7 @@ function handleVoidChaseFailure(reason = 'caught') {
 
   // 0/3 Nyawa -> GAME OVER: bersihkan seluruh efek chase & reset siklus penuh kembali ke Tahap 1 (0/13)
   hasClosedVictoryModal = false;
+  escapeAtmosphere.restoreAll();
   voidChaseAudio.stopAll();
   voidChaseHud.clearAllVisuals();
   voidChaseScenes.hideAll();
@@ -1921,6 +1974,7 @@ async function handleRequestVoidSurrender() {
   if (!confirmed) return;
 
   const wasInArena = isVoidArenaStage();
+  escapeAtmosphere.restoreAll();
   voidChase.surrenderAndStop();
   voidChaseAudio.stopAll();
   voidChaseHud.clearAllVisuals();
@@ -2765,6 +2819,9 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
     houseStatusDotEl.className = 'h-2 w-2 shrink-0 animate-pulse rounded-full bg-sky-400';
     return;
   }
+
+  // Pulihkan dulu override atmosfer pelarian ke scene asli sebelum scene menerapkan warna/Siklus Waktu aslinya
+  escapeAtmosphere.restoreBeforeSceneSync();
 
   const identity = resolveHouseIdentity(currentHouse);
   const territory = getTerritoryConfig(activeTerritoryId);
@@ -3681,6 +3738,7 @@ function navigateToIsland(islandId = activeIslandId, { pushReturnHistory = false
   dimensionRaycaster.clearHover();
   papuaMonumentRaycaster.clearHover();
 
+  escapeAtmosphere.restoreAll();
   island.setActiveIsland(nextIslandId);
   island.resetOrbit();
   syncHouseVisualsAndHUD();
@@ -3742,6 +3800,7 @@ async function loadHouseFromUrl() {
   if (dimensionId) {
     const dimCfg = getDimensionConfig(dimensionId);
     if (dimCfg) {
+      escapeAtmosphere.restoreAll();
       activeDimensionId = dimCfg.id;
       activeIslandId = normalizeActiveIslandId(dimCfg.islandId);
       activeCosmosId = '';
@@ -3767,6 +3826,7 @@ async function loadHouseFromUrl() {
   if (cosmosId) {
     const cosmosCfg = getCosmosConfig(cosmosId);
     if (cosmosCfg) {
+      escapeAtmosphere.restoreAll();
       activeCosmosId = cosmosCfg.id;
       activeIslandId = normalizeActiveIslandId(cosmosCfg.islandId);
       activeFacilityId = '';
@@ -3792,6 +3852,7 @@ async function loadHouseFromUrl() {
   if (facilityId) {
     const facCfg = getFacilityConfig(facilityId);
     if (facCfg) {
+      escapeAtmosphere.restoreAll();
       activeFacilityId = facCfg.id;
       activeIslandId = normalizeActiveIslandId(facCfg.islandId);
       activeCosmosId = '';
@@ -3817,6 +3878,7 @@ async function loadHouseFromUrl() {
   if (spotId) {
     const spotCfg = getSpotConfig(spotId);
     if (spotCfg) {
+      escapeAtmosphere.restoreAll();
       activeSpotId = spotCfg.id;
       activeFacilityId = '';
       activeCosmosId = '';
@@ -3839,6 +3901,7 @@ async function loadHouseFromUrl() {
 
   const pulauId = getPulauFromUrl();
   if (pulauId) {
+    escapeAtmosphere.restoreAll();
     activeIslandId = normalizeActiveIslandId(pulauId);
     activeSpotId = '';
     activeFacilityId = '';
@@ -4069,6 +4132,7 @@ function navigateToDimension(
   cosmosRaycaster.clearHover();
   dimensionRaycaster.clearHover();
 
+  escapeAtmosphere.restoreAll();
   dimensions.setActiveDimension(dimCfg.id);
   dimensionControls.setZoneConfig(dimCfg.camera);
   dimensionControls.resetPosition();
@@ -4190,6 +4254,7 @@ function navigateToCosmos(cosmosId, { pushReturnHistory = true, toastMessage = '
   dimensionRaycaster.clearHover();
   papuaMonumentRaycaster.clearHover();
 
+  escapeAtmosphere.restoreAll();
   cosmos.setActiveCosmos(cosmosCfg.id);
   cosmosControls.setZoneConfig(cosmosCfg.camera);
   cosmosControls.resetPosition();
@@ -4245,6 +4310,7 @@ function navigateToFacility(
   dimensionRaycaster.clearHover();
   papuaMonumentRaycaster.clearHover();
 
+  escapeAtmosphere.restoreAll();
   facilities.setActiveFacility(facCfg.id, { isLoggedIn: Boolean(currentUser) });
   facilityControls.setZoneConfig(facCfg.camera);
   if (useCorridorPose && facCfg.corridorReturnPose) {
@@ -4343,6 +4409,7 @@ function navigateToSpot(spotId, { pushReturnHistory = true } = {}) {
   dimensionRaycaster.clearHover();
   papuaMonumentRaycaster.clearHover();
 
+  escapeAtmosphere.restoreAll();
   spots.setActiveSpot(spotCfg.id);
   spotControls.setZoneConfig(spotCfg.camera);
   spotControls.resetPosition();
@@ -5984,6 +6051,7 @@ async function openAdminPanelModal() {
         hasClosedVictoryModal = false;
         if (preset === 'reset') {
           if (voidChase.getSnapshot().active) {
+            escapeAtmosphere.restoreAll();
             voidChase.surrenderAndStop();
             voidChaseAudio.stopAll();
             voidChaseHud.clearAllVisuals();
@@ -6077,6 +6145,34 @@ async function openAdminPanelModal() {
           fromHeaven: false,
         });
       },
+      onStartVoidEscapeWorldAtLives(targetLives) {
+        hasClosedVictoryModal = false;
+        anomalyHunt.setAdminTestPreset('void_gate_unlocked');
+        const escapeRes = voidChase.startEscapeWorldForAdmin({
+          lives: targetLives,
+          resetYantra: true,
+          triggerFirstGuide: false,
+        });
+        setGameHudMode(true);
+        voidChaseScenes.hideAll();
+        if (isVoidArenaStage() || activeStage === 'interior') {
+          navigateToIsland(activeIslandId || DEFAULT_ISLAND_ID, { pushReturnHistory: false });
+        } else {
+          syncHouseVisualsAndHUD();
+        }
+        syncVoidChaseVisuals();
+        wakeRenderer({ forceRender: true });
+        const snap = escapeRes.snapshot;
+        const tierLabels = {
+          3: '❤️3 Pelarian (135d • 100% Normal)',
+          2: '❤️2 Pelarian (115d • Lokasi Pulau Target Cerah Halus setelah jeda 4d)',
+          1: '❤️1 Pelarian (95d • Lokasi Merah Padam vs Putih Terang setelah jeda 4d)',
+        };
+        showToast(
+          `🧪 Admin Uji ${tierLabels[snap.lives] || 'Pelarian'}${activeStage === 'island' ? ' — Peta 3D Pulau tetap 100% netral!' : ''}`,
+          'info'
+        );
+      },
       onJumpToActiveYantra() {
         jumpToActiveYantraForAdmin();
       },
@@ -6084,6 +6180,7 @@ async function openAdminPanelModal() {
         hasClosedVictoryModal = false;
         anomalyHunt.setAdminTestPreset('void_gate_unlocked');
         const snap = voidChase.simulateVictoryForAdmin();
+        escapeAtmosphere.restoreAll();
         voidChaseAudio.stopAll();
         voidChaseAudio.playVictoryFanfare();
         voidChaseScenes.hideAll();
@@ -6896,6 +6993,14 @@ function animate(now = performance.now()) {
 
   const delta = Math.min(clock.getDelta(), 0.12);
   const elapsed = clock.elapsedTime;
+
+  // Jeda 4.0d + transisi fade-in 2.5d atmosfer lokasi `escape_world` (terikat detak aktif & 0 overhead saat settled)
+  if (chaseSnapBefore.active && chaseSnapBefore.phase === 'escape_world') {
+    escapeAtmosphere.tick(delta, {
+      paused: Boolean(chaseSnapBefore.timerPaused),
+    });
+  }
+
   const voidArenaResult = renderActiveSceneOnce(delta, elapsed, { isIdle });
 
   // 4. Loop Tahap 3 Terisolasi — 0% dijalankan saat `chaseSnapBefore.active === false`!
@@ -6920,7 +7025,10 @@ function animate(now = performance.now()) {
         lastVoidHudUpdateMs = now;
         const latestSnap = voidChase.getSnapshot();
         const hunterDist = voidArenaResult?.hunterDistance ?? Infinity;
-        voidChaseHud.updateHud(latestSnap, { hunterDistance: hunterDist });
+        voidChaseHud.updateHud(latestSnap, {
+          hunterDistance: hunterDist,
+          escapeAtmosphereMode: escapeAtmosphere.getEffectiveMode(),
+        });
         syncVoidChaseAudioState(latestSnap, hunterDist);
         if (!gameHudMode) {
           syncReenterGamePill(latestSnap, anomalyHunt.getSnapshot(), null);

@@ -154,8 +154,10 @@ export function createVoidChaseHud({
   /**
    * Memperbarui HUD pelarian + efek layar merayap.
    * Saat `snapshot.active === false`, keduanya disembunyikan total (`display: none`).
+   * Fase v2.6.2: Tidak lagi membocorkan nama pulau/lokasi Suaka Yantra saat `escape_world`
+   * kecuali `snapshot.heavenClueUnlocked === true` (berlaku 1× dari Dimensi Surga).
    */
-  function updateHud(snapshot, { hunterDistance = Infinity } = {}) {
+  function updateHud(snapshot, { hunterDistance = Infinity, escapeAtmosphereMode = 'normal' } = {}) {
     if (!snapshot || !snapshot.active) {
       clearAllVisuals();
       return;
@@ -179,10 +181,17 @@ export function createVoidChaseHud({
           ? Math.max(0, Math.min(1, 1 - hunterDistance / 14))
           : 0;
       const creep = Math.min(1, timeUrgency * 0.72 + proxUrgency * 0.68);
-      const alpha = (0.14 + creep * 0.72).toFixed(3);
-      const innerStop = Math.round(62 - creep * 34); // merayap menutup dari 62% menuju 28%
-      const edgeRgb =
-        snapshot.phase === 'hell'
+      const isWhiteSanctuary =
+        snapshot.phase === 'escape_world' && escapeAtmosphereMode === 'sanctuary_white';
+      const alpha = isWhiteSanctuary
+        ? (0.08 + timeUrgency * 0.28).toFixed(3)
+        : (0.14 + creep * 0.72).toFixed(3);
+      const innerStop = isWhiteSanctuary
+        ? Math.round(66 - timeUrgency * 18)
+        : Math.round(62 - creep * 34); // merayap menutup dari 62% menuju 28%
+      const edgeRgb = isWhiteSanctuary
+        ? '254, 249, 195'
+        : snapshot.phase === 'hell' || escapeAtmosphereMode === 'dread_hell'
           ? '153, 27, 27'
           : proxUrgency > 0.35 || timeUrgency > 0.72
             ? '127, 29, 29'
@@ -197,10 +206,12 @@ export function createVoidChaseHud({
     // 2. Render isi HUD (hanya ubah DOM saat angka/teks berubah)
     const secCeil = Math.ceil(snapshot.timerSec || 0);
     const targetLoc = snapshot.activeYantraTarget;
-    const showTarget =
-      (snapshot.phase === 'escape_world' || snapshot.phase === 'heaven') &&
-      Boolean(targetLoc);
-    const sig = `${snapshot.phase}:${snapshot.lives}:${snapshot.yantraFound}:${secCeil}:${snapshot.timerPaused}:${snapshot.isIntroActive}:${targetLoc?.locationId || ''}`;
+    const isHeavenClueUnlocked = Boolean(snapshot.heavenClueUnlocked && targetLoc);
+    const showHeavenClueLine =
+      isHeavenClueUnlocked &&
+      (snapshot.phase === 'heaven' || snapshot.phase === 'escape_world');
+    const showAtmospherePromptLine = snapshot.phase === 'escape_world' && !showHeavenClueLine;
+    const sig = `${snapshot.phase}:${snapshot.lives}:${snapshot.yantraFound}:${secCeil}:${snapshot.timerPaused}:${snapshot.isIntroActive}:${showHeavenClueLine ? targetLoc?.locationId || '' : 'hidden'}:${escapeAtmosphereMode}`;
     if (sig === lastHudSig) return;
     lastHudSig = sig;
 
@@ -236,14 +247,31 @@ export function createVoidChaseHud({
     }
 
     if (targetEl) {
-      if (showTarget) {
-        targetEl.textContent = `🎯 ${targetLoc.islandEmoji} ${targetLoc.islandShortName} → ${targetLoc.emoji} ${targetLoc.shortName}`;
-        targetEl.title = `Suaka Yantra aktif di ${targetLoc.islandName} → ${targetLoc.name} (${targetLoc.anchorAreaLabel})`;
-        targetEl.classList.remove('hidden');
-        targetEl.classList.add('block');
+      const baseLineClass =
+        'hud-glass void-chase-target-line pointer-events-none max-w-[92vw] truncate rounded-full border px-2.5 py-0.5 text-center text-[10.5px] font-bold shadow-sm sm:text-[11px]';
+
+      if (showHeavenClueLine) {
+        targetEl.textContent = `✨ Petunjuk Surga (1×): ${targetLoc.islandEmoji} ${targetLoc.islandShortName} → ${targetLoc.emoji} ${targetLoc.shortName}`;
+        targetEl.title = `Anugerah Dimensi Surga (berlaku 1× untuk Suaka ini): ${targetLoc.islandName} → ${targetLoc.name}`;
+        targetEl.className = `${baseLineClass} block border-amber-300/70 bg-amber-950/85 text-amber-100`;
+      } else if (showAtmospherePromptLine) {
+        if (snapshot.lives >= 3) {
+          targetEl.textContent = '🔍 Jelajahi dunia memori & cari 3 Suaka Yantra — andalkan instingmu';
+          targetEl.title = targetEl.textContent;
+          targetEl.className = `${baseLineClass} block border-teal-300/45 bg-slate-950/80 text-teal-100`;
+        } else if (snapshot.lives === 2) {
+          targetEl.textContent = '✨ Amati baik-baik saat menjelajah — lokasi di pulau aman terasa sedikit lebih cerah';
+          targetEl.title = targetEl.textContent;
+          targetEl.className = `${baseLineClass} block border-amber-300/50 bg-slate-950/82 text-amber-100`;
+        } else {
+          targetEl.textContent = '🔥 Waktu menipis! Masuk & jelajahi lokasi — pulau aman perlahan berubah terang putih';
+          targetEl.title = targetEl.textContent;
+          targetEl.className = `${baseLineClass} block border-orange-400/75 bg-red-950/88 text-amber-100`;
+        }
       } else {
-        targetEl.classList.add('hidden');
-        targetEl.classList.remove('block');
+        targetEl.textContent = '';
+        targetEl.title = '';
+        targetEl.className = `${baseLineClass} hidden border-amber-300/55 bg-amber-950/80 text-amber-100`;
       }
     }
 
@@ -434,11 +462,13 @@ export function createVoidChaseHud({
 
   /**
    * Modal informasi damai saat pemain mengklik Prasasti Petunjuk di Dimensi Surga.
+   * Pengecualian tunggal (v2.6.2): hanya di Dimensi Surga (`heavenClueUnlocked === true`)
+   * petunjuk pulau/lokasi tertulis untuk 1 Suaka Yantra aktif ini diungkap.
    */
   function openHeavenGuideModal(snapshot) {
     const dialog = ensureDialog();
     dialog.dataset.allowBackdropClose = 'true';
-    const target = snapshot?.activeYantraTarget;
+    const target = snapshot?.heavenClueUnlocked ? snapshot?.activeYantraTarget : null;
     dialog.innerHTML = `
       <div class="modal-landscape-shell flex max-h-[90dvh] flex-col bg-gradient-to-b from-amber-950/80 via-slate-950/92 to-sky-950/85">
         <header class="flex items-start justify-between gap-3 border-b border-amber-300/45 px-5 py-4">
@@ -447,7 +477,7 @@ export function createVoidChaseHud({
               ✨ Dimensi Surga • Suaka Cahaya (Waktu Jeda)
             </span>
             <h2 id="modal-void-chase-title" class="text-base font-extrabold text-amber-100">
-              📜 Petunjuk Suaka Yantra Berikutnya
+              📜 Petunjuk Eksklusif Surga (1× Suaka Ini)
             </h2>
           </div>
           <button
@@ -466,9 +496,9 @@ export function createVoidChaseHud({
           </p>
           ${
             target
-              ? `<div class="rounded-xl border border-amber-300/45 bg-amber-500/15 p-3">
+              ? `<div class="rounded-xl border border-amber-300/50 bg-amber-500/15 p-3">
                   <div class="text-[10px] font-bold uppercase tracking-wider text-amber-200">
-                    🎯 Lokasi Suaka Yantra #${(snapshot.yantraFound || 0) + 1}/${VOID_TARGET_YANTRA}
+                    ✨ Anugerah Dimensi Surga — Berlaku 1× untuk Suaka #${(snapshot.yantraFound || 0) + 1}/${VOID_TARGET_YANTRA}
                   </div>
                   <div class="mt-1 text-sm font-extrabold text-white">
                     ${escapeHtml(target.islandEmoji)} ${escapeHtml(target.islandName)} → ${escapeHtml(target.emoji)} ${escapeHtml(target.name)}
@@ -477,7 +507,7 @@ export function createVoidChaseHud({
                     Titik sekitar: ${escapeHtml(target.anchorAreaLabel)}
                   </div>
                   <p class="mt-1.5 text-[11px] text-slate-200">
-                    Begitu Anda melewati <strong>Gerbang Cahaya Keluar</strong>, kamera langsung membawa Anda ke <strong>${escapeHtml(target.islandName)}</strong> dan waktu akan kembali berjalan!
+                    Petunjuk tertulis ini hanya berlaku <strong>1× untuk Suaka aktif ini</strong> (setelah diklik, Suaka berikutnya kembali tanpa petunjuk tertulis). Begitu Anda melewati <strong>Gerbang Cahaya Keluar</strong>, kamera membawa Anda ke <strong>${escapeHtml(target.islandName)}</strong> dan waktu kembali berjalan!
                   </p>
                 </div>`
               : ''
@@ -504,12 +534,21 @@ export function createVoidChaseHud({
   /**
    * Popup Panduan Pertama Kali Keluar ke Dunia Memori (`escape_world`):
    * Timer otomatis jeda sampai pemain mengklik "🏃 Mulai Lari!".
-   * Menampilkan ilustrasi SVG jelas Lambang Suaka Yantra (emas-toska).
+   * Fase v2.6.2: TIDAK membocorkan nama pulau/lokasi Suaka Yantra kecuali `heavenClueUnlocked === true`.
    */
   function openFirstEscapeGuideModal(snapshot, { onStartRun = () => {} } = {}) {
     const dialog = ensureDialog();
     dialog.dataset.allowBackdropClose = 'false';
-    const target = snapshot?.activeYantraTarget;
+    const hasHeavenClue = Boolean(snapshot?.heavenClueUnlocked && snapshot?.activeYantraTarget);
+    const target = hasHeavenClue ? snapshot.activeYantraTarget : null;
+    const lives = Math.max(1, Number(snapshot?.lives) || VOID_MAX_LIVES);
+    const timerCap = Math.max(95, Math.round(Number(snapshot?.maxTimerSec) || 135));
+    const atmosphereHintText =
+      lives >= 3
+        ? 'Pada 3 Nyawa penuh (135 detik), seluruh dunia tampak normal tanpa petunjuk tertulis — jelajahi tiap lokasi dan andalkan instingmu!'
+        : lives === 2
+          ? 'Pada 2 Nyawa (115 detik), Peta Pulau tetap netral — masuk & amati lokasi di dalam pulau; lokasi di pulau aman perlahan terasa sedikit lebih cerah!'
+          : 'Pada 1 Nyawa terakhir (95 detik), Peta Pulau tetap netral — masuk & jelajahi lokasi di dalam pulau; pulau salah perlahan membara merah padam sementara pulau aman perlahan berubah terang putih!';
     let started = false;
     const finishAndStart = () => {
       if (started) return;
@@ -523,7 +562,7 @@ export function createVoidChaseHud({
         <header class="flex items-start justify-between gap-3 border-b border-amber-300/45 px-5 py-4">
           <div class="space-y-1">
             <span class="rounded-full border border-teal-300/60 bg-teal-500/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-teal-200">
-              ⏸ Waktu Dijeda Sementara • Panduan Pelarian Dunia Memori
+              ⏸ Waktu Dijeda Sementara • Batas ${escapeHtml(String(timerCap))} Detik (❤️${escapeHtml(String(lives))})
             </span>
             <h2 id="modal-void-chase-title" class="text-base font-extrabold tracking-tight text-amber-200 sm:text-lg">
               🛡️ Cari 3 Lambang Suaka Yantra!
@@ -567,18 +606,28 @@ export function createVoidChaseHud({
 
           ${
             target
-              ? `<div class="rounded-xl border border-amber-300/50 bg-amber-500/15 px-3.5 py-2.5 text-left text-xs text-amber-100">
+              ? `<div class="rounded-xl border border-amber-300/55 bg-amber-500/15 px-3.5 py-2.5 text-left text-xs text-amber-100">
                   <div class="text-[10px] font-bold uppercase tracking-wider text-amber-300">
-                    🎯 Tujuan Suaka Yantra Pertama (1/3)
+                    ✨ Petunjuk Eksklusif Dimensi Surga (Berlaku 1× Suaka Ini)
                   </div>
                   <div class="mt-0.5 text-sm font-extrabold text-white">
                     ${escapeHtml(target.islandEmoji)} ${escapeHtml(target.islandName)} → ${escapeHtml(target.emoji)} ${escapeHtml(target.name)}
                   </div>
                   <div class="mt-0.5 text-[11px] text-amber-100/90">
-                    Gunakan tombol <strong>🗺 Peta</strong> di bar bawah untuk cepat menuju pulau tujuan, lalu cari pilar cahaya emas-toska!
+                    Setelah Suaka ini ditemukan, Suaka berikutnya kembali tanpa petunjuk tertulis — amati langit 3D pulau Nusantara!
                   </div>
                 </div>`
-              : ''
+              : `<div class="rounded-xl border border-teal-300/45 bg-teal-500/15 px-3.5 py-2.5 text-left text-xs text-teal-100">
+                  <div class="text-[10px] font-bold uppercase tracking-wider text-teal-200">
+                    🧭 Panduan Jelajah Tanpa Petunjuk Tertulis
+                  </div>
+                  <div class="mt-1 text-[11px] leading-relaxed text-slate-100">
+                    ${escapeHtml(atmosphereHintText)}
+                  </div>
+                  <div class="mt-1 text-[11px] text-teal-100/90">
+                    Gunakan tombol <strong>🗺 Peta</strong> di bar bawah untuk berpindah ke Peta 3D Pulau Nusantara dan sisir area terbuka sampai menemukan pilar cahaya emas-toska!
+                  </div>
+                </div>`
           }
 
           <div class="pt-1">

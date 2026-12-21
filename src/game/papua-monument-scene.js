@@ -830,6 +830,15 @@ export function createPapuaMonumentScene() {
   return {
     scene,
     camera,
+    atmosphereHandles: {
+      scene,
+      hemiLight,
+      ambientLight,
+      sunLight,
+      skyRadius: 138,
+      getSkyObjects: () => [skyDome],
+      getStarObjects: () => [starField],
+    },
     cameraConfig: PAPUA_MONUMENT_CAMERA_CONFIG,
     anchors: PAPUA_MONUMENT_ANCHORS,
     walkableObjects,

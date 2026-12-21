@@ -36,6 +36,13 @@ export const VOID_INTRO_DURATION_SEC = 3.5;
 export const VOID_SEAL_DURATION_SEC = 14;
 export const VOID_SHIFT_TIMER_CAPS = Object.freeze([40, 32, 25, 19, 15]);
 export const VOID_TIMER_ESCAPE_SEC = 95;
+// Kurva waktu terbalik pelarian `escape_world` berbasis sisa nyawa (Fase v2.6.2):
+// ❤️3 = 135d (eksplorasi murni, 0 petunjuk langit), ❤️2 = 115d (merah ringan vs normal), ❤️1 = 95d (merah padam vs putih)
+export const VOID_ESCAPE_TIMER_BY_LIVES = Object.freeze({
+  3: 135,
+  2: 115,
+  1: 95,
+});
 export const VOID_SIGIL_BONUS_FORTRESS_SEC = 6;
 export const VOID_SIGIL_BONUS_HELL_SEC = 4;
 export const VOID_CATCH_DISTANCE_METERS = 1.85;
@@ -93,6 +100,11 @@ export function getShrinkingTimerCap(shiftCount = 0) {
   return VOID_SHIFT_TIMER_CAPS[idx];
 }
 
+export function getEscapeTimerForLives(lives = VOID_MAX_LIVES) {
+  const clamped = Math.max(1, Math.min(VOID_MAX_LIVES, Math.round(Number(lives) || VOID_MAX_LIVES)));
+  return VOID_ESCAPE_TIMER_BY_LIVES[clamped] || VOID_TIMER_ESCAPE_SEC;
+}
+
 function pickRandomYantraTarget(excludeLocationId = '') {
   const candidates = OUTDOOR_LOCATION_CATALOG.filter(
     (loc) => loc.locationId !== excludeLocationId
@@ -141,6 +153,7 @@ function createIdleState() {
     voidShiftCount: 0,
     voidLayerIndex: 0, // 0 = Hijau Obsidian, 1 = Ungu Pekat, 2 = Hampa Abu-Abu
     heavenView: 'plaza', // 'plaza' | 'clouds' | 'mirror' | 'colonnade'
+    heavenClueUnlocked: false, // Eksklusif 1× per Suaka hanya jika sempat masuk Dimensi Surga (`void-heaven`)
     hasSeenEscapeGuide: false,
     activeYantraTarget: null,
     lastYantraLocationId: '',
@@ -172,13 +185,17 @@ function readStateFromSession() {
     const phase = validPhases.includes(parsed.phase) ? parsed.phase : 'idle';
     const active =
       Boolean(parsed.active) && ['fortress', 'hell', 'heaven', 'escape_world'].includes(phase);
+    const lives = Math.max(0, Math.min(VOID_MAX_LIVES, Number(parsed.lives) ?? VOID_MAX_LIVES));
     const shiftCount = Math.max(0, Math.floor(Number(parsed.voidShiftCount) || 0));
-    const fallbackCap = phase === 'escape_world' ? VOID_TIMER_ESCAPE_SEC : getShrinkingTimerCap(shiftCount);
+    const fallbackCap =
+      phase === 'escape_world'
+        ? getEscapeTimerForLives(lives || VOID_MAX_LIVES)
+        : getShrinkingTimerCap(shiftCount);
 
     return {
       active,
       phase: active ? phase : phase === 'victory' ? 'victory' : 'idle',
-      lives: Math.max(0, Math.min(VOID_MAX_LIVES, Number(parsed.lives) ?? VOID_MAX_LIVES)),
+      lives,
       maxLives: VOID_MAX_LIVES,
       yantraFound: Math.max(0, Math.min(VOID_TARGET_YANTRA, Number(parsed.yantraFound) || 0)),
       targetYantra: VOID_TARGET_YANTRA,
@@ -190,6 +207,7 @@ function readStateFromSession() {
       voidShiftCount: shiftCount,
       voidLayerIndex: ((Number(parsed.voidLayerIndex) || 0) % 3 + 3) % 3,
       heavenView: HEAVEN_VIEW_IDS.includes(parsed.heavenView) ? parsed.heavenView : 'plaza',
+      heavenClueUnlocked: Boolean(parsed.heavenClueUnlocked),
       hasSeenEscapeGuide: Boolean(parsed.hasSeenEscapeGuide),
       activeYantraTarget: parsed.activeYantraTarget || null,
       lastYantraLocationId: String(parsed.lastYantraLocationId || ''),
@@ -267,9 +285,11 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
       isSealActive,
       voidShiftCount: state.voidShiftCount,
       currentTimerCapSec: getShrinkingTimerCap(state.voidShiftCount),
+      escapeTimerCapSec: getEscapeTimerForLives(state.lives || VOID_MAX_LIVES),
       voidLayerIndex: state.voidLayerIndex,
       voidLayerName: VOID_LAYER_LABELS[state.voidLayerIndex] || VOID_LAYER_LABELS[0],
       heavenView: state.heavenView,
+      heavenClueUnlocked: Boolean(state.heavenClueUnlocked),
       hasSeenEscapeGuide: state.hasSeenEscapeGuide,
       isHeaven,
       isArenaPhase,
@@ -289,26 +309,42 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
   function startChase({
     phase = 'fortress',
     resetLives = true,
+    lives = null,
     resetYantra = true,
     heavenView = 'plaza',
     skipIntro = false,
+    heavenClueUnlocked = null,
   } = {}) {
     const targetPhase = ['fortress', 'hell', 'heaven', 'escape_world'].includes(phase)
       ? phase
       : 'fortress';
     const isEscape = targetPhase === 'escape_world';
-    const nextCap = isEscape ? VOID_TIMER_ESCAPE_SEC : getShrinkingTimerCap(0);
+    const resolvedLives =
+      lives !== null && lives !== undefined
+        ? Math.max(1, Math.min(VOID_MAX_LIVES, Math.round(Number(lives) || VOID_MAX_LIVES)))
+        : resetLives
+          ? VOID_MAX_LIVES
+          : Math.max(1, state.lives || VOID_MAX_LIVES);
+    const nextCap = isEscape ? getEscapeTimerForLives(resolvedLives) : getShrinkingTimerCap(0);
     const nextTarget =
       !resetYantra && state.activeYantraTarget
         ? state.activeYantraTarget
         : pickRandomYantraTarget(state.lastYantraLocationId);
     const nextIntro = targetPhase === 'fortress' && !skipIntro ? VOID_INTRO_DURATION_SEC : 0;
+    const resolvedHeavenClue =
+      heavenClueUnlocked !== null
+        ? Boolean(heavenClueUnlocked)
+        : targetPhase === 'heaven'
+          ? true
+          : resetYantra || resetLives
+            ? false
+            : Boolean(state.heavenClueUnlocked);
 
     state = {
       ...state,
       active: true,
       phase: targetPhase,
-      lives: resetLives ? VOID_MAX_LIVES : Math.max(1, state.lives || VOID_MAX_LIVES),
+      lives: resolvedLives,
       maxLives: VOID_MAX_LIVES,
       yantraFound: resetYantra ? 0 : state.yantraFound,
       targetYantra: VOID_TARGET_YANTRA,
@@ -320,6 +356,7 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
       voidShiftCount: 0,
       voidLayerIndex: 0,
       heavenView: HEAVEN_VIEW_IDS.includes(heavenView) ? heavenView : 'plaza',
+      heavenClueUnlocked: resolvedHeavenClue,
       hasSeenEscapeGuide: resetYantra ? false : state.hasSeenEscapeGuide,
       activeYantraTarget: nextTarget,
       lastYantraLocationId: nextTarget?.locationId || state.lastYantraLocationId,
@@ -383,6 +420,7 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
       introRemainingSec: arenaPhase === 'fortress' && withIntro ? VOID_INTRO_DURATION_SEC : 0,
       voidShiftCount: nextShiftCount,
       heavenView: arenaPhase === 'heaven' && HEAVEN_VIEW_IDS.includes(heavenView) ? heavenView : state.heavenView,
+      heavenClueUnlocked: arenaPhase === 'heaven' ? true : Boolean(state.heavenClueUnlocked),
       activeYantraTarget: nextTarget,
       lastYantraLocationId: nextTarget?.locationId || state.lastYantraLocationId,
       fortressPortals:
@@ -465,31 +503,84 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
 
   /**
    * Lolos dari Benteng / Neraka / Surga menuju dunia memori normal untuk mencari Suaka Yantra.
+   * Batas waktu mengikuti kurva terbalik sisa nyawa (`❤️3 = 135d`, `❤️2 = 115d`, `❤️1 = 95d`).
    * Jika ini pertama kalinya keluar dalam sesi (`!hasSeenEscapeGuide`), otomatis jeda timer
    * untuk menampilkan Popup Panduan Suaka Yantra!
    */
-  function escapeToNormalWorld({ resetTimer = true, triggerFirstGuide = true } = {}) {
+  function escapeToNormalWorld({ resetTimer = true, triggerFirstGuide = true, fromHeaven = false } = {}) {
+    const resolvedLives = Math.max(1, Math.min(VOID_MAX_LIVES, state.lives || VOID_MAX_LIVES));
+    const escapeCap = getEscapeTimerForLives(resolvedLives);
     const nextTarget =
       state.activeYantraTarget || pickRandomYantraTarget(state.lastYantraLocationId);
     const nextTimer = resetTimer
-      ? VOID_TIMER_ESCAPE_SEC
-      : Math.max(30, state.timerSec || VOID_TIMER_ESCAPE_SEC);
+      ? escapeCap
+      : Math.max(30, Math.min(escapeCap, state.timerSec || escapeCap));
     const shouldShowGuide = Boolean(triggerFirstGuide && !state.hasSeenEscapeGuide);
+    const nextHeavenClue = Boolean(fromHeaven || state.phase === 'heaven' || state.heavenClueUnlocked);
 
     state = {
       ...state,
       active: true,
       phase: 'escape_world',
-      lives: Math.max(1, state.lives || VOID_MAX_LIVES),
+      lives: resolvedLives,
       timerSec: nextTimer,
-      maxTimerSec: VOID_TIMER_ESCAPE_SEC,
+      maxTimerSec: escapeCap,
       timerPaused: shouldShowGuide,
       introRemainingSec: 0,
+      heavenClueUnlocked: nextHeavenClue,
       activeYantraTarget: nextTarget,
       lastYantraLocationId: nextTarget?.locationId || state.lastYantraLocationId,
     };
     lastSessionSaveSec = Math.ceil(state.timerSec);
     persistAndNotify('escape-world');
+    return {
+      shouldShowGuide,
+      snapshot: getSnapshot(),
+    };
+  }
+
+  /**
+   * Helper khusus Admin (v2.6.2): langsung menguji pelarian `escape_world` pada level nyawa
+   * tertentu (`3` = 135d normal, `2` = 115d merah ringan, `1` = 95d merah padam vs putih).
+   */
+  function startEscapeWorldForAdmin({
+    lives = VOID_MAX_LIVES,
+    resetYantra = true,
+    triggerFirstGuide = false,
+  } = {}) {
+    const clampedLives = Math.max(1, Math.min(VOID_MAX_LIVES, Math.round(Number(lives) || VOID_MAX_LIVES)));
+    const escapeCap = getEscapeTimerForLives(clampedLives);
+    const nextTarget =
+      !resetYantra && state.activeYantraTarget
+        ? state.activeYantraTarget
+        : pickRandomYantraTarget(state.lastYantraLocationId);
+    const shouldShowGuide = Boolean(triggerFirstGuide);
+
+    state = {
+      ...state,
+      active: true,
+      phase: 'escape_world',
+      lives: clampedLives,
+      maxLives: VOID_MAX_LIVES,
+      yantraFound: resetYantra ? 0 : state.yantraFound,
+      targetYantra: VOID_TARGET_YANTRA,
+      timerSec: escapeCap,
+      maxTimerSec: escapeCap,
+      timerPaused: shouldShowGuide,
+      introRemainingSec: 0,
+      chaseElapsedSec: 0,
+      voidShiftCount: 0,
+      voidLayerIndex: 0,
+      heavenClueUnlocked: false,
+      hasSeenEscapeGuide: !shouldShowGuide,
+      activeYantraTarget: nextTarget,
+      lastYantraLocationId: nextTarget?.locationId || state.lastYantraLocationId,
+      canClaimSpotlight: false,
+      startedAt: state.startedAt || Date.now(),
+      completedAt: 0,
+    };
+    lastSessionSaveSec = Math.ceil(state.timerSec);
+    persistAndNotify(`admin-escape-lives-${clampedLives}`);
     return {
       shouldShowGuide,
       snapshot: getSnapshot(),
@@ -629,6 +720,7 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
         chaseElapsedSec: 0,
         voidShiftCount: 0,
         voidLayerIndex: 0,
+        heavenClueUnlocked: false,
         // Probabilitas 100% sama tanpa pity boost
         fortressPortals: shuffleArray(FORTRESS_BASE_ROLES),
         hellPortals: shuffleArray(HELL_BASE_ROLES),
@@ -665,6 +757,7 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
 
     const prevTarget = state.activeYantraTarget;
     const nextCount = Math.min(VOID_TARGET_YANTRA, state.yantraFound + 1);
+    const escapeCap = getEscapeTimerForLives(state.lives || VOID_MAX_LIVES);
 
     if (nextCount >= VOID_TARGET_YANTRA) {
       state = {
@@ -672,9 +765,10 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
         active: false,
         phase: 'victory',
         yantraFound: VOID_TARGET_YANTRA,
-        timerSec: VOID_TIMER_ESCAPE_SEC,
-        maxTimerSec: VOID_TIMER_ESCAPE_SEC,
+        timerSec: escapeCap,
+        maxTimerSec: escapeCap,
         timerPaused: true,
+        heavenClueUnlocked: false,
         canClaimSpotlight: true,
         completedAt: Date.now(),
       };
@@ -694,9 +788,10 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
       active: true,
       phase: 'escape_world',
       yantraFound: nextCount,
-      timerSec: VOID_TIMER_ESCAPE_SEC,
-      maxTimerSec: VOID_TIMER_ESCAPE_SEC,
+      timerSec: escapeCap,
+      maxTimerSec: escapeCap,
       timerPaused: false,
+      heavenClueUnlocked: false,
       activeYantraTarget: nextTarget,
       lastYantraLocationId: nextTarget?.locationId || state.lastYantraLocationId,
     };
@@ -739,15 +834,18 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
   }
 
   function simulateVictoryForAdmin() {
+    const resolvedLives = Math.max(1, state.lives || VOID_MAX_LIVES);
+    const escapeCap = getEscapeTimerForLives(resolvedLives);
     state = {
       ...state,
       active: false,
       phase: 'victory',
-      lives: Math.max(1, state.lives || VOID_MAX_LIVES),
+      lives: resolvedLives,
       yantraFound: VOID_TARGET_YANTRA,
-      timerSec: VOID_TIMER_ESCAPE_SEC,
-      maxTimerSec: VOID_TIMER_ESCAPE_SEC,
+      timerSec: escapeCap,
+      maxTimerSec: escapeCap,
       timerPaused: true,
+      heavenClueUnlocked: false,
       canClaimSpotlight: true,
       completedAt: Date.now(),
     };
@@ -763,6 +861,7 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
     applySigilTimeBonus,
     setHeavenView,
     escapeToNormalWorld,
+    startEscapeWorldForAdmin,
     confirmEscapeGuideStart,
     resolvePortalRole,
     setTimerPaused,

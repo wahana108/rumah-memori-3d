@@ -2884,6 +2884,15 @@ export function createCosmosScene() {
   return {
     scene,
     camera,
+    atmosphereHandles: {
+      scene,
+      hemiLight,
+      ambientLight,
+      sunLight,
+      skyRadius: 192,
+      getSkyObjects: () => [skyDome],
+      getStarObjects: () => [starField],
+    },
     walkableObjects,
     obstacleObjects,
     interactiveObjects,

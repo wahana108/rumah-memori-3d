@@ -1799,6 +1799,7 @@ function buildSingleDimensionWorld(cfg, sharedParticleTex, walkableObjects, inte
 
   return {
     group,
+    skySphere,
     exitLabelSprite,
     setReturnLabel(text) {
       updateFloatingPillSprite(exitLabelSprite, text || '↩ Gerbang Kembali (Pulau Maluku)', '#34d399');
@@ -2307,6 +2308,14 @@ export function createDimensionScene() {
   return {
     scene,
     camera,
+    atmosphereHandles: {
+      scene,
+      hemiLight,
+      ambientLight,
+      sunLight,
+      skyRadius: 140,
+      getSkyObjects: () => Object.values(worlds).map((w) => w.skySphere).filter(Boolean),
+    },
     tapMarker,
     walkableObjects,
     interactiveObjects,
