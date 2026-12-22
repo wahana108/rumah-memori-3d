@@ -18,6 +18,7 @@ import { createTreasurePropManager } from './treasure-props.js';
 import { createAnomalyPropManager } from '../game/anomaly-prop.js';
 import { createYantraSafePropManager } from '../game/yantra-safe-prop.js';
 import { createElementHorizonPortals } from './element-horizon.js';
+import { createIslandNavPortals } from './island-portals.js';
 import {
   TIME_CYCLE_PRESETS,
   createStaticStarField,
@@ -2155,6 +2156,14 @@ export function createSpotsScene() {
   // Properti 3D Portabel Suaka Yantra Tahap 3 (v2.6 — 0 beban saat nonaktif/idle)
   const yantraProp = createYantraSafePropManager(scene, interactiveObjects, registerSpotInteractive);
 
+  // 3 Gerbang Navigasi Pulau: ↩ Peta 3D Pulau & ◀ / ▶ Pindah Spot Melingkar 360° (v2.6.3)
+  const islandNavPortals = createIslandNavPortals(
+    scene,
+    interactiveObjects,
+    registerSpotInteractive,
+    { prefix: 'spot' }
+  );
+
   // 5 Lambang Portal Elemen Pulau Maluku (hanya pada Spot Terbuka: spot-dermaga & spot-airship, BUKAN kapal selam)
   const elementHorizonPortals = createElementHorizonPortals(interactiveObjects);
   elementHorizonPortals.setVisible(false);
@@ -2282,6 +2291,7 @@ export function createSpotsScene() {
     treasureProps.setDisplay({ mode: 'none' });
     anomalyProp.setDisplay({ visible: false });
     yantraProp.setDisplay({ visible: false });
+    islandNavPortals.configure({ visible: false });
   }
 
   function update(elapsedTime, delta = 0.016, { isIdle = false } = {}) {
@@ -2291,6 +2301,7 @@ export function createSpotsScene() {
     }
 
     elementHorizonPortals.update(elapsedTime);
+    islandNavPortals.update(elapsedTime, { isIdle });
     treasureProps.update(elapsedTime);
     anomalyProp.update(elapsedTime, { isIdle });
     yantraProp.update(elapsedTime, { isIdle });
@@ -2322,6 +2333,7 @@ export function createSpotsScene() {
     treasureProps.dispose();
     anomalyProp.dispose();
     yantraProp.dispose();
+    islandNavPortals.dispose();
     elementHorizonPortals.dispose();
     Object.values(spotBuilders).forEach((entry) => entry.dispose?.());
   }
@@ -2350,6 +2362,7 @@ export function createSpotsScene() {
     getAnomalyWorldPosition: anomalyProp.getWorldPosition,
     setYantraDisplay: yantraProp.setDisplay,
     getYantraWorldPosition: yantraProp.getWorldPosition,
+    setIslandNavPortals: islandNavPortals.configure,
     hideAll,
     update,
     dispose,

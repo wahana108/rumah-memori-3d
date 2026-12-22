@@ -24,11 +24,50 @@
  */
 
 import {
+  INTERIOR_LOCATION_CATALOG,
   OUTDOOR_LOCATION_CATALOG,
   getHuntLocationById,
   getIslandMetaForHunt,
   pickSafeAnchor,
 } from './anomaly-hunt-state.js';
+
+// Katalog Ruang Interior Publik yang memiliki halaman luar (memancarkan pilar sinar tembus atap — v2.6.3)
+const YANTRA_INTERIOR_CATALOG = Object.freeze(
+  INTERIOR_LOCATION_CATALOG.filter(
+    (loc) =>
+      loc.kind === 'interior' &&
+      loc.parentLocationId &&
+      !loc.parentLocationId.startsWith('island:')
+  )
+);
+
+const ALL_YANTRA_LOCATION_CATALOG = Object.freeze([
+  ...OUTDOOR_LOCATION_CATALOG,
+  ...YANTRA_INTERIOR_CATALOG,
+]);
+
+// Koordinat pilar sinar vertikal tembus atap & pendaran pintu masuk untuk setiap bangunan induk
+function resolveRoofBeaconCoords(parentLocationId) {
+  if (parentLocationId === 'facility:bali-sekolah') {
+    return {
+      roofPosition: [0, 0, -6.5],
+      entrancePosition: [0, 0.06, -2.1],
+      hintText: '🏫 Masuk lewat Koridor Lt. 1 → Ruang Kelas 3D!',
+    };
+  }
+  if (parentLocationId === 'theme:gua-basement') {
+    return {
+      roofPosition: [-4.65, 0, 4.2],
+      entrancePosition: [-3.1, 0.06, 4.2],
+      hintText: '🪨 Masuk lewat pintu Arsip Publik 1 (Ruang Batu Gua)!',
+    };
+  }
+  return {
+    roofPosition: [0, 0, -5.2],
+    entrancePosition: [0, 0.06, 0.55],
+    hintText: '🚪 Naik ke Lantai 2 lalu masuk Kamar Publik untuk klik Suaka Yantra!',
+  };
+}
 
 export const VOID_MAX_LIVES = 3;
 export const VOID_TARGET_YANTRA = 3;
@@ -105,17 +144,24 @@ export function getEscapeTimerForLives(lives = VOID_MAX_LIVES) {
   return VOID_ESCAPE_TIMER_BY_LIVES[clamped] || VOID_TIMER_ESCAPE_SEC;
 }
 
-function pickRandomYantraTarget(excludeLocationId = '') {
-  const candidates = OUTDOOR_LOCATION_CATALOG.filter(
-    (loc) => loc.locationId !== excludeLocationId
-  );
-  const pool = candidates.length > 0 ? candidates : OUTDOOR_LOCATION_CATALOG;
+function pickRandomYantraTarget(excludeLocationId = '', { forceKind = '' } = {}) {
+  const sourcePool =
+    forceKind === 'interior'
+      ? YANTRA_INTERIOR_CATALOG
+      : forceKind === 'outdoor'
+        ? OUTDOOR_LOCATION_CATALOG
+        : ALL_YANTRA_LOCATION_CATALOG;
+  const candidates = sourcePool.filter((loc) => loc.locationId !== excludeLocationId);
+  const pool = candidates.length > 0 ? candidates : sourcePool;
   const chosen = pool[Math.floor(Math.random() * pool.length)];
   const anchor = pickSafeAnchor(chosen.getAnchors(), { random: true });
   const islandMeta = getIslandMetaForHunt(chosen.islandId);
+  const isInterior = chosen.kind === 'interior';
 
   return {
     locationId: chosen.locationId,
+    kind: isInterior ? 'interior' : 'outdoor',
+    isInterior,
     stage: chosen.stage,
     islandId: chosen.islandId,
     islandName: islandMeta.name,
@@ -124,14 +170,20 @@ function pickRandomYantraTarget(excludeLocationId = '') {
     name: chosen.name,
     shortName: chosen.shortName,
     emoji: chosen.emoji,
-    facilityId: chosen.facilityId || '',
+    facilityId: chosen.facilityId || chosen.parentFacilityId || '',
     spotId: chosen.spotId || '',
     cosmosId: chosen.cosmosId || '',
     dimensionId: chosen.dimensionId || '',
-    themeId: chosen.themeId || 'standar',
-    houseModel: chosen.houseModel || '',
+    themeId: chosen.themeId || chosen.parentThemeId || 'standar',
+    houseModel: chosen.houseModel || chosen.parentHouseModel || '',
+    parentLocationId: chosen.parentLocationId || '',
+    parentFacilityId: chosen.parentFacilityId || '',
+    parentThemeId: chosen.parentThemeId || '',
+    parentHouseModel: chosen.parentHouseModel || '',
+    templateId: chosen.templateId || '',
+    roomId: chosen.roomId || '',
     anchorId: anchor.id,
-    anchorAreaLabel: anchor.areaLabel || 'area terbuka',
+    anchorAreaLabel: anchor.areaLabel || (isInterior ? 'dalam ruang interior' : 'area terbuka'),
     position: [...anchor.position],
   };
 }
@@ -588,6 +640,45 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
   }
 
   /**
+   * Helper khusus Admin (v2.6.3): menyetel target Suaka Yantra aktif ke salah satu ruang interior
+   * agar Admin dapat menguji pilar sinar tembus atap dari halaman luar lalu masuk kamar untuk mengkliknya.
+   */
+  function startInteriorYantraTestForAdmin({ lives = 2 } = {}) {
+    const clampedLives = Math.max(1, Math.min(VOID_MAX_LIVES, Math.round(Number(lives) || 2)));
+    const escapeCap = getEscapeTimerForLives(clampedLives);
+    const nextTarget = pickRandomYantraTarget(state.activeYantraTarget?.locationId || '', {
+      forceKind: 'interior',
+    });
+
+    state = {
+      ...state,
+      active: true,
+      phase: 'escape_world',
+      lives: clampedLives,
+      maxLives: VOID_MAX_LIVES,
+      yantraFound: state.phase === 'escape_world' ? state.yantraFound : 0,
+      targetYantra: VOID_TARGET_YANTRA,
+      timerSec: escapeCap,
+      maxTimerSec: escapeCap,
+      timerPaused: false,
+      introRemainingSec: 0,
+      chaseElapsedSec: 0,
+      voidShiftCount: 0,
+      voidLayerIndex: 0,
+      heavenClueUnlocked: false,
+      hasSeenEscapeGuide: true,
+      activeYantraTarget: nextTarget,
+      lastYantraLocationId: nextTarget?.locationId || state.lastYantraLocationId,
+      canClaimSpotlight: false,
+      startedAt: state.startedAt || Date.now(),
+      completedAt: 0,
+    };
+    lastSessionSaveSec = Math.ceil(state.timerSec);
+    persistAndNotify('admin-yantra-interior-test');
+    return getSnapshot();
+  }
+
+  /**
    * Dipanggil saat pemain menekan "🏃 Mulai Lari!" pada Popup Panduan Keluar Pertama.
    */
   function confirmEscapeGuideStart() {
@@ -817,12 +908,37 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
       preferredAnchorId: state.activeYantraTarget.anchorId,
       random: false,
     });
+    const isInterior = Boolean(state.activeYantraTarget.isInterior || playerCtx.kind === 'interior');
 
     return {
       target: state.activeYantraTarget,
+      mode: 'clickable',
+      isInterior,
+      scale: isInterior ? 0.68 : 1.0,
       position: anchor.position || state.activeYantraTarget.position,
       yantraNum: state.yantraFound + 1,
       label: `🛡️ Suaka Yantra (${state.yantraFound + 1}/${VOID_TARGET_YANTRA}) — Klik untuk Amankan Diri & Reset Waktu!`,
+    };
+  }
+
+  /**
+   * Menyelesaikan sinyal visual pilar sinar vertikal tembus atap saat `activeYantraTarget`
+   * berada di ruang interior dan pemain sedang berada di halaman luar bangunan induknya (v2.6.3).
+   */
+  function resolveYantraRoofBeaconForScene(playerCtx) {
+    if (!state.active || state.phase !== 'escape_world') return null;
+    const target = state.activeYantraTarget;
+    if (!target?.isInterior || !target.parentLocationId || !playerCtx?.locationId) return null;
+    if (playerCtx.kind !== 'outdoor') return null;
+    if (playerCtx.locationId !== target.parentLocationId) return null;
+
+    const coords = resolveRoofBeaconCoords(target.parentLocationId);
+    return {
+      target,
+      mode: 'roof-beacon',
+      position: coords.roofPosition,
+      entrancePosition: coords.entrancePosition,
+      hintText: coords.hintText,
     };
   }
 
@@ -862,6 +978,7 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
     setHeavenView,
     escapeToNormalWorld,
     startEscapeWorldForAdmin,
+    startInteriorYantraTestForAdmin,
     confirmEscapeGuideStart,
     resolvePortalRole,
     setTimerPaused,
@@ -869,6 +986,7 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
     registerFailure,
     collectActiveYantra,
     resolveYantraSpawnForScene,
+    resolveYantraRoofBeaconForScene,
     surrenderAndStop,
     simulateVictoryForAdmin,
   };

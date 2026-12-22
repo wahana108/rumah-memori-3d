@@ -774,6 +774,13 @@ export function openModalAdmin({
                 >
                   🚪 Lompat ke Anomali [Interior]
                 </button>
+                <button
+                  id="btn-admin-game-jump-gua"
+                  type="button"
+                  class="cursor-pointer rounded-xl border border-amber-400/60 bg-amber-500/20 px-3 py-2 text-xs font-bold text-amber-100 shadow-sm transition hover:bg-amber-500/30 active:scale-95"
+                >
+                  🕳 Lompat Anomali Gua/Basement
+                </button>
                 ${
                   canJumpTreasure
                     ? `<button
@@ -846,7 +853,7 @@ export function openModalAdmin({
                     <span class="ml-1 text-slate-400">Pulau &amp; Lokasi Suaka Aktif:</span>
                     <strong class="text-amber-200">${
                       activeYantra
-                        ? `${escapeHtml(activeYantra.islandEmoji)} ${escapeHtml(activeYantra.islandName)} → ${escapeHtml(activeYantra.emoji)} ${escapeHtml(activeYantra.name)}`
+                        ? `${escapeHtml(activeYantra.islandEmoji)} ${escapeHtml(activeYantra.islandName)} → ${activeYantra.isInterior ? '[Interior] ' : ''}${escapeHtml(activeYantra.emoji)} ${escapeHtml(activeYantra.name)}`
                         : 'Belum diacak'
                     }</strong>
                     ${
@@ -936,6 +943,13 @@ export function openModalAdmin({
                     class="cursor-pointer rounded-lg border border-teal-300/55 bg-teal-500/20 px-2.5 py-1.5 text-[11px] font-bold text-teal-100 transition hover:bg-teal-500/30 active:scale-95"
                   >
                     🏃 Uji Pelarian Dunia Normal (0/3 Yantra)
+                  </button>
+                  <button
+                    id="btn-admin-void-test-yantra-interior"
+                    type="button"
+                    class="cursor-pointer rounded-lg border border-fuchsia-300/60 bg-fuchsia-500/20 px-2.5 py-1.5 text-[11px] font-bold text-fuchsia-100 transition hover:bg-fuchsia-500/30 active:scale-95"
+                  >
+                    🚪 Uji Suaka Yantra [Interior]
                   </button>
                   <button
                     id="btn-admin-void-jump-yantra"
@@ -2243,6 +2257,12 @@ export function openModalAdmin({
         currentGameDebug.onJumpByKind('interior');
       });
 
+      dialog.querySelector('#btn-admin-game-jump-gua')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onJumpToGuaBasementAnomaly !== 'function') return;
+        dialog.close();
+        currentGameDebug.onJumpToGuaBasementAnomaly();
+      });
+
       dialog.querySelector('#btn-admin-game-jump-treasure')?.addEventListener('click', () => {
         if (typeof currentGameDebug?.onJumpToTreasure !== 'function') return;
         dialog.close();
@@ -2319,6 +2339,12 @@ export function openModalAdmin({
         if (typeof currentGameDebug?.onStartVoidEscapeWorld !== 'function') return;
         dialog.close();
         currentGameDebug.onStartVoidEscapeWorld();
+      });
+
+      dialog.querySelector('#btn-admin-void-test-yantra-interior')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onTestInteriorYantra !== 'function') return;
+        dialog.close();
+        currentGameDebug.onTestInteriorYantra();
       });
 
       dialog.querySelector('#btn-admin-void-jump-yantra')?.addEventListener('click', () => {

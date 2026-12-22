@@ -26,6 +26,7 @@ import { drawFittedSignText } from './sign-text.js';
 import { createTreasurePropManager } from './treasure-props.js';
 import { createAnomalyPropManager } from '../game/anomaly-prop.js';
 import { createYantraSafePropManager } from '../game/yantra-safe-prop.js';
+import { createIslandNavPortals } from './island-portals.js';
 
 export const DIMENSION_IDS = Object.freeze([
   'maluku-tanah',
@@ -2134,6 +2135,14 @@ export function createDimensionScene() {
     registerDimensionInteractive
   );
 
+  // 3 Gerbang Navigasi Pulau: ↩ Peta 3D Pulau & ◀ / ▶ Pindah Spot Melingkar 360° (v2.6.3)
+  const islandNavPortals = createIslandNavPortals(
+    scene,
+    interactiveObjects,
+    registerDimensionInteractive,
+    { prefix: 'dimension' }
+  );
+
   let activeDimensionId = '';
   let activePlateauId = 'center';
   let isTopView = false;
@@ -2235,6 +2244,7 @@ export function createDimensionScene() {
     treasureProps.setDisplay({ mode: 'none' });
     anomalyProp.setDisplay({ visible: false });
     yantraProp.setDisplay({ visible: false });
+    islandNavPortals.configure({ visible: false });
   }
 
   function setTopViewMode(isTop) {
@@ -2266,6 +2276,7 @@ export function createDimensionScene() {
       activeWorld.update(elapsedTime, delta);
     }
     skyPortals.update(elapsedTime, delta);
+    islandNavPortals.update(elapsedTime, { isIdle });
     treasureProps.update(elapsedTime);
     anomalyProp.update(elapsedTime, { isIdle });
     yantraProp.update(elapsedTime, { isIdle });
@@ -2303,6 +2314,7 @@ export function createDimensionScene() {
     treasureProps.dispose?.();
     anomalyProp.dispose();
     yantraProp.dispose();
+    islandNavPortals.dispose();
   }
 
   return {
@@ -2334,6 +2346,7 @@ export function createDimensionScene() {
     getAnomalyWorldPosition: anomalyProp.getWorldPosition,
     setYantraDisplay: yantraProp.setDisplay,
     getYantraWorldPosition: yantraProp.getWorldPosition,
+    setIslandNavPortals: islandNavPortals.configure,
     hideAll,
     update,
     dispose,

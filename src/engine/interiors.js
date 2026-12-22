@@ -23,6 +23,7 @@
 import * as THREE from 'three';
 import { drawFittedSignText } from './sign-text.js';
 import { createAnomalyPropManager } from '../game/anomaly-prop.js';
+import { createYantraSafePropManager } from '../game/yantra-safe-prop.js';
 
 export const THEME_TO_INTERIOR_TEMPLATE = Object.freeze({
   standar: 'interior-kamar',
@@ -243,9 +244,9 @@ export const INTERIOR_TEMPLATES = Object.freeze({
       ]),
     }),
     treasureAnchors: Object.freeze([
-      { id: 'gua-sudut-kristal', position: [-3.5, 0.05, -3.5], areaLabel: 'sudut kiri dekat gugusan kristal gua', mountStyle: 'ground' },
-      { id: 'gua-samping-meja', position: [2.4, 0.05, -3.2], areaLabel: 'sisi kanan meja batu kuno bawah tanah', mountStyle: 'ground' },
-      { id: 'gua-dekat-pintu', position: [-2.7, 0.05, 3.2], areaLabel: 'dekat sudut pintu lengkung batu gua', mountStyle: 'ground' },
+      { id: 'gua-tengah-kiri', position: [-1.85, 0.05, 0.45], areaLabel: 'area lapang kiri tengah Ruang Batu Gua', mountStyle: 'ground' },
+      { id: 'gua-samping-meja', position: [2.05, 0.05, -1.35], areaLabel: 'sisi kanan dekat meja batu kuno bawah tanah', mountStyle: 'ground' },
+      { id: 'gua-dekat-pintu', position: [-1.75, 0.05, 2.35], areaLabel: 'dekat sudut kiri pintu lengkung batu gua', mountStyle: 'ground' },
     ]),
   }),
 
@@ -5731,6 +5732,13 @@ export function createInteriorsScene() {
     registerInteriorInteractive
   );
 
+  // Properti 3D Portabel Suaka Yantra Tahap 3 di dalam ruang interior (v2.6.3 — 0 beban saat nonaktif/idle)
+  const yantraProp = createYantraSafePropManager(
+    scene,
+    interactiveObjects,
+    registerInteriorInteractive
+  );
+
   let activeTemplateId = 'interior-kamar';
   let isCurrentDroneView = false;
 
@@ -5826,6 +5834,7 @@ export function createInteriorsScene() {
     }
     tapMarker.visible = false;
     anomalyProp.setDisplay({ visible: false });
+    yantraProp.setDisplay({ visible: false });
   }
 
   function update(elapsedTime, delta = 0.016, { isIdle = false } = {}) {
@@ -5835,6 +5844,7 @@ export function createInteriorsScene() {
     }
 
     anomalyProp.update(elapsedTime, { isIdle });
+    yantraProp.update(elapsedTime, { isIdle });
 
     if (tapMarker.visible) {
       const pulse = 1 + Math.sin(elapsedTime * 6) * 0.14;
@@ -5856,6 +5866,7 @@ export function createInteriorsScene() {
   function dispose() {
     window.removeEventListener('resize', handleResize);
     anomalyProp.dispose();
+    yantraProp.dispose();
     Object.values(builders).forEach((entry) => entry.dispose?.());
   }
 
@@ -5870,6 +5881,8 @@ export function createInteriorsScene() {
     setActiveInterior,
     setAnomalyDisplay: anomalyProp.setDisplay,
     getAnomalyWorldPosition: anomalyProp.getWorldPosition,
+    setYantraDisplay: yantraProp.setDisplay,
+    getYantraWorldPosition: yantraProp.getWorldPosition,
     hideAll,
     update,
     dispose,

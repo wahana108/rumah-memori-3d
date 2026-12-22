@@ -316,7 +316,7 @@ export const INTERIOR_LOCATION_CATALOG = Object.freeze([
     kind: 'interior',
     stage: 'interior',
     templateId: 'interior-gua',
-    roomId: 'basement-1',
+    roomId: 'basement-kiri-1',
     parentThemeId: 'gua-basement',
     parentLocationId: 'theme:gua-basement',
     islandId: 'kalimantan',
@@ -493,9 +493,14 @@ function generateSimultaneousSpawns() {
         l.locationId === 'interior:facility:bali-sekolah:kelas'
     )
   );
-  const mustInterior = baliInteriors.slice(0, 1);
+  // Jaminan v2.6.3: Gua / Basement SELALU mendapat minimal 1 titik dari 25 Benda Anomali di setiap sesi baru!
+  const guaInterior = INTERIOR_LOCATION_CATALOG.filter(
+    (l) => l.locationId === 'interior:gua-basement:basement-1'
+  );
+  const mustInterior = [...guaInterior, ...baliInteriors.slice(0, 1)];
+  const mustInteriorIds = new Set(mustInterior.map((l) => l.locationId));
   const otherInterior = shuffleCopy(
-    INTERIOR_LOCATION_CATALOG.filter((l) => l.locationId !== mustInterior[0]?.locationId)
+    INTERIOR_LOCATION_CATALOG.filter((l) => !mustInteriorIds.has(l.locationId))
   );
   const pickedInterior = [...mustInterior, ...otherInterior].slice(0, TOTAL_SPAWNED_INTERIOR);
 
@@ -1056,6 +1061,50 @@ export function createAnomalyHuntController({ onChange = () => {} } = {}) {
   }
 
   /**
+   * Khusus Admin (v2.6.3): memastikan titik Anomali di Gua / Basement aktif & belum terkumpul
+   * untuk uji cepat kemunculan, indikator `🚪 Sinyal dari Dalam Ruangan!`, & klik di dalamnya.
+   */
+  function ensureGuaBasementSpawnForAdmin() {
+    const targetLocId = 'interior:gua-basement:basement-1';
+    let nextSpawns = state.spawns.map((s) => ({ ...s }));
+    let idx = nextSpawns.findIndex((s) => s.locationId === targetLocId);
+
+    if (idx >= 0) {
+      nextSpawns[idx] = { ...nextSpawns[idx], collected: false };
+    } else {
+      const guaLoc = getHuntLocationById(targetLocId);
+      const anchor = pickSafeAnchor(guaLoc?.getAnchors?.() || [], { random: false });
+      nextSpawns.push({
+        spawnId: `anom-gua-admin-${Date.now()}`,
+        relicNum: 1,
+        kind: 'interior',
+        locationId: targetLocId,
+        parentLocationId: 'theme:gua-basement',
+        islandId: 'kalimantan',
+        anchorId: anchor.id,
+        anchorAreaLabel: anchor.areaLabel || 'Ruang Batu Gua',
+        collected: false,
+      });
+      idx = nextSpawns.length - 1;
+    }
+
+    const nextFound =
+      state.stage === 'anomalies' && state.foundCount < TOTAL_ANOMALIES
+        ? state.foundCount
+        : Math.min(state.foundCount, TOTAL_ANOMALIES - 1);
+
+    state = {
+      ...state,
+      stage: 'anomalies',
+      dismissed: false,
+      foundCount: nextFound,
+      spawns: nextSpawns,
+    };
+    persistAndNotify('admin-ensure-gua');
+    return enrichSpawn(state.spawns[idx]);
+  }
+
+  /**
    * Helper Mode Uji Game 3 Tahap Khusus Admin:
    * - `'reset'`              → Tahap 1 (0/13, acak ulang 25 titik)
    * - `'almost-stage1'`      → Tahap 1 (12/13, menyisakan titik luar & interior agar bebas uji klik #13)
@@ -1109,12 +1158,12 @@ export function createAnomalyHuntController({ onChange = () => {} } = {}) {
 
     if (preset === 'almost-stage1') {
       const freshSpawns = generateSimultaneousSpawns();
-      // Tandai 12 spawn sebagai terkumpul sambil memastikan minimal 4 outdoor + 3 interior masih tersisa!
+      // Tandai 12 spawn sebagai terkumpul sambil memastikan minimal 4 outdoor + 3 interior (termasuk Gua/Basement) masih tersisa!
       const outdoorIndices = [];
       const interiorIndices = [];
       freshSpawns.forEach((s, idx) => {
         if (s.kind === 'outdoor') outdoorIndices.push(idx);
-        else interiorIndices.push(idx);
+        else if (s.locationId !== 'interior:gua-basement:basement-1') interiorIndices.push(idx);
       });
       const collectSet = new Set([
         ...outdoorIndices.slice(0, 8),
@@ -1197,6 +1246,7 @@ export function createAnomalyHuntController({ onChange = () => {} } = {}) {
     exitHunt,
     startHunt,
     pickRemainingSpawnByKind,
+    ensureGuaBasementSpawnForAdmin,
     setAdminTestPreset,
   };
 }

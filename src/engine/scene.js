@@ -40,6 +40,7 @@ import {
   normalizeHorizonTheme,
 } from './horizon-ring.js';
 import { createElementHorizonPortals } from './element-horizon.js';
+import { createIslandNavPortals } from './island-portals.js';
 import {
   DEFAULT_STANDARD_HOUSE_MODEL,
   getHouseModelConfig,
@@ -2625,13 +2626,15 @@ function createSkyLabelSprite(text, accentColor) {
 
 /**
  * Membangun 2 Portal Benda Langit "Next House":
- * 1. `bulan-portal`  (Bulan bercahaya lembut di sisi kiri atas langit)
- * 2. `planet-portal` (Planet kerdil bercincin di sisi kanan atas langit)
+ * 1. `bulan-portal`  (Bulan bercahaya lembut di sisi kiri atas langit, di belakang lingkar skyline gedung)
+ * 2. `planet-portal` (Planet kerdil bercincin di sisi kanan atas langit, sejajar kedalaman langit jauh)
  */
 function buildCelestialPortals() {
-  // 1. Bulan Portal (Kiri Atas)
+  // 1. Bulan Portal (Kiri Atas — didorong jauh ke radius ~86.5m di belakang skyline gedung kota-teknologi,
+  //    lalu diskalakan proporsional 1.75x + hitbox nyaman agar ukuran visual & klik tetap ideal)
   const bulanGroup = new THREE.Group();
-  bulanGroup.position.set(-25, 24, -36);
+  bulanGroup.position.set(-48, 43, -72);
+  bulanGroup.scale.setScalar(1.75);
 
   const moonSphere = new THREE.Mesh(
     new THREE.IcosahedronGeometry(3.1, 2),
@@ -2664,6 +2667,13 @@ function buildCelestialPortals() {
     moonSphere.add(crater);
   });
 
+  // Hitbox sentuh tak terlihat sedikit lebih lega agar mudah diklik/tap dari jauh
+  const bulanHitbox = new THREE.Mesh(
+    new THREE.SphereGeometry(3.85, 10, 8),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, fog: false })
+  );
+  bulanGroup.add(bulanHitbox);
+
   const bulanLabel = createSkyLabelSprite('🌙 Portal Bulan', '#fde68a');
   bulanLabel.position.set(0, -4.9, 0);
   bulanGroup.add(bulanLabel);
@@ -2680,9 +2690,10 @@ function buildCelestialPortals() {
   bulanPortal.userData.labelAccent = '#fde68a';
   bulanPortal.userData.defaultLabel = '🌙 Portal Bulan';
 
-  // 2. Planet Kerdil Bercincin (Kanan Atas)
+  // 2. Planet Kerdil Bercincin (Kanan Atas — kedalaman langit serasi di radius ~89m di belakang skyline)
   const planetGroup = new THREE.Group();
-  planetGroup.position.set(27, 25, -38);
+  planetGroup.position.set(50, 44, -74);
+  planetGroup.scale.setScalar(1.75);
 
   const planetPivot = new THREE.Group();
   const planetBody = new THREE.Mesh(
@@ -2714,6 +2725,12 @@ function buildCelestialPortals() {
   planetRing.rotation.y = -0.25;
   planetPivot.add(planetRing);
   planetGroup.add(planetPivot);
+
+  const planetHitbox = new THREE.Mesh(
+    new THREE.SphereGeometry(3.85, 10, 8),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, fog: false })
+  );
+  planetGroup.add(planetHitbox);
 
   const planetLabel = createSkyLabelSprite('🪐 Portal Planet', '#c4b5fd');
   planetLabel.position.set(0, -4.9, 0);
@@ -4216,6 +4233,14 @@ export function createHouseScene(container) {
   // Properti 3D Portabel Suaka Yantra Tahap 3 (v2.6 — 0 beban saat nonaktif/idle)
   const yantraProp = createYantraSafePropManager(scene, interactiveObjects, registerInteractiveGroup);
 
+  // 3 Gerbang Navigasi Pulau: ↩ Peta 3D Pulau & ◀ / ▶ Pindah Spot Melingkar 360° (v2.6.3)
+  const islandNavPortals = createIslandNavPortals(
+    scene,
+    interactiveObjects,
+    registerInteractiveGroup,
+    { prefix: 'building' }
+  );
+
   function setPlayerPionPosition(x, z, isDroneView = false, floorY = 0) {
     playerPion.position.set(x, floorY, z);
     const ud = playerPion.userData;
@@ -4310,6 +4335,7 @@ export function createHouseScene(container) {
     // Animasi lingkungan tema khusus aktif (awan, ombak, lentera gua, gelembung & ikan)
     themeEnvironments.update(elapsedTime, delta);
     elementHorizonPortals.update(elapsedTime);
+    islandNavPortals.update(elapsedTime, { isIdle });
     treasureProps.update(elapsedTime);
     anomalyProp.update(elapsedTime, { isIdle });
     yantraProp.update(elapsedTime, { isIdle });
@@ -5376,6 +5402,7 @@ export function createHouseScene(container) {
     treasureProps.setDisplay({ mode: 'none' });
     anomalyProp.setDisplay({ visible: false });
     yantraProp.setDisplay({ visible: false });
+    islandNavPortals.configure({ visible: false });
     standardEnvGroup.visible = true;
     isHorizonAllowedByEnv = false;
     elementHorizonPortals.setVisible(false);
@@ -5459,6 +5486,7 @@ export function createHouseScene(container) {
     getAnomalyWorldPosition: anomalyProp.getWorldPosition,
     setYantraDisplay: yantraProp.setDisplay,
     getYantraWorldPosition: yantraProp.getWorldPosition,
+    setIslandNavPortals: islandNavPortals.configure,
     updateVisuals,
     dispose() {
       clearMuralTimeout();
@@ -5492,6 +5520,7 @@ export function createHouseScene(container) {
       treasureProps.dispose();
       anomalyProp.dispose();
       yantraProp.dispose();
+      islandNavPortals.dispose();
       themeEnvironments.dispose();
       stepTrail.dispose();
       renderer.dispose();

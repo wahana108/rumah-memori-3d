@@ -38,20 +38,15 @@ const FORTRESS_COLLIDERS = Object.freeze([
   Object.freeze({ minX: 12.0, maxX: 14.2, minZ: 8.6, maxZ: 15.2 }),
 ]);
 
-const HELL_WALK_BOUNDS = Object.freeze({ minX: -22.5, maxX: 22.5, minZ: -22.5, maxZ: 22.5 });
+const HELL_WALK_BOUNDS = Object.freeze({ minX: -22.0, maxX: 22.0, minZ: -22.0, maxZ: 22.0 });
 const HELL_COLLIDERS = Object.freeze([
-  // Monolit Tengah Labirin Bara
-  Object.freeze({ minX: -1.8, maxX: 1.8, minZ: -1.8, maxZ: 1.8 }),
-  // 4 Dinding Penyekat Dalam (memaksa tikungan tajam)
-  Object.freeze({ minX: -9.8, maxX: -7.4, minZ: -11.5, maxZ: -3.5 }),
-  Object.freeze({ minX: 7.4, maxX: 9.8, minZ: -11.5, maxZ: -3.5 }),
-  Object.freeze({ minX: -9.8, maxX: -7.4, minZ: 3.5, maxZ: 11.5 }),
-  Object.freeze({ minX: 7.4, maxX: 9.8, minZ: 3.5, maxZ: 11.5 }),
-  // 4 Sekat Horizontal Luar (lorong berliku menyembunyikan 11 portal bara)
-  Object.freeze({ minX: -18.5, maxX: -12.5, minZ: -1.2, maxZ: 1.2 }),
-  Object.freeze({ minX: 12.5, maxX: 18.5, minZ: -1.2, maxZ: 1.2 }),
-  Object.freeze({ minX: -5.2, maxX: 5.2, minZ: -14.4, maxZ: -12.2 }),
-  Object.freeze({ minX: -5.2, maxX: 5.2, minZ: 12.2, maxZ: 14.4 }),
+  // Monolit Bara Pusat Kawah
+  Object.freeze({ minX: -1.45, maxX: 1.45, minZ: -1.45, maxZ: 1.45 }),
+  // 4 Jurang Kawah Lava Terbuka (pembatas pagar batu retak agar pemain tidak jatuh ke lava namun jelas melihat jurang!)
+  Object.freeze({ minX: -17.5, maxX: -3.5, minZ: -17.5, maxZ: -3.5 }),
+  Object.freeze({ minX: 3.5, maxX: 17.5, minZ: -17.5, maxZ: -3.5 }),
+  Object.freeze({ minX: -17.5, maxX: -3.5, minZ: 3.5, maxZ: 17.5 }),
+  Object.freeze({ minX: 3.5, maxX: 17.5, minZ: 3.5, maxZ: 17.5 }),
 ]);
 
 const HEAVEN_PLAZA_BOUNDS = Object.freeze({ minX: -15.6, maxX: 15.6, minZ: -14.8, maxZ: 15.6 });
@@ -167,15 +162,15 @@ export const VOID_ARENA_CAMERA_CONFIGS = Object.freeze({
     colliders: FORTRESS_COLLIDERS,
   }),
   'void-hell': Object.freeze({
-    startPosition: new THREE.Vector3(0, 1.7, 18.6),
+    startPosition: new THREE.Vector3(0, 1.7, 20.0),
     startYaw: 0,
-    startPitch: -0.02,
+    startPitch: -0.06,
     eyeHeight: 1.7,
     walkBounds: HELL_WALK_BOUNDS,
-    dronePosition: new THREE.Vector3(0, 13.0, 17.0),
+    dronePosition: new THREE.Vector3(0, 22.0, 26.0),
     droneYaw: 0,
-    dronePitch: -0.6,
-    droneBounds: HELL_WALK_BOUNDS,
+    dronePitch: -0.68,
+    droneBounds: Object.freeze({ minX: -28, maxX: 28, minZ: -28, maxZ: 28 }),
     colliders: HELL_COLLIDERS,
   }),
   'void-heaven': HEAVEN_SUBVIEW_META.plaza.camera,
@@ -242,14 +237,14 @@ const FORTRESS_SAFE_SPOTS = Object.freeze([
 ]);
 
 const HELL_SAFE_SPOTS = Object.freeze([
-  Object.freeze({ x: 0, z: 18.6, yaw: 0 }),
-  Object.freeze({ x: 0, z: -18.6, yaw: Math.PI }),
-  Object.freeze({ x: -17.5, z: 8.5, yaw: -1.2 }),
-  Object.freeze({ x: 17.5, z: 8.5, yaw: 1.2 }),
-  Object.freeze({ x: -17.5, z: -8.5, yaw: -2.0 }),
-  Object.freeze({ x: 17.5, z: -8.5, yaw: 2.0 }),
-  Object.freeze({ x: -4.2, z: 7.0, yaw: 0.3 }),
-  Object.freeze({ x: 4.2, z: -7.0, yaw: -2.8 }),
+  Object.freeze({ x: 0, z: 20.0, yaw: 0 }),
+  Object.freeze({ x: 0, z: -20.0, yaw: Math.PI }),
+  Object.freeze({ x: -20.0, z: 0, yaw: -Math.PI / 2 }),
+  Object.freeze({ x: 20.0, z: 0, yaw: Math.PI / 2 }),
+  Object.freeze({ x: -19.8, z: 19.4, yaw: -0.65 }),
+  Object.freeze({ x: 19.8, z: 19.4, yaw: 0.65 }),
+  Object.freeze({ x: -19.8, z: -19.4, yaw: -2.45 }),
+  Object.freeze({ x: 19.8, z: -19.4, yaw: 2.45 }),
 ]);
 
 function registerVoidInteractive(group, meta) {
@@ -466,6 +461,188 @@ function createHeavenSkyTexture(topHex = '#fef9c3', midHex = '#e0f2fe', lowHex =
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
+}
+
+function createHellCalderaSkyTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 16;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0.0, '#0d0203');
+  grad.addColorStop(0.32, '#2a0605');
+  grad.addColorStop(0.56, '#6e1108');
+  grad.addColorStop(0.76, '#c2340a');
+  grad.addColorStop(0.92, '#f97316');
+  grad.addColorStop(1.0, '#fde047');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 16, 256);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createLavaLakeTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+
+  // Dasar magma pijar merah-oranye-kuning
+  const grad = ctx.createRadialGradient(256, 256, 24, 256, 256, 256);
+  grad.addColorStop(0.0, '#fef08a');
+  grad.addColorStop(0.38, '#fb923c');
+  grad.addColorStop(0.72, '#ea580c');
+  grad.addColorStop(1.0, '#991b1b');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Keping kerak basalt gelap mengambang di atas aliran lava
+  for (let i = 0; i < 48; i += 1) {
+    const cx = ((i * 97) % 480) + 16;
+    const cy = ((i * 151) % 480) + 16;
+    const rx = 18 + (i % 5) * 9;
+    const ry = 12 + (i % 4) * 7;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate((i * 0.7) % Math.PI);
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(28, 7, 5, 0.78)' : 'rgba(54, 14, 8, 0.64)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(254, 240, 138, 0.48)';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 3);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Helper Tugu Prasasti Panduan Putih-Emas di 3 Pemandangan Putih Dimensi Surga (v2.6.3).
+ */
+function createHeavenGuidePillar({ id, guideTopic, titleText, subtitleText, accentHex = '#f59e0b', marbleMat, goldMat }) {
+  const group = new THREE.Group();
+  const accentNum = new THREE.Color(accentHex).getHex();
+
+  // Alas teratai bertingkat putih-emas
+  const baseOuter = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.42, 0.34, 12), marbleMat);
+  baseOuter.position.y = 0.17;
+  group.add(baseOuter);
+
+  const baseTrim = new THREE.Mesh(new THREE.TorusGeometry(1.16, 0.055, 8, 24), goldMat);
+  baseTrim.rotation.x = Math.PI / 2;
+  baseTrim.position.y = 0.36;
+  group.add(baseTrim);
+
+  // Badan tugu prasasti pualam menjulang
+  const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.35, 0.42), marbleMat);
+  shaft.position.y = 1.52;
+  group.add(shaft);
+
+  // Bingkai emas kiri-kanan-atas prasasti
+  const topCap = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.18, 0.56), goldMat);
+  topCap.position.y = 2.74;
+  group.add(topCap);
+
+  // Papan prasasti mini di muka depan tugu
+  const plaqueCanvas = document.createElement('canvas');
+  plaqueCanvas.width = 384;
+  plaqueCanvas.height = 512;
+  const pctx = plaqueCanvas.getContext('2d');
+  pctx.fillStyle = '#fffbeb';
+  pctx.fillRect(0, 0, 384, 512);
+  pctx.strokeStyle = accentHex;
+  pctx.lineWidth = 14;
+  pctx.strokeRect(14, 14, 356, 484);
+  drawFittedSignText(pctx, titleText, {
+    x: 192,
+    y: 180,
+    maxWidth: 312,
+    maxHeight: 200,
+    baseFontSize: 40,
+    minFontSize: 22,
+    maxLines: 3,
+    fontWeight: '800',
+    color: '#78350f',
+  });
+  drawFittedSignText(pctx, subtitleText || 'Klik untuk Membaca Rahasia', {
+    x: 192,
+    y: 375,
+    maxWidth: 300,
+    maxHeight: 110,
+    baseFontSize: 26,
+    minFontSize: 16,
+    maxLines: 2,
+    fontWeight: '700',
+    color: '#0f172a',
+  });
+  const plaqueTex = new THREE.CanvasTexture(plaqueCanvas);
+  plaqueTex.colorSpace = THREE.SRGBColorSpace;
+  plaqueTex.needsUpdate = true;
+
+  const plaqueFace = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.84, 1.88),
+    new THREE.MeshBasicMaterial({ map: plaqueTex })
+  );
+  plaqueFace.position.set(0, 1.56, 0.23);
+  group.add(plaqueFace);
+
+  // Kristal cahaya melayang di puncak tugu
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.36, 0), goldMat);
+  crystal.position.set(0, 3.38, 0);
+  group.add(crystal);
+
+  const haloRing = new THREE.Mesh(
+    new THREE.TorusGeometry(0.56, 0.035, 6, 20),
+    new THREE.MeshStandardMaterial({
+      color: accentNum,
+      emissive: accentNum,
+      emissiveIntensity: 0.9,
+      roughness: 0.2,
+    })
+  );
+  haloRing.position.set(0, 3.38, 0);
+  haloRing.rotation.x = 1.05;
+  group.add(haloRing);
+
+  const labelSprite = createFloatingSignSprite(
+    titleText,
+    accentHex,
+    'rgba(255, 251, 235, 0.96)',
+    '#78350f',
+    5.4,
+    1.12
+  );
+  labelSprite.position.set(0, 4.45, 0);
+  group.add(labelSprite);
+
+  // Hitbox luas ramah PC & jari HP
+  const hitbox = new THREE.Mesh(
+    new THREE.BoxGeometry(2.8, 4.6, 2.2),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+  );
+  hitbox.position.set(0, 2.2, 0);
+  group.add(hitbox);
+
+  const interactive = registerVoidInteractive(group, {
+    id,
+    type: 'void-heaven-guide',
+    guideTopic,
+    label: `${titleText} — Klik untuk Membaca Panduan`,
+    highlightColor: accentNum,
+  });
+
+  return { group: interactive, crystal, haloRing, plaqueTex };
 }
 
 function createStepTrailPool(scene) {
@@ -1298,39 +1475,139 @@ export function createVoidChaseScenes() {
   });
 
   /* =========================================================================
-   * 2. DIMENSI NERAKA — LABIRIN BARA (`void-hell`) — 11 Portal Mistik Berliku + 2 Sigil Lantai
+   * 2. DIMENSI NERAKA — JURANG KAWAH LAVA (`void-hell` — Perombakan v2.6.3)
+   *    Jaringan jembatan batu obsidian retak di atas danau kawah lava membara (`y = -8.8`),
+   *    tebing kawah karang/basalt keliling, 11 portal mistik acak, & 2 Pad Sigil Lantai (+4d).
    * ========================================================================= */
   const hellGroup = new THREE.Group();
   hellGroup.name = 'arena-void-hell';
   hellGroup.visible = false;
   scene.add(hellGroup);
 
-  const hellFloor = new THREE.Mesh(
-    new THREE.PlaneGeometry(48, 48),
-    new THREE.MeshStandardMaterial({
-      color: 0x1b0806,
-      emissive: 0x450a0a,
-      emissiveIntensity: 0.38,
-      roughness: 0.42,
-      metalness: 0.24,
+  // Kubah langit kawah berapi-api gelap-merah-oranye (terbuka di atas — kontras total dari atap tertutup Benteng!)
+  const hellSkyTex = createHellCalderaSkyTexture();
+  const hellSkyDome = new THREE.Mesh(
+    new THREE.SphereGeometry(124, 20, 14),
+    new THREE.MeshBasicMaterial({
+      map: hellSkyTex,
+      side: THREE.BackSide,
+      depthWrite: false,
+      fog: false,
     })
   );
-  hellFloor.rotation.x = -Math.PI / 2;
-  hellFloor.userData.walkable = true;
-  hellGroup.add(hellFloor);
-  walkableObjects.push(hellFloor);
+  hellGroup.add(hellSkyDome);
 
+  // Danau lava membara di dasar jurang kawah (y = -8.8) dengan tekstur retakan magma
+  const lavaLakeTex = createLavaLakeTexture();
+  const lavaLakeMat = new THREE.MeshStandardMaterial({
+    map: lavaLakeTex,
+    color: 0xff6b2b,
+    emissive: 0xea580c,
+    emissiveMap: lavaLakeTex,
+    emissiveIntensity: 1.55,
+    roughness: 0.35,
+  });
+  const lavaLake = new THREE.Mesh(new THREE.CircleGeometry(78, 36), lavaLakeMat);
+  lavaLake.rotation.x = -Math.PI / 2;
+  lavaLake.position.y = -8.8;
+  hellGroup.add(lavaLake);
+
+  // Cahaya pendaran lava naik dari dasar jurang
+  const underLavaLight = new THREE.PointLight(0xff4d1a, 3.6, 58, 1.15);
+  underLavaLight.position.set(0, -4.6, 0);
+  hellGroup.add(underLavaLight);
+
+  const underLavaGlowMat = new THREE.MeshBasicMaterial({
+    color: 0xf97316,
+    transparent: true,
+    opacity: 0.22,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const underLavaHaze = new THREE.Mesh(new THREE.CircleGeometry(34, 28), underLavaGlowMat);
+  underLavaHaze.rotation.x = -Math.PI / 2;
+  underLavaHaze.position.y = -5.6;
+  hellGroup.add(underLavaHaze);
+
+  const obsidianBridgeMat = new THREE.MeshStandardMaterial({
+    color: 0x1a1214,
+    emissive: 0x3b0d08,
+    emissiveIntensity: 0.3,
+    roughness: 0.68,
+    metalness: 0.28,
+  });
+  const basaltCliffMat = new THREE.MeshStandardMaterial({
+    color: 0x1e1110,
+    emissive: 0x450a0a,
+    emissiveIntensity: 0.24,
+    roughness: 0.85,
+  });
+  const hellAccentMat = new THREE.MeshStandardMaterial({
+    color: 0xfb923c,
+    emissive: 0xea580c,
+    emissiveIntensity: 1.2,
+    roughness: 0.22,
+  });
+
+  // Helper membangun bentang jembatan batu obsidian yang bisa dipijak (top di y = 0)
+  function addObsidianBridge(x, z, w, d) {
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(w, 0.72, d), obsidianBridgeMat);
+    deck.position.set(x, -0.36, z);
+    deck.userData.walkable = true;
+    hellGroup.add(deck);
+    walkableObjects.push(deck);
+
+    // Tebing sisi bawah tipis bergerigi
+    const underLip = new THREE.Mesh(
+      new THREE.BoxGeometry(Math.max(1.2, w - 0.8), 1.05, Math.max(1.2, d - 0.8)),
+      basaltCliffMat
+    );
+    underLip.position.set(x, -1.2, z);
+    hellGroup.add(underLip);
+  }
+
+  // Jaringan jembatan obsidian melayang di atas 4 jurang kawah lava (Salib Tengah + Cincin Luar)
+  addObsidianBridge(0, 0, 7.0, 46.2); // Jembatan Utara-Selatan
+  addObsidianBridge(0, 0, 46.2, 7.0); // Jembatan Barat-Timur
+  addObsidianBridge(0, -20.4, 46.2, 5.8); // Jembatan Tepi Utara
+  addObsidianBridge(0, 20.4, 46.2, 5.8); // Jembatan Tepi Selatan
+  addObsidianBridge(-20.4, 0, 5.8, 46.2); // Jembatan Tepi Barat
+  addObsidianBridge(20.4, 0, 5.8, 46.2); // Jembatan Tepi Timur
+
+  // Pilar batu karang masif menopang persimpangan jembatan hingga masuk ke danau lava (y = -9.2)
+  [
+    [0, 0, 3.1],
+    [0, -20.4, 2.4],
+    [0, 20.4, 2.4],
+    [-20.4, 0, 2.4],
+    [20.4, 0, 2.4],
+    [-20.4, -20.4, 2.8],
+    [20.4, -20.4, 2.8],
+    [-20.4, 20.4, 2.8],
+    [20.4, 20.4, 2.8],
+  ].forEach(([px, pz, rad]) => {
+    const pier = new THREE.Mesh(
+      new THREE.CylinderGeometry(rad * 0.78, rad * 1.25, 9.2, 7),
+      basaltCliffMat
+    );
+    pier.position.set(px, -5.0, pz);
+    hellGroup.add(pier);
+  });
+
+  // Retakan bara lava tipis di sepanjang punggung jembatan (PlaneGeometry — 0 THREE.Line!)
   const magmaGlowMat = new THREE.MeshBasicMaterial({
     color: 0xf97316,
     transparent: true,
-    opacity: 0.36,
+    opacity: 0.45,
     depthWrite: false,
   });
   [
-    { pos: [0, 0.02, 0], size: [1.1, 44] },
-    { pos: [0, 0.02, 0], size: [44, 1.1] },
-    { pos: [-15.2, 0.02, 0], size: [0.8, 42] },
-    { pos: [15.2, 0.02, 0], size: [0.8, 42] },
+    { pos: [0, 0.025, 0], size: [0.55, 43.0] },
+    { pos: [0, 0.025, 0], size: [43.0, 0.55] },
+    { pos: [0, 0.025, -20.4], size: [42.0, 0.48] },
+    { pos: [0, 0.025, 20.4], size: [42.0, 0.48] },
+    { pos: [-20.4, 0.025, 0], size: [0.48, 42.0] },
+    { pos: [20.4, 0.025, 0], size: [0.48, 42.0] },
   ].forEach(({ pos, size }) => {
     const strip = new THREE.Mesh(new THREE.PlaneGeometry(...size), magmaGlowMat);
     strip.rotation.x = -Math.PI / 2;
@@ -1338,70 +1615,115 @@ export function createVoidChaseScenes() {
     hellGroup.add(strip);
   });
 
-  const hellWallMat = new THREE.MeshStandardMaterial({
-    color: 0x260a06,
-    emissive: 0x7c2d12,
-    emissiveIntensity: 0.32,
-    roughness: 0.72,
-  });
-  const hellAccentMat = new THREE.MeshStandardMaterial({
-    color: 0xfb923c,
-    emissive: 0xea580c,
-    emissiveIntensity: 1.05,
-  });
+  // Pagar batu obsidian retak rendah mengelilingi 4 jurang lava (aman dari jatuh tapi pemandangan jurang 100% terbuka!)
+  function addChasmParapetEdge(x1, z1, x2, z2) {
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    const len = Math.hypot(dx, dz);
+    const angle = Math.atan2(dx, dz);
+    const seg = new THREE.Group();
+    seg.position.set((x1 + x2) / 2, 0, (z1 + z2) / 2);
+    seg.rotation.y = angle;
 
+    // Lis pinggir batu rendah setinggi 0.42m
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.44, len), basaltCliffMat);
+    curb.position.y = 0.22;
+    seg.add(curb);
+
+    // Tiang-tiang batu retak berjarak agar pemain jelas melihat lava menyala di celahnya
+    const postCount = Math.max(2, Math.round(len / 3.4));
+    for (let i = 0; i <= postCount; i += 1) {
+      const pz = -len / 2 + (i / postCount) * len;
+      const postH = 0.78 + ((i * 7) % 3) * 0.14;
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.42, postH, 0.42), obsidianBridgeMat);
+      post.position.set(0, postH / 2, pz);
+      seg.add(post);
+      if (i % 2 === 0) {
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.09, 0.48), hellAccentMat);
+        cap.position.set(0, postH + 0.03, pz);
+        seg.add(cap);
+      }
+    }
+    hellGroup.add(seg);
+  }
+
+  // Bingkai 4 jurang lava kuadran (±3.5 s.d. ±17.5)
   [
-    // Dinding luar 48x48
-    { pos: [0, 4.0, -23.8], size: [48.6, 8.0, 1.0] },
-    { pos: [0, 4.0, 23.8], size: [48.6, 8.0, 1.0] },
-    { pos: [-23.8, 4.0, 0], size: [1.0, 8.0, 48.6] },
-    { pos: [23.8, 4.0, 0], size: [1.0, 8.0, 48.6] },
-    // Monolit tengah & 8 dinding penyekat labirin berliku
-    { pos: [0, 3.6, 0], size: [2.8, 7.2, 2.8] },
-    { pos: [-8.6, 3.6, -7.5], size: [2.0, 7.2, 7.6] },
-    { pos: [8.6, 3.6, -7.5], size: [2.0, 7.2, 7.6] },
-    { pos: [-8.6, 3.6, 7.5], size: [2.0, 7.2, 7.6] },
-    { pos: [8.6, 3.6, 7.5], size: [2.0, 7.2, 7.6] },
-    { pos: [-15.5, 3.6, 0], size: [5.6, 7.2, 2.0] },
-    { pos: [15.5, 3.6, 0], size: [5.6, 7.2, 2.0] },
-    { pos: [0, 3.6, -13.3], size: [9.8, 7.2, 2.0] },
-    { pos: [0, 3.6, 13.3], size: [9.8, 7.2, 2.0] },
-  ].forEach(({ pos, size }) => {
-    const w = new THREE.Mesh(new THREE.BoxGeometry(...size), hellWallMat);
-    w.position.set(...pos);
-    hellGroup.add(w);
-    obstacleObjects.push(w);
+    [-17.5, -3.5, -17.5, -3.5],
+    [3.5, 17.5, -17.5, -3.5],
+    [-17.5, -3.5, 3.5, 17.5],
+    [3.5, 17.5, 3.5, 17.5],
+  ].forEach(([minX, maxX, minZ, maxZ]) => {
+    addChasmParapetEdge(minX, minZ, maxX, minZ);
+    addChasmParapetEdge(minX, maxZ, maxX, maxZ);
+    addChasmParapetEdge(minX, minZ, minX, maxZ);
+    addChasmParapetEdge(maxX, minZ, maxX, maxZ);
   });
 
-  const centerLavaRing = new THREE.Mesh(new THREE.BoxGeometry(3.05, 0.35, 3.05), hellAccentMat);
-  centerLavaRing.position.set(0, 2.4, 0);
+  // Pagar tepi luar kawah (±23.1) agar batas jembatan luar jelas & dramatis
+  addChasmParapetEdge(-23.1, -23.1, 23.1, -23.1);
+  addChasmParapetEdge(-23.1, 23.1, 23.1, 23.1);
+  addChasmParapetEdge(-23.1, -23.1, -23.1, 23.1);
+  addChasmParapetEdge(23.1, -23.1, 23.1, 23.1);
+
+  // Menara Obelisk Bara Pusat di tengah persimpangan jembatan
+  const centerSpire = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 1.25, 4.4, 6), obsidianBridgeMat);
+  centerSpire.position.set(0, 2.2, 0);
+  hellGroup.add(centerSpire);
+  obstacleObjects.push(centerSpire);
+
+  const centerLavaRing = new THREE.Mesh(new THREE.TorusGeometry(1.38, 0.14, 8, 20), hellAccentMat);
+  centerLavaRing.rotation.x = Math.PI / 2;
+  centerLavaRing.position.set(0, 2.55, 0);
   hellGroup.add(centerLavaRing);
 
-  const hellCeiling = new THREE.Mesh(
-    new THREE.PlaneGeometry(48.2, 48.2),
-    new THREE.MeshStandardMaterial({ color: 0x140403, roughness: 0.9, side: THREE.DoubleSide })
-  );
-  hellCeiling.rotation.x = Math.PI / 2;
-  hellCeiling.position.y = 8.0;
-  hellGroup.add(hellCeiling);
+  const centerFlameCrystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.62, 0), hellAccentMat);
+  centerFlameCrystal.position.set(0, 5.2, 0);
+  hellGroup.add(centerFlameCrystal);
 
-  const EMBER_COUNT = 150;
+  // Tebing Kawah Karang / Basalt Gelap mengelilingi batas jauh arena (radius 30..44m)
+  for (let i = 0; i < 24; i += 1) {
+    const a = (i / 24) * Math.PI * 2;
+    const rad = 32.5 + (i % 3) * 4.5;
+    const peakH = 18 + (i % 5) * 4.6;
+    const peakW = 7.5 + (i % 4) * 2.2;
+    const cliff = new THREE.Mesh(
+      new THREE.ConeGeometry(peakW, peakH, 6),
+      basaltCliffMat
+    );
+    cliff.position.set(Math.cos(a) * rad, peakH * 0.5 - 10.5, Math.sin(a) * rad);
+    cliff.rotation.y = a;
+    hellGroup.add(cliff);
+
+    // Urat lava menyala di kaki tebing kawah
+    if (i % 2 === 0) {
+      const vent = new THREE.Mesh(
+        new THREE.BoxGeometry(1.1, 5.2, 1.1),
+        hellAccentMat
+      );
+      vent.position.set(Math.cos(a) * (rad - peakW * 0.45), -6.5, Math.sin(a) * (rad - peakW * 0.45));
+      hellGroup.add(vent);
+    }
+  }
+
+  // Partikel Bara Api Menanjak dari dasar jurang lava (-8.5 → +13.0, 1 draw call THREE.Points!)
+  const EMBER_COUNT = 220;
   const emberPositions = new Float32Array(EMBER_COUNT * 3);
   const emberSpeeds = new Float32Array(EMBER_COUNT);
   for (let i = 0; i < EMBER_COUNT; i += 1) {
-    emberPositions[i * 3] = (Math.random() - 0.5) * 44;
-    emberPositions[i * 3 + 1] = Math.random() * 7.4;
-    emberPositions[i * 3 + 2] = (Math.random() - 0.5) * 44;
-    emberSpeeds[i] = 0.6 + Math.random() * 1.25;
+    emberPositions[i * 3] = (Math.random() - 0.5) * 56;
+    emberPositions[i * 3 + 1] = -8.4 + Math.random() * 21.0;
+    emberPositions[i * 3 + 2] = (Math.random() - 0.5) * 56;
+    emberSpeeds[i] = 1.1 + Math.random() * 2.1;
   }
   const emberGeom = new THREE.BufferGeometry();
   emberGeom.setAttribute('position', new THREE.BufferAttribute(emberPositions, 3));
-  const emberTex = createSoftParticleTexture('rgba(254, 240, 138, 1)', 'rgba(249, 115, 22, 0.72)');
+  const emberTex = createSoftParticleTexture('rgba(254, 240, 138, 1)', 'rgba(249, 115, 22, 0.78)');
   const emberMat = new THREE.PointsMaterial({
     map: emberTex,
-    size: 0.44,
+    size: 0.52,
     transparent: true,
-    opacity: 0.9,
+    opacity: 0.92,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
@@ -1411,19 +1733,19 @@ export function createVoidChaseScenes() {
   const hellPortalTex = createPortalSwirlTexture('#fef08a', '#f97316', '#991b1b');
   const hellYantraTex = createMysticYantraTexture('#fb923c', '#ef4444');
 
-  // 11 Portal Mistik Neraka tersembunyi di balik tikungan & sekat labirin (0 petunjuk!)
+  // 11 Portal Mistik Neraka tersebar di tepi & sudut jaringan jembatan kawah lava (0 petunjuk!)
   const hellPortalSpecs = [
-    { pos: [0, 0, -22.6], rotY: 0, form: 'obsidian-door', roman: 'I' },
-    { pos: [-19.5, 0, -21.2], rotY: 0.55, form: 'cracked-monolith', roman: 'II' },
-    { pos: [19.5, 0, -21.2], rotY: -0.55, form: 'yantra-disc', roman: 'III' },
-    { pos: [-22.6, 0, -9.2], rotY: Math.PI / 2, form: 'astral-ring', roman: 'IV' },
-    { pos: [22.6, 0, -9.2], rotY: -Math.PI / 2, form: 'star-sigil', roman: 'V' },
-    { pos: [-22.6, 0, 9.2], rotY: Math.PI / 2, form: 'cracked-monolith', roman: 'VI' },
-    { pos: [22.6, 0, 9.2], rotY: -Math.PI / 2, form: 'obsidian-door', roman: 'VII' },
-    { pos: [-19.5, 0, 21.2], rotY: 2.55, form: 'star-sigil', roman: 'VIII' },
-    { pos: [19.5, 0, 21.2], rotY: -2.55, form: 'astral-ring', roman: 'IX' },
-    { pos: [-12.2, 0, -22.4], rotY: 0, form: 'yantra-disc', roman: 'X' },
-    { pos: [12.2, 0, 22.4], rotY: Math.PI, form: 'cracked-monolith', roman: 'XI' },
+    { pos: [0, 0, -22.1], rotY: 0, form: 'obsidian-door', roman: 'I' },
+    { pos: [-20.5, 0, -20.5], rotY: 0.78, form: 'cracked-monolith', roman: 'II' },
+    { pos: [20.5, 0, -20.5], rotY: -0.78, form: 'yantra-disc', roman: 'III' },
+    { pos: [-22.1, 0, -9.8], rotY: Math.PI / 2, form: 'astral-ring', roman: 'IV' },
+    { pos: [22.1, 0, -9.8], rotY: -Math.PI / 2, form: 'star-sigil', roman: 'V' },
+    { pos: [-22.1, 0, 9.8], rotY: Math.PI / 2, form: 'cracked-monolith', roman: 'VI' },
+    { pos: [22.1, 0, 9.8], rotY: -Math.PI / 2, form: 'obsidian-door', roman: 'VII' },
+    { pos: [-20.5, 0, 20.5], rotY: 2.36, form: 'star-sigil', roman: 'VIII' },
+    { pos: [20.5, 0, 20.5], rotY: -2.36, form: 'astral-ring', roman: 'IX' },
+    { pos: [-11.2, 0, -22.1], rotY: 0, form: 'yantra-disc', roman: 'X' },
+    { pos: [11.2, 0, 22.1], rotY: Math.PI, form: 'cracked-monolith', roman: 'XI' },
   ];
   hellPortalSpecs.forEach((spec, idx) => {
     const p = createMysticPortal({
@@ -1446,10 +1768,10 @@ export function createVoidChaseScenes() {
     animatedMysticPortals.push(p);
   });
 
-  // Hanya 2 Pad Sigil Lantai di Neraka (+4 detik, cooldown 14d)
+  // 2 Pad Sigil Lantai di jembatan Barat & Timur (+4 detik, cooldown 14d)
   [
-    [-13.0, 0, -7.5],
-    [13.0, 0, 7.5],
+    [-11.2, 0, 0],
+    [11.2, 0, 0],
   ].forEach(([px, py, pz], idx) => {
     const pad = createFloorSigilPad({
       id: `hell-pad-${idx}`,
@@ -1786,6 +2108,20 @@ export function createVoidChaseScenes() {
   heavenCloudsGroup.add(cloudsReturnPortal.group);
   interactiveObjects.push(cloudsReturnPortal.group);
 
+  // Tugu 1 (Taman Awan Putih): Rahasia 3 Tahap & Eksplorasi (v2.6.3)
+  const heavenGuidePillar1 = createHeavenGuidePillar({
+    id: 'heaven-tugu-1-stage-flow',
+    guideTopic: 'stage-flow',
+    titleText: '📜 Tugu 1: Rahasia 3 Tahap & Eksplorasi',
+    subtitleText: '13/25 Anomali → Harta Karun → Spotlight 27 Jam',
+    accentHex: '#38bdf8',
+    marbleMat,
+    goldMat,
+  });
+  heavenGuidePillar1.group.position.set(0, 0, 1.8);
+  heavenCloudsGroup.add(heavenGuidePillar1.group);
+  interactiveObjects.push(heavenGuidePillar1.group);
+
   // --- 3C. Pemandangan Putih #2: 🪞 Cermin Langit Sunyi (`mirror`) ---
   const heavenMirrorGroup = new THREE.Group();
   heavenMirrorGroup.name = 'heaven-subview-mirror';
@@ -1853,6 +2189,20 @@ export function createVoidChaseScenes() {
   heavenMirrorGroup.add(mirrorReturnPortal.group);
   interactiveObjects.push(mirrorReturnPortal.group);
 
+  // Tugu 2 (Cermin Langit Sunyi): Trik Bertahan di Void & Neraka (v2.6.3)
+  const heavenGuidePillar2 = createHeavenGuidePillar({
+    id: 'heaven-tugu-2-void-hell-tricks',
+    guideTopic: 'void-hell-tricks',
+    titleText: '📜 Tugu 2: Trik Bertahan di Void & Neraka',
+    subtitleText: 'Intimidasi 3,5d • Segel Awal • Sigil Lantai',
+    accentHex: '#60a5fa',
+    marbleMat,
+    goldMat,
+  });
+  heavenGuidePillar2.group.position.set(0, 0, 1.8);
+  heavenMirrorGroup.add(heavenGuidePillar2.group);
+  interactiveObjects.push(heavenGuidePillar2.group);
+
   // --- 3D. Pemandangan Putih #3: 🏛️ Serambi Cahaya Abadi (`colonnade`) ---
   const heavenColonnadeGroup = new THREE.Group();
   heavenColonnadeGroup.name = 'heaven-subview-colonnade';
@@ -1915,6 +2265,26 @@ export function createVoidChaseScenes() {
   colonnadeReturnPortal.group.position.set(0, 0, -13.2);
   heavenColonnadeGroup.add(colonnadeReturnPortal.group);
   interactiveObjects.push(colonnadeReturnPortal.group);
+
+  // Tugu 3 (Serambi Cahaya Abadi): Rahasia 3 Nyawa & Tanda Alam Pelarian (v2.6.3)
+  const heavenGuidePillar3 = createHeavenGuidePillar({
+    id: 'heaven-tugu-3-lives-atmosphere',
+    guideTopic: 'lives-atmosphere',
+    titleText: '📜 Tugu 3: Rahasia 3 Nyawa & Tanda Alam',
+    subtitleText: 'Kurva 135→115→95d • Portal 360° • Sinar Atap',
+    accentHex: '#f59e0b',
+    marbleMat,
+    goldMat,
+  });
+  heavenGuidePillar3.group.position.set(0, 0, 1.8);
+  heavenColonnadeGroup.add(heavenGuidePillar3.group);
+  interactiveObjects.push(heavenGuidePillar3.group);
+
+  const heavenVistaGuidePillars = [
+    { view: 'clouds', pillar: heavenGuidePillar1 },
+    { view: 'mirror', pillar: heavenGuidePillar2 },
+    { view: 'colonnade', pillar: heavenGuidePillar3 },
+  ];
 
   const heavenSubViewGroups = {
     plaza: heavenPlazaGroup,
@@ -2091,14 +2461,14 @@ export function createVoidChaseScenes() {
 
     if (arenaId === 'void-hell') {
       hellGroup.visible = true;
-      scene.background = new THREE.Color(0x1c0503);
-      scene.fog = new THREE.FogExp2(0x1f0503, 0.082);
+      scene.background = new THREE.Color(0x220604);
+      scene.fog = new THREE.FogExp2(0x280805, 0.024);
       hemiLight.color.setHex(0xfb923c);
-      hemiLight.groundColor.setHex(0x1f0503);
-      hemiLight.intensity = 0.76;
-      ambientLight.intensity = 0.35;
+      hemiLight.groundColor.setHex(0x9a3412);
+      hemiLight.intensity = 0.92;
+      ambientLight.intensity = 0.38;
       dirLight.color.setHex(0xfdba74);
-      dirLight.intensity = 0.6;
+      dirLight.intensity = 0.65;
       pulseLightA.visible = true;
       pulseLightA.color.setHex(0xf97316);
       pulseLightB.visible = true;
@@ -2109,10 +2479,10 @@ export function createVoidChaseScenes() {
 
       voidHunter.root.visible = true;
       voidHunter.setArenaTint('void-hell');
-      voidHunter.root.position.set(0, 0, -15.5);
+      voidHunter.root.position.set(0, 0, -18.5);
       hunterSpeed = Math.min(4.45, 3.65 + shiftCount * 0.12);
       spawnGraceTimer = 1.9;
-      lastHunterDistance = 32;
+      lastHunterDistance = 36;
       return VOID_ARENA_CAMERA_CONFIGS['void-hell'];
     }
 
@@ -2320,10 +2690,15 @@ export function createVoidChaseScenes() {
         const posAttr = emberGeom.getAttribute('position');
         for (let i = 0; i < EMBER_COUNT; i += 1) {
           let y = posAttr.getY(i) + emberSpeeds[i] * dt;
-          if (y > 7.6) y = 0.1;
+          if (y > 13.0) y = -8.4;
           posAttr.setY(i, y);
         }
         posAttr.needsUpdate = true;
+        lavaLakeMat.emissiveIntensity = 1.38 + Math.sin(elapsed * 2.4) * 0.24;
+        underLavaLight.intensity = 3.2 + Math.sin(elapsed * 4.2) * 0.65;
+        underLavaGlowMat.opacity = 0.19 + Math.sin(elapsed * 2.8) * 0.05;
+        centerFlameCrystal.rotation.y = elapsed * 1.45;
+        centerFlameCrystal.position.y = 5.2 + Math.sin(elapsed * 2.6) * 0.18;
       }
 
       if (activeArena === 'void-heaven') {
@@ -2357,6 +2732,13 @@ export function createVoidChaseScenes() {
           for (const sh of sunShafts) {
             sh.mesh.material.opacity = 0.12 + Math.sin(elapsed * 1.2 + sh.phase) * 0.05;
           }
+        }
+
+        for (const item of heavenVistaGuidePillars) {
+          if (item.view !== activeHeavenView) continue;
+          item.pillar.crystal.rotation.y = elapsed * 1.2;
+          item.pillar.crystal.position.y = 3.38 + Math.sin(elapsed * 2.2) * 0.1;
+          item.pillar.haloRing.rotation.z = elapsed * 1.1;
         }
       }
 
@@ -2404,9 +2786,12 @@ export function createVoidChaseScenes() {
     sigilPadTexFortress.dispose();
     hellPortalTex.dispose();
     hellYantraTex.dispose();
+    hellSkyTex.dispose();
+    lavaLakeTex.dispose();
     heavenPortalTex.dispose();
     whitePortalTex.dispose();
     heavenSkyTex.dispose();
+    heavenVistaGuidePillars.forEach((item) => item.pillar.plaqueTex?.dispose());
     emberTex.dispose();
     moteTex.dispose();
     emberGeom.dispose();

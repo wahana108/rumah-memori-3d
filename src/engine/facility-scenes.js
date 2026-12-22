@@ -21,6 +21,7 @@
 import * as THREE from 'three';
 import { createHorizonRing } from './horizon-ring.js';
 import { createElementHorizonPortals } from './element-horizon.js';
+import { createIslandNavPortals } from './island-portals.js';
 import { drawFittedSignText } from './sign-text.js';
 import { createTreasurePropManager } from './treasure-props.js';
 import { createAnomalyPropManager } from '../game/anomaly-prop.js';
@@ -3322,7 +3323,7 @@ function buildWorkshopFacility(walkableObjects, interactiveObjects) {
     [10.2, 2.2, 0.2, 10.6],
   ].forEach(([sx, sz, sw, sd]) => {
     const line = new THREE.Mesh(new THREE.BoxGeometry(sw, 0.02, sd), safetyYellowMat);
-    line.position.set(sx, 0.05, sz);
+    line.position.set(sx, 0.055, sz);
     group.add(line);
   });
 
@@ -3365,35 +3366,36 @@ function buildWorkshopFacility(walkableObjects, interactiveObjects) {
   group.add(monoRoof);
 
   // 2 Pintu Gulung (Rolling Door) bergaris horizontal: kiri terbuka penuh, kanan terbuka setengah
+  // Diposisikan bersih di depan bidang fasad body (z = -3.40) dengan selisih >= 0.06m agar 0 z-fighting
   function buildRollingDoor(x, openRatio = 0.85) {
     const rd = new THREE.Group();
-    rd.position.set(x, 0, -3.38);
+    rd.position.set(x, 0, -3.3);
 
-    // Bingkai baja pintu gulung
-    const frameTop = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.24, 0.28), steelMat);
-    frameTop.position.set(0, 3.45, 0);
+    // Bingkai baja pintu gulung (menancap rapi ke dinding -3.40 dan menonjol ke depan)
+    const frameTop = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.24, 0.26), steelMat);
+    frameTop.position.set(0, 3.45, -0.02);
     rd.add(frameTop);
     [-2.2, 2.2].forEach((fx) => {
-      const side = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.5, 0.28), steelMat);
-      side.position.set(fx, 1.75, 0);
+      const side = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.5, 0.26), steelMat);
+      side.position.set(fx, 1.75, -0.02);
       rd.add(side);
     });
 
-    // Ruang bay dalam gelap-hangat di balik rolling door
+    // Ruang bay dalam gelap-hangat di balik rolling door (world z = -3.34, bersih +0.06m di depan fasad -3.40)
     const bayBack = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.15, 3.32),
-      new THREE.MeshLambertMaterial({ color: 0x1e293b })
+      new THREE.PlaneGeometry(4.15, 3.28),
+      new THREE.MeshLambertMaterial({ color: 0x1e293b, side: THREE.FrontSide })
     );
-    bayBack.position.set(0, 1.66, -0.02);
+    bayBack.position.set(0, 1.7, -0.04);
     rd.add(bayBack);
 
-    // Daun pintu gulung bergaris (tinggi sesuai sisa bukaan)
+    // Daun pintu gulung bergaris (world z = -3.28..-3.20, bersih +0.06m di depan bayBack)
     const closedHeight = Math.max(0.55, 3.3 * (1 - openRatio));
     const slatCount = Math.max(3, Math.round(closedHeight / 0.24));
     const slatH = closedHeight / slatCount;
     for (let i = 0; i < slatCount; i += 1) {
       const slat = new THREE.Mesh(
-        new THREE.BoxGeometry(4.14, slatH - 0.03, 0.09),
+        new THREE.BoxGeometry(4.14, slatH - 0.03, 0.08),
         new THREE.MeshLambertMaterial({ color: i % 2 === 0 ? 0x94a3b8 : 0x64748b })
       );
       slat.position.set(0, 3.32 - (i + 0.5) * slatH, 0.06);
@@ -3613,7 +3615,7 @@ function buildWorkshopFacility(walkableObjects, interactiveObjects) {
       emissiveIntensity: 0.14,
     })
   );
-  refBoardFace.position.set(0, 1.88, -0.34);
+  refBoardFace.position.set(0, 1.88, -0.31);
   benchGroup.add(refBoardFace);
 
   const benchPill = createFloatingPillSprite('🛠️ Meja Kerja & Referensi Bengkel (3 Tab)', '#fb923c', 4.2, 0.78);
@@ -3944,6 +3946,14 @@ export function createFacilitiesScene() {
     registerFacilityInteractive
   );
 
+  // 3 Gerbang Navigasi Pulau: ↩ Peta 3D Pulau & ◀ / ▶ Pindah Spot Melingkar 360° (v2.6.3)
+  const islandNavPortals = createIslandNavPortals(
+    scene,
+    interactiveObjects,
+    registerFacilityInteractive,
+    { prefix: 'facility' }
+  );
+
   let activeFacilityId = 'bali-sekolah';
   let isTopView = false;
   let isFacilityVisible = false;
@@ -4088,6 +4098,7 @@ export function createFacilitiesScene() {
     treasureProps.setDisplay({ mode: 'none' });
     anomalyProp.setDisplay({ visible: false });
     yantraProp.setDisplay({ visible: false });
+    islandNavPortals.configure({ visible: false });
   }
 
   function update(elapsedTime, delta = 0.016, { isIdle = false } = {}) {
@@ -4101,6 +4112,7 @@ export function createFacilitiesScene() {
     }
 
     elementHorizonPortals.update(elapsedTime);
+    islandNavPortals.update(elapsedTime, { isIdle });
     treasureProps.update(elapsedTime);
     anomalyProp.update(elapsedTime, { isIdle });
     yantraProp.update(elapsedTime, { isIdle });
@@ -4135,6 +4147,7 @@ export function createFacilitiesScene() {
     treasureProps.dispose();
     anomalyProp.dispose();
     yantraProp.dispose();
+    islandNavPortals.dispose();
     Object.values(builders).forEach((entry) => entry.dispose?.());
   }
 
@@ -4164,6 +4177,7 @@ export function createFacilitiesScene() {
     getAnomalyWorldPosition: anomalyProp.getWorldPosition,
     setYantraDisplay: yantraProp.setDisplay,
     getYantraWorldPosition: yantraProp.getWorldPosition,
+    setIslandNavPortals: islandNavPortals.configure,
     hideAll,
     update,
     dispose,

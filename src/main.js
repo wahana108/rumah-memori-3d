@@ -561,6 +561,7 @@ const {
   getAnomalyWorldPosition: getBuildingAnomalyWorldPosition,
   setYantraDisplay: setBuildingYantraDisplay,
   getYantraWorldPosition: getBuildingYantraWorldPosition,
+  setIslandNavPortals: setBuildingIslandNavPortals,
   updateVisuals: updateBuildingVisuals,
 } = createHouseScene(container);
 
@@ -1576,6 +1577,7 @@ function getCurrentEscapeLocationKey(playerCtx) {
 
 function syncVoidChaseVisuals() {
   setBuildingYantraDisplay({ visible: false });
+  interiors.setYantraDisplay({ visible: false });
   facilities.setYantraDisplay({ visible: false });
   spots.setYantraDisplay({ visible: false });
   cosmos.setYantraDisplay({ visible: false });
@@ -1616,20 +1618,36 @@ function syncVoidChaseVisuals() {
     targetIslandId: snap.activeYantraTarget?.islandId || '',
   });
 
-  // Render Prop 3D Suaka Yantra HANYA ketika `phase === 'escape_world'` & lokasi luar cocok!
+  // Render Prop 3D Suaka Yantra (luar & ruang interior) ATAU Pilar Sinar Tembus Atap saat di halaman luar (v2.6.3)
   if (snap.phase === 'escape_world') {
     const yantraSpawn = voidChase.resolveYantraSpawnForScene(playerCtx);
     if (yantraSpawn) {
       const payload = {
         visible: true,
+        mode: 'clickable',
         position: yantraSpawn.position,
+        scale: yantraSpawn.scale || 1.0,
+        isIndoorRoom: Boolean(yantraSpawn.isInterior),
         label: yantraSpawn.label,
       };
       if (activeStage === 'building') setBuildingYantraDisplay(payload);
+      else if (activeStage === 'interior') interiors.setYantraDisplay(payload);
       else if (activeStage === 'facility') facilities.setYantraDisplay(payload);
       else if (activeStage === 'spot') spots.setYantraDisplay(payload);
       else if (activeStage === 'cosmos') cosmos.setYantraDisplay(payload);
       else if (activeStage === 'dimension') dimensions.setYantraDisplay(payload);
+    } else {
+      const roofBeacon = voidChase.resolveYantraRoofBeaconForScene(playerCtx);
+      if (roofBeacon) {
+        const beaconPayload = {
+          visible: true,
+          mode: 'roof-beacon',
+          position: roofBeacon.position,
+          entrancePosition: roofBeacon.entrancePosition,
+        };
+        if (activeStage === 'building') setBuildingYantraDisplay(beaconPayload);
+        else if (activeStage === 'facility') facilities.setYantraDisplay(beaconPayload);
+      }
     }
   }
 
@@ -1702,10 +1720,37 @@ function startOrEnterVoidFortress({ resetRun = true } = {}) {
 
 function navigateToYantraTargetLocation(target, { toastMessage = '' } = {}) {
   if (!target) return;
+  // Jika Suaka Yantra berada di ruang interior, arahkan kamera ke halaman luar bangunan induknya
+  // agar pilar sinar menembus atap langsung tampak sebelum masuk ke ruangan!
+  if (target.isInterior) {
+    if (target.parentFacilityId) {
+      navigateToFacility(target.parentFacilityId, { pushReturnHistory: false, toastMessage });
+      return;
+    }
+    const targetTheme = normalizeThemeId(target.parentThemeId || target.themeId || DEFAULT_THEME_ID);
+    if (targetTheme !== DEFAULT_THEME_ID) {
+      navigateToDemoTheme(targetTheme, {
+        pushReturnHistory: false,
+        originIslandId: target.islandId || 'bali',
+      });
+      if (toastMessage) showToast(toastMessage, 'info');
+      return;
+    }
+    navigateToDemoModel(
+      DEFAULT_THEME_ID,
+      target.parentHouseModel || target.houseModel || 'tropis-modern',
+      {
+        pushReturnHistory: false,
+        originIslandId: target.islandId || 'bali',
+      }
+    );
+    if (toastMessage) showToast(toastMessage, 'info');
+    return;
+  }
   if (target.stage === 'facility' && target.facilityId) {
     navigateToFacility(target.facilityId, { pushReturnHistory: false, toastMessage });
   } else if (target.stage === 'spot' && target.spotId) {
-    navigateToSpot(target.spotId, { pushReturnHistory: false });
+    navigateToSpot(target.spotId, { pushReturnHistory: false, originIslandId: target.islandId || '' });
     if (toastMessage) showToast(toastMessage, 'info');
   } else if (target.stage === 'cosmos' && target.cosmosId) {
     navigateToCosmos(target.cosmosId, { pushReturnHistory: false, toastMessage });
@@ -2038,10 +2083,51 @@ function jumpToActiveYantraForAdmin() {
     return;
   }
   voidChaseScenes.hideAll();
+  const interiorHint = target.isInterior
+    ? ' — lihat pilar sinar tembus atap lalu masuk ke ruangan untuk klik!'
+    : '';
   navigateToYantraTargetLocation(target, {
-    toastMessage: `⚡ Admin Lompat ke Suaka Yantra (${snap.yantraFound + 1}/3): ${target.emoji} ${target.name} (${target.islandName})`,
+    toastMessage: `⚡ Admin Lompat ke Suaka Yantra (${snap.yantraFound + 1}/3): ${target.emoji} ${target.name} (${target.islandName})${interiorHint}`,
   });
   syncVoidChaseVisuals();
+}
+
+function testInteriorYantraForAdmin() {
+  hasClosedVictoryModal = false;
+  anomalyHunt.setAdminTestPreset('void_gate_unlocked');
+  const snap = voidChase.startInteriorYantraTestForAdmin({ lives: 2 });
+  setGameHudMode(true);
+  voidChaseScenes.hideAll();
+  const target = snap.activeYantraTarget;
+  if (!target) return;
+  navigateToYantraTargetLocation(target, {
+    toastMessage: `🚪✨ Admin Uji Suaka Yantra [Interior]: ${target.emoji} ${target.name} (${target.islandName}) — lihat pilar sinar emas-toska tembus atap lalu masuk ke ruangan untuk klik!`,
+  });
+  syncVoidChaseVisuals();
+  wakeRenderer({ forceRender: true });
+}
+
+function jumpToGuaBasementAnomalyForAdmin() {
+  hasClosedVictoryModal = false;
+  if (voidChase.getSnapshot().active) {
+    escapeAtmosphere.restoreAll();
+    voidChase.surrenderAndStop();
+    voidChaseAudio.stopAll();
+    voidChaseHud.clearAllVisuals();
+    voidChaseScenes.hideAll();
+  }
+  anomalyHunt.ensureGuaBasementSpawnForAdmin();
+  setGameHudMode(true);
+  navigateToDemoTheme('gua-basement', {
+    pushReturnHistory: true,
+    originIslandId: 'kalimantan',
+  });
+  syncAnomalyHuntVisuals();
+  wakeRenderer({ forceRender: true });
+  showToast(
+    '🕳️ Di Lorong Gua/Basement! Lihat indikator 🚪 Sinyal dari Dalam Ruangan! lalu klik pintu Arsip Publik 1 untuk masuk & ambil Anomali!',
+    'success'
+  );
 }
 const anomalyTempVec = new THREE.Vector3();
 let active27hTreasurePosition = null;
@@ -2597,7 +2683,134 @@ function openSpotPinBoardModal(spotId, { initialTab = 'house' } = {}) {
   });
 }
 
+function resolveActiveIslandForNavPortals() {
+  if (activeStage === 'facility') {
+    return getFacilityConfig(activeFacilityId)?.islandId || activeIslandId;
+  }
+  if (activeStage === 'cosmos') return 'nusa-tenggara';
+  if (activeStage === 'dimension') return 'maluku';
+  if (activeStage === 'spot') {
+    if (activeSpotId === 'spot-airship') return 'kalimantan';
+    if (activeSpotId === 'spot-kapal-selam') return 'jawa';
+    return activeIslandId === 'sulawesi' ? 'sulawesi' : 'jawa';
+  }
+  if (activeStage === 'building') {
+    const themeId = getActiveThemeId();
+    const modelId = String(currentHouse?.houseModel || '').trim().toLowerCase();
+    if (themeId === 'perahu-laut' || themeId === 'bawah-air') return 'jawa';
+    if (themeId === 'balon-angkasa' || themeId === 'gua-basement') return 'kalimantan';
+    if (themeId === 'luar-angkasa') return 'nusa-tenggara';
+    if (
+      themeId === 'standar' &&
+      ['sawah-kebun', 'kota-teknologi', 'kabin-pegunungan', 'oasis-gurun'].includes(modelId)
+    ) {
+      return 'sumatra';
+    }
+    return activeIslandId || 'bali';
+  }
+  return activeIslandId || 'bali';
+}
+
+function syncIslandNavPortals() {
+  setBuildingIslandNavPortals({ visible: false });
+  facilities.setIslandNavPortals({ visible: false });
+  spots.setIslandNavPortals({ visible: false });
+  cosmos.setIslandNavPortals({ visible: false });
+  dimensions.setIslandNavPortals({ visible: false });
+
+  const islandId = normalizeActiveIslandId(resolveActiveIslandForNavPortals());
+  const activeThemeId = getActiveThemeId();
+  const basePayload = {
+    visible: true,
+    islandId,
+    activeStage,
+    facilityId: activeFacilityId,
+    spotId: activeSpotId,
+    cosmosId: activeCosmosId,
+    dimensionId: activeDimensionId,
+    themeId: activeThemeId,
+    houseModel: currentHouse?.houseModel || '',
+    territoryId: activeTerritoryId,
+  };
+
+  if (activeStage === 'building') {
+    const layout =
+      activeThemeId === 'standar'
+        ? 'building-standar'
+        : activeThemeId === 'gua-basement'
+          ? 'building-gua'
+          : 'building-theme';
+    setBuildingIslandNavPortals({ ...basePayload, layout });
+  } else if (activeStage === 'facility') {
+    facilities.setIslandNavPortals({ ...basePayload, layout: 'facility' });
+  } else if (activeStage === 'spot') {
+    spots.setIslandNavPortals({ ...basePayload, layout: 'spot' });
+  } else if (activeStage === 'cosmos') {
+    cosmos.setIslandNavPortals({ ...basePayload, layout: 'cosmos' });
+  } else if (activeStage === 'dimension') {
+    dimensions.setIslandNavPortals({ ...basePayload, layout: 'dimension' });
+  }
+}
+
+function handleSelectIslandNavPortal(data) {
+  if (!data) return;
+  const targetIslandId = normalizeActiveIslandId(data.targetIslandId || resolveActiveIslandForNavPortals());
+
+  if (data.navAction === 'island-map') {
+    navigateToIsland(targetIslandId, { pushReturnHistory: false });
+    return;
+  }
+
+  const islandCfg = getActiveIslandConfig(targetIslandId);
+  const landmark = islandCfg?.landmarks?.find((lm) => lm.id === data.targetLandmarkId);
+  if (!landmark || landmark.locked || landmark.action?.type === 'papua-locked') {
+    navigateToIsland(targetIslandId, { pushReturnHistory: false });
+    return;
+  }
+
+  // Reset jeda atmosfer pelarian 4 detik secara eksplisit saat pindah spot melingkar 360°
+  escapeAtmosphere.restoreAll();
+  activeIslandId = targetIslandId;
+
+  const act = landmark.action || {};
+  if (act.type === 'facility' && act.facilityId) {
+    navigateToFacility(act.facilityId, {
+      pushReturnHistory: true,
+      toastMessage: `🧭 Berpindah ke ${landmark.emoji} ${landmark.name} (${islandCfg.name})`,
+    });
+  } else if (act.type === 'spot' && act.spotId) {
+    navigateToSpot(act.spotId, { pushReturnHistory: true, originIslandId: targetIslandId });
+  } else if (act.type === 'cosmos' && act.cosmosId) {
+    navigateToCosmos(act.cosmosId, {
+      pushReturnHistory: true,
+      toastMessage: `🧭 Berpindah ke ${landmark.emoji} ${landmark.name} (${islandCfg.name})`,
+    });
+  } else if (act.type === 'dimension' && act.dimensionId) {
+    navigateToDimension(act.dimensionId, {
+      pushReturnHistory: true,
+      toastMessage: `🧭 Berpindah ke ${landmark.emoji} ${landmark.name} (${islandCfg.name})`,
+    });
+  } else if (act.type === 'house-showcase') {
+    navigateToDemoModel(act.themeId || DEFAULT_THEME_ID, act.houseModel || '', {
+      pushReturnHistory: true,
+      originIslandId: targetIslandId,
+    });
+  } else if (act.type === 'theme-picker' && act.themeId) {
+    navigateToDemoTheme(act.themeId, { pushReturnHistory: true, originIslandId: targetIslandId });
+  } else if (act.type === 'territory') {
+    navigateToDemoModel(DEFAULT_THEME_ID, 'tropis-modern', {
+      pushReturnHistory: true,
+      originIslandId: targetIslandId,
+    });
+  } else if (act.type === 'collection-board') {
+    enterLandmarkInterior(landmark, islandCfg);
+  } else {
+    navigateToIsland(targetIslandId, { pushReturnHistory: false });
+  }
+}
+
 function syncStageUI() {
+  syncIslandNavPortals();
   const isIsland = activeStage === 'island';
   const isSpot = activeStage === 'spot';
   const isInterior = activeStage === 'interior';
@@ -4372,9 +4585,19 @@ function enterSchoolFacilityInterior(templateId) {
   );
 }
 
-function navigateToSpot(spotId, { pushReturnHistory = true } = {}) {
+function navigateToSpot(spotId, { pushReturnHistory = true, originIslandId = '' } = {}) {
   const spotCfg = getSpotConfig(spotId);
   if (!spotCfg) return;
+
+  if (originIslandId && isValidActiveIslandId(originIslandId)) {
+    activeIslandId = normalizeActiveIslandId(originIslandId);
+  } else if (spotCfg.id === 'spot-airship') {
+    activeIslandId = 'kalimantan';
+  } else if (spotCfg.id === 'spot-kapal-selam') {
+    activeIslandId = 'jawa';
+  } else if (activeIslandId !== 'sulawesi') {
+    activeIslandId = 'jawa';
+  }
 
   if (activeStage === 'spot' && activeSpotId === spotCfg.id) {
     spotControls.resetPosition();
@@ -4447,8 +4670,18 @@ function navigateToHouseSlug(slug, { pushReturnHistory = false } = {}) {
   loadHouseFromUrl();
 }
 
-function navigateToDemoTheme(themeId, { pushReturnHistory = true } = {}) {
+function navigateToDemoTheme(themeId, { pushReturnHistory = true, originIslandId = '' } = {}) {
   const cleanTheme = normalizeThemeId(themeId);
+  if (originIslandId && isValidActiveIslandId(originIslandId)) {
+    activeIslandId = normalizeActiveIslandId(originIslandId);
+  } else if (cleanTheme === 'perahu-laut' || cleanTheme === 'bawah-air') {
+    activeIslandId = 'jawa';
+  } else if (cleanTheme === 'balon-angkasa' || cleanTheme === 'gua-basement') {
+    activeIslandId = 'kalimantan';
+  } else if (cleanTheme === 'luar-angkasa') {
+    activeIslandId = 'nusa-tenggara';
+  }
+  escapeAtmosphere.restoreAll();
   if (pushReturnHistory) {
     pushReturnSnapshot(getCurrentRouteSnapshot());
   }
@@ -5548,6 +5781,9 @@ const buildingRaycaster = setupRaycaster({
   onSelectGameYantra() {
     handleSelectGameYantra();
   },
+  onSelectIslandNavPortal(_id, data) {
+    handleSelectIslandNavPortal(data);
+  },
   onSelectReturn() {
     navigateReturnFromTheme();
   },
@@ -5623,6 +5859,9 @@ const spotRaycaster = setupRaycaster({
   onSelectGameYantra() {
     handleSelectGameYantra();
   },
+  onSelectIslandNavPortal(_id, data) {
+    handleSelectIslandNavPortal(data);
+  },
   onTapFloor(point) {
     spotControls.moveTo(point);
   },
@@ -5676,6 +5915,9 @@ const interiorRaycaster = setupRaycaster({
   },
   onSelectGameAnomaly() {
     handleSelectGameAnomaly();
+  },
+  onSelectGameYantra() {
+    handleSelectGameYantra();
   },
   onTapFloor(point) {
     interiorControls.moveTo(point);
@@ -5769,6 +6011,9 @@ const facilityRaycaster = setupRaycaster({
   onSelectGameYantra() {
     handleSelectGameYantra();
   },
+  onSelectIslandNavPortal(_id, data) {
+    handleSelectIslandNavPortal(data);
+  },
   onTapFloor(point) {
     facilityControls.moveTo(point);
   },
@@ -5858,6 +6103,9 @@ const cosmosRaycaster = setupRaycaster({
   onSelectGameYantra() {
     handleSelectGameYantra();
   },
+  onSelectIslandNavPortal(_id, data) {
+    handleSelectIslandNavPortal(data);
+  },
   onTapFloor(point) {
     cosmosControls.moveTo(point);
   },
@@ -5935,6 +6183,9 @@ const dimensionRaycaster = setupRaycaster({
   onSelectGameYantra() {
     handleSelectGameYantra();
   },
+  onSelectIslandNavPortal(_id, data) {
+    handleSelectIslandNavPortal(data);
+  },
   onTapFloor(point) {
     dimensionControls.moveTo(point);
   },
@@ -6011,8 +6262,10 @@ const voidChaseRaycaster = setupRaycaster({
   onSelectVoidHeavenExit() {
     handleSelectVoidHeavenExit();
   },
-  onSelectVoidHeavenGuide() {
-    voidChaseHud.openHeavenGuideModal(voidChase.getSnapshot());
+  onSelectVoidHeavenGuide(_id, data) {
+    voidChaseHud.openHeavenGuideModal(voidChase.getSnapshot(), {
+      guideTopic: data?.guideTopic || 'plaza-clue',
+    });
   },
   onSelectVoidHeavenView(targetView) {
     handleSelectVoidHeavenView(targetView);
@@ -6075,6 +6328,9 @@ async function openAdminPanelModal() {
       onJumpByKind(kind) {
         jumpToAnomalyByKindForAdmin(kind);
       },
+      onJumpToGuaBasementAnomaly() {
+        jumpToGuaBasementAnomalyForAdmin();
+      },
       onJumpToTreasure() {
         jumpToTreasureChestForAdmin();
       },
@@ -6100,7 +6356,7 @@ async function openAdminPanelModal() {
         voidChaseAudio.playPortalShift({ toHeaven: false });
         enterVoidArena('void-hell', {
           toastMessage:
-            '🔥 Admin Uji Dimensi Neraka — Labirin Bara! 11 portal mistik menyesatkan, 2 Sigil Lantai (+4d), & Void Hunter memburu aktif.',
+            '🔥 Admin Uji Dimensi Neraka — Jurang Kawah Lava! Jembatan obsidian retak, 11 portal mistik menyesatkan, 2 Sigil Lantai (+4d), & Void Hunter memburu aktif.',
         });
       },
       onEnterVoidHeaven(viewId = 'plaza') {
@@ -6172,6 +6428,9 @@ async function openAdminPanelModal() {
           `🧪 Admin Uji ${tierLabels[snap.lives] || 'Pelarian'}${activeStage === 'island' ? ' — Peta 3D Pulau tetap 100% netral!' : ''}`,
           'info'
         );
+      },
+      onTestInteriorYantra() {
+        testInteriorYantraForAdmin();
       },
       onJumpToActiveYantra() {
         jumpToActiveYantraForAdmin();

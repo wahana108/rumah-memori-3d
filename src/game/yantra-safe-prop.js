@@ -243,7 +243,7 @@ export function createYantraSafePropManager(scene, interactiveObjects, registerI
   groundAura.position.y = 0.06;
   root.add(groundAura);
 
-  // Label melayang jelas
+  // Label melayang jelas (clickable)
   const labelSprite = createYantraLabelSprite('🛡️ Suaka Yantra (Klik!)');
   labelSprite.position.set(0, 3.65, 0);
   root.add(labelSprite);
@@ -272,23 +272,147 @@ export function createYantraSafePropManager(scene, interactiveObjects, registerI
   scene.add(interactive);
   interactiveObjects.push(interactive);
 
+  // ============================================================================
+  // Mode 2 (v2.6.3): Pilar Sinar Vertikal Tembus Atap + Pendaran Pintu Masuk
+  // (Non-interaktif dari luar — memberi sinyal jelas bahwa Suaka Yantra ada di dalam ruangan!)
+  // ============================================================================
+  const roofBeaconRoot = new THREE.Group();
+  roofBeaconRoot.name = 'game-yantra-roof-beacon';
+  roofBeaconRoot.visible = false;
+
+  const roofOuterBeamMat = new THREE.MeshBasicMaterial({
+    color: 0x2dd4bf,
+    transparent: true,
+    opacity: 0.28,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const roofOuterBeam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.95, 1.85, 28.0, 16, 1, true),
+    roofOuterBeamMat
+  );
+  roofOuterBeam.position.y = 14.0;
+  roofBeaconRoot.add(roofOuterBeam);
+
+  const roofInnerBeamMat = new THREE.MeshBasicMaterial({
+    color: 0xfde047,
+    transparent: true,
+    opacity: 0.42,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const roofInnerBeam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.36, 0.78, 28.0, 14, 1, true),
+    roofInnerBeamMat
+  );
+  roofInnerBeam.position.y = 14.0;
+  roofBeaconRoot.add(roofInnerBeam);
+
+  const roofHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xfde047,
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const roofHaloLow = new THREE.Mesh(new THREE.RingGeometry(1.15, 1.75, 28), roofHaloMat);
+  roofHaloLow.rotation.x = -Math.PI / 2;
+  roofHaloLow.position.y = 8.6;
+  roofBeaconRoot.add(roofHaloLow);
+
+  const roofHaloHigh = new THREE.Mesh(new THREE.RingGeometry(0.85, 1.38, 28), roofHaloMat);
+  roofHaloHigh.rotation.x = -Math.PI / 2;
+  roofHaloHigh.position.y = 12.8;
+  roofBeaconRoot.add(roofHaloHigh);
+
+  const roofBeaconLabel = createYantraLabelSprite('🚪✨ Suaka Yantra di Dalam Ruangan!');
+  roofBeaconLabel.scale.set(6.4, 1.45, 1);
+  roofBeaconLabel.position.set(0, 11.4, 0);
+  roofBeaconRoot.add(roofBeaconLabel);
+
+  // Pendaran halus di sekitar pintu masuk bangunan
+  const entranceGlowGroup = new THREE.Group();
+  entranceGlowGroup.visible = false;
+  const entranceDiscMat = new THREE.MeshBasicMaterial({
+    color: 0x5eead4,
+    transparent: true,
+    opacity: 0.56,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const entranceRing = new THREE.Mesh(new THREE.RingGeometry(0.65, 1.45, 26), entranceDiscMat);
+  entranceRing.rotation.x = -Math.PI / 2;
+  entranceRing.position.y = 0.07;
+  entranceGlowGroup.add(entranceRing);
+
+  const entrancePillarMat = new THREE.MeshBasicMaterial({
+    color: 0xfde047,
+    transparent: true,
+    opacity: 0.24,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const entrancePillar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.55, 0.95, 3.2, 14, 1, true),
+    entrancePillarMat
+  );
+  entrancePillar.position.y = 1.6;
+  entranceGlowGroup.add(entrancePillar);
+
+  scene.add(roofBeaconRoot);
+  scene.add(entranceGlowGroup);
+
   const activePosition = new THREE.Vector3();
   let isCurrentlyVisible = false;
+  let isRoofBeaconVisible = false;
 
   function setDisplay({
     visible = false,
+    mode = 'clickable', // 'clickable' | 'roof-beacon'
     position = null,
+    entrancePosition = null,
+    scale = 1.0,
+    isIndoorRoom = false,
     label = '🛡️ Suaka Yantra — Klik untuk Amankan Diri!',
   } = {}) {
     if (!visible || !Array.isArray(position) || position.length < 3) {
       interactive.visible = false;
+      roofBeaconRoot.visible = false;
+      entranceGlowGroup.visible = false;
       isCurrentlyVisible = false;
+      isRoofBeaconVisible = false;
       return;
     }
 
+    if (mode === 'roof-beacon') {
+      interactive.visible = false;
+      isCurrentlyVisible = false;
+      roofBeaconRoot.position.set(position[0], position[1], position[2]);
+      roofBeaconRoot.visible = true;
+      isRoofBeaconVisible = true;
+      if (Array.isArray(entrancePosition) && entrancePosition.length >= 3) {
+        entranceGlowGroup.position.set(entrancePosition[0], entrancePosition[1], entrancePosition[2]);
+        entranceGlowGroup.visible = true;
+      } else {
+        entranceGlowGroup.visible = false;
+      }
+      return;
+    }
+
+    roofBeaconRoot.visible = false;
+    entranceGlowGroup.visible = false;
+    isRoofBeaconVisible = false;
+
+    const clampedScale = Math.max(0.45, Math.min(1.5, Number(scale) || 1.0));
     activePosition.set(position[0], position[1], position[2]);
     interactive.position.copy(activePosition);
+    interactive.scale.setScalar(clampedScale);
     interactive.userData.label = label;
+    // Di ruang interior, sesuaikan tinggi pilar sinar agar rapi di bawah plafon
+    skyBeam.scale.set(1, isIndoorRoom ? 0.28 : 1, 1);
+    skyBeam.position.y = isIndoorRoom ? 1.85 : 6.25;
+    innerBeam.scale.set(1, isIndoorRoom ? 0.28 : 1, 1);
+    innerBeam.position.y = isIndoorRoom ? 1.72 : 5.75;
     interactive.visible = true;
     isCurrentlyVisible = true;
   }
@@ -299,37 +423,56 @@ export function createYantraSafePropManager(scene, interactiveObjects, registerI
   }
 
   function update(elapsedTime, { isIdle = false } = {}) {
-    if (!isCurrentlyVisible || isIdle) return;
+    if ((!isCurrentlyVisible && !isRoofBeaconVisible) || isIdle) return;
 
-    const bob = Math.sin(elapsedTime * 2.3) * 0.16;
-    discGroup.position.y = 1.65 + bob;
-    discGroup.rotation.y = elapsedTime * 0.9;
-    outerRing.rotation.z = -elapsedTime * 1.35;
-    outerRing.rotation.x = 1.1 + Math.sin(elapsedTime * 1.4) * 0.28;
+    if (isCurrentlyVisible) {
+      const bob = Math.sin(elapsedTime * 2.3) * 0.16;
+      discGroup.position.y = 1.65 + bob;
+      discGroup.rotation.y = elapsedTime * 0.9;
+      outerRing.rotation.z = -elapsedTime * 1.35;
+      outerRing.rotation.x = 1.1 + Math.sin(elapsedTime * 1.4) * 0.28;
 
-    const auraPulse = 1 + Math.sin(elapsedTime * 3.1) * 0.14;
-    groundAura.scale.set(auraPulse, auraPulse, 1);
-    groundAuraMat.opacity = 0.36 + Math.sin(elapsedTime * 3.1) * 0.18;
-    beamMat.opacity = 0.17 + Math.sin(elapsedTime * 2.6) * 0.06;
-    labelSprite.position.y = 3.65 + bob * 0.6;
+      const auraPulse = 1 + Math.sin(elapsedTime * 3.1) * 0.14;
+      groundAura.scale.set(auraPulse, auraPulse, 1);
+      groundAuraMat.opacity = 0.36 + Math.sin(elapsedTime * 3.1) * 0.18;
+      beamMat.opacity = 0.17 + Math.sin(elapsedTime * 2.6) * 0.06;
+      labelSprite.position.y = 3.65 + bob * 0.6;
+    }
+
+    if (isRoofBeaconVisible) {
+      const pulse = 1 + Math.sin(elapsedTime * 2.8) * 0.14;
+      roofOuterBeamMat.opacity = 0.24 + Math.sin(elapsedTime * 2.4) * 0.08;
+      roofInnerBeamMat.opacity = 0.36 + Math.cos(elapsedTime * 3.1) * 0.1;
+      roofHaloLow.scale.set(pulse, pulse, 1);
+      roofHaloHigh.scale.set(1.06 - (pulse - 1) * 0.6, 1.06 - (pulse - 1) * 0.6, 1);
+      roofBeaconLabel.position.y = 11.4 + Math.sin(elapsedTime * 2.0) * 0.28;
+      if (entranceGlowGroup.visible) {
+        entranceRing.scale.set(pulse, pulse, 1);
+        entranceDiscMat.opacity = 0.42 + Math.sin(elapsedTime * 3.2) * 0.18;
+        entrancePillarMat.opacity = 0.18 + Math.sin(elapsedTime * 2.6) * 0.08;
+      }
+    }
   }
 
   function dispose() {
     sigilTex.dispose();
     labelSprite.material.map?.dispose();
-    root.traverse((obj) => {
-      if (obj.geometry) obj.geometry.dispose();
-      if (obj.material) {
-        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-        mats.forEach((m) => m.dispose());
-      }
+    roofBeaconLabel.material.map?.dispose();
+    [root, roofBeaconRoot, entranceGlowGroup].forEach((grp) => {
+      grp.traverse((obj) => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((m) => m.dispose());
+        }
+      });
     });
   }
 
   return {
     setDisplay,
     getWorldPosition,
-    isVisible: () => isCurrentlyVisible,
+    isVisible: () => isCurrentlyVisible || isRoofBeaconVisible,
     update,
     dispose,
   };

@@ -130,6 +130,7 @@ export function setupRaycaster({
   onSelectVoidHeavenExit = () => {},
   onSelectVoidHeavenGuide = () => {},
   onSelectVoidHeavenView = () => {},
+  onSelectIslandNavPortal = () => {},
   onTapFloor,
   onHoverChange = () => {},
   onInteriorBlocked = () => {},
@@ -417,6 +418,8 @@ export function setupRaycaster({
         onSelectVoidHeavenGuide(interactiveId, interactiveGroup.userData);
       } else if (interactiveType === 'void-heaven-view') {
         onSelectVoidHeavenView(interactiveGroup.userData.targetView, interactiveGroup.userData);
+      } else if (interactiveType === 'island-nav-portal') {
+        onSelectIslandNavPortal(interactiveId, interactiveGroup.userData);
       } else if (interactiveType === 'slot') {
         onSelectSlot(interactiveId);
       }

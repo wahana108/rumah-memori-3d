@@ -24,6 +24,7 @@ import { createAnomalyPropManager } from '../game/anomaly-prop.js';
 import { createYantraSafePropManager } from '../game/yantra-safe-prop.js';
 import { createStaticStarField } from './time-cycle.js';
 import { createElementHorizonPortals } from './element-horizon.js';
+import { createIslandNavPortals } from './island-portals.js';
 
 export const COSMOS_WORLD_IDS = Object.freeze([
   'ntt-roket',
@@ -2751,6 +2752,14 @@ export function createCosmosScene() {
     registerCosmosInteractive
   );
 
+  // 3 Gerbang Navigasi Pulau: ↩ Peta 3D Pulau & ◀ / ▶ Pindah Spot Melingkar 360° (v2.6.3)
+  const islandNavPortals = createIslandNavPortals(
+    scene,
+    interactiveObjects,
+    registerCosmosInteractive,
+    { prefix: 'cosmos' }
+  );
+
   let activeCosmosId = 'ntt-roket';
   let isTopView = false;
   let isCosmosVisible = false;
@@ -2831,6 +2840,7 @@ export function createCosmosScene() {
     treasureProps.setDisplay({ mode: 'none' });
     anomalyProp.setDisplay({ visible: false });
     yantraProp.setDisplay({ visible: false });
+    islandNavPortals.configure({ visible: false });
   }
 
   function update(elapsedTime, delta = 0.016, { isIdle = false } = {}) {
@@ -2845,6 +2855,7 @@ export function createCosmosScene() {
     }
 
     elementHorizonPortals.update(elapsedTime);
+    islandNavPortals.update(elapsedTime, { isIdle });
     treasureProps.update(elapsedTime);
     anomalyProp.update(elapsedTime, { isIdle });
     yantraProp.update(elapsedTime, { isIdle });
@@ -2878,6 +2889,7 @@ export function createCosmosScene() {
     treasureProps.dispose();
     anomalyProp.dispose();
     yantraProp.dispose();
+    islandNavPortals.dispose();
     Object.values(builders).forEach((entry) => entry.dispose?.());
   }
 
@@ -2905,6 +2917,7 @@ export function createCosmosScene() {
     getAnomalyWorldPosition: anomalyProp.getWorldPosition,
     setYantraDisplay: yantraProp.setDisplay,
     getYantraWorldPosition: yantraProp.getWorldPosition,
+    setIslandNavPortals: islandNavPortals.configure,
     hideAll,
     update,
     dispose,

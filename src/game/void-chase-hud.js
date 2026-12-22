@@ -461,13 +461,124 @@ export function createVoidChaseHud({
   }
 
   /**
-   * Modal informasi damai saat pemain mengklik Prasasti Petunjuk di Dimensi Surga.
-   * Pengecualian tunggal (v2.6.2): hanya di Dimensi Surga (`heavenClueUnlocked === true`)
+   * Modal informasi damai saat pemain mengklik Prasasti Petunjuk di Pelataran Utama Surga
+   * ATAU salah satu dari 3 Tugu Panduan di 3 Pemandangan Putih Dimensi Surga (Fase v2.6.3).
+   * Pengecualian tunggal (v2.6.2): hanya di Pelataran Utama Surga (`heavenClueUnlocked === true`)
    * petunjuk pulau/lokasi tertulis untuk 1 Suaka Yantra aktif ini diungkap.
    */
-  function openHeavenGuideModal(snapshot) {
+  function openHeavenGuideModal(snapshot, { guideTopic = 'plaza-clue' } = {}) {
     const dialog = ensureDialog();
     dialog.dataset.allowBackdropClose = 'true';
+
+    const vistaTopics = {
+      'stage-flow': {
+        badge: '☁️ Tugu 1 • Taman Awan Putih (Waktu Jeda)',
+        title: '📜 Rahasia 3 Tahap & Eksplorasi Nusantara',
+        sections: [
+          {
+            heading: '1. Tahap 1 — Kumpulkan 13 dari 25 Benda Anomali',
+            body: 'Setiap sesi baru menyebarkan <strong>25 Benda Anomali</strong> serentak di seluruh Nusantara (~17 area luar &amp; ~8 ruang interior publik — termasuk kamar Lantai 2, Ruang Kelas 3D, Cinema, dan <strong>Gua / Basement</strong>). Anda bebas memilih rute sendiri dan cukup mengambil <strong>13 benda</strong>.',
+          },
+          {
+            heading: '2. Gunakan Detektor Sinyal 5 Tingkat',
+            body: 'Perhatikan lencana sinyal: <strong>⚡ Sangat Panas</strong> (&lt;10m), <strong>🔥 Ada Anomali di Area Ini</strong>, <strong>🚪 Sinyal dari Dalam Ruangan!</strong> (wajib masuk lewat pintu kamar/gua!), <strong>🌊 Sinyal di Pulau Ini</strong>, dan <strong>❄️ Area Ini Sudah Bersih</strong>.',
+          },
+          {
+            heading: '3. Tahap 2 → Tahap 3 → Hadiah Spotlight 27 Jam',
+            body: 'Benda ke-13 langsung menganugerahkan <strong>🗺️ Peta Harta Karun</strong> tanpa cooldown. Mengklaim <strong>Peti Harta Karun</strong> akan membangunkan Void Hunter &amp; membuka gerbang di Pulau Papua. Hanya pemenang yang menuntaskan <strong>3/3 Suaka Yantra</strong> di Tahap 3 yang memperoleh hak eksklusif <strong>🌟 Klaim Spotlight 27 Jam</strong>!',
+          },
+        ],
+      },
+      'void-hell-tricks': {
+        badge: '🪞 Tugu 2 • Cermin Langit Sunyi (Waktu Jeda)',
+        title: '📜 Trik Bertahan di Benteng Void & Dimensi Neraka',
+        sections: [
+          {
+            heading: '1. Fase Intimidasi 3,5 Detik & Segel Awal 14 Detik',
+            body: 'Saat memasuki Benteng Void Hunter, pengejaran ditahan <strong>3,5 detik</strong> — manfaatkan momen tenang ini untuk memetakan posisi lorong &amp; Pad Sigil. Selama <strong>14 detik pertama</strong>, portal keluar masih tersegel sehingga klik portal hanya menggeser ruangan Void atau melempar ke Neraka/Surga.',
+          },
+          {
+            heading: '2. Fungsi Pad Sigil Lantai (+6d / +4d) & Timer Menyusut',
+            body: 'Injak / klik <strong>⚡ Pad Sigil Lantai</strong> untuk berteleportasi cepat menjauhi Void Hunter sekaligus mendapat napas waktu (<strong>+6 detik</strong> di Benteng, <strong>+4 detik</strong> di Neraka). Setiap kali Anda bergeser lewat portal jebakan, batas waktu maksimum akan terus menyusut (<strong>40d → 32d → 25d → 19d → 15d</strong>) dan Void Hunter sedikit lebih cepat.',
+          },
+          {
+            heading: '3. Membedakan Dimensi Neraka vs Dimensi Surga',
+            body: '<strong>🔥 Dimensi Neraka</strong> berwujud jaringan jembatan batu obsidian di atas jurang kawah lava membara dengan <strong>11 portal jebakan</strong> &amp; hanya 2 Pad Sigil — segera cari portal keluar asli! Sebaliknya, <strong>✨ Dimensi Surga</strong> serba putih terang, <strong>Void Hunter tidak dapat masuk</strong>, dan <strong>timer berhenti total</strong> sampai Anda melangkah keluar lewat Gerbang Cahaya.',
+          },
+        ],
+      },
+      'lives-atmosphere': {
+        badge: '🏛️ Tugu 3 • Serambi Cahaya Abadi (Waktu Jeda)',
+        title: '📜 Rahasia 3 Nyawa, Tanda Alam, & Suaka Interior',
+        sections: [
+          {
+            heading: '1. Kurva Waktu Terbalik & Netralitas Peta Pulau',
+            body: 'Di pelarian dunia memori, sisa nyawa menentukan batas waktu &amp; petunjuk alam: <strong>❤️3 = 135 detik</strong> (100% normal, murni insting), <strong>❤️2 = 115 detik</strong> (lokasi di pulau target perlahan terasa sedikit lebih cerah), dan <strong>❤️1 = 95 detik</strong> (pulau salah membara merah padam, pulau aman berubah terang putih). <strong>Peta 2D Nusantara &amp; Peta 3D Pulau selalu 100% netral</strong> — Anda wajib masuk ke dalam lokasi &amp; menunggu <strong>jeda ±4 detik</strong> agar tanda alam mulai muncul perlahan.',
+          },
+          {
+            heading: '2. Sisir Cepat Memakai Portal Melingkar 360° (◀ / ▶)',
+            body: 'Di tepi halaman setiap lokasi dunia luar kini tersedia <strong>3 gerbang navigasi pulau</strong>: <strong>↩ Peta 3D Pulau</strong> serta <strong>◀ Spot Sebelumnya</strong> &amp; <strong>▶ Spot Berikutnya</strong>. Gunakan portal melingkar ini untuk menyisir seluruh 4–5 tempat di satu pulau dengan sangat cepat tanpa bolak-balik membuka menu peta!',
+          },
+          {
+            heading: '3. Mengenali Pilar Sinar Suaka Yantra Menembus Atap',
+            body: 'Suaka Yantra juga dapat tersembunyi di dalam <strong>kamar / ruang interior publik</strong> (seperti Kamar Lt. 2, Ruang Kelas 3D, atau Gua/Basement). Bila demikian, dari halaman luar bangunannya Anda akan melihat <strong>pilar sinar vertikal emas-toska menembus ke atas atap</strong> — segera masuk ke ruangan dan klik lambang Suaka Yantra di dalam!',
+          },
+        ],
+      },
+    };
+
+    const topicData = vistaTopics[guideTopic];
+    if (topicData) {
+      dialog.innerHTML = `
+        <div class="modal-landscape-shell flex max-h-[90dvh] flex-col bg-gradient-to-b from-amber-950/85 via-slate-950/94 to-sky-950/88">
+          <header class="flex items-start justify-between gap-3 border-b border-amber-300/45 px-5 py-4">
+            <div class="space-y-1">
+              <span class="rounded-full border border-amber-300/60 bg-amber-400/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-200">
+                ${escapeHtml(topicData.badge)}
+              </span>
+              <h2 id="modal-void-chase-title" class="text-base font-extrabold text-amber-100">
+                ${escapeHtml(topicData.title)}
+              </h2>
+            </div>
+            <button
+              type="button"
+              data-vc-close
+              aria-label="Tutup"
+              class="shrink-0 cursor-pointer rounded-lg border border-white/15 bg-slate-900/70 px-2.5 py-1.5 text-sm font-semibold text-slate-200 hover:bg-slate-800 hover:text-white"
+            >
+              ✕
+            </button>
+          </header>
+
+          <div class="modal-scroll-body space-y-3 overflow-y-auto px-5 py-4 text-xs text-slate-200">
+            ${topicData.sections
+              .map(
+                (sec) => `
+              <div class="rounded-xl border border-white/12 bg-slate-900/65 p-3">
+                <div class="text-[11px] font-extrabold text-amber-200">${escapeHtml(sec.heading)}</div>
+                <p class="mt-1 leading-relaxed text-slate-200">${sec.body}</p>
+              </div>`
+              )
+              .join('')}
+            <div class="flex justify-end pt-1">
+              <button
+                type="button"
+                data-vc-close
+                class="cursor-pointer rounded-xl bg-amber-300 px-4 py-2 text-xs font-bold text-slate-950 transition hover:bg-amber-200"
+              >
+                Paham — Lanjut Beristirahat
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+      dialog.querySelectorAll('[data-vc-close]').forEach((btn) => {
+        btn.addEventListener('click', () => dialog.close());
+      });
+      if (!dialog.open) dialog.showModal();
+      return;
+    }
+
     const target = snapshot?.heavenClueUnlocked ? snapshot?.activeYantraTarget : null;
     dialog.innerHTML = `
       <div class="modal-landscape-shell flex max-h-[90dvh] flex-col bg-gradient-to-b from-amber-950/80 via-slate-950/92 to-sky-950/85">
@@ -492,13 +603,13 @@ export function createVoidChaseHud({
 
         <div class="modal-scroll-body space-y-3 overflow-y-auto px-5 py-4 text-xs text-slate-200">
           <p class="leading-relaxed">
-            Anda berada di <strong>Suaka Cahaya</strong>. Sosok Void Hunter <strong>tidak dapat memasuki tempat ini</strong>, dan penghitung waktu berhenti sementara sampai Anda sendiri melangkah masuk ke <strong>✨ Gerbang Cahaya Keluar</strong> di ujung utara.
+            Anda berada di <strong>Suaka Cahaya</strong>. Sosok Void Hunter <strong>tidak dapat memasuki tempat ini</strong>, dan penghitung waktu berhenti sementara sampai Anda sendiri melangkah masuk ke <strong>✨ Gerbang Cahaya Keluar</strong> di ujung utara. Anda juga dapat mengunjungi 3 pemandangan putih di sekeliling pelataran untuk membaca <strong>3 Tugu Rahasia Permainan</strong>.
           </p>
           ${
             target
               ? `<div class="rounded-xl border border-amber-300/50 bg-amber-500/15 p-3">
                   <div class="text-[10px] font-bold uppercase tracking-wider text-amber-200">
-                    ✨ Anugerah Dimensi Surga — Berlaku 1× untuk Suaka #${(snapshot.yantraFound || 0) + 1}/${VOID_TARGET_YANTRA}
+                    ✨ Anugerah Dimensi Surga — Berlaku 1× untuk Suaka #${(snapshot.yantraFound || 0) + 1}/${VOID_TARGET_YANTRA}${target.isInterior ? ' [Dalam Ruangan]' : ''}
                   </div>
                   <div class="mt-1 text-sm font-extrabold text-white">
                     ${escapeHtml(target.islandEmoji)} ${escapeHtml(target.islandName)} → ${escapeHtml(target.emoji)} ${escapeHtml(target.name)}
