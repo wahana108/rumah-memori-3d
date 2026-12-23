@@ -15,6 +15,7 @@
 
 import * as THREE from 'three';
 import { createTreasurePropManager } from './treasure-props.js';
+import { tagClarityLabel, updateLabelClarity } from './label-clarity.js';
 import { createAnomalyPropManager } from '../game/anomaly-prop.js';
 import { createYantraSafePropManager } from '../game/yantra-safe-prop.js';
 import { createElementHorizonPortals } from './element-horizon.js';
@@ -804,6 +805,15 @@ function buildSpotDermaga(walkableObjects, interactiveObjects) {
   const fleetLabel = createSpotLabelSprite('⛵ Gugusan Perahu Laut', '#22d3ee', 10.6, 2.1, false);
   fleetLabel.position.set(0, 10.2, 0);
   fleetLabel.userData = { baseY: 10.2, phase: 0.4 };
+  tagClarityLabel(fleetLabel, {
+    isPortal: true,
+    closeDist: 3.2,
+    idealNear: 6.0,
+    idealFar: 48.0,
+    farDist: 92.0,
+    nearMinOpacity: 0.18,
+    farMinOpacity: 0.28,
+  });
   fleetGroup.add(fleetLabel);
   floatingSprites.push(fleetLabel);
   disposables.push(fleetLabel.material.map);
@@ -892,9 +902,10 @@ function buildSpotDermaga(walkableObjects, interactiveObjects) {
   subGroup.add(subRing);
   subGroup.add(subVisual);
 
-  const subLabel = createSpotLabelSprite('🤿 Masuk Kapal Selam', '#2dd4bf', 5.2, 1.05, false);
+  const subLabel = createSpotLabelSprite('🤿 Masuk Kapal Selam', '#2dd4bf', 4.8, 0.96, false);
   subLabel.position.set(0, 4.95, 0);
   subLabel.userData = { baseY: 4.95, phase: 1.5 };
+  tagClarityLabel(subLabel, { isPortal: true, nearMinOpacity: 0.16, farMinOpacity: 0.22 });
   subGroup.add(subLabel);
   floatingSprites.push(subLabel);
   disposables.push(subLabel.material.map);
@@ -922,9 +933,10 @@ function buildSpotDermaga(walkableObjects, interactiveObjects) {
   boardProp.group.rotation.y = 0.52;
   disposables.push(...boardProp.textures);
 
-  const boardLabel = createSpotLabelSprite('📌 Papan Info Dermaga', '#c084fc', 3.6, 0.74, false);
-  boardLabel.position.set(0, 3.35, 0);
-  boardLabel.userData = { baseY: 3.35, phase: 2.7 };
+  const boardLabel = createSpotLabelSprite('📌 Papan Info Dermaga', '#c084fc', 3.45, 0.7, false);
+  boardLabel.position.set(0, 3.45, 0);
+  boardLabel.userData = { baseY: 3.45, phase: 2.7 };
+  tagClarityLabel(boardLabel, { isPortal: false, nearMinOpacity: 0.14, farMinOpacity: 0.16 });
   boardProp.group.add(boardLabel);
   floatingSprites.push(boardLabel);
   disposables.push(boardLabel.material.map);
@@ -973,9 +985,10 @@ function buildSpotDermaga(walkableObjects, interactiveObjects) {
   gateCrystal.position.set(0, 3.85, 0);
   gateGroup.add(gateCrystal);
 
-  const gateLabel = createSpotLabelSprite('↩️ Gerbang Darat / Pulau Bali', '#38bdf8', 4.3, 0.85, false);
+  const gateLabel = createSpotLabelSprite('↩️ Gerbang Darat / Pulau Bali', '#38bdf8', 4.2, 0.84, false);
   gateLabel.position.set(0, 4.75, 0);
   gateLabel.userData = { baseY: 4.75, phase: 3.8 };
+  tagClarityLabel(gateLabel, { isPortal: true, nearMinOpacity: 0.18, farMinOpacity: 0.22 });
   gateGroup.add(gateLabel);
   floatingSprites.push(gateLabel);
   disposables.push(gateLabel.material.map);
@@ -992,6 +1005,7 @@ function buildSpotDermaga(walkableObjects, interactiveObjects) {
 
   return {
     group,
+    floatingSprites,
     update(elapsedTime) {
       seaPlane.position.y = -0.62 + Math.sin(elapsedTime * 1.4) * 0.05;
       beamPivot.rotation.y = elapsedTime * 0.65;
@@ -1320,6 +1334,15 @@ function buildSpotKapalSelam(walkableObjects, interactiveObjects) {
   const domeLabel = createSpotLabelSprite('🫧 Kubah Kaca Bawah Air', '#2dd4bf', 10.4, 2.05, false);
   domeLabel.position.set(0, 10.4, 0);
   domeLabel.userData = { baseY: 10.4, phase: 0.6 };
+  tagClarityLabel(domeLabel, {
+    isPortal: true,
+    closeDist: 3.2,
+    idealNear: 6.0,
+    idealFar: 46.0,
+    farDist: 88.0,
+    nearMinOpacity: 0.18,
+    farMinOpacity: 0.26,
+  });
   domeGroup.add(domeLabel);
   floatingSprites.push(domeLabel);
   disposables.push(domeLabel.material.map);
@@ -1395,6 +1418,15 @@ function buildSpotKapalSelam(walkableObjects, interactiveObjects) {
   const keelLabel = createSpotLabelSprite('⛵ Siluet Lunas Kapal (Perahu Laut)', '#7dd3fc', 10.6, 2.1, false);
   keelLabel.position.set(0, -3.5, 0);
   keelLabel.userData = { baseY: -3.5, phase: 1.8 };
+  tagClarityLabel(keelLabel, {
+    isPortal: true,
+    closeDist: 3.2,
+    idealNear: 6.0,
+    idealFar: 46.0,
+    farDist: 88.0,
+    nearMinOpacity: 0.18,
+    farMinOpacity: 0.26,
+  });
   keelGroup.add(keelLabel);
   floatingSprites.push(keelLabel);
   disposables.push(keelLabel.material.map);
@@ -1448,9 +1480,10 @@ function buildSpotKapalSelam(walkableObjects, interactiveObjects) {
   upBeacon.position.set(0, 3.15, 0);
   hatchGroup.add(upBeacon);
 
-  const hatchLabel = createSpotLabelSprite('⚓ Palka Naik ke Dermaga', '#22d3ee', 3.9, 0.78, false);
+  const hatchLabel = createSpotLabelSprite('⚓ Palka Naik ke Dermaga', '#22d3ee', 3.7, 0.74, false);
   hatchLabel.position.set(0, 4.1, 0);
   hatchLabel.userData = { baseY: 4.1, phase: 2.9 };
+  tagClarityLabel(hatchLabel, { isPortal: true, nearMinOpacity: 0.16, farMinOpacity: 0.22 });
   hatchGroup.add(hatchLabel);
   floatingSprites.push(hatchLabel);
   disposables.push(hatchLabel.material.map);
@@ -1478,9 +1511,10 @@ function buildSpotKapalSelam(walkableObjects, interactiveObjects) {
   obsBoard.group.rotation.y = 0.62;
   disposables.push(...obsBoard.textures);
 
-  const obsLabel = createSpotLabelSprite('📌 Papan Observasi', '#c084fc', 3.4, 0.72, false);
-  obsLabel.position.set(0, 3.35, 0);
-  obsLabel.userData = { baseY: 3.35, phase: 4.0 };
+  const obsLabel = createSpotLabelSprite('📌 Papan Observasi', '#c084fc', 3.3, 0.68, false);
+  obsLabel.position.set(0, 3.45, 0);
+  obsLabel.userData = { baseY: 3.45, phase: 4.0 };
+  tagClarityLabel(obsLabel, { isPortal: false, nearMinOpacity: 0.14, farMinOpacity: 0.16 });
   obsBoard.group.add(obsLabel);
   floatingSprites.push(obsLabel);
   disposables.push(obsLabel.material.map);
@@ -1498,6 +1532,7 @@ function buildSpotKapalSelam(walkableObjects, interactiveObjects) {
 
   return {
     group,
+    floatingSprites,
     update(elapsedTime, delta = 0.016) {
       const dt = Math.min(delta, 0.1);
       for (const s of seaweeds) {
@@ -1815,6 +1850,15 @@ function buildSpotAirship(walkableObjects, interactiveObjects) {
   const caveLabel = createSpotLabelSprite('🪨 Mulut Gua Pegunungan (Basement)', '#fbbf24', 12.2, 2.3, false);
   caveLabel.position.set(0, 9.6, 1.2);
   caveLabel.userData = { baseY: 9.6, phase: 0.5 };
+  tagClarityLabel(caveLabel, {
+    isPortal: true,
+    closeDist: 3.2,
+    idealNear: 6.0,
+    idealFar: 52.0,
+    farDist: 98.0,
+    nearMinOpacity: 0.18,
+    farMinOpacity: 0.26,
+  });
   caveGroup.add(caveLabel);
   floatingSprites.push(caveLabel);
   disposables.push(caveLabel.material.map);
@@ -1884,6 +1928,15 @@ function buildSpotAirship(walkableObjects, interactiveObjects) {
   const balloonLabel = createSpotLabelSprite('🎈 Balon Udara (Balon Angkasa)', '#38bdf8', 10.6, 2.1, false);
   balloonLabel.position.set(0, 5.7, 0);
   balloonLabel.userData = { baseY: 5.7, phase: 1.8 };
+  tagClarityLabel(balloonLabel, {
+    isPortal: true,
+    closeDist: 3.2,
+    idealNear: 6.0,
+    idealFar: 48.0,
+    farDist: 92.0,
+    nearMinOpacity: 0.18,
+    farMinOpacity: 0.26,
+  });
   balloonGroup.add(balloonLabel);
   floatingSprites.push(balloonLabel);
   disposables.push(balloonLabel.material.map);
@@ -1944,9 +1997,10 @@ function buildSpotAirship(walkableObjects, interactiveObjects) {
   compRing.position.y = 1.85;
   compassGroup.add(compRing);
 
-  const compLabel = createSpotLabelSprite('🏝️ Kompas Pulau Bali / Kembali', '#34d399', 4.4, 0.86, false);
-  compLabel.position.set(0, 3.05, 0);
-  compLabel.userData = { baseY: 3.05, phase: 2.9 };
+  const compLabel = createSpotLabelSprite('🏝️ Kompas Pulau Bali / Kembali', '#34d399', 4.1, 0.8, false);
+  compLabel.position.set(0, 3.15, 0);
+  compLabel.userData = { baseY: 3.15, phase: 2.9 };
+  tagClarityLabel(compLabel, { isPortal: true, nearMinOpacity: 0.16, farMinOpacity: 0.2 });
   compassGroup.add(compLabel);
   floatingSprites.push(compLabel);
   disposables.push(compLabel.material.map);
@@ -1974,9 +2028,10 @@ function buildSpotAirship(walkableObjects, interactiveObjects) {
   navBoard.group.rotation.y = 0.56;
   disposables.push(...navBoard.textures);
 
-  const navLabel = createSpotLabelSprite('📌 Papan Navigasi Airship', '#c084fc', 3.9, 0.78, false);
-  navLabel.position.set(0, 3.35, 0);
-  navLabel.userData = { baseY: 3.35, phase: 3.9 };
+  const navLabel = createSpotLabelSprite('📌 Papan Navigasi Airship', '#c084fc', 3.7, 0.74, false);
+  navLabel.position.set(0, 3.45, 0);
+  navLabel.userData = { baseY: 3.45, phase: 3.9 };
+  tagClarityLabel(navLabel, { isPortal: false, nearMinOpacity: 0.14, farMinOpacity: 0.16 });
   navBoard.group.add(navLabel);
   floatingSprites.push(navLabel);
   disposables.push(navLabel.material.map);
@@ -1994,6 +2049,7 @@ function buildSpotAirship(walkableObjects, interactiveObjects) {
 
   return {
     group,
+    floatingSprites,
     update(elapsedTime) {
       zeppelinPivot.position.y = 12.6 + Math.sin(elapsedTime * 1.0) * 0.25;
       zeppelinPivot.rotation.z = Math.sin(elapsedTime * 0.65) * 0.02;
@@ -2294,10 +2350,15 @@ export function createSpotsScene() {
     islandNavPortals.configure({ visible: false });
   }
 
-  function update(elapsedTime, delta = 0.016, { isIdle = false } = {}) {
+  function update(elapsedTime, delta = 0.016, { isIdle = false, isWalking = false } = {}) {
     const active = spotBuilders[activeSpotId];
     if (active?.group.visible) {
       active.update(elapsedTime, delta);
+      updateLabelClarity(active.floatingSprites, camera, delta, {
+        isWalking,
+        isIdle,
+        isTopView,
+      });
     }
 
     elementHorizonPortals.update(elapsedTime);

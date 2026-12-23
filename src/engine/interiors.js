@@ -22,6 +22,11 @@
 
 import * as THREE from 'three';
 import { drawFittedSignText } from './sign-text.js';
+import { tagClarityLabel, updateLabelClarity } from './label-clarity.js';
+import {
+  createSecretTunnelDoorProp,
+  getSecretTunnelTargetsFor,
+} from './secret-tunnels.js';
 import { createAnomalyPropManager } from '../game/anomaly-prop.js';
 import { createYantraSafePropManager } from '../game/yantra-safe-prop.js';
 
@@ -520,31 +525,101 @@ export const INTERIOR_TEMPLATES = Object.freeze({
 
   'interior-cinema': Object.freeze({
     id: 'interior-cinema',
-    name: 'Ruang Cinema & Arcade',
+    name: 'Ruang Cinema & Arcade (Koridor 360°)',
     emoji: '🎬',
     primaryHint: 'Layar / Konsol Utama',
-    pinHint: 'Papan Pin Samping',
-    exitHint: 'Pintu Keluar',
+    pinHint: 'Papan Pin Galeri 360°',
+    exitHint: 'Pintu Keluar & Terowongan Rahasia',
     camera: Object.freeze({
-      startPosition: new THREE.Vector3(0, 1.7, 3.6),
+      startPosition: new THREE.Vector3(0, 1.7, 9.6),
       startYaw: 0,
-      startPitch: 0.03,
+      startPitch: 0.02,
       eyeHeight: 1.7,
       isIndoor: true,
-      walkBounds: Object.freeze({ minX: -4.6, maxX: 4.6, minZ: -3.4, maxZ: 4.4 }),
-      dronePosition: new THREE.Vector3(0, 10.6, 9.4),
+      walkBounds: Object.freeze({ minX: -12.6, maxX: 12.6, minZ: -12.6, maxZ: 12.6 }),
+      walkRadius: 12.45,
+      dronePosition: new THREE.Vector3(0, 21.8, 19.6),
       droneYaw: 0,
-      dronePitch: -0.8,
-      droneBounds: Object.freeze({ minX: -6.5, maxX: 6.5, minZ: -5.5, maxZ: 11.5 }),
+      dronePitch: -0.82,
+      droneBounds: Object.freeze({ minX: -16.5, maxX: 16.5, minZ: -16.5, maxZ: 24.5 }),
       colliders: Object.freeze([
-        { minX: -4.6, maxX: -1.55, minZ: -1.5, maxZ: 1.65 },
-        { minX: 1.55, maxX: 4.6, minZ: -1.5, maxZ: 1.65 },
+        // Panggung layar utama / konsol utama di sisi utara aula tengah (lorong belakang z: -7.8..-12.4 bebas!)
+        { minX: -3.55, maxX: 3.55, minZ: -5.35, maxZ: -3.75 },
+        // Blok kursi penonton kiri & kanan di aula tengah (menyisakan lorong tengah 4.2m & 4 gerbang kardinal lebar)
+        { minX: -4.55, maxX: -2.15, minZ: -1.65, maxZ: 2.15 },
+        { minX: 2.15, maxX: 4.55, minZ: -1.65, maxZ: 2.15 },
+      ]),
+      circleColliders: Object.freeze([
+        // 8 pilar lengkung cincin aula dalam (r = 7.4m pada ±24°, ±66°, ±114°, ±156°) — kolisi melingkar halus!
+        { x: 3.01, z: 6.76, radius: 0.72 },
+        { x: -3.01, z: 6.76, radius: 0.72 },
+        { x: 6.76, z: 3.01, radius: 0.72 },
+        { x: -6.76, z: 3.01, radius: 0.72 },
+        { x: 6.76, z: -3.01, radius: 0.72 },
+        { x: -6.76, z: -3.01, radius: 0.72 },
+        { x: 3.01, z: -6.76, radius: 0.72 },
+        { x: -3.01, z: -6.76, radius: 0.72 },
+        // 4 jendela balustrade kaca diagonal (±45°, ±135°) — koridor 360° di r = 8.9..12.45m tetap lapang 3.5m+
+        { x: 5.23, z: 5.23, radius: 1.38 },
+        { x: -5.23, z: 5.23, radius: 1.38 },
+        { x: 5.23, z: -5.23, radius: 1.38 },
+        { x: -5.23, z: -5.23, radius: 1.38 },
       ]),
     }),
     treasureAnchors: Object.freeze([
-      { id: 'cinema-panggung-kiri', position: [-4.1, 0.05, -3.3], areaLabel: 'sudut kiri depan dekat layar utama', mountStyle: 'ground' },
-      { id: 'cinema-panggung-kanan', position: [4.1, 0.05, -3.3], areaLabel: 'sudut kanan depan dekat layar utama', mountStyle: 'ground' },
-      { id: 'cinema-dekat-pin', position: [3.6, 0.05, 2.7], areaLabel: 'sisi kanan dekat papan pin samping', mountStyle: 'ground' },
+      { id: 'cinema-panggung-kiri', position: [-3.9, 0.05, -2.7], areaLabel: 'sisi kiri depan aula utama dekat layar', mountStyle: 'ground' },
+      { id: 'cinema-panggung-kanan', position: [3.9, 0.05, -2.7], areaLabel: 'sisi kanan depan aula utama dekat layar', mountStyle: 'ground' },
+      { id: 'cinema-koridor-timur', position: [9.8, 0.05, -2.2], areaLabel: 'terowongan melingkar sisi timur dekat papan pin', mountStyle: 'ground' },
+      { id: 'cinema-koridor-barat', position: [-9.8, 0.05, 2.2], areaLabel: 'terowongan melingkar sisi barat', mountStyle: 'ground' },
+    ]),
+  }),
+
+  'interior-apollo-cockpit': Object.freeze({
+    id: 'interior-apollo-cockpit',
+    name: 'Kabin Kokpit Wahana Apollo',
+    emoji: '🚀',
+    primaryHint: 'Konsol Kendali Apollo',
+    pinHint: 'Panel Log Astronot',
+    exitHint: 'Keluar ke Landasan Roket',
+    atmosphere: Object.freeze({
+      bgHex: '#040814',
+      fogHex: '#070e22',
+      fogDensity: 0.012,
+      hemiSky: 0x93c5fd,
+      hemiGround: 0x1e293b,
+      hemiIntensity: 0.92,
+      ambientColor: 0xe2e8f0,
+      ambientIntensity: 0.5,
+      keyLightColor: 0xbae6fd,
+      keyLightIntensity: 1.05,
+      keyLightPos: [0, 3.8, -1.6],
+    }),
+    camera: Object.freeze({
+      startPosition: new THREE.Vector3(0, 1.65, 3.4),
+      startYaw: 0,
+      startPitch: -0.02,
+      eyeHeight: 1.65,
+      isIndoor: true,
+      walkBounds: Object.freeze({ minX: -5.1, maxX: 5.1, minZ: -5.1, maxZ: 5.1 }),
+      walkRadius: 4.95,
+      dronePosition: new THREE.Vector3(0, 11.2, 9.4),
+      droneYaw: 0,
+      dronePitch: -0.82,
+      droneBounds: Object.freeze({ minX: -7.2, maxX: 7.2, minZ: -7.2, maxZ: 12.2 }),
+      colliders: Object.freeze([
+        // Konsol kendali melengkung di bagian depan kokpit (-Z)
+        { minX: -3.1, maxX: 3.1, minZ: -5.2, maxZ: -2.45 },
+      ]),
+      circleColliders: Object.freeze([
+        // 2 kursi komandan kapsul Apollo
+        { x: -1.45, z: -1.45, radius: 0.72 },
+        { x: 1.45, z: -1.45, radius: 0.72 },
+      ]),
+    }),
+    treasureAnchors: Object.freeze([
+      { id: 'apollo-kiri', position: [-3.4, 0.05, 1.2], areaLabel: 'sisi kiri lantai kabin kokpit Apollo', mountStyle: 'ground' },
+      { id: 'apollo-kanan', position: [3.4, 0.05, 1.2], areaLabel: 'sisi kanan kabin dekat panel log astronot', mountStyle: 'ground' },
+      { id: 'apollo-tengah', position: [0, 0.05, 1.8], areaLabel: 'tengah dek pengamatan kabin kokpit Apollo', mountStyle: 'ground' },
     ]),
   }),
 });
@@ -3951,8 +4026,9 @@ function buildInteriorBalon(walkableObjects, interactiveObjects) {
 
 /**
  * ============================================================================
- * TEMPLATE 6: `interior-cinema` — Ruang Cinema & Arcade Modular
- * (mendukung varian `cinema`, `arcade`, `lentera`)
+ * TEMPLATE 6: `interior-cinema` — Ruang Cinema & Arcade dengan Terowongan Jalan Melingkar 360°
+ * (Fase v2.7.1 — mendobrak rasa kotak tertutup menjadi koridor putar kontinu 360° + 3 Pintu Rahasia)
+ * Mendukung varian `cinema`, `arcade`, `lentera`.
  * ============================================================================
  */
 function buildInteriorCinema(walkableObjects, interactiveObjects) {
@@ -3962,99 +4038,235 @@ function buildInteriorCinema(walkableObjects, interactiveObjects) {
 
   const floatingSprites = [];
   const animatedLanterns = [];
-  const floorStripMats = [];
+  const stripMats = [];
+  const secretDoors = [];
 
-  const roomW = 11.2;
-  const roomD = 11.2;
-  const roomH = 4.6;
+  const R_OUTER = 13.6;
+  const R_COLONNADE = 7.4;
+  const ROOM_H = 5.6;
 
   const floorMat = new THREE.MeshStandardMaterial({ color: 0x26131c, roughness: 0.72 });
+  const corridorFloorMat = new THREE.MeshStandardMaterial({ color: 0x1a1220, roughness: 0.68 });
   const carpetMat = new THREE.MeshStandardMaterial({ color: 0x7f1d1d, roughness: 0.88 });
-  const wallMat = new THREE.MeshStandardMaterial({ color: 0x1e1624, roughness: 0.78 });
-  const panelMat = new THREE.MeshStandardMaterial({ color: 0x3b1224, roughness: 0.65 });
+  const wallMat = new THREE.MeshStandardMaterial({
+    color: 0x1e1624,
+    roughness: 0.78,
+    side: THREE.BackSide,
+  });
+  const panelMat = new THREE.MeshStandardMaterial({ color: 0x3b1224, roughness: 0.62 });
   const seatMat = new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.7 });
   const trimMat = new THREE.MeshStandardMaterial({
     color: 0xd97706,
     emissive: 0xf43f5e,
-    emissiveIntensity: 0.45,
-    roughness: 0.35,
+    emissiveIntensity: 0.58,
+    roughness: 0.28,
+  });
+  const glassBalustradeMat = new THREE.MeshStandardMaterial({
+    color: 0x93c5fd,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 0.24,
+    transparent: true,
+    opacity: 0.34,
+    roughness: 0.14,
+    depthWrite: false,
   });
 
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(roomW, roomD), floorMat);
-  floor.rotation.x = -Math.PI / 2;
-  floor.userData.walkable = true;
-  group.add(floor);
-  walkableObjects.push(floor);
+  // 1. Lantai Bundar Luas 360° (walkable penuh mencakup aula tengah + terowongan melingkar 360°)
+  const mainFloor = new THREE.Mesh(new THREE.CircleGeometry(R_OUTER + 0.1, 48), corridorFloorMat);
+  mainFloor.rotation.x = -Math.PI / 2;
+  mainFloor.userData.walkable = true;
+  group.add(mainFloor);
+  walkableObjects.push(mainFloor);
 
-  const aisleCarpet = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.03, roomD - 1.2), carpetMat);
-  aisleCarpet.position.set(0, 0.015, 0.1);
+  // Lantai aula dalam yang sedikit kontras (y = +0.014, bebas z-fighting)
+  const innerFloor = new THREE.Mesh(new THREE.CircleGeometry(R_COLONNADE - 0.1, 36), floorMat);
+  innerFloor.rotation.x = -Math.PI / 2;
+  innerFloor.position.y = 0.014;
+  innerFloor.userData.walkable = true;
+  group.add(innerFloor);
+  walkableObjects.push(innerFloor);
+
+  // Karpet jalan utama Selatan -> Layar Utama (y = +0.028, bebas z-fighting)
+  const aisleCarpet = new THREE.Mesh(new THREE.BoxGeometry(2.9, 0.024, 15.6), carpetMat);
+  aisleCarpet.position.set(0, 0.028, 3.4);
   aisleCarpet.userData.walkable = true;
   group.add(aisleCarpet);
   walkableObjects.push(aisleCarpet);
 
-  [-1.44, 1.44].forEach((sx) => {
-    const stripMat = new THREE.MeshStandardMaterial({
+  // Cincin garis cahaya lantai 360° pemandu jalur putar melingkar (0 THREE.Line, bebas z-fighting)
+  [R_COLONNADE + 0.35, 10.45, R_OUTER - 0.65].forEach((r, idx) => {
+    const sMat = new THREE.MeshStandardMaterial({
       color: 0xfef08a,
       emissive: 0xf43f5e,
-      emissiveIntensity: 0.95,
+      emissiveIntensity: idx === 1 ? 0.92 : 0.62,
       roughness: 0.25,
     });
-    floorStripMats.push(stripMat);
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.04, roomD - 2.0), stripMat);
-    strip.position.set(sx, 0.02, 0.1);
-    group.add(strip);
+    stripMats.push(sMat);
+    const ringStrip = new THREE.Mesh(new THREE.RingGeometry(r - 0.06, r + 0.06, 48), sMat);
+    ringStrip.rotation.x = -Math.PI / 2;
+    ringStrip.position.y = 0.026;
+    group.add(ringStrip);
   });
 
-  const backWall = new THREE.Mesh(new THREE.BoxGeometry(roomW + 0.3, roomH, 0.24), wallMat);
-  backWall.position.set(0, roomH / 2, -roomD / 2 - 0.12);
-  group.add(backWall);
+  // 2. Dinding Luar Silinder Melingkar 360° + 12 Rusuk Lengkung & 2 Strip Lampu Kontinu 360°
+  const outerWall = new THREE.Mesh(
+    new THREE.CylinderGeometry(R_OUTER, R_OUTER, ROOM_H, 40, 1, true),
+    wallMat
+  );
+  outerWall.position.y = ROOM_H / 2;
+  group.add(outerWall);
 
-  const frontWall = new THREE.Mesh(new THREE.BoxGeometry(roomW + 0.3, roomH, 0.24), wallMat);
-  frontWall.position.set(0, roomH / 2, roomD / 2 + 0.12);
-  group.add(frontWall);
+  // Lis dasar (skirting) & lis atas melingkar 360°
+  [0.14, ROOM_H - 0.18].forEach((ry) => {
+    const band = new THREE.Mesh(new THREE.TorusGeometry(R_OUTER - 0.12, 0.12, 6, 48), panelMat);
+    band.rotation.x = Math.PI / 2;
+    band.position.y = ry;
+    group.add(band);
+  });
 
-  const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.24, roomH, roomD + 0.3), wallMat);
-  leftWall.position.set(-roomW / 2 - 0.12, roomH / 2, 0);
-  group.add(leftWall);
-
-  const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.24, roomH, roomD + 0.3), wallMat);
-  rightWall.position.set(roomW / 2 + 0.12, roomH / 2, 0);
-  group.add(rightWall);
-
-  [-3.2, -0.6, 2.0].forEach((pz) => {
-    [-roomW / 2 + 0.12, roomW / 2 - 0.12].forEach((px) => {
-      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.26, roomH - 0.3, 0.56), panelMat);
-      pillar.position.set(px, roomH / 2, pz);
-      group.add(pillar);
-
-      const accentBar = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.2, 0.08), trimMat);
-      accentBar.position.set(px + (px < 0 ? 0.14 : -0.14), 2.1, pz);
-      group.add(accentBar);
+  // 2 Strip LED lembut menyapu penuh lengkungan 360° (bawah & atas dinding koridor)
+  [0.52, 4.72].forEach((ly) => {
+    const ledMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: 0xf43f5e,
+      emissiveIntensity: 0.85,
+      roughness: 0.2,
     });
+    stripMats.push(ledMat);
+    const ledRing = new THREE.Mesh(new THREE.TorusGeometry(R_OUTER - 0.18, 0.055, 6, 48), ledMat);
+    ledRing.rotation.x = Math.PI / 2;
+    ledRing.position.y = ly;
+    group.add(ledRing);
   });
 
+  // 12 rusuk dinding luar setiap 30° (di sudut ganjil 15°, 45°, ... agar tidak menabrak 4 pintu utama!)
+  for (let i = 0; i < 12; i += 1) {
+    const angle = ((i * 30 + 15) * Math.PI) / 180;
+    const rx = Math.sin(angle) * (R_OUTER - 0.16);
+    const rz = Math.cos(angle) * (R_OUTER - 0.16);
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.28, ROOM_H - 0.35, 0.34), panelMat);
+    rib.position.set(rx, ROOM_H / 2, rz);
+    rib.rotation.y = Math.atan2(-rx, -rz);
+    group.add(rib);
+
+    const accentVertical = new THREE.Mesh(new THREE.BoxGeometry(0.06, 3.2, 0.08), trimMat);
+    accentVertical.position.set(
+      Math.sin(angle) * (R_OUTER - 0.36),
+      2.65,
+      Math.cos(angle) * (R_OUTER - 0.36)
+    );
+    accentVertical.rotation.y = Math.atan2(-rx, -rz);
+    group.add(accentVertical);
+  }
+
+  // 3. Cincin Kolonade Aula Dalam (r = 7.4m): 8 Pilar Lengkung + 4 Bukaan Kardinal Lebar (N/S/E/W)
+  //    + 4 Jendela Pandang Kaca Lengkung Diagonal ke Layar Cinema / Arena Arcade!
+  const pillarAnglesDeg = [24, -24, 66, -66, 114, -114, 156, -156];
+  pillarAnglesDeg.forEach((deg) => {
+    const rad = (deg * Math.PI) / 180;
+    const px = Math.sin(rad) * R_COLONNADE;
+    const pz = Math.cos(rad) * R_COLONNADE;
+
+    const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.52, 0.34, 10), panelMat);
+    plinth.position.set(px, 0.17, pz);
+    group.add(plinth);
+
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, ROOM_H - 0.5, 12), panelMat);
+    col.position.set(px, ROOM_H / 2, pz);
+    group.add(col);
+
+    const colRing = new THREE.Mesh(new THREE.TorusGeometry(0.37, 0.045, 6, 16), trimMat);
+    colRing.rotation.x = Math.PI / 2;
+    colRing.position.set(px, 3.85, pz);
+    group.add(colRing);
+  });
+
+  // Balok cincin atas kolonade & cincin LED lengkung di atas seluruh bukaan
+  const colonnadeHeader = new THREE.Mesh(
+    new THREE.TorusGeometry(R_COLONNADE, 0.24, 8, 48),
+    panelMat
+  );
+  colonnadeHeader.rotation.x = Math.PI / 2;
+  colonnadeHeader.position.y = ROOM_H - 0.48;
+  group.add(colonnadeHeader);
+
+  const colonnadeLed = new THREE.Mesh(
+    new THREE.TorusGeometry(R_COLONNADE + 0.08, 0.05, 6, 48),
+    trimMat
+  );
+  colonnadeLed.rotation.x = Math.PI / 2;
+  colonnadeLed.position.y = ROOM_H - 0.74;
+  group.add(colonnadeLed);
+
+  // 4 Jendela Pandang Lengkung Diagonal (45°, -45°, 135°, -135°) — terbuka pandangan penuh ke tengah aula!
+  [45, -45, 135, -135].forEach((deg) => {
+    const rad = (deg * Math.PI) / 180;
+    const bx = Math.sin(rad) * R_COLONNADE;
+    const bz = Math.cos(rad) * R_COLONNADE;
+    const bayGroup = new THREE.Group();
+    bayGroup.position.set(bx, 0, bz);
+    bayGroup.rotation.y = Math.atan2(-bx, -bz);
+
+    // Dinding pendek elegan (waist-high sill) + kaca jendela pandang bening
+    const lowWall = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.68, 0.28), panelMat);
+    lowWall.position.y = 0.34;
+    bayGroup.add(lowWall);
+
+    const railTrim = new THREE.Mesh(new THREE.BoxGeometry(4.58, 0.08, 0.34), trimMat);
+    railTrim.position.y = 0.72;
+    bayGroup.add(railTrim);
+
+    // Panel kaca pengamatan tembus pandang ke aula cinema / arcade
+    const glassPane = new THREE.Mesh(new THREE.BoxGeometry(4.35, 1.35, 0.06), glassBalustradeMat);
+    glassPane.position.y = 1.44;
+    bayGroup.add(glassPane);
+
+    // Busur bingkai jendela lengkung atas
+    const windowArch = new THREE.Mesh(new THREE.TorusGeometry(2.22, 0.14, 7, 22, Math.PI), panelMat);
+    windowArch.position.y = 3.25;
+    windowArch.scale.set(1.0, 0.65, 1.0);
+    bayGroup.add(windowArch);
+
+    group.add(bayGroup);
+  });
+
+  // 4. Plafon Kubah Koridor & Aula (otomatis tersembunyi saat Mode Atas!)
   const ceilingGroup = new THREE.Group();
-  const ceiling = new THREE.Mesh(
-    new THREE.PlaneGeometry(roomW, roomD),
+  const ceilingDisc = new THREE.Mesh(
+    new THREE.CircleGeometry(R_OUTER + 0.15, 40),
     new THREE.MeshStandardMaterial({ color: 0x0b0f1a, roughness: 0.92 })
   );
-  ceiling.rotation.x = Math.PI / 2;
-  ceiling.position.y = roomH;
-  ceilingGroup.add(ceiling);
+  ceilingDisc.rotation.x = Math.PI / 2;
+  ceilingDisc.position.y = ROOM_H;
+  ceilingGroup.add(ceilingDisc);
 
-  [-2.6, 0.6, 3.2].forEach((cz) => {
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(roomW - 1.2, 0.12, 0.22), panelMat);
-    beam.position.set(0, roomH - 0.08, cz);
-    ceilingGroup.add(beam);
+  // Cincin lampu plafon konsentris memberi kesan kubah luas & lapang
+  [4.4, 10.45].forEach((cr) => {
+    const ceilLed = new THREE.Mesh(
+      new THREE.TorusGeometry(cr, 0.09, 6, 44),
+      new THREE.MeshStandardMaterial({
+        color: 0xfef3c7,
+        emissive: 0xfef3c7,
+        emissiveIntensity: 0.75,
+        roughness: 0.2,
+      })
+    );
+    ceilLed.rotation.x = Math.PI / 2;
+    ceilLed.position.y = ROOM_H - 0.12;
+    ceilingGroup.add(ceilLed);
   });
   group.add(ceilingGroup);
 
+  // 5. Kursi Penonton Aula Tengah (rapi di sisi kiri/kanan lorong tengah 4.2m)
   const seatingGroup = new THREE.Group();
   const baseSeatFrameMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65 });
-  [-1.05, 0.15, 1.35].forEach((rowZ, rowIdx) => {
+  [-1.05, 0.25, 1.55].forEach((rowZ, rowIdx) => {
     const rowLift = rowIdx * 0.14;
-    [-3.6, -2.55, 2.55, 3.6].forEach((sx) => {
-      const seatBase = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.36 + rowLift, 0.68), baseSeatFrameMat);
+    [-3.8, -2.75, 2.75, 3.8].forEach((sx) => {
+      const seatBase = new THREE.Mesh(
+        new THREE.BoxGeometry(0.76, 0.36 + rowLift, 0.68),
+        baseSeatFrameMat
+      );
       seatBase.position.set(sx, (0.36 + rowLift) / 2, rowZ);
       seatingGroup.add(seatBase);
 
@@ -4069,12 +4281,17 @@ function buildInteriorCinema(walkableObjects, interactiveObjects) {
   });
   group.add(seatingGroup);
 
+  // 6. Properti Kabinet Arcade di sekeliling galeri dalam & aula (hanya tampak pada varian `arcade`)
   const arcadePropsGroup = new THREE.Group();
-  [-3.8, -3.8].forEach((ax, idx) => {
-    const az = idx === 0 ? -3.1 : 2.9;
+  [
+    [-4.1, -2.8, Math.PI / 4],
+    [4.1, -2.8, -Math.PI / 4],
+    [-4.1, 3.0, (3 * Math.PI) / 4],
+    [4.1, 3.0, -(3 * Math.PI) / 4],
+  ].forEach(([ax, az, rotY], idx) => {
     const cab = new THREE.Group();
     cab.position.set(ax, 0, az);
-    cab.rotation.y = Math.PI / 2;
+    cab.rotation.y = rotY;
 
     const body = new THREE.Mesh(
       new THREE.BoxGeometry(0.86, 1.95, 0.72),
@@ -4087,12 +4304,12 @@ function buildInteriorCinema(walkableObjects, interactiveObjects) {
       new THREE.PlaneGeometry(0.64, 0.48),
       new THREE.MeshStandardMaterial({
         color: 0x67e8f9,
-        emissive: idx === 0 ? 0x22d3ee : 0xa855f7,
+        emissive: idx % 2 === 0 ? 0x22d3ee : 0xa855f7,
         emissiveIntensity: 0.95,
       })
     );
-    miniScreen.position.set(0, 1.36, 0.37);
-    miniScreen.rotation.x = -0.2;
+    miniScreen.position.set(0, 1.36, 0.38);
+    miniScreen.rotation.x = -0.18;
     cab.add(miniScreen);
 
     const controlDeck = new THREE.Mesh(
@@ -4106,14 +4323,16 @@ function buildInteriorCinema(walkableObjects, interactiveObjects) {
   });
   group.add(arcadePropsGroup);
 
+  // 7. Lentera Melayang (hanya tampak pada varian `lentera`, tersebar di aula & koridor 360°)
   const lenteraPropsGroup = new THREE.Group();
   [
-    [-3.6, 3.25, -2.8, 0.2],
-    [-2.1, 3.55, -0.4, 1.1],
-    [2.2, 3.45, -1.2, 2.2],
-    [3.5, 3.2, 1.6, 3.1],
-    [-3.2, 3.4, 2.3, 4.0],
-    [0, 3.7, 0.6, 5.0],
+    [-3.6, 3.55, -2.6, 0.2],
+    [3.6, 3.65, -2.6, 1.1],
+    [0, 3.9, 1.2, 2.2],
+    [10.2, 3.4, 0, 3.1],
+    [-10.2, 3.4, 0, 4.0],
+    [0, 3.5, -10.2, 5.0],
+    [0, 3.5, 10.2, 5.8],
   ].forEach(([lx, ly, lz, phase]) => {
     const lantern = new THREE.Group();
     lantern.position.set(lx, ly, lz);
@@ -4142,27 +4361,27 @@ function buildInteriorCinema(walkableObjects, interactiveObjects) {
   });
   group.add(lenteraPropsGroup);
 
-  // --- OBJEK INTERAKTIF 1: LAYAR UTAMA / KONSOL UTAMA BERCAHAYA ---
+  // --- OBJEK INTERAKTIF 1: LAYAR UTAMA / KONSOL UTAMA BERCAHAYA (bebas pilar & bebas z-fighting) ---
   const screenGroup = new THREE.Group();
-  screenGroup.position.set(0, 0, -4.85);
+  screenGroup.position.set(0, 0, -4.65);
 
   const stagePlatform = new THREE.Mesh(
-    new THREE.BoxGeometry(8.6, 0.28, 1.6),
+    new THREE.BoxGeometry(6.8, 0.28, 1.45),
     new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65 })
   );
-  stagePlatform.position.set(0, 0.14, 0.1);
+  stagePlatform.position.set(0, 0.14, 0.05);
   screenGroup.add(stagePlatform);
 
   const screenFrame = new THREE.Mesh(
-    new THREE.BoxGeometry(7.2, 3.45, 0.22),
+    new THREE.BoxGeometry(6.35, 3.35, 0.26),
     new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.5 })
   );
-  screenFrame.position.set(0, 2.35, -0.35);
+  screenFrame.position.set(0, 2.28, -0.22);
   screenGroup.add(screenFrame);
 
-  [-3.72, 3.72].forEach((cx) => {
-    const curtain = new THREE.Mesh(new THREE.BoxGeometry(0.36, 3.65, 0.34), panelMat);
-    curtain.position.set(cx, 2.35, -0.26);
+  [-3.28, 3.28].forEach((cx) => {
+    const curtain = new THREE.Mesh(new THREE.BoxGeometry(0.32, 3.55, 0.36), panelMat);
+    curtain.position.set(cx, 2.28, -0.18);
     screenGroup.add(curtain);
   });
 
@@ -4182,13 +4401,15 @@ function buildInteriorCinema(walkableObjects, interactiveObjects) {
     emissiveIntensity: 0.26,
     roughness: 0.25,
   });
-  const screenPlane = new THREE.Mesh(new THREE.PlaneGeometry(6.72, 3.05), screenMat);
-  screenPlane.position.set(0, 2.35, -0.22);
+  // Offset +0.16m dari screenFrame (z = -0.22 + 0.13 + 0.03 = -0.06) -> 0 z-fighting!
+  const screenPlane = new THREE.Mesh(new THREE.PlaneGeometry(5.96, 2.94), screenMat);
+  screenPlane.position.set(0, 2.28, -0.05);
   screenGroup.add(screenPlane);
 
   const screenLabel = createLabelSprite('🎬 Layar Utama Cinema (Koleksi CCL)', '#f43f5e', 3.4, 0.66);
-  screenLabel.position.set(0, 4.18, 0.15);
-  screenLabel.userData = { baseY: 4.18, phase: 0.3 };
+  screenLabel.position.set(0, 4.25, 0.15);
+  screenLabel.userData = { baseY: 4.25, phase: 0.3 };
+  tagClarityLabel(screenLabel, { isPortal: false, nearMinOpacity: 0.18, farMinOpacity: 0.22 });
   screenGroup.add(screenLabel);
   floatingSprites.push(screenLabel);
 
@@ -4201,13 +4422,16 @@ function buildInteriorCinema(walkableObjects, interactiveObjects) {
   group.add(screenGroup);
   interactiveObjects.push(screenGroup);
 
-  // --- OBJEK INTERAKTIF 2: PAPAN PIN SAMPING ---
+  // --- OBJEK INTERAKTIF 2: PAPAN PIN GALERI 360° (terbuka di dinding Timur-Utara koridor, bebas pilar) ---
+  const pinAngleRad = (114 * Math.PI) / 180;
+  const pinX = Math.sin(pinAngleRad) * (R_OUTER - 0.55);
+  const pinZ = Math.cos(pinAngleRad) * (R_OUTER - 0.55);
   const sidePinGroup = new THREE.Group();
-  sidePinGroup.position.set(roomW / 2 - 0.32, 0, -2.05);
-  sidePinGroup.rotation.y = -Math.PI / 2;
+  sidePinGroup.position.set(pinX, 0, pinZ);
+  sidePinGroup.rotation.y = Math.atan2(-pinX, -pinZ);
 
   const pinFrame = new THREE.Mesh(
-    new THREE.BoxGeometry(2.45, 1.55, 0.18),
+    new THREE.BoxGeometry(2.55, 1.62, 0.22),
     new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55 })
   );
   pinFrame.position.set(0, 1.85, 0);
@@ -4216,7 +4440,7 @@ function buildInteriorCinema(walkableObjects, interactiveObjects) {
   const sidePinMat = new THREE.MeshStandardMaterial({
     map: createPanelTexture({
       badge: '📌 PIN PRIBADI SAYA',
-      title: 'PAPAN PIN SAMPING',
+      title: 'PAPAN PIN GALERI',
       subtitle: 'Sematkan catatan & tautan pribadi Anda di landmark ini',
       cta: 'Buka Tab Pin Pribadi',
       bgTop: '#2e1065',
@@ -4226,11 +4450,12 @@ function buildInteriorCinema(walkableObjects, interactiveObjects) {
       height: 300,
     }),
     emissive: 0xa855f7,
-    emissiveIntensity: 0.22,
+    emissiveIntensity: 0.24,
     roughness: 0.35,
   });
-  const sidePinFace = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.32), sidePinMat);
-  sidePinFace.position.set(0, 1.85, 0.1);
+  // Offset +0.14m di depan pinFrame (0 z-fighting)
+  const sidePinFace = new THREE.Mesh(new THREE.PlaneGeometry(2.26, 1.36), sidePinMat);
+  sidePinFace.position.set(0, 1.85, 0.14);
   sidePinGroup.add(sidePinFace);
 
   const sidePinGem = new THREE.Mesh(
@@ -4242,32 +4467,34 @@ function buildInteriorCinema(walkableObjects, interactiveObjects) {
       roughness: 0.2,
     })
   );
-  sidePinGem.position.set(0, 2.86, 0.12);
+  sidePinGem.position.set(0, 2.92, 0.14);
   sidePinGroup.add(sidePinGem);
 
-  const sidePinLabel = createLabelSprite('📌 Papan Pin Samping (Pin Saya)', '#c084fc', 2.85, 0.56);
-  sidePinLabel.position.set(0, 3.35, 0.15);
-  sidePinLabel.userData = { baseY: 3.35, phase: 1.5 };
+  const sidePinLabel = createLabelSprite('📌 Papan Pin Galeri (Pin Saya)', '#c084fc', 2.85, 0.56);
+  sidePinLabel.position.set(0, 3.55, 0.18);
+  sidePinLabel.userData = { baseY: 3.55, phase: 1.5 };
+  tagClarityLabel(sidePinLabel, { isPortal: false, nearMinOpacity: 0.16, farMinOpacity: 0.2 });
   sidePinGroup.add(sidePinLabel);
   floatingSprites.push(sidePinLabel);
 
   registerInteriorInteractive(sidePinGroup, {
     id: 'cinema-papan-pin',
     type: 'interior-pin',
-    label: '📌 Papan Pin Samping (Pin Pribadi Saya)',
+    label: '📌 Papan Pin Galeri (Pin Pribadi Saya)',
     highlightColor: 0xc084fc,
   });
   group.add(sidePinGroup);
   interactiveObjects.push(sidePinGroup);
 
-  // --- OBJEK INTERAKTIF 3: PINTU KELUAR ---
+  // --- OBJEK INTERAKTIF 3: PINTU KELUAR NORMAL KE PULAU INDUK (Selatan koridor 360°) ---
   const exitDoor = createExitDoorGroup({
-    zPos: roomD / 2 - 0.04,
+    zPos: R_OUTER - 0.32,
     accentHex: '#38bdf8',
     doorHex: 0x1e293b,
     signTitle: 'KELUAR RUANGAN',
     signSubtitle: 'Kembali ke Peta Pulau',
   });
+  tagClarityLabel(exitDoor.labelSprite, { isPortal: true, nearMinOpacity: 0.18, farMinOpacity: 0.22 });
   floatingSprites.push(exitDoor.labelSprite);
   registerInteriorInteractive(exitDoor.group, {
     id: 'cinema-pintu-keluar',
@@ -4278,34 +4505,80 @@ function buildInteriorCinema(walkableObjects, interactiveObjects) {
   group.add(exitDoor.group);
   interactiveObjects.push(exitDoor.group);
 
-  const screenGlowLight = new THREE.PointLight(0xf43f5e, 1.5, 16);
-  screenGlowLight.position.set(0, 2.8, -3.2);
+  // --- OBJEK INTERAKTIF 4–6: 3 PINTU TEROWONGAN RAHASIA BAWAH TANAH / AIR (Fase v2.7.1) ---
+  // Dipasang rapi menyatu dengan dinding lengkung luar koridor 360° (Barat, Utara, & Timur-Selatan)
+  const secretDoorSlots = [
+    { id: 'cinema-secret-west', angleDeg: -90, defaultTarget: 'gua-basement' },
+    { id: 'cinema-secret-north', angleDeg: 180, defaultTarget: 'hanggar-arcade' },
+    { id: 'cinema-secret-east', angleDeg: 66, defaultTarget: 'bawah-air' },
+  ];
+  secretDoorSlots.forEach((slot) => {
+    const rad = (slot.angleDeg * Math.PI) / 180;
+    const dx = Math.sin(rad) * (R_OUTER - 0.34);
+    const dz = Math.cos(rad) * (R_OUTER - 0.34);
+
+    const doorProp = createSecretTunnelDoorProp({
+      id: slot.id,
+      targetId: slot.defaultTarget,
+      style: 'corridor-hatch',
+      registerInteractive: registerInteriorInteractive,
+    });
+    doorProp.group.position.set(dx, 0, dz);
+    doorProp.group.rotation.y = Math.atan2(-dx, -dz);
+
+    group.add(doorProp.group);
+    interactiveObjects.push(doorProp.group);
+    floatingSprites.push(doorProp.labelSprite);
+    secretDoors.push(doorProp);
+  });
+
+  // Pencahayaan merata & nyaman (aula utama + 2 titik koridor 360°)
+  const screenGlowLight = new THREE.PointLight(0xf43f5e, 1.55, 22);
+  screenGlowLight.position.set(0, 3.4, -2.5);
   group.add(screenGlowLight);
 
-  const roomFillLight = new THREE.PointLight(0xfef3c7, 0.85, 15);
-  roomFillLight.position.set(0, 3.8, 1.8);
+  const roomFillLight = new THREE.PointLight(0xfef3c7, 0.95, 28);
+  roomFillLight.position.set(0, 4.8, 6.2);
   group.add(roomFillLight);
+
+  const backCorridorLight = new THREE.PointLight(0x93c5fd, 0.72, 22);
+  backCorridorLight.position.set(0, 4.2, -10.2);
+  group.add(backCorridorLight);
 
   function configureVariant({ variant = 'cinema', landmarkName = '', islandName = 'Pulau Asal' } = {}) {
     const v = getCinemaVariantConfig(variant);
 
     floorMat.color.setHex(v.floorColor);
+    corridorFloorMat.color.setHex(v.wallColor);
     carpetMat.color.setHex(v.carpetColor);
     wallMat.color.setHex(v.wallColor);
     panelMat.color.setHex(v.panelColor);
     seatMat.color.setHex(v.seatColor);
     trimMat.color.setHex(v.trimColor);
     trimMat.emissive.setHex(v.accentInt);
+    glassBalustradeMat.emissive.setHex(v.secondaryInt);
 
-    floorStripMats.forEach((m) => {
-      m.emissive.setHex(v.secondaryInt);
+    stripMats.forEach((m, idx) => {
+      m.emissive.setHex(idx % 2 === 0 ? v.secondaryInt : v.accentInt);
     });
 
     arcadePropsGroup.visible = v.id === 'arcade';
     lenteraPropsGroup.visible = v.id === 'lentera';
 
+    // Konfigurasi 3 Pintu Terowongan Rahasia untuk `cinema` & `arcade` (sembunyikan di `lentera`)
+    const secretOriginId = v.id === 'cinema' ? 'cinema' : v.id === 'arcade' ? 'hanggar-arcade' : '';
+    const secretTargets = secretOriginId ? getSecretTunnelTargetsFor(secretOriginId) : [];
+    secretDoors.forEach((doorProp, idx) => {
+      const targetNode = secretTargets[idx] || null;
+      doorProp.group.visible = Boolean(targetNode);
+      if (targetNode) {
+        doorProp.setTarget(targetNode.id);
+      }
+    });
+
     screenGlowLight.color.setHex(v.accentInt);
     roomFillLight.color.setHex(v.keyLightColor);
+    backCorridorLight.color.setHex(v.secondaryInt);
 
     const displayTitle = landmarkName ? landmarkName.toUpperCase() : v.screenTitle;
     const prevScreenMap = screenMat.map;
@@ -4352,10 +4625,11 @@ function buildInteriorCinema(walkableObjects, interactiveObjects) {
   return {
     group,
     ceilingGroup,
+    floatingSprites,
     configureVariant,
     update(elapsedTime) {
       sidePinGem.rotation.y = elapsedTime * 1.6;
-      sidePinGem.position.y = 2.86 + Math.sin(elapsedTime * 2.5) * 0.07;
+      sidePinGem.position.y = 2.92 + Math.sin(elapsedTime * 2.5) * 0.07;
       screenMat.emissiveIntensity = 0.24 + Math.sin(elapsedTime * 1.8) * 0.05;
 
       if (lenteraPropsGroup.visible) {
@@ -4365,14 +4639,23 @@ function buildInteriorCinema(walkableObjects, interactiveObjects) {
         }
       }
 
+      secretDoors.forEach((doorProp, idx) => {
+        if (doorProp.group.visible) {
+          doorProp.update(elapsedTime, idx * 1.15);
+        }
+      });
+
       for (const sp of floatingSprites) {
-        sp.position.y = sp.userData.baseY + Math.sin(elapsedTime * 2.1 + sp.userData.phase) * 0.06;
+        if (sp.userData?.baseY !== undefined) {
+          sp.position.y = sp.userData.baseY + Math.sin(elapsedTime * 2.1 + (sp.userData.phase || 0)) * 0.05;
+        }
       }
     },
     dispose() {
       screenMat.map?.dispose();
       sidePinMat.map?.dispose();
       exitDoor.signMat.map?.dispose();
+      secretDoors.forEach((d) => d.dispose());
       floatingSprites.forEach((sp) => sp.material?.map?.dispose());
     },
   };
@@ -5625,6 +5908,530 @@ function buildInteriorOrbit(walkableObjects, interactiveObjects) {
   };
 }
 
+/**
+ * ============================================================================
+ * TEMPLATE 9: `interior-apollo-cockpit` — Kabin Kokpit Wahana Apollo (Fase v2.7.1)
+ * Interior kapsul antariksa melengkung prosedural untuk `ntt-roket` (0 aset eksternal, 0 DB baru).
+ * ============================================================================
+ */
+function createApolloPanoramicSpaceTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 768;
+  canvas.height = 320;
+  const ctx = canvas.getContext('2d');
+
+  // Latar ruang angkasa dalam
+  const bg = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  bg.addColorStop(0.0, '#020617');
+  bg.addColorStop(0.58, '#09112b');
+  bg.addColorStop(1.0, '#171238');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Nebula halus ungu-cyan di kejauhan
+  const neb1 = ctx.createRadialGradient(180, 96, 10, 180, 96, 175);
+  neb1.addColorStop(0, 'rgba(56, 189, 248, 0.26)');
+  neb1.addColorStop(0.55, 'rgba(99, 102, 241, 0.14)');
+  neb1.addColorStop(1, 'rgba(2, 6, 23, 0)');
+  ctx.fillStyle = neb1;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const neb2 = ctx.createRadialGradient(590, 118, 8, 590, 118, 165);
+  neb2.addColorStop(0, 'rgba(251, 146, 60, 0.22)');
+  neb2.addColorStop(0.5, 'rgba(168, 85, 247, 0.12)');
+  neb2.addColorStop(1, 'rgba(2, 6, 23, 0)');
+  ctx.fillStyle = neb2;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Bintang deterministik tajam
+  let seed = 4729;
+  const rand = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+  for (let i = 0; i < 180; i += 1) {
+    const sx = rand() * canvas.width;
+    const sy = rand() * (canvas.height - 28);
+    const sr = 0.7 + rand() * 1.9;
+    const pick = i % 5;
+    ctx.fillStyle =
+      pick === 0 ? '#bae6fd' : pick === 1 ? '#fef08a' : pick === 2 ? '#e9d5ff' : '#ffffff';
+    ctx.beginPath();
+    ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Sabit Bumi biru berpendar di tengah-kiri bawah jendela panoramik
+  const earthGrad = ctx.createRadialGradient(340, 395, 110, 340, 395, 230);
+  earthGrad.addColorStop(0.0, '#1e3a8a');
+  earthGrad.addColorStop(0.72, '#0284c7');
+  earthGrad.addColorStop(0.9, '#38bdf8');
+  earthGrad.addColorStop(0.96, 'rgba(186, 230, 253, 0.75)');
+  earthGrad.addColorStop(1.0, 'rgba(56, 189, 248, 0)');
+  ctx.fillStyle = earthGrad;
+  ctx.beginPath();
+  ctx.arc(340, 395, 230, Math.PI, Math.PI * 2);
+  ctx.fill();
+
+  // Bercak awan & benua tipis pada lengkung Bumi
+  ctx.fillStyle = 'rgba(16, 185, 129, 0.55)';
+  ctx.beginPath();
+  ctx.ellipse(295, 248, 56, 18, -0.18, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(248, 250, 252, 0.42)';
+  ctx.beginPath();
+  ctx.ellipse(412, 238, 68, 12, 0.14, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Bulan sabit & planet cincin di kanan atas
+  ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.ellipse(608, 86, 48, 12, -0.26, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = '#fb923c';
+  ctx.beginPath();
+  ctx.arc(608, 86, 20, 0, Math.PI * 2);
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createApolloTelemetryTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#071124';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(8, 8, canvas.width - 16, canvas.height - 16);
+
+  // Orbit trajectory ring (left panel)
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.ellipse(122, 128, 76, 48, -0.25, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = '#0ea5e9';
+  ctx.beginPath();
+  ctx.arc(122, 128, 22, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#fb923c';
+  ctx.beginPath();
+  ctx.arc(188, 108, 8, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Telemetry bars & status (right panel)
+  ctx.fillStyle = '#fb923c';
+  ctx.font = '700 22px system-ui, sans-serif';
+  ctx.fillText('APOLLO COMMAND DECK', 230, 52);
+
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '600 18px system-ui, sans-serif';
+  ctx.fillText('ORBIT: NOMINAL • O2: 100%', 230, 86);
+  ctx.fillText('NAVIGASI: KEPULAUAN NTT', 230, 116);
+
+  const barColors = ['#22d3ee', '#34d399', '#fbbf24', '#fb923c'];
+  barColors.forEach((col, i) => {
+    const by = 144 + i * 22;
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(230, by, 236, 12);
+    ctx.fillStyle = col;
+    ctx.fillRect(230, by, 140 + ((i * 37) % 88), 12);
+  });
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function buildInteriorApolloCockpit(walkableObjects, interactiveObjects) {
+  const group = new THREE.Group();
+  group.name = 'interior-template-apollo-cockpit';
+  group.visible = false;
+
+  const disposables = [];
+  const floatingSprites = [];
+  const pulseLeds = [];
+
+  const R_CABIN = 5.8;
+  const CABIN_H = 4.35;
+
+  // 1. Lantai Dek Logam Bundar Lapang (walkable)
+  const floorTex = createGridFloorTexture('#182235', '#38bdf8', 0.22);
+  disposables.push(floorTex);
+  const floor = new THREE.Mesh(
+    new THREE.CircleGeometry(R_CABIN + 0.08, 36),
+    new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.56, metalness: 0.25 })
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.userData.walkable = true;
+  group.add(floor);
+  walkableObjects.push(floor);
+
+  // Cincin pendar lembut lantai dek kokpit
+  const deckRingMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x0ea5e9,
+    emissiveIntensity: 0.72,
+    roughness: 0.25,
+  });
+  const deckRing = new THREE.Mesh(new THREE.RingGeometry(4.65, 4.78, 36), deckRingMat);
+  deckRing.rotation.x = -Math.PI / 2;
+  deckRing.position.y = 0.022;
+  group.add(deckRing);
+
+  // 2. Dinding Kapsul Metalik Melengkung (frustum lembut menyempit elegan ke atas khas modul Apollo)
+  const hullMat = new THREE.MeshStandardMaterial({
+    color: 0x334155,
+    roughness: 0.44,
+    metalness: 0.42,
+    side: THREE.BackSide,
+  });
+  const hullWall = new THREE.Mesh(
+    new THREE.CylinderGeometry(R_CABIN - 0.55, R_CABIN, CABIN_H, 28, 1, true),
+    hullMat
+  );
+  hullWall.position.y = CABIN_H / 2;
+  group.add(hullWall);
+
+  // 8 Rusuk Struktural Kapsul & Cincin Penguat Metalik
+  const ribMat = new THREE.MeshStandardMaterial({
+    color: 0x64748b,
+    roughness: 0.38,
+    metalness: 0.52,
+  });
+  for (let i = 0; i < 8; i += 1) {
+    const angle = ((i * 45 + 22.5) * Math.PI) / 180;
+    const rx = Math.sin(angle) * (R_CABIN - 0.34);
+    const rz = Math.cos(angle) * (R_CABIN - 0.34);
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.24, CABIN_H - 0.2, 0.26), ribMat);
+    rib.position.set(rx, CABIN_H / 2, rz);
+    rib.rotation.y = Math.atan2(-rx, -rz);
+    rib.rotation.x = 0.12;
+    group.add(rib);
+  }
+
+  [0.18, 2.95].forEach((ry, idx) => {
+    const r = idx === 0 ? R_CABIN - 0.08 : R_CABIN - 0.42;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.11, 8, 36), ribMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = ry;
+    group.add(ring);
+  });
+
+  // 3. Plafon Kubah Docking Apollo (tersembunyi otomatis saat Mode Atas)
+  const ceilingGroup = new THREE.Group();
+  const ceilingCap = new THREE.Mesh(
+    new THREE.CircleGeometry(R_CABIN - 0.5, 28),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.72 })
+  );
+  ceilingCap.rotation.x = Math.PI / 2;
+  ceilingCap.position.y = CABIN_H;
+  ceilingGroup.add(ceilingCap);
+
+  const dockingRing = new THREE.Mesh(
+    new THREE.TorusGeometry(1.75, 0.14, 8, 24),
+    new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.58,
+      roughness: 0.25,
+    })
+  );
+  dockingRing.rotation.x = Math.PI / 2;
+  dockingRing.position.y = CABIN_H - 0.12;
+  ceilingGroup.add(dockingRing);
+  group.add(ceilingGroup);
+
+  // 4. Jendela Pengamatan Panoramik Ruang Angkasa Berbintang (3 panel melengkung menghadap Utara -Z)
+  const spacePanoramaTex = createApolloPanoramicSpaceTexture();
+  disposables.push(spacePanoramaTex);
+  const spaceWinMat = new THREE.MeshStandardMaterial({
+    map: spacePanoramaTex,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 0.32,
+    roughness: 0.12,
+  });
+  const winFrameMat = new THREE.MeshStandardMaterial({
+    color: 0x0f172a,
+    roughness: 0.45,
+    metalness: 0.5,
+  });
+
+  [
+    { angleDeg: 180, width: 3.1, height: 1.55 },
+    { angleDeg: 146, width: 2.35, height: 1.42 },
+    { angleDeg: -146, width: 2.35, height: 1.42 },
+  ].forEach(({ angleDeg, width, height }) => {
+    const rad = (angleDeg * Math.PI) / 180;
+    const wx = Math.sin(rad) * (R_CABIN - 0.48);
+    const wz = Math.cos(rad) * (R_CABIN - 0.48);
+
+    const winGroup = new THREE.Group();
+    winGroup.position.set(wx, 2.25, wz);
+    winGroup.rotation.y = Math.atan2(-wx, -wz);
+
+    const frame = new THREE.Mesh(
+      new THREE.BoxGeometry(width + 0.26, height + 0.24, 0.14),
+      winFrameMat
+    );
+    winGroup.add(frame);
+
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(width, height), spaceWinMat);
+    pane.position.z = 0.09;
+    winGroup.add(pane);
+
+    group.add(winGroup);
+  });
+
+  // 5. OBJEK INTERAKTIF 1: KONSOL KENDALI MELENGKUNG APOLLO (membuka Papan Misi `ntt-roket` 3 Tab)
+  const consoleGroup = new THREE.Group();
+  consoleGroup.position.set(0, 0, -3.65);
+
+  const consoleBaseMat = new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    roughness: 0.48,
+    metalness: 0.4,
+  });
+
+  // 3 segmen konsol melengkung (tengah + sayap kiri/kanan)
+  [
+    { x: 0, z: 0, rotY: 0, w: 2.6 },
+    { x: -2.05, z: 0.62, rotY: 0.48, w: 1.9 },
+    { x: 2.05, z: 0.62, rotY: -0.48, w: 1.9 },
+  ].forEach(({ x, z, rotY, w }) => {
+    const seg = new THREE.Group();
+    seg.position.set(x, 0, z);
+    seg.rotation.y = rotY;
+
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(w, 0.96, 0.95), consoleBaseMat);
+    desk.position.y = 0.48;
+    seg.add(desk);
+
+    const slope = new THREE.Mesh(new THREE.BoxGeometry(w - 0.08, 0.14, 0.84), ribMat);
+    slope.position.set(0, 1.02, 0.04);
+    slope.rotation.x = 0.34;
+    seg.add(slope);
+
+    // Deretan indikator LED lembut di atas konsol kendali
+    const ledPalette = [0x22d3ee, 0x34d399, 0xfbbf24, 0xfb923c];
+    for (let b = 0; b < 4; b += 1) {
+      const ledMat = new THREE.MeshStandardMaterial({
+        color: ledPalette[b],
+        emissive: ledPalette[b],
+        emissiveIntensity: 0.9,
+        roughness: 0.2,
+      });
+      const led = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.12), ledMat);
+      led.position.set((b - 1.5) * (w * 0.2), 1.1, 0.14);
+      led.rotation.x = 0.34;
+      led.userData = { phase: b * 0.9 + x };
+      seg.add(led);
+      pulseLeds.push(led);
+    }
+
+    consoleGroup.add(seg);
+  });
+
+  // Layar Telemetri Utama di tengah konsol
+  const telemetryTex = createApolloTelemetryTexture();
+  disposables.push(telemetryTex);
+  const telemetryMat = new THREE.MeshStandardMaterial({
+    map: telemetryTex,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 0.3,
+    roughness: 0.22,
+  });
+  const telemetryMonitor = new THREE.Mesh(new THREE.PlaneGeometry(1.96, 0.96), telemetryMat);
+  telemetryMonitor.position.set(0, 1.48, -0.18);
+  telemetryMonitor.rotation.x = -0.18;
+  consoleGroup.add(telemetryMonitor);
+
+  // Hitbox lega konsol
+  const consoleHit = new THREE.Mesh(
+    new THREE.BoxGeometry(5.2, 2.1, 1.9),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+  );
+  consoleHit.position.set(0, 1.05, 0.2);
+  consoleGroup.add(consoleHit);
+
+  const consoleLabel = createLabelSprite(
+    '🚀 Konsol Kendali Apollo (Papan Misi & Tautan)',
+    '#fb923c',
+    3.45,
+    0.64
+  );
+  consoleLabel.position.set(0, 3.35, 0.15);
+  consoleLabel.userData = { baseY: 3.35, phase: 0.4 };
+  tagClarityLabel(consoleLabel, { isPortal: false, nearMinOpacity: 0.16, farMinOpacity: 0.2 });
+  consoleGroup.add(consoleLabel);
+  floatingSprites.push(consoleLabel);
+
+  registerInteriorInteractive(consoleGroup, {
+    id: 'apollo-konsol-utama',
+    type: 'interior-primary',
+    label: '🚀 Konsol Kendali Apollo (Papan Misi • Pin • Jejak)',
+    highlightColor: 0xfb923c,
+  });
+  group.add(consoleGroup);
+  interactiveObjects.push(consoleGroup);
+
+  // 2 Kursi Komandan Apollo di depan konsol
+  const seatLeatherMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.62 });
+  const seatTrimMat = new THREE.MeshStandardMaterial({ color: 0xfb923c, roughness: 0.45 });
+  [-1.45, 1.45].forEach((sx) => {
+    const chair = new THREE.Group();
+    chair.position.set(sx, 0, -1.45);
+
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.4, 0.42, 10), ribMat);
+    base.position.y = 0.21;
+    chair.add(base);
+
+    const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.16, 0.76), seatLeatherMat);
+    cushion.position.y = 0.48;
+    chair.add(cushion);
+
+    const back = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.92, 0.16), seatLeatherMat);
+    back.position.set(0, 0.96, 0.34);
+    back.rotation.x = 0.14;
+    chair.add(back);
+
+    const headRest = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.24, 0.14), seatTrimMat);
+    headRest.position.set(0, 1.48, 0.42);
+    chair.add(headRest);
+
+    group.add(chair);
+  });
+
+  // 6. OBJEK INTERAKTIF 2: PANEL LOG ASTRONOT (📌 Pin Pribadi di dinding kanan kapsul)
+  const pinGroup = new THREE.Group();
+  const pinAngle = (84 * Math.PI) / 180;
+  const px = Math.sin(pinAngle) * (R_CABIN - 0.52);
+  const pz = Math.cos(pinAngle) * (R_CABIN - 0.52);
+  pinGroup.position.set(px, 0, pz);
+  pinGroup.rotation.y = Math.atan2(-px, -pz);
+
+  const pinFrame = new THREE.Mesh(new THREE.BoxGeometry(2.15, 1.42, 0.18), consoleBaseMat);
+  pinFrame.position.y = 1.75;
+  pinGroup.add(pinFrame);
+
+  const pinPanelMat = new THREE.MeshStandardMaterial({
+    map: createPanelTexture({
+      badge: '📌 LOG ASTRONOT PRIBADI',
+      title: 'PANEL PIN KOKPIT',
+      subtitle: 'Catatan & tautan pribadi Anda di Wahana Apollo',
+      cta: 'Buka Tab Pin Pribadi',
+      bgTop: '#1e1b4b',
+      bgBottom: '#0f172a',
+      accentHex: '#38bdf8',
+      width: 512,
+      height: 300,
+    }),
+    emissive: 0x38bdf8,
+    emissiveIntensity: 0.24,
+    roughness: 0.32,
+  });
+  const pinFace = new THREE.Mesh(new THREE.PlaneGeometry(1.94, 1.22), pinPanelMat);
+  pinFace.position.set(0, 1.75, 0.12);
+  pinGroup.add(pinFace);
+
+  const pinLabel = createLabelSprite('📌 Panel Log Astronot (Pin Saya)', '#38bdf8', 2.8, 0.54);
+  pinLabel.position.set(0, 2.95, 0.16);
+  pinLabel.userData = { baseY: 2.95, phase: 1.8 };
+  tagClarityLabel(pinLabel, { isPortal: false, nearMinOpacity: 0.16, farMinOpacity: 0.2 });
+  pinGroup.add(pinLabel);
+  floatingSprites.push(pinLabel);
+
+  registerInteriorInteractive(pinGroup, {
+    id: 'apollo-panel-pin',
+    type: 'interior-pin',
+    label: '📌 Panel Log Astronot (Pin Pribadi Saya)',
+    highlightColor: 0x38bdf8,
+  });
+  group.add(pinGroup);
+  interactiveObjects.push(pinGroup);
+
+  // 7. OBJEK INTERAKTIF 3: PINTU PALKA KELUAR (`↩ Keluar ke Landasan Roket`) di Selatan (+Z)
+  const exitDoor = createExitDoorGroup({
+    zPos: R_CABIN - 0.32,
+    accentHex: '#fb923c',
+    doorHex: 0x1e293b,
+    frameHex: 0x475569,
+    signTitle: 'KELUAR KE LANDASAN ROKET',
+    signSubtitle: 'Kembali ke Wahana Roket NTT',
+    doorStyle: 'airlock',
+  });
+  updateLabelSprite(exitDoor.labelSprite, '↩ Keluar ke Landasan Roket', '#fb923c');
+  tagClarityLabel(exitDoor.labelSprite, { isPortal: true, nearMinOpacity: 0.18, farMinOpacity: 0.22 });
+  floatingSprites.push(exitDoor.labelSprite);
+
+  // Tambahan hitbox luas pada palka keluar Apollo agar mudah ditap di HP
+  const exitHit = new THREE.Mesh(
+    new THREE.BoxGeometry(2.6, 3.4, 1.2),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+  );
+  exitHit.position.set(0, 1.7, 0.25);
+  exitDoor.group.add(exitHit);
+
+  registerInteriorInteractive(exitDoor.group, {
+    id: 'apollo-pintu-keluar',
+    type: 'interior-exit',
+    label: '↩ Keluar ke Landasan Roket (ntt-roket)',
+    highlightColor: 0xfb923c,
+  });
+  group.add(exitDoor.group);
+  interactiveObjects.push(exitDoor.group);
+
+  // Pencahayaan kabin kokpit lembut (biru kosmos depan + aksen hangat kabin)
+  const cockpitFrontLight = new THREE.PointLight(0x7dd3fc, 1.35, 14);
+  cockpitFrontLight.position.set(0, 2.8, -2.2);
+  group.add(cockpitFrontLight);
+
+  const cockpitRearLight = new THREE.PointLight(0xfed7aa, 0.85, 13);
+  cockpitRearLight.position.set(0, 3.2, 2.4);
+  group.add(cockpitRearLight);
+
+  function configureRoom() {
+    // Statis & bersih — tidak menambah kunci public_boards
+  }
+
+  return {
+    group,
+    ceilingGroup,
+    floatingSprites,
+    configureRoom,
+    update(elapsedTime) {
+      deckRingMat.emissiveIntensity = 0.65 + Math.sin(elapsedTime * 2.0) * 0.14;
+      for (let i = 0; i < pulseLeds.length; i += 1) {
+        const led = pulseLeds[i];
+        led.material.emissiveIntensity = 0.65 + Math.sin(elapsedTime * 2.6 + led.userData.phase) * 0.32;
+      }
+      for (const sp of floatingSprites) {
+        if (sp.userData?.baseY !== undefined) {
+          sp.position.y = sp.userData.baseY + Math.sin(elapsedTime * 2.0 + (sp.userData.phase || 0)) * 0.05;
+        }
+      }
+    },
+    dispose() {
+      disposables.forEach((d) => d?.dispose?.());
+      pinPanelMat.map?.dispose();
+      exitDoor.signMat.map?.dispose();
+      floatingSprites.forEach((sp) => sp.material?.map?.dispose());
+    },
+  };
+}
+
 function createInteriorTapMarker() {
   const group = new THREE.Group();
   const ring = new THREE.Mesh(
@@ -5713,6 +6520,7 @@ export function createInteriorsScene() {
     'interior-balon': buildInteriorBalon(walkableObjects, interactiveObjects),
     'interior-orbit': buildInteriorOrbit(walkableObjects, interactiveObjects),
     'interior-cinema': buildInteriorCinema(walkableObjects, interactiveObjects),
+    'interior-apollo-cockpit': buildInteriorApolloCockpit(walkableObjects, interactiveObjects),
   };
 
   Object.values(builders).forEach((entry) => {
@@ -5837,10 +6645,19 @@ export function createInteriorsScene() {
     yantraProp.setDisplay({ visible: false });
   }
 
-  function update(elapsedTime, delta = 0.016, { isIdle = false } = {}) {
+  function update(elapsedTime, delta = 0.016, { isIdle = false, isWalking = false } = {}) {
     const active = builders[activeTemplateId];
     if (active?.group.visible) {
-      active.update(elapsedTime, delta);
+      if (!isIdle) {
+        active.update(elapsedTime, delta);
+      }
+      if (Array.isArray(active.floatingSprites) && active.floatingSprites.length > 0) {
+        updateLabelClarity(active.floatingSprites, camera, delta, {
+          isWalking,
+          isIdle,
+          isTopView: isCurrentDroneView,
+        });
+      }
     }
 
     anomalyProp.update(elapsedTime, { isIdle });

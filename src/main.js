@@ -171,6 +171,8 @@ import {
   isModalVoidChaseOpen,
 } from './game/void-chase-hud.js';
 import { createEscapeAtmosphereController } from './game/escape-atmosphere.js';
+import { getSecretTunnelNode } from './engine/secret-tunnels.js';
+import { getSpotSymbol } from './config/island-symbols.js';
 
 const container = document.getElementById('scene-container');
 const authBarContainer = document.getElementById('auth-bar-container');
@@ -3148,6 +3150,37 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
         wakeRenderer({ forceRender: true });
         return;
       }
+    } else if (activeInteriorContext.templateId === 'interior-apollo-cockpit') {
+      interiors.setActiveInterior({
+        templateId: 'interior-apollo-cockpit',
+      });
+
+      if (houseEmblemEl) {
+        houseEmblemEl.textContent = '🚀';
+      }
+      houseTitleEl.textContent = 'Kabin Kokpit Wahana Apollo';
+      houseSubtitleEl.textContent = 'Kepulauan Nusa Tenggara • Wahana Roket (0 Biaya DB)';
+      houseStatusDotEl.className = 'h-2 w-2 shrink-0 rounded-full bg-orange-400';
+
+      if (returnThemeButton) {
+        returnThemeButton.classList.remove('hidden');
+        returnThemeButton.classList.add('flex');
+        if (returnThemeLabel) {
+          returnThemeLabel.textContent = 'Ke Landasan';
+        }
+      }
+      document.title = '🚀 Kabin Kokpit Wahana Apollo — Rumah Memori 3D';
+
+      if (floorDownButton) {
+        floorDownButton.classList.add('hidden');
+        floorDownButton.classList.remove('flex');
+      }
+      syncViewModeUI(interiorControls.getViewMode());
+      syncStageUI();
+      syncTreasureState();
+      syncAmbientAudioContext({ isIndoor: true });
+      wakeRenderer({ forceRender: true });
+      return;
     } else {
       const variantCfg = getCinemaVariantConfig(activeInteriorContext.variant);
       const lm = activeInteriorContext.landmark;
@@ -3801,6 +3834,19 @@ function getGameFromUrl() {
   return raw === 'papua-monumen' ? 'papua-monumen' : '';
 }
 
+const VALID_URL_INTERIOR_IDS = new Set([
+  'cinema',
+  'hanggar-arcade',
+  'taman-lentera',
+  'apollo-kokpit',
+]);
+
+function getInteriorFromUrl() {
+  const params = new URLSearchParams(window.location.search);
+  const raw = String(params.get('interior') || '').trim().toLowerCase();
+  return VALID_URL_INTERIOR_IDS.has(raw) ? raw : '';
+}
+
 function getPulauFromUrl() {
   const params = new URLSearchParams(window.location.search);
   const raw = String(params.get('pulau') || '').trim().toLowerCase();
@@ -3860,8 +3906,13 @@ function buildRouteUrl({
   kosmos = '',
   dimensi = '',
   game = '',
+  interior = '',
 } = {}) {
   const params = new URLSearchParams();
+  if (interior && VALID_URL_INTERIOR_IDS.has(String(interior).trim().toLowerCase())) {
+    params.set('interior', String(interior).trim().toLowerCase());
+    return `${window.location.pathname}?${params.toString()}`;
+  }
   if (game === 'papua-monumen') {
     params.set('game', 'papua-monumen');
     return `${window.location.pathname}?${params.toString()}`;
@@ -3995,6 +4046,23 @@ async function loadHouseFromUrl() {
   cosmosRaycaster.clearHover();
   dimensionRaycaster.clearHover();
   papuaMonumentRaycaster.clearHover();
+
+  const interiorFromUrl = getInteriorFromUrl();
+  if (interiorFromUrl) {
+    if (interiorFromUrl === 'apollo-kokpit') {
+      enterApolloCockpit({ pushUrl: false, silent: true });
+      authBar.refreshUI();
+      return;
+    }
+    const islandLookup = interiorFromUrl === 'cinema' ? 'kalimantan' : 'sulawesi';
+    const islCfg = getActiveIslandConfig(islandLookup);
+    const lm = islCfg?.landmarks?.find((item) => item.id === interiorFromUrl);
+    if (lm) {
+      enterLandmarkInterior(lm, islCfg, { pushUrl: false, silent: true });
+      authBar.refreshUI();
+      return;
+    }
+  }
 
   const gameId = getGameFromUrl();
   if (gameId === 'papua-monumen') {
@@ -5108,14 +5176,27 @@ function enterRoomInterior(rawRoomId) {
   );
 }
 
-function enterLandmarkInterior(landmark, islandCfg) {
+function enterLandmarkInterior(landmark, islandCfg, { pushUrl = true, silent = false } = {}) {
   if (!landmark) return;
   const resolvedIsland = islandCfg || getActiveIslandConfig(activeIslandId);
   const variant = landmark.interior?.variant || 'cinema';
   const variantCfg = getCinemaVariantConfig(variant);
 
+  escapeAtmosphere.restoreAll();
+
+  if (pushUrl && VALID_URL_INTERIOR_IDS.has(landmark.id)) {
+    const nextUrl = buildRouteUrl({ interior: landmark.id });
+    if (window.location.pathname + window.location.search !== nextUrl) {
+      window.history.pushState({ stage: 'interior', interior: landmark.id }, '', nextUrl);
+    }
+  }
+
   activeIslandId = resolvedIsland.id;
   activeSpotId = '';
+  activeFacilityId = '';
+  activeCosmosId = '';
+  activeDimensionId = '';
+  activeGameId = '';
   activeInteriorContext = {
     templateId: 'interior-cinema',
     variant: variantCfg.id,
@@ -5130,14 +5211,109 @@ function enterLandmarkInterior(landmark, islandCfg) {
   island.clearHover();
   spotRaycaster.clearHover();
   interiorRaycaster.clearHover();
+  facilityRaycaster.clearHover();
+  cosmosRaycaster.clearHover();
+  dimensionRaycaster.clearHover();
+  papuaMonumentRaycaster.clearHover();
 
   interiorControls.setZoneConfig(INTERIOR_TEMPLATES['interior-cinema'].camera);
   interiorControls.resetPosition();
   syncHouseVisualsAndHUD();
-  showToast(
-    `Memasuki ${landmark.emoji || variantCfg.emoji} ${landmark.name} — klik Layar Utama atau Papan Pin Samping.`,
-    'info'
-  );
+  if (!silent) {
+    showToast(
+      `Memasuki ${landmark.emoji || variantCfg.emoji} ${landmark.name} — jelajahi koridor melingkar 360° & pintu terowongan rahasia.`,
+      'info'
+    );
+  }
+}
+
+function enterApolloCockpit({ pushUrl = true, silent = false } = {}) {
+  escapeAtmosphere.restoreAll();
+
+  if (pushUrl) {
+    const nextUrl = buildRouteUrl({ interior: 'apollo-kokpit' });
+    if (window.location.pathname + window.location.search !== nextUrl) {
+      window.history.pushState({ stage: 'interior', interior: 'apollo-kokpit' }, '', nextUrl);
+    }
+  }
+
+  activeIslandId = 'nusa-tenggara';
+  activeCosmosId = 'ntt-roket';
+  activeSpotId = '';
+  activeFacilityId = '';
+  activeDimensionId = '';
+  activeGameId = '';
+  activeInteriorContext = {
+    templateId: 'interior-apollo-cockpit',
+    cosmosId: 'ntt-roket',
+    islandId: 'nusa-tenggara',
+    returnStage: 'cosmos',
+    returnCosmosId: 'ntt-roket',
+  };
+  activeStage = 'interior';
+  setHoverHintText(null);
+  buildingRaycaster.clearHover();
+  island.clearHover();
+  spotRaycaster.clearHover();
+  interiorRaycaster.clearHover();
+  facilityRaycaster.clearHover();
+  cosmosRaycaster.clearHover();
+  dimensionRaycaster.clearHover();
+  papuaMonumentRaycaster.clearHover();
+
+  interiorControls.setZoneConfig(INTERIOR_TEMPLATES['interior-apollo-cockpit'].camera);
+  interiorControls.resetPosition();
+  syncHouseVisualsAndHUD();
+  if (!silent) {
+    showToast(
+      '🚀 Memasuki Kabin Kokpit Wahana Apollo — amati ruang angkasa, klik konsol kendali, atau palka keluar.',
+      'info'
+    );
+  }
+}
+
+function navigateViaSecretTunnel(targetId) {
+  const node = getSecretTunnelNode(targetId);
+  if (!node) return;
+
+  const sym = getSpotSymbol(node.spotSymbolId);
+  const icon = sym?.icon || '🚪';
+
+  // Reset atmosfer pelarian (termasuk jeda 4.0 detik pada escape_world) sebelum pindah lokasi
+  escapeAtmosphere.restoreAll();
+  setHoverHintText(null);
+  buildingRaycaster.clearHover();
+  island.clearHover();
+  spotRaycaster.clearHover();
+  interiorRaycaster.clearHover();
+  facilityRaycaster.clearHover();
+  cosmosRaycaster.clearHover();
+  dimensionRaycaster.clearHover();
+  papuaMonumentRaycaster.clearHover();
+
+  if (node.kind === 'theme' && node.themeId) {
+    navigateToDemoTheme(node.themeId, {
+      pushReturnHistory: false,
+      originIslandId: node.islandId,
+    });
+    showToast(
+      `${icon} Melintasi Terowongan Rahasia → ${node.name} (${node.islandLabel}).`,
+      'success'
+    );
+    return;
+  }
+
+  if (node.kind === 'landmark-interior' && node.landmarkId) {
+    const islandCfg = getActiveIslandConfig(node.islandId);
+    const landmark = islandCfg?.landmarks?.find((lm) => lm.id === node.landmarkId);
+    if (landmark) {
+      enterLandmarkInterior(landmark, islandCfg, { pushUrl: true, silent: true });
+      showToast(
+        `${icon} Melintasi Terowongan Rahasia → ${node.name} (${node.islandLabel}).`,
+        'success'
+      );
+    }
+  }
 }
 
 function exitActiveInterior() {
@@ -5146,6 +5322,14 @@ function exitActiveInterior() {
   interiors.hideAll();
   setHoverHintText(null);
   interiorRaycaster.clearHover();
+
+  if (ctx?.returnStage === 'cosmos') {
+    navigateToCosmos(ctx.returnCosmosId || 'ntt-roket', {
+      pushReturnHistory: false,
+      toastMessage: '↩ Keluar dari Kabin Kokpit Apollo ke Landasan Roket.',
+    });
+    return;
+  }
 
   if (ctx?.returnStage === 'facility') {
     returnToFacilityCorridor(ctx.returnFacilityId || 'bali-sekolah');
@@ -5793,6 +5977,9 @@ const buildingRaycaster = setupRaycaster({
   onSelectIslandNavPortal(_id, data) {
     handleSelectIslandNavPortal(data);
   },
+  onSelectSecretTunnel(targetId) {
+    navigateViaSecretTunnel(targetId);
+  },
   onSelectReturn() {
     navigateReturnFromTheme();
   },
@@ -5893,6 +6080,10 @@ const interiorRaycaster = setupRaycaster({
       openSchoolLockerPinModal();
       return;
     }
+    if (activeInteriorContext.templateId === 'interior-apollo-cockpit') {
+      openPublicFacilityBoardByKey('ntt-roket', { initialTab: 'house' });
+      return;
+    }
     if (isRoomInteriorTemplate(activeInteriorContext.templateId)) {
       openRoomRakModal(activeInteriorContext.roomId, { initialTab: 'house' });
     } else if (activeInteriorContext.templateId === 'interior-cinema') {
@@ -5909,6 +6100,10 @@ const interiorRaycaster = setupRaycaster({
       openSchoolLockerPinModal();
       return;
     }
+    if (activeInteriorContext.templateId === 'interior-apollo-cockpit') {
+      openPublicFacilityBoardByKey('ntt-roket', { initialTab: 'pins' });
+      return;
+    }
     if (isRoomInteriorTemplate(activeInteriorContext.templateId)) {
       openRoomRakModal(activeInteriorContext.roomId, { initialTab: 'pins' });
     } else if (activeInteriorContext.templateId === 'interior-cinema') {
@@ -5921,6 +6116,9 @@ const interiorRaycaster = setupRaycaster({
   },
   onSelectInteriorExit() {
     exitActiveInterior();
+  },
+  onSelectSecretTunnel(targetId) {
+    navigateViaSecretTunnel(targetId);
   },
   onSelectGameAnomaly() {
     handleSelectGameAnomaly();
@@ -6060,6 +6258,9 @@ const cosmosRaycaster = setupRaycaster({
   },
   onSelectCosmosTransit(_id, data) {
     handleSelectTransitPortal(data);
+  },
+  onSelectRocketBoarding() {
+    enterApolloCockpit({ pushUrl: true });
   },
   onSelectElementHorizon(dimId) {
     navigateToDimension(dimId, { pushReturnHistory: true });
@@ -7124,7 +7325,10 @@ function renderActiveSceneOnce(delta, elapsed, { isIdle = false } = {}) {
     renderer.render(island.scene, island.camera);
   } else if (activeStage === 'interior') {
     interiorControls.update(delta);
-    interiors.update(elapsed, delta, { isIdle });
+    interiors.update(elapsed, delta, {
+      isIdle,
+      isWalking: interiorControls.isWalking(),
+    });
     renderer.render(interiors.scene, interiors.camera);
   } else if (isVoidArenaStage()) {
     voidChaseControls.update(delta);
@@ -7141,11 +7345,17 @@ function renderActiveSceneOnce(delta, elapsed, { isIdle = false } = {}) {
     renderer.render(papuaMonument.scene, papuaMonument.camera);
   } else if (activeStage === 'dimension') {
     dimensionControls.update(delta);
-    dimensions.update(elapsed, delta, { isIdle });
+    dimensions.update(elapsed, delta, {
+      isIdle,
+      isWalking: dimensionControls.isWalking(),
+    });
     renderer.render(dimensions.scene, dimensions.camera);
   } else if (activeStage === 'cosmos') {
     cosmosControls.update(delta);
-    cosmos.update(elapsed, delta, { isIdle });
+    cosmos.update(elapsed, delta, {
+      isIdle,
+      isWalking: cosmosControls.isWalking(),
+    });
     renderer.render(cosmos.scene, cosmos.camera);
   } else if (activeStage === 'facility') {
     facilityControls.update(delta);
@@ -7153,7 +7363,10 @@ function renderActiveSceneOnce(delta, elapsed, { isIdle = false } = {}) {
     renderer.render(facilities.scene, facilities.camera);
   } else if (activeStage === 'spot') {
     spotControls.update(delta);
-    spots.update(elapsed, delta, { isIdle });
+    spots.update(elapsed, delta, {
+      isIdle,
+      isWalking: spotControls.isWalking(),
+    });
     renderer.render(spots.scene, spots.camera);
   } else {
     controls.update(delta);

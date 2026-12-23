@@ -23,6 +23,7 @@
 
 import * as THREE from 'three';
 import { drawFittedSignText } from './sign-text.js';
+import { tagClarityLabel, updateLabelClarity } from './label-clarity.js';
 import { createTreasurePropManager } from './treasure-props.js';
 import { createAnomalyPropManager } from '../game/anomaly-prop.js';
 import { createYantraSafePropManager } from '../game/yantra-safe-prop.js';
@@ -1177,10 +1178,19 @@ function buildElementMonument(cfg) {
   const labelSprite = createFloatingPillSprite(
     `${cfg.emoji} ${cfg.monumentTitle}`,
     cfg.accentHex,
-    6.4,
-    1.36
+    5.6,
+    1.18
   );
-  labelSprite.position.set(0, 5.15, 0);
+  labelSprite.position.set(0, 5.25, 0);
+  tagClarityLabel(labelSprite, {
+    isPortal: false,
+    closeDist: 3.2,
+    idealNear: 4.0,
+    idealFar: 14.0,
+    farDist: 18.0,
+    nearMinOpacity: 0.16,
+    farMinOpacity: 0.18,
+  });
   group.add(labelSprite);
 
   registerDimensionInteractive(group, {
@@ -1235,8 +1245,18 @@ function buildAstralSigilPad({
   hitbox.position.y = 0.62;
   group.add(hitbox);
 
-  const pill = createFloatingPillSprite(pillText, accentHex, 4.4, 0.96);
-  pill.position.set(0, 1.85, 0);
+  // Geser label lambang astral menjauhi garis mata langsung (y ≈ 1.65) -> duduk rapi dekat alas sigil
+  const pill = createFloatingPillSprite(pillText, accentHex, 3.35, 0.72);
+  pill.position.set(0, 0.78, 0);
+  tagClarityLabel(pill, {
+    isPortal: false,
+    closeDist: 3.2,
+    idealNear: 4.0,
+    idealFar: 13.5,
+    farDist: 18.0,
+    nearMinOpacity: 0.13,
+    farMinOpacity: 0.14,
+  });
   group.add(pill);
 
   registerDimensionInteractive(group, {
@@ -1401,8 +1421,17 @@ function buildRotatingIdenticalSkyPortals(interactiveObjects) {
     portalGroup.add(hitbox);
 
     // Label IDENTIK untuk kelima portal agar tidak ketahuan mana yang menuju Dunia Acak
-    const pill = createFloatingPillSprite('🌀 Portal Dimensi ?', '#a5b4fc', 5.0, 1.08);
-    pill.position.set(0, -3.45, 0);
+    const pill = createFloatingPillSprite('🌀 Portal Dimensi ?', '#a5b4fc', 4.6, 0.98);
+    pill.position.set(0, -3.55, 0);
+    tagClarityLabel(pill, {
+      isPortal: true,
+      closeDist: 3.2,
+      idealNear: 5.0,
+      idealFar: 32.0,
+      farDist: 56.0,
+      nearMinOpacity: 0.2,
+      farMinOpacity: 0.22,
+    });
     portalGroup.add(pill);
 
     registerDimensionInteractive(portalGroup, {
@@ -1416,7 +1445,7 @@ function buildRotatingIdenticalSkyPortals(interactiveObjects) {
 
     orbitGroup.add(portalGroup);
     interactiveObjects.push(portalGroup);
-    portals.push({ group: portalGroup, vortexDisc, haloRing });
+    portals.push({ group: portalGroup, vortexDisc, haloRing, pill });
   }
 
   function shuffleDestinations(activeDimId) {
@@ -1461,6 +1490,7 @@ function buildSingleDimensionWorld(cfg, sharedParticleTex, walkableObjects, inte
   const disposables = [];
   const animatedParts = [];
   const sigilDiscs = [];
+  const clarityLabels = [];
 
   // 1. Sky-Sphere Murni 360° (tanpa horizon daratan biasa)
   const skyTex = createPureElementSkyTexture(cfg.id);
@@ -1521,6 +1551,7 @@ function buildSingleDimensionWorld(cfg, sharedParticleTex, walkableObjects, inte
   group.add(monument.group);
   interactiveObjects.push(monument.group);
   animatedParts.push(...monument.animatedParts);
+  clarityLabels.push(monument.labelSprite);
 
   // 4 Lambang Astral di tepi Dataran Tengah -> lompat instan ke 4 Dataran Satelit
   const centerPads = [
@@ -1571,6 +1602,7 @@ function buildSingleDimensionWorld(cfg, sharedParticleTex, walkableObjects, inte
     interactiveObjects.push(pad.group);
     disposables.push(pad.sigilTex);
     sigilDiscs.push(pad.disc);
+    clarityLabels.push(pad.pill);
   });
 
   // 5. Dataran Satelit Utara: Panggung 📌 Pin Pribadi + Sigil Kembali ke Tengah
@@ -1599,9 +1631,19 @@ function buildSingleDimensionWorld(cfg, sharedParticleTex, walkableObjects, inte
   );
   pinHit.position.y = 1.6;
   pinGroup.add(pinHit);
-  const pinLabel = createFloatingPillSprite('📌 Panggung Pin Pribadi', '#fbbf24', 5.2, 1.12);
-  pinLabel.position.set(0, 3.35, 0);
+  const pinLabel = createFloatingPillSprite('📌 Panggung Pin Pribadi', '#fbbf24', 4.5, 0.96);
+  pinLabel.position.set(0, 3.55, 0);
+  tagClarityLabel(pinLabel, {
+    isPortal: false,
+    closeDist: 3.2,
+    idealNear: 4.0,
+    idealFar: 14.0,
+    farDist: 18.0,
+    nearMinOpacity: 0.15,
+    farMinOpacity: 0.16,
+  });
   pinGroup.add(pinLabel);
+  clarityLabels.push(pinLabel);
   registerDimensionInteractive(pinGroup, {
     id: `${cfg.id}-pin-podium`,
     type: 'facility-pin',
@@ -1628,6 +1670,7 @@ function buildSingleDimensionWorld(cfg, sharedParticleTex, walkableObjects, inte
   interactiveObjects.push(pinReturnPad.group);
   disposables.push(pinReturnPad.sigilTex);
   sigilDiscs.push(pinReturnPad.disc);
+  clarityLabels.push(pinReturnPad.pill);
 
   // 6. Dataran Satelit Timur: Panggung 👣 Jejak Publik + Sigil Kembali ke Tengah
   const footGroup = new THREE.Group();
@@ -1655,9 +1698,19 @@ function buildSingleDimensionWorld(cfg, sharedParticleTex, walkableObjects, inte
   );
   footHit.position.y = 1.6;
   footGroup.add(footHit);
-  const footLabel = createFloatingPillSprite('👣 Panggung Jejak Publik', '#38bdf8', 5.2, 1.12);
-  footLabel.position.set(0, 3.55, 0);
+  const footLabel = createFloatingPillSprite('👣 Panggung Jejak Publik', '#38bdf8', 4.5, 0.96);
+  footLabel.position.set(0, 3.65, 0);
+  tagClarityLabel(footLabel, {
+    isPortal: false,
+    closeDist: 3.2,
+    idealNear: 4.0,
+    idealFar: 14.0,
+    farDist: 18.0,
+    nearMinOpacity: 0.15,
+    farMinOpacity: 0.16,
+  });
   footGroup.add(footLabel);
+  clarityLabels.push(footLabel);
   registerDimensionInteractive(footGroup, {
     id: `${cfg.id}-footprints-podium`,
     type: 'facility-footprints',
@@ -1684,6 +1737,7 @@ function buildSingleDimensionWorld(cfg, sharedParticleTex, walkableObjects, inte
   interactiveObjects.push(footReturnPad.group);
   disposables.push(footReturnPad.sigilTex);
   sigilDiscs.push(footReturnPad.disc);
+  clarityLabels.push(footReturnPad.pill);
 
   // 7. Dataran Satelit Selatan: 🚪 Gerbang Kembali + Sigil Kembali ke Tengah
   const exitGroup = new THREE.Group();
@@ -1724,9 +1778,19 @@ function buildSingleDimensionWorld(cfg, sharedParticleTex, walkableObjects, inte
   exitHit.position.set(0, 1.9, 0);
   exitGroup.add(exitHit);
 
-  const exitLabelSprite = createFloatingPillSprite('↩ Gerbang Kembali (Pulau Maluku)', '#34d399', 5.8, 1.18);
-  exitLabelSprite.position.set(0, 4.45, 0);
+  const exitLabelSprite = createFloatingPillSprite('↩ Gerbang Kembali (Pulau Maluku)', '#34d399', 5.2, 1.06);
+  exitLabelSprite.position.set(0, 4.55, 0);
+  tagClarityLabel(exitLabelSprite, {
+    isPortal: true,
+    closeDist: 3.2,
+    idealNear: 4.0,
+    idealFar: 14.0,
+    farDist: 18.0,
+    nearMinOpacity: 0.18,
+    farMinOpacity: 0.2,
+  });
   exitGroup.add(exitLabelSprite);
+  clarityLabels.push(exitLabelSprite);
 
   registerDimensionInteractive(exitGroup, {
     id: `${cfg.id}-exit-gate`,
@@ -1753,6 +1817,7 @@ function buildSingleDimensionWorld(cfg, sharedParticleTex, walkableObjects, inte
   interactiveObjects.push(exitReturnPad.group);
   disposables.push(exitReturnPad.sigilTex);
   sigilDiscs.push(exitReturnPad.disc);
+  clarityLabels.push(exitReturnPad.pill);
 
   // 8. Dataran Satelit Barat: 🔭 Panggung Observasi & Titik Harta Karun + Sigil Kembali ke Tengah
   const obsGroup = new THREE.Group();
@@ -1777,9 +1842,19 @@ function buildSingleDimensionWorld(cfg, sharedParticleTex, walkableObjects, inte
   obsGroup.add(obsRing);
   animatedParts.push({ obj: obsRing, mode: 'gyro-a', baseY: 1.65 });
 
-  const obsLabel = createFloatingPillSprite('🔭 Panggung Observasi 360°', cfg.accentHex, 5.2, 1.08);
-  obsLabel.position.set(0, 3.05, 0);
+  const obsLabel = createFloatingPillSprite('🔭 Panggung Observasi 360°', cfg.accentHex, 4.5, 0.94);
+  obsLabel.position.set(0, 3.35, 0);
+  tagClarityLabel(obsLabel, {
+    isPortal: false,
+    closeDist: 3.2,
+    idealNear: 4.0,
+    idealFar: 14.0,
+    farDist: 18.0,
+    nearMinOpacity: 0.15,
+    farMinOpacity: 0.16,
+  });
   obsGroup.add(obsLabel);
+  clarityLabels.push(obsLabel);
   group.add(obsGroup);
 
   const obsReturnPad = buildAstralSigilPad({
@@ -1797,11 +1872,13 @@ function buildSingleDimensionWorld(cfg, sharedParticleTex, walkableObjects, inte
   interactiveObjects.push(obsReturnPad.group);
   disposables.push(obsReturnPad.sigilTex);
   sigilDiscs.push(obsReturnPad.disc);
+  clarityLabels.push(obsReturnPad.pill);
 
   return {
     group,
     skySphere,
     exitLabelSprite,
+    clarityLabels,
     setReturnLabel(text) {
       updateFloatingPillSprite(exitLabelSprite, text || '↩ Gerbang Kembali (Pulau Maluku)', '#34d399');
     },
@@ -2100,6 +2177,7 @@ export function createDimensionScene() {
   const sharedParticleTex = createSoftParticleTexture();
   const skyPortals = buildRotatingIdenticalSkyPortals(interactiveObjects);
   scene.add(skyPortals.orbitGroup);
+  const skyPortalPills = skyPortals.portals.map((p) => p.pill).filter(Boolean);
 
   const worlds = {};
   DIMENSION_IDS.forEach((dimId) => {
@@ -2264,17 +2342,27 @@ export function createDimensionScene() {
     applyPionStyle(isTopView);
   }
 
-  function update(elapsedTime, delta, { isIdle = false } = {}) {
+  function update(elapsedTime, delta, { isIdle = false, isWalking = false } = {}) {
     if (!activeDimensionId) return;
     stepTrail.update(delta);
 
-    // Smart Eco Mode: jeda penuh rotasi 5 portal langit & partikel elemen saat idle > 6 detik
+    // Smart Eco Mode: jeda penuh rotasi 5 portal langit, partikel elemen, & kalkulasi opasitas label saat idle > 6 detik
     if (isIdle) return;
 
     const activeWorld = worlds[activeDimensionId];
     if (activeWorld) {
       activeWorld.update(elapsedTime, delta);
+      updateLabelClarity(activeWorld.clarityLabels, camera, delta, {
+        isWalking,
+        isIdle,
+        isTopView,
+      });
     }
+    updateLabelClarity(skyPortalPills, camera, delta, {
+      isWalking,
+      isIdle,
+      isTopView,
+    });
     skyPortals.update(elapsedTime, delta);
     islandNavPortals.update(elapsedTime, { isIdle });
     treasureProps.update(elapsedTime);

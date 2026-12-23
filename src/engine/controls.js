@@ -184,11 +184,47 @@ function isBlocked(x, z, includeGarage = false, themeProfileId = 'standar') {
   return false;
 }
 
-function clampToBounds(x, z, bounds) {
-  return {
-    x: THREE.MathUtils.clamp(x, bounds.minX, bounds.maxX),
-    z: THREE.MathUtils.clamp(z, bounds.minZ, bounds.maxZ),
-  };
+function clampToBounds(x, z, bounds, walkRadius = 0, walkCenter = null) {
+  let cx = THREE.MathUtils.clamp(x, bounds.minX, bounds.maxX);
+  let cz = THREE.MathUtils.clamp(z, bounds.minZ, bounds.maxZ);
+  if (walkRadius > 0) {
+    const ox = walkCenter?.x || 0;
+    const oz = walkCenter?.z || 0;
+    const dx = cx - ox;
+    const dz = cz - oz;
+    const dist = Math.hypot(dx, dz);
+    if (dist > walkRadius && dist > 0.0001) {
+      const scale = walkRadius / dist;
+      cx = ox + dx * scale;
+      cz = oz + dz * scale;
+    }
+  }
+  return { x: cx, z: cz };
+}
+
+function resolveCircleColliders(x, z, circleColliders) {
+  if (!Array.isArray(circleColliders) || circleColliders.length === 0) {
+    return { x, z };
+  }
+  let rx = x;
+  let rz = z;
+  for (let i = 0; i < circleColliders.length; i += 1) {
+    const c = circleColliders[i];
+    const dx = rx - c.x;
+    const dz = rz - c.z;
+    const dist = Math.hypot(dx, dz);
+    const minDist = c.radius || 0.5;
+    if (dist < minDist) {
+      if (dist > 0.0001) {
+        const push = minDist / dist;
+        rx = c.x + dx * push;
+        rz = c.z + dz * push;
+      } else {
+        rx = c.x + minDist;
+      }
+    }
+  }
+  return { x: rx, z: rz };
 }
 
 function normalizeAngleDiff(target, current) {
@@ -408,7 +444,16 @@ export function setupControls({
 
   function isWalkPointBlocked(x, z) {
     if (customZoneConfig) {
-      return isBlockedByBoxes(x, z, customZoneConfig.colliders);
+      if (isBlockedByBoxes(x, z, customZoneConfig.colliders)) return true;
+      if (Array.isArray(customZoneConfig.circleColliders)) {
+        for (let i = 0; i < customZoneConfig.circleColliders.length; i += 1) {
+          const c = customZoneConfig.circleColliders[i];
+          if (Math.hypot(x - c.x, z - c.z) < (c.radius || 0.5) * 0.96) {
+            return true;
+          }
+        }
+      }
+      return false;
     }
     if (floorLevel === 2) return false;
     const profileId =
@@ -417,7 +462,16 @@ export function setupControls({
   }
 
   function trySetWalkPosition(nextX, nextZ) {
-    const clamped = clampToBounds(nextX, nextZ, getActiveWalkBounds());
+    const walkRadius = customZoneConfig?.walkRadius || 0;
+    const walkCenter = customZoneConfig?.walkCenter || null;
+    const circleCols = customZoneConfig?.circleColliders || null;
+
+    let clamped = clampToBounds(nextX, nextZ, getActiveWalkBounds(), walkRadius, walkCenter);
+    if (circleCols && circleCols.length > 0) {
+      clamped = resolveCircleColliders(clamped.x, clamped.z, circleCols);
+      clamped = clampToBounds(clamped.x, clamped.z, getActiveWalkBounds(), walkRadius, walkCenter);
+    }
+
     const prevX = camera.position.x;
     const prevZ = camera.position.z;
 
@@ -427,6 +481,20 @@ export function setupControls({
     }
     if (!isWalkPointBlocked(camera.position.x, clamped.z)) {
       camera.position.z = clamped.z;
+    }
+    if (circleCols && circleCols.length > 0) {
+      const nudged = resolveCircleColliders(camera.position.x, camera.position.z, circleCols);
+      const reClamped = clampToBounds(
+        nudged.x,
+        nudged.z,
+        getActiveWalkBounds(),
+        walkRadius,
+        walkCenter
+      );
+      if (!isBlockedByBoxes(reClamped.x, reClamped.z, customZoneConfig?.colliders)) {
+        camera.position.x = reClamped.x;
+        camera.position.z = reClamped.z;
+      }
     }
     camera.position.y = getCurrentEyeHeight();
     onUpdatePlayerPosition(camera.position.x, camera.position.z, false, getCurrentFloorBaseY());
@@ -622,7 +690,13 @@ export function setupControls({
       return;
     }
 
-    const clamped = clampToBounds(point.x, point.z, getActiveWalkBounds());
+    const clamped = clampToBounds(
+      point.x,
+      point.z,
+      getActiveWalkBounds(),
+      customZoneConfig?.walkRadius || 0,
+      customZoneConfig?.walkCenter || null
+    );
     if (isWalkPointBlocked(clamped.x, clamped.z)) return;
 
     const floorY = getCurrentFloorBaseY();
@@ -801,7 +875,13 @@ export function setupControls({
 
     const startPose = getStartPose();
     const targetPos = position ? position.clone() : startPose.position.clone();
-    const clamped = clampToBounds(targetPos.x, targetPos.z, getActiveWalkBounds());
+    const clamped = clampToBounds(
+      targetPos.x,
+      targetPos.z,
+      getActiveWalkBounds(),
+      customZoneConfig?.walkRadius || 0,
+      customZoneConfig?.walkCenter || null
+    );
     targetPos.set(clamped.x, getCurrentEyeHeight(), clamped.z);
 
     savedWalkPose.position.copy(targetPos);
@@ -987,6 +1067,10 @@ export function setupControls({
     }
   }
 
+  function isWalking() {
+    return Boolean(viewMode === 'walk' && (keys.size > 0 || moveTarget));
+  }
+
   function isMoving() {
     return Boolean(
       transitionTarget ||
@@ -1028,6 +1112,7 @@ export function setupControls({
     toggleViewMode,
     getViewMode,
     resetPosition,
+    isWalking,
     isMoving,
     update,
     dispose,

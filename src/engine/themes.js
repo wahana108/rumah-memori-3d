@@ -16,6 +16,7 @@
 
 import * as THREE from 'three';
 import { drawFittedSignText } from './sign-text.js';
+import { createSecretTunnelDoorProp } from './secret-tunnels.js';
 
 export const DEFAULT_THEME_ID = 'standar';
 
@@ -2982,6 +2983,45 @@ function buildGuaBasementEnvironment(walkableObjects, interactiveObjects, regist
   group.add(basementNextPortal);
   interactiveObjects.push(basementNextPortal);
 
+  // JARINGAN PINTU RAHASIA BAWAH TANAH / AIR (Fase v2.7.1):
+  // 3 gerbang terowongan cabang di dinding luar jalur lingkar gua (100% bebas dari 4 pintu kamar & tangga!)
+  const basementSecretDoors = [];
+  [
+    {
+      id: 'gua-secret-cinema',
+      targetId: 'cinema',
+      x: -10.88,
+      z: -2.0,
+      rotationY: Math.PI / 2,
+    },
+    {
+      id: 'gua-secret-arcade',
+      targetId: 'hanggar-arcade',
+      x: 10.88,
+      z: -2.0,
+      rotationY: -Math.PI / 2,
+    },
+    {
+      id: 'gua-secret-bawah-air',
+      targetId: 'bawah-air',
+      x: 5.8,
+      z: 14.32,
+      rotationY: Math.PI,
+    },
+  ].forEach((spec) => {
+    const doorProp = createSecretTunnelDoorProp({
+      id: spec.id,
+      targetId: spec.targetId,
+      style: 'cave-branch',
+      registerInteractive,
+    });
+    doorProp.group.position.set(spec.x, 0, spec.z);
+    doorProp.group.rotation.y = spec.rotationY;
+    group.add(doorProp.group);
+    interactiveObjects.push(doorProp.group);
+    basementSecretDoors.push(doorProp);
+  });
+
   return {
     group,
     roomDoors,
@@ -2999,10 +3039,13 @@ function buildGuaBasementEnvironment(walkableObjects, interactiveObjects, regist
       upArrowBeacon.position.y = 2.35 + Math.sin(elapsedTime * 2.6) * 0.14;
       upArrowBeacon.rotation.y = elapsedTime * 1.4;
       portalCurtain.material.emissiveIntensity = 0.58 + Math.sin(elapsedTime * 2.2) * 0.16;
+
+      basementSecretDoors.forEach((d, idx) => d.update(elapsedTime, idx * 1.2));
     },
     dispose() {
       stairsLabel.material?.map?.dispose();
       nextTunnelLabel.material?.map?.dispose();
+      basementSecretDoors.forEach((d) => d.dispose());
       Object.values(roomDoors).forEach((d) => d.userData.labelSprite?.material?.map?.dispose());
     },
   };
@@ -3301,6 +3344,45 @@ function buildBawahAirEnvironment(walkableObjects, interactiveObjects, registerI
   group.add(lunasKapalPortal);
   interactiveObjects.push(lunasKapalPortal);
 
+  // JARINGAN PALKA KEDAP AIR (AIRLOCK HATCH) TEROWONGAN RAHASIA (Fase v2.7.1):
+  // 3 palka kedap air di tepi dek observasi dalam (Barat, Utara, & Timur — 0 halangan kabin/gerbang)
+  const aquaSecretDoors = [];
+  [
+    {
+      id: 'bawah-air-secret-gua',
+      targetId: 'gua-basement',
+      x: -11.08,
+      z: -4.5,
+      rotationY: Math.PI / 2,
+    },
+    {
+      id: 'bawah-air-secret-cinema',
+      targetId: 'cinema',
+      x: 0,
+      z: -13.98,
+      rotationY: 0,
+    },
+    {
+      id: 'bawah-air-secret-arcade',
+      targetId: 'hanggar-arcade',
+      x: 11.08,
+      z: -4.5,
+      rotationY: -Math.PI / 2,
+    },
+  ].forEach((spec) => {
+    const hatchProp = createSecretTunnelDoorProp({
+      id: spec.id,
+      targetId: spec.targetId,
+      style: 'airlock-hatch',
+      registerInteractive,
+    });
+    hatchProp.group.position.set(spec.x, 0, spec.z);
+    hatchProp.group.rotation.y = spec.rotationY;
+    group.add(hatchProp.group);
+    interactiveObjects.push(hatchProp.group);
+    aquaSecretDoors.push(hatchProp);
+  });
+
   return {
     group,
     portals: { 'lunas-kapal-portal': lunasKapalPortal },
@@ -3334,11 +3416,14 @@ function buildBawahAirEnvironment(walkableObjects, interactiveObjects, registerI
       shipHullGroup.position.y = 26.2 + Math.sin(elapsedTime * 1.1) * 0.35;
       shipHullGroup.rotation.z = Math.sin(elapsedTime * 0.9) * 0.04;
       propeller.rotation.z = elapsedTime * 2.2;
+
+      aquaSecretDoors.forEach((d, idx) => d.update(elapsedTime, idx * 1.25));
     },
     dispose() {
       bubbleGeo.dispose();
       bubbleMat.dispose();
       shipLabel.material?.map?.dispose();
+      aquaSecretDoors.forEach((d) => d.dispose());
     },
   };
 }

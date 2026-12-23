@@ -19,6 +19,7 @@
 
 import * as THREE from 'three';
 import { drawFittedSignText } from './sign-text.js';
+import { tagClarityLabel, updateLabelClarity } from './label-clarity.js';
 import { createTreasurePropManager } from './treasure-props.js';
 import { createAnomalyPropManager } from '../game/anomaly-prop.js';
 import { createYantraSafePropManager } from '../game/yantra-safe-prop.js';
@@ -809,9 +810,10 @@ function buildNttExitGate({
   signRear.rotation.y = Math.PI;
   group.add(signRear);
 
-  const pill = createFloatingPillSprite('↩️ Kepulauan Nusa Tenggara', accentHex, 4.7, 0.88);
+  const pill = createFloatingPillSprite('↩️ Kepulauan Nusa Tenggara', accentHex, 4.5, 0.84);
   pill.position.set(0, 6.45, 0);
   pill.userData = { baseY: 6.45, phase: 0.7 };
+  tagClarityLabel(pill, { isPortal: true, nearMinOpacity: 0.18, farMinOpacity: 0.22 });
   group.add(pill);
   floatingSprites.push(pill);
   disposables.push(pill.material.map);
@@ -914,9 +916,10 @@ function buildCosmosTransitPortal({
   beacon.position.set(0, 4.35, 0);
   group.add(beacon);
 
-  const pill = createFloatingPillSprite(pillLabel, accentHex, 4.1, 0.8);
+  const pill = createFloatingPillSprite(pillLabel, accentHex, 3.9, 0.76);
   pill.position.set(0, 5.1, 0);
   pill.userData = { baseY: 5.1, phase: (x + z) * 0.12 };
+  tagClarityLabel(pill, { isPortal: true, nearMinOpacity: 0.16, farMinOpacity: 0.2 });
   group.add(pill);
   floatingSprites.push(pill);
   disposables.push(pill.material.map);
@@ -1039,9 +1042,10 @@ function buildCosmosBoardStation({
   screenBackFace.rotation.y = Math.PI;
   group.add(screenBackFace);
 
-  const pill = createFloatingPillSprite(pillLabel, accentHex, 3.8, 0.75);
-  pill.position.set(0, screenY + 1.08, 0);
-  pill.userData = { baseY: screenY + 1.08, phase: (x - z) * 0.15 };
+  const pill = createFloatingPillSprite(pillLabel, accentHex, 3.6, 0.72);
+  pill.position.set(0, screenY + 1.12, 0);
+  pill.userData = { baseY: screenY + 1.12, phase: (x - z) * 0.15 };
+  tagClarityLabel(pill, { isPortal: false, nearMinOpacity: 0.14, farMinOpacity: 0.16 });
   group.add(pill);
   floatingSprites.push(pill);
   disposables.push(pill.material.map);
@@ -1410,6 +1414,143 @@ function buildRocketCosmosWorld(walkableObjects, interactiveObjects) {
   rocketGroup.add(flameMesh);
   group.add(rocketGroup);
 
+  // PINTU PALKA MASUK (*BOARDING HATCH*) & TANGGA PENDEK BERPENDAR HALUS -> KABIN KOKPIT APOLLO (Fase v2.7.1)
+  // Dipasang pada sisi kanan-depan badan roket (45°, bebas dari ke-4 sirip & menara rangka baja)
+  const boardingGroup = new THREE.Group();
+  boardingGroup.position.set(1.24, 0, -4.56);
+  boardingGroup.rotation.y = Math.PI / 4;
+
+  const hatchSteelMat = new THREE.MeshStandardMaterial({
+    color: 0x334155,
+    roughness: 0.42,
+    metalness: 0.48,
+  });
+  const hatchGlowMat = new THREE.MeshStandardMaterial({
+    color: 0x7dd3fc,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 0.85,
+    roughness: 0.22,
+  });
+  const stepGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xfef08a,
+    emissive: 0xfb923c,
+    emissiveIntensity: 0.82,
+    roughness: 0.25,
+  });
+
+  // Lorong palka masuk menempel pada badan wahana roket
+  const vestibule = new THREE.Mesh(new THREE.BoxGeometry(1.75, 2.25, 0.92), hatchSteelMat);
+  vestibule.position.set(0, 2.38, 0.28);
+  boardingGroup.add(vestibule);
+
+  // Bingkai palka oval/bulat berpendar halus
+  const hatchRing = new THREE.Mesh(new THREE.TorusGeometry(0.74, 0.09, 8, 22), hatchGlowMat);
+  hatchRing.position.set(0, 2.32, 0.78);
+  boardingGroup.add(hatchRing);
+
+  const hatchLeaf = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.68, 0.68, 0.12, 20),
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.46, metalness: 0.4 })
+  );
+  hatchLeaf.rotation.x = Math.PI / 2;
+  hatchLeaf.position.set(0, 2.32, 0.74);
+  boardingGroup.add(hatchLeaf);
+
+  // Jendela bulat kecil & roda pengunci palka Apollo
+  const hatchGlass = new THREE.Mesh(
+    new THREE.CircleGeometry(0.28, 16),
+    new THREE.MeshStandardMaterial({
+      color: 0xbae6fd,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.92,
+      roughness: 0.15,
+    })
+  );
+  hatchGlass.position.set(0, 2.48, 0.82);
+  boardingGroup.add(hatchGlass);
+
+  const hatchHandle = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 0.08), stepGlowMat);
+  hatchHandle.position.set(0, 2.02, 0.84);
+  boardingGroup.add(hatchHandle);
+
+  // Balkon pijakan atas palka + tangga pendek 4 anak tangga berpendar turun ke dek landasan
+  const upperLanding = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.16, 0.92), hatchSteelMat);
+  upperLanding.position.set(0, 1.32, 1.08);
+  boardingGroup.add(upperLanding);
+
+  for (let s = 0; s < 4; s += 1) {
+    const stepY = 1.06 - s * 0.28;
+    const stepZ = 1.56 + s * 0.44;
+    const tread = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.14, 0.42), hatchSteelMat);
+    tread.position.set(0, stepY, stepZ);
+    boardingGroup.add(tread);
+
+    // Strip cahaya halus di tepi tiap anak tangga
+    const treadGlow = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.045, 0.055), stepGlowMat);
+    treadGlow.position.set(0, stepY + 0.06, stepZ + 0.19);
+    boardingGroup.add(treadGlow);
+  }
+
+  // Pegangan tangga kiri & kanan berpendar halus
+  [-0.82, 0.82].forEach((hx) => {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 2.25), hatchGlowMat);
+    rail.position.set(hx, 1.32, 2.05);
+    rail.rotation.x = 0.56;
+    boardingGroup.add(rail);
+
+    const postBottom = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.92, 6), hatchSteelMat);
+    postBottom.position.set(hx, 0.46, 3.05);
+    boardingGroup.add(postBottom);
+  });
+
+  // Papan kecil di atas palka masuk
+  const boardingSignTex = createSignBoardTexture({
+    title: '🚀 PALKA KOKPIT APOLLO',
+    subtitle: 'Klik untuk Masuk ke Dalam Kabin',
+    bgHex: '#0f172a',
+    borderHex: '#38bdf8',
+    width: 640,
+    height: 176,
+  });
+  disposables.push(boardingSignTex);
+  const boardingSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.35, 0.66),
+    new THREE.MeshStandardMaterial({
+      map: boardingSignTex,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.22,
+      roughness: 0.32,
+    })
+  );
+  boardingSign.position.set(0, 3.76, 0.82);
+  boardingGroup.add(boardingSign);
+
+  const boardingPill = createFloatingPillSprite('🚀 Masuk Kabin Kokpit Apollo', '#38bdf8', 4.3, 0.84);
+  boardingPill.position.set(0, 4.65, 1.2);
+  boardingPill.userData = { baseY: 4.65, phase: 1.1 };
+  tagClarityLabel(boardingPill, { isPortal: true, nearMinOpacity: 0.18, farMinOpacity: 0.22 });
+  boardingGroup.add(boardingPill);
+  floatingSprites.push(boardingPill);
+  disposables.push(boardingPill.material.map);
+
+  // Hitbox luas ramah sentuh HP menutupi tangga & pintu palka
+  const boardingHit = new THREE.Mesh(
+    new THREE.BoxGeometry(2.65, 3.85, 3.35),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+  );
+  boardingHit.position.set(0, 1.95, 1.75);
+  boardingGroup.add(boardingHit);
+
+  const boardingInteractive = registerCosmosInteractive(boardingGroup, {
+    id: 'cosmos-ntt-roket-boarding',
+    type: 'cosmos-rocket-boarding',
+    cosmosId: 'ntt-roket',
+    label: '🚀 Masuk Kabin Kokpit Wahana Apollo',
+    highlightColor: 0x38bdf8,
+  });
+  group.add(boardingInteractive);
+  interactiveObjects.push(boardingInteractive);
+
   // MENARA RANGKA BAJA PELUNCURAN di sisi kiri roket
   const gantry = new THREE.Group();
   gantry.position.set(-6.0, 0, -6.2);
@@ -1590,8 +1731,11 @@ function buildRocketCosmosWorld(walkableObjects, interactiveObjects) {
 
   return {
     group,
+    floatingSprites,
     update(elapsedTime) {
       flameMesh.scale.y = 0.88 + Math.sin(elapsedTime * 7.5) * 0.14;
+      hatchGlowMat.emissiveIntensity = 0.72 + Math.sin(elapsedTime * 2.4) * 0.22;
+      stepGlowMat.emissiveIntensity = 0.68 + Math.cos(elapsedTime * 2.4) * 0.2;
       [transitOrbit, transitAlien, transitAirship].forEach((p) => {
         if (p.userData.beaconMesh) p.userData.beaconMesh.rotation.y = elapsedTime * 1.4;
       });
@@ -1964,6 +2108,7 @@ function buildAlienPlanetWorld(walkableObjects, interactiveObjects) {
 
   return {
     group,
+    floatingSprites,
     update(elapsedTime) {
       monolithCore.position.y = 5.2 + Math.sin(elapsedTime * 1.6) * 0.22;
       monolithCore.rotation.y = elapsedTime * 0.45;
@@ -2281,6 +2426,7 @@ function buildFloatingPlateauWorld(walkableObjects, interactiveObjects) {
 
   return {
     group,
+    floatingSprites,
     update(elapsedTime) {
       apexCrystal.rotation.y = elapsedTime * 0.9;
       apexCrystal.position.y = 5.2 + Math.sin(elapsedTime * 1.8) * 0.18;
@@ -2599,6 +2745,7 @@ function buildOrbitStationWorld(walkableObjects, interactiveObjects) {
 
   return {
     group,
+    floatingSprites,
     update(elapsedTime) {
       earthGroup.rotation.y = elapsedTime * 0.04;
       [transitPlateau, transitAlien, transitDermaga].forEach((p) => {
@@ -2857,11 +3004,16 @@ export function createCosmosScene() {
     islandNavPortals.configure({ visible: false });
   }
 
-  function update(elapsedTime, delta = 0.016, { isIdle = false } = {}) {
+  function update(elapsedTime, delta = 0.016, { isIdle = false, isWalking = false } = {}) {
     if (!isCosmosVisible) return;
     const active = builders[activeCosmosId];
     if (active?.group.visible) {
       active.update(elapsedTime, delta);
+      updateLabelClarity(active.floatingSprites, camera, delta, {
+        isWalking,
+        isIdle,
+        isTopView,
+      });
     }
 
     if (navPortals.container.visible) {

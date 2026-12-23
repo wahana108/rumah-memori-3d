@@ -131,6 +131,8 @@ export function setupRaycaster({
   onSelectVoidHeavenGuide = () => {},
   onSelectVoidHeavenView = () => {},
   onSelectIslandNavPortal = () => {},
+  onSelectSecretTunnel = () => {},
+  onSelectRocketBoarding = () => {},
   onTapFloor,
   onHoverChange = () => {},
   onInteriorBlocked = () => {},
@@ -420,6 +422,10 @@ export function setupRaycaster({
         onSelectVoidHeavenView(interactiveGroup.userData.targetView, interactiveGroup.userData);
       } else if (interactiveType === 'island-nav-portal') {
         onSelectIslandNavPortal(interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'secret-tunnel') {
+        onSelectSecretTunnel(interactiveGroup.userData.secretTargetId || interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'cosmos-rocket-boarding') {
+        onSelectRocketBoarding(interactiveId, interactiveGroup.userData);
       } else if (interactiveType === 'slot') {
         onSelectSlot(interactiveId);
       }
