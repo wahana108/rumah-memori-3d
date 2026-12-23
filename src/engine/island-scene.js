@@ -16,6 +16,7 @@
 
 import * as THREE from 'three';
 import { drawFittedSignText } from './sign-text.js';
+import { drawAssociationBadge, getIslandSymbol, getSpotSymbol } from '../config/island-symbols.js';
 import { createStaticStarField } from './time-cycle.js';
 import {
   DEFAULT_ISLAND_ID,
@@ -106,7 +107,14 @@ function createExtrudedTerrain(
   return mesh;
 }
 
-function createIslandLabelTexture({ emoji, title, subtitle, accentHex = '#10b981' }) {
+function createIslandLabelTexture({
+  emoji,
+  title,
+  subtitle,
+  accentHex = '#10b981',
+  symbol = null,
+  badgeShape = '',
+}) {
   const canvas = document.createElement('canvas');
   canvas.width = 640;
   canvas.height = 176;
@@ -138,18 +146,30 @@ function createIslandLabelTexture({ emoji, title, subtitle, accentHex = '#10b981
   ctx.strokeStyle = accentHex;
   ctx.stroke();
 
-  ctx.beginPath();
-  ctx.arc(88, canvas.height / 2, 46, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(30, 41, 59, 0.95)';
-  ctx.fill();
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = accentHex;
-  ctx.stroke();
+  if (symbol) {
+    drawAssociationBadge(ctx, {
+      cx: 88,
+      cy: canvas.height / 2,
+      radius: 46,
+      symbol,
+      fallbackIcon: emoji || '🏡',
+      accentHex: symbol.accentHex || accentHex,
+      shape: badgeShape,
+    });
+  } else {
+    ctx.beginPath();
+    ctx.arc(88, canvas.height / 2, 46, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(30, 41, 59, 0.95)';
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = accentHex;
+    ctx.stroke();
 
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = '56px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
-  ctx.fillText(emoji || '🏡', 88, canvas.height / 2 + 4);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '56px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+    ctx.fillText(emoji || '🏡', 88, canvas.height / 2 + 4);
+  }
 
   const textX = 152;
   const safeMaxW = canvas.width - textX - Math.floor(canvas.width * 0.08);
@@ -184,6 +204,57 @@ function createIslandLabelTexture({ emoji, title, subtitle, accentHex = '#10b981
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.needsUpdate = true;
   return texture;
+}
+
+function createCompassRoseTexture(accentHex = '#38bdf8') {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  const cx = 128;
+  const cy = 128;
+  ctx.clearRect(0, 0, 256, 256);
+
+  // Lingkaran dasar kompas
+  ctx.beginPath();
+  ctx.arc(cx, cy, 118, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+  ctx.fill();
+  ctx.lineWidth = 5;
+  ctx.strokeStyle = accentHex;
+  ctx.stroke();
+
+  // Jarum 4 arah mata angin (Utara = -Z di atas kanvas, Timur = +X di kanan)
+  const drawPointer = (dx, dy, fill) => {
+    ctx.beginPath();
+    ctx.moveTo(cx + dx * 82, cy + dy * 82);
+    ctx.lineTo(cx - dy * 15, cy + dx * 15);
+    ctx.lineTo(cx, cy);
+    ctx.lineTo(cx + dy * 15, cy - dx * 15);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+  };
+  drawPointer(0, -1, '#f43f5e'); // Utara (-Z) merah tegas
+  drawPointer(0, 1, '#94a3b8'); // Selatan (+Z)
+  drawPointer(1, 0, '#e2e8f0'); // Timur (+X)
+  drawPointer(-1, 0, '#cbd5e1'); // Barat (-X)
+
+  // Label U / T / S / B
+  ctx.font = 'bold 28px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fda4af';
+  ctx.fillText('U', cx, 26);
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillText('T', 230, cy);
+  ctx.fillText('S', cx, 230);
+  ctx.fillText('B', 26, cy);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
 }
 
 function createLabelSprite(options) {
@@ -2658,11 +2729,14 @@ function buildNeighborIsland(
   tapHitbox.userData.isHitbox = true;
   group.add(tapHitbox);
 
+  const neighborSymbol = getIslandSymbol(islandCfg.id);
   const labelSprite = createLabelSprite({
-    emoji: islandCfg.emoji || '🏝️',
+    emoji: neighborSymbol?.icon || islandCfg.emoji || '🏝️',
     title: titleText,
-    subtitle: subtitleText,
+    subtitle: neighborSymbol ? `${neighborSymbol.keyword} • ${subtitleText}` : subtitleText,
     accentHex,
+    symbol: neighborSymbol,
+    badgeShape: 'shield',
   });
   labelSprite.position.set(x > 0 ? -1.2 : 1.2, 5.2, 0);
   labelSprite.scale.set(5.4, 1.48, 1);
@@ -2730,6 +2804,7 @@ export function createIslandScene({
     0.1,
     260
   );
+  camera.rotation.order = 'YXZ';
 
   const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x166534, 0.92);
   scene.add(hemiLight);
@@ -2738,7 +2813,7 @@ export function createIslandScene({
   scene.add(ambientLight);
 
   const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
-  sunLight.position.set(22, 34, 24);
+  sunLight.position.set(20, 32, 14);
   scene.add(sunLight);
 
   // Lautan utama (warna diperbarui otomatis per pulau)
@@ -3312,11 +3387,15 @@ export function createIslandScene({
       dynamicRoot.add(centerPlaza);
 
       const centerRing = new THREE.Mesh(
-        new THREE.RingGeometry(1.6, 1.9, 20),
-        new THREE.MeshBasicMaterial({ color: 0x64748b, side: THREE.DoubleSide })
+        new THREE.CircleGeometry(2.15, 28),
+        new THREE.MeshBasicMaterial({
+          map: createCompassRoseTexture(p.accentHex || '#38bdf8'),
+          transparent: true,
+          depthWrite: false,
+        })
       );
       centerRing.rotation.x = -Math.PI / 2;
-      centerRing.position.set(0, GROUND_Y + 0.11, 0);
+      centerRing.position.set(0, GROUND_Y + 0.12, 0);
       dynamicRoot.add(centerRing);
 
       const compassBase = new THREE.Mesh(
@@ -3393,18 +3472,21 @@ export function createIslandScene({
       ].forEach(([rx, rz, rr]) => dynamicRoot.add(createRock(rx, rz, rr, 0.14)));
     }
 
-    // Banner identitas pulau melayang di atas pusat pulau / lautan bintang
+    // Banner identitas pulau melayang di atas pusat pulau / lautan bintang (dilengkapi lambang induk permanen v2.7.0)
+    const islandSymbol = getIslandSymbol(islandCfg.id);
     const islandBannerSprite = createLabelSprite({
-      emoji: islandCfg.emoji,
+      emoji: islandSymbol?.icon || islandCfg.emoji,
       title: islandCfg.name,
       subtitle: isElements5
-        ? `Panca Dimensi Elemen • ${islandCfg.landmarks.length} Dimensi`
+        ? `${islandSymbol.keyword} • Panca Dimensi (${islandCfg.landmarks.length})`
         : isArchipelago
-          ? `Gugusan 4 Pulau Kosmos • ${islandCfg.landmarks.length} Dunia`
+          ? `${islandSymbol.keyword} • 4 Pulau Kosmos`
           : isPapuaGame
-            ? `Pulau Khusus Game • 1 Terbuka • 3 Bersegel`
-            : `${islandCfg.regionTag} • ${islandCfg.landmarks.length} Konsep`,
-      accentHex: p.accentHex,
+            ? `${islandSymbol.keyword} • Pulau Khusus Game`
+            : `${islandSymbol.keyword} • ${islandCfg.regionTag}`,
+      accentHex: islandSymbol?.accentHex || p.accentHex,
+      symbol: islandSymbol,
+      badgeShape: 'shield',
     });
     const bannerBaseY = isElements5 ? GROUND_Y + 6.9 : GROUND_Y + 2.75;
     islandBannerSprite.position.set(0, bannerBaseY, 0);
@@ -3441,17 +3523,23 @@ export function createIslandScene({
       }
 
       const isRumahUtama = landmark.id === 'rumah-utama';
+      const spotSymbol = getSpotSymbol(landmark.id);
+      const symbolPrefix = spotSymbol ? `${spotSymbol.keyword} • ` : '';
       const labelTitle = landmark.locked ? `🔒 ${landmark.name}` : landmark.name;
       const labelSub =
         isRumahUtama && lastHouseIdentity.nama
-          ? `${landmark.direction} • ${String(lastHouseIdentity.nama).slice(0, 24)}`
-          : `${landmark.direction} • ${landmark.subtitle}`;
+          ? `${symbolPrefix}${landmark.direction} • ${String(lastHouseIdentity.nama).slice(0, 20)}`
+          : `${symbolPrefix}${landmark.direction} • ${landmark.subtitle}`;
 
       const labelSprite = createLabelSprite({
-        emoji: isRumahUtama && lastHouseIdentity.emblemEmoji ? lastHouseIdentity.emblemEmoji : landmark.emoji,
+        emoji:
+          spotSymbol?.icon ||
+          (isRumahUtama && lastHouseIdentity.emblemEmoji ? lastHouseIdentity.emblemEmoji : landmark.emoji),
         title: labelTitle,
         subtitle: labelSub,
-        accentHex: landmark.accentHex,
+        accentHex: spotSymbol?.accentHex || landmark.accentHex,
+        symbol: spotSymbol,
+        badgeShape: 'circle',
       });
       const labelY = isMultiIslet ? 4.35 : 3.85;
       labelSprite.position.set(0, labelY, 0);
@@ -3796,17 +3884,21 @@ export function createIslandScene({
     const clampedCount = Math.max(0, Math.min(13, Number(foundCount) || 0));
 
     const prevMap = activePapuaVoidGateLabelSprite.material.map;
+    const gateSymbol = getSpotSymbol(activePapuaVoidGateLandmark.id);
+    const gatePrefix = gateSymbol ? `${gateSymbol.keyword} • ` : '';
     activePapuaVoidGateLabelSprite.material.map = createIslandLabelTexture({
-      emoji: isUnlocked ? '🎭' : isStage2 ? '🗺️' : activePapuaVoidGateLandmark.emoji,
+      emoji: gateSymbol?.icon || activePapuaVoidGateLandmark.emoji,
       title: isUnlocked
         ? `🔓 ${activePapuaVoidGateLandmark.name}`
         : `🔒 ${activePapuaVoidGateLandmark.name}`,
       subtitle: isUnlocked
-        ? 'TERBUKA • Klik Masuk Arena Tahap 3'
+        ? `${gatePrefix}TERBUKA • Klik Masuk Tahap 3`
         : isStage2
-          ? 'Tahap 2 • Klaim Peti Harta Karun'
-          : `Tahap 1 • ${clampedCount}/13 Benda Anomali`,
+          ? `${gatePrefix}Tahap 2 • Klaim Harta Karun`
+          : `${gatePrefix}Tahap 1 • ${clampedCount}/13 Anomali`,
       accentHex: isUnlocked ? '#ef4444' : isStage2 ? '#fbbf24' : activePapuaVoidGateLandmark.accentHex,
+      symbol: gateSymbol,
+      badgeShape: 'circle',
     });
     activePapuaVoidGateLabelSprite.material.needsUpdate = true;
     prevMap?.dispose();
@@ -3837,11 +3929,15 @@ export function createIslandScene({
     }
     if (activeRumahLabelSprite?.material && activeRumahLandmark) {
       const prevMap = activeRumahLabelSprite.material.map;
+      const rumahSymbol = getSpotSymbol(activeRumahLandmark.id);
+      const rumahPrefix = rumahSymbol ? `${rumahSymbol.keyword} • ` : '';
       activeRumahLabelSprite.material.map = createIslandLabelTexture({
-        emoji: emblemEmoji || activeRumahLandmark.emoji,
+        emoji: rumahSymbol?.icon || emblemEmoji || activeRumahLandmark.emoji,
         title: activeRumahLandmark.name,
-        subtitle: `${activeRumahLandmark.direction} • ${String(nama || activeRumahLandmark.subtitle).slice(0, 24)}`,
-        accentHex: activeRumahLandmark.accentHex,
+        subtitle: `${rumahPrefix}${activeRumahLandmark.direction} • ${String(nama || activeRumahLandmark.subtitle).slice(0, 20)}`,
+        accentHex: rumahSymbol?.accentHex || activeRumahLandmark.accentHex,
+        symbol: rumahSymbol,
+        badgeShape: 'circle',
       });
       activeRumahLabelSprite.material.needsUpdate = true;
       prevMap?.dispose();

@@ -37,6 +37,24 @@ export const TIME_PHASE_LABELS = Object.freeze({
 });
 
 /**
+ * Standar Kompas Alam Terpusat (Fase v2.7.0):
+ * - Utara (`-Z`), Timur (`+X`), Selatan (`+Z`), Barat (`-X`).
+ * - Siang: Matahari tinggi di sisi Timur-Tenggara (`+X`).
+ * - Sore : Matahari rendah tenggelam di sisi Barat (`-X`).
+ * - Malam: Cahaya bulan dari Barat-Barat Laut selaras `bulan-portal` (`(-48, 43, -72)`).
+ */
+export const SUN_COMPASS_POSITIONS = Object.freeze({
+  siang: Object.freeze([20, 28, 14]),
+  sore: Object.freeze([-26, 9.5, -8]),
+  malam: Object.freeze([-20, 22, -24]),
+});
+
+export const HORIZON_GLOW_POSITIONS = Object.freeze({
+  siang: Object.freeze([84, 24, 28]),
+  sore: Object.freeze([-98, 14, -22]),
+});
+
+/**
  * Preset atmosfer statis untuk fase Sore (Senja) dan Malam Berbintang.
  * Fase 'siang' mempertahankan warna/pencahayaan bawaan masing-masing scene & rumah user.
  */
@@ -55,7 +73,7 @@ export const TIME_CYCLE_PRESETS = Object.freeze({
     ambientIntensity: 0.44,
     sunColor: 0xffb067,
     sunIntensity: 0.96,
-    sunPos: Object.freeze([-24, 9.5, -16]),
+    sunPos: SUN_COMPASS_POSITIONS.sore,
     outerGroundHex: 0x4b743c,
     seaHex: 0x266c8c,
     cloudFloorHex: 0xfde4cc,
@@ -78,7 +96,7 @@ export const TIME_CYCLE_PRESETS = Object.freeze({
     ambientIntensity: 0.44,
     sunColor: 0x93c5fd,
     sunIntensity: 0.56,
-    sunPos: Object.freeze([-18, 22, -20]),
+    sunPos: SUN_COMPASS_POSITIONS.malam,
     outerGroundHex: 0x243b2e,
     seaHex: 0x0c3c5c,
     cloudFloorHex: 0x1e293b,

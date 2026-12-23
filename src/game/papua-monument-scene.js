@@ -270,7 +270,7 @@ export function createPapuaMonumentScene() {
   scene.add(ambientLight);
 
   const sunLight = new THREE.DirectionalLight(0xfef3c7, 1.05);
-  sunLight.position.set(16, 28, 14);
+  sunLight.position.set(20, 28, 14);
   scene.add(sunLight);
 
   const altarLight = new THREE.PointLight(0x2dd4bf, 2.2, 26, 1.6);

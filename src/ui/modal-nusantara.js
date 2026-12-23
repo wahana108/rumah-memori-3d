@@ -17,6 +17,11 @@ import {
   getNextActiveIsland,
   normalizeActiveIslandId,
 } from '../config/islands.js';
+import {
+  getIslandSymbol,
+  getSpotSymbol,
+  renderAssociationBadgeSvg,
+} from '../config/island-symbols.js';
 
 const OPEN_CLICK_GUARD_MS = 350;
 
@@ -357,9 +362,9 @@ function buildNusantaraSvg(selectedId) {
       />
       <circle cx="170" cy="148" r="5" filter="url(#island-active-glow)" class="transition-all duration-200 ${islandClass('sumatra')}" />
       ${renderPulseIfSelected('sumatra')}
-      <rect x="64" y="162" width="84" height="18" rx="9" fill="#1a2e05" fill-opacity="0.92" stroke="#a3e635" stroke-width="1" />
-      <text x="106" y="174.5" text-anchor="middle" font-size="10" class="pointer-events-none ${labelClass('sumatra')}">
-        ★ Sumatra
+      <rect x="58" y="162" width="96" height="19" rx="9.5" fill="#1a2e05" fill-opacity="0.92" stroke="#a3e635" stroke-width="1" />
+      <text x="106" y="175" text-anchor="middle" font-size="10" class="pointer-events-none ${labelClass('sumatra')}">
+        ${escapeHtml(getIslandSymbol('sumatra').icon)} Sumatra
       </text>
     </g>
 
@@ -382,9 +387,9 @@ function buildNusantaraSvg(selectedId) {
         class="transition-all duration-200 ${islandClass('jawa')}"
       />
       ${renderPulseIfSelected('jawa')}
-      <rect x="216" y="256" width="80" height="18" rx="9" fill="#164e63" fill-opacity="0.9" stroke="#22d3ee" stroke-width="1" />
-      <text x="256" y="268.5" text-anchor="middle" font-size="10" class="pointer-events-none ${labelClass('jawa')}">
-        ★ Jawa
+      <rect x="212" y="256" width="88" height="19" rx="9.5" fill="#164e63" fill-opacity="0.9" stroke="#22d3ee" stroke-width="1" />
+      <text x="256" y="269" text-anchor="middle" font-size="10" class="pointer-events-none ${labelClass('jawa')}">
+        ${escapeHtml(getIslandSymbol('jawa').icon)} Jawa
       </text>
     </g>
 
@@ -403,9 +408,9 @@ function buildNusantaraSvg(selectedId) {
         class="transition-all duration-200 ${islandClass('kalimantan')}"
       />
       ${renderPulseIfSelected('kalimantan')}
-      <rect x="275" y="138" width="94" height="18" rx="9" fill="#2e1065" fill-opacity="0.9" stroke="#a78bfa" stroke-width="1" />
-      <text x="322" y="150.5" text-anchor="middle" font-size="10" class="pointer-events-none ${labelClass('kalimantan')}">
-        ★ Kalimantan
+      <rect x="270" y="138" width="104" height="19" rx="9.5" fill="#2e1065" fill-opacity="0.9" stroke="#a78bfa" stroke-width="1" />
+      <text x="322" y="151" text-anchor="middle" font-size="10" class="pointer-events-none ${labelClass('kalimantan')}">
+        ${escapeHtml(getIslandSymbol('kalimantan').icon)} Kalimantan
       </text>
     </g>
 
@@ -424,9 +429,9 @@ function buildNusantaraSvg(selectedId) {
         class="transition-all duration-200 ${islandClass('sulawesi')}"
       />
       ${renderPulseIfSelected('sulawesi')}
-      <rect x="415" y="72" width="84" height="18" rx="9" fill="#451a03" fill-opacity="0.92" stroke="#fbbf24" stroke-width="1" />
-      <text x="457" y="84.5" text-anchor="middle" font-size="10" class="pointer-events-none ${labelClass('sulawesi')}">
-        ★ Sulawesi
+      <rect x="409" y="72" width="96" height="19" rx="9.5" fill="#451a03" fill-opacity="0.92" stroke="#fbbf24" stroke-width="1" />
+      <text x="457" y="85" text-anchor="middle" font-size="10" class="pointer-events-none ${labelClass('sulawesi')}">
+        ${escapeHtml(getIslandSymbol('sulawesi').icon)} Sulawesi
       </text>
     </g>
 
@@ -446,9 +451,9 @@ function buildNusantaraSvg(selectedId) {
       <path d="M 476 264 L 516 253 L 520 264 L 480 276 Z" filter="url(#island-active-glow)" class="transition-all duration-200 ${islandClass('nusa-tenggara')}" />
       <rect x="364" y="236" width="160" height="45" fill="transparent" />
       ${renderPulseIfSelected('nusa-tenggara')}
-      <rect x="396" y="280" width="118" height="18" rx="9" fill="#4a044e" fill-opacity="0.92" stroke="#e879f9" stroke-width="1" />
-      <text x="455" y="292.5" text-anchor="middle" font-size="10" class="pointer-events-none ${labelClass('nusa-tenggara')}">
-        ★ Nusa Tenggara
+      <rect x="390" y="280" width="130" height="19" rx="9.5" fill="#4a044e" fill-opacity="0.92" stroke="#e879f9" stroke-width="1" />
+      <text x="455" y="293" text-anchor="middle" font-size="10" class="pointer-events-none ${labelClass('nusa-tenggara')}">
+        ${escapeHtml(getIslandSymbol('nusa-tenggara').icon)} Nusa Tenggara
       </text>
     </g>
 
@@ -468,9 +473,9 @@ function buildNusantaraSvg(selectedId) {
       <circle cx="566" cy="224" r="4.5" filter="url(#island-active-glow)" class="transition-all duration-200 ${islandClass('maluku')}" />
       <rect x="528" y="94" width="76" height="138" fill="transparent" />
       ${renderPulseIfSelected('maluku')}
-      <rect x="524" y="184" width="84" height="18" rx="9" fill="#1e1b4b" fill-opacity="0.92" stroke="#818cf8" stroke-width="1" />
-      <text x="566" y="196.5" text-anchor="middle" font-size="10" class="pointer-events-none ${labelClass('maluku')}">
-        ★ Maluku
+      <rect x="520" y="184" width="92" height="19" rx="9.5" fill="#1e1b4b" fill-opacity="0.92" stroke="#818cf8" stroke-width="1" />
+      <text x="566" y="197" text-anchor="middle" font-size="10" class="pointer-events-none ${labelClass('maluku')}">
+        ${escapeHtml(getIslandSymbol('maluku').icon)} Maluku
       </text>
     </g>
 
@@ -489,9 +494,9 @@ function buildNusantaraSvg(selectedId) {
         class="transition-all duration-200 ${islandClass('papua')}"
       />
       ${renderPulseIfSelected('papua')}
-      <rect x="664" y="198" width="84" height="18" rx="9" fill="#4c0519" fill-opacity="0.92" stroke="#fb7185" stroke-width="1" />
-      <text x="706" y="210.5" text-anchor="middle" font-size="10" class="pointer-events-none ${labelClass('papua')}">
-        ★ Papua
+      <rect x="660" y="198" width="92" height="19" rx="9.5" fill="#4c0519" fill-opacity="0.92" stroke="#fb7185" stroke-width="1" />
+      <text x="706" y="211" text-anchor="middle" font-size="10" class="pointer-events-none ${labelClass('papua')}">
+        ${escapeHtml(getIslandSymbol('papua').icon)} Papua
       </text>
     </g>
 
@@ -511,9 +516,9 @@ function buildNusantaraSvg(selectedId) {
         class="transition-all duration-200 ${islandClass('bali')}"
       />
       <circle cx="346" cy="247" r="22" fill="transparent" />
-      <rect x="313" y="207" width="66" height="18" rx="9" fill="#064e3b" fill-opacity="0.92" stroke="#34d399" stroke-width="1.1" />
-      <text x="346" y="219.5" text-anchor="middle" font-size="10" class="pointer-events-none ${labelClass('bali')}">
-        ★ Bali
+      <rect x="308" y="207" width="76" height="19" rx="9.5" fill="#064e3b" fill-opacity="0.92" stroke="#34d399" stroke-width="1.1" />
+      <text x="346" y="220" text-anchor="middle" font-size="10" class="pointer-events-none ${labelClass('bali')}">
+        ${escapeHtml(getIslandSymbol('bali').icon)} Bali
       </text>
     </g>
 
@@ -582,6 +587,7 @@ export function openModalNusantara({
           ? 'border-amber-300/70 bg-amber-500/20 text-amber-100 font-semibold'
           : 'border-white/10 bg-slate-900/55 text-slate-300 hover:border-white/25 hover:text-white';
 
+      const pillSym = getIslandSymbol(island.id);
       return `
         <button
           type="button"
@@ -589,31 +595,40 @@ export function openModalNusantara({
           aria-pressed="${isSelected}"
           class="cursor-pointer rounded-lg border px-2.5 py-1.5 text-[11px] transition active:scale-95 ${btnClass}"
         >
-          ${isActive ? '★ ' : ''}${escapeHtml(island.shortName)}
+          ${escapeHtml(pillSym?.icon || (isActive ? '★' : ''))} ${escapeHtml(island.shortName)}
         </button>`;
     }).join('');
 
+    const selectedIslandSym = getIslandSymbol(selected.id);
     const infoCardMarkup = isActiveIsland
       ? `
         <section class="space-y-3 rounded-2xl border p-4 ${styleSet.cardBorder}">
           <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div class="min-w-0 flex-1 space-y-1">
-              <div class="flex flex-wrap items-center gap-1.5">
-                <span class="rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${styleSet.badge}">
-                  ✨ ${escapeHtml(selected.badge)}
-                </span>
-                ${
-                  isCurrent3DIsland
-                    ? '<span class="rounded-full border border-teal-300/40 bg-teal-500/15 px-2 py-0.5 text-[10px] font-semibold text-teal-200">Posisi 3D Anda Saat Ini</span>'
-                    : ''
-                }
+            <div class="flex min-w-0 flex-1 items-start gap-3">
+              ${renderAssociationBadgeSvg(selectedIslandSym, {
+                size: 46,
+                shape: 'shield',
+                fallbackIcon: selected.emoji,
+                title: `Lambang ${selected.name}: ${selectedIslandSym.keyword}`,
+              })}
+              <div class="min-w-0 flex-1 space-y-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${styleSet.badge}">
+                    ${escapeHtml(selectedIslandSym.icon)} ${escapeHtml(selectedIslandSym.keyword)} • ${escapeHtml(selected.badge)}
+                  </span>
+                  ${
+                    isCurrent3DIsland
+                      ? '<span class="rounded-full border border-teal-300/40 bg-teal-500/15 px-2 py-0.5 text-[10px] font-semibold text-teal-200">Posisi 3D Anda Saat Ini</span>'
+                      : ''
+                  }
+                </div>
+                <h3 class="text-base font-bold text-white">
+                  ${escapeHtml(selected.name)}
+                </h3>
+                <p class="text-xs leading-relaxed text-slate-200/90">
+                  ${escapeHtml(selected.description)}
+                </p>
               </div>
-              <h3 class="text-base font-bold text-white">
-                ${escapeHtml(selected.emoji)} ${escapeHtml(selected.name)}
-              </h3>
-              <p class="text-xs leading-relaxed text-slate-200/90">
-                ${escapeHtml(selected.description)}
-              </p>
             </div>
 
             <button
@@ -728,6 +743,7 @@ export function openModalNusantara({
                                           ? 'Ke Spot Dermaga'
                                           : 'Masuk Wilayah';
 
+                  const spotSym = getSpotSymbol(landmark.id);
                   return `
                     <button
                       type="button"
@@ -741,11 +757,21 @@ export function openModalNusantara({
                       }"
                     >
                       <div class="flex min-w-0 items-center gap-2.5">
-                        <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/15 bg-slate-900 text-base" aria-hidden="true">
-                          ${escapeHtml(landmark.emoji)}
-                        </span>
+                        ${renderAssociationBadgeSvg(spotSym, {
+                          size: 36,
+                          shape: 'circle',
+                          fallbackIcon: landmark.emoji,
+                          title: spotSym ? `${spotSym.keyword} — ${landmark.name}` : landmark.name,
+                        })}
                         <div class="min-w-0">
-                          <div class="truncate text-xs font-bold text-white">${escapeHtml(landmark.name)}</div>
+                          <div class="flex items-center gap-1.5">
+                            <span class="truncate text-xs font-bold text-white">${escapeHtml(landmark.name)}</span>
+                            ${
+                              spotSym
+                                ? `<span class="shrink-0 rounded-full border border-white/15 bg-slate-900/90 px-1.5 py-0.2 text-[9.5px] font-semibold text-slate-200">${escapeHtml(spotSym.keyword)}</span>`
+                                : ''
+                            }
+                          </div>
                           <div class="truncate text-[10px] text-slate-300/90">${escapeHtml(landmark.subtitle)}</div>
                         </div>
                       </div>

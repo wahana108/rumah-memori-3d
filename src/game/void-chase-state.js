@@ -46,25 +46,66 @@ const ALL_YANTRA_LOCATION_CATALOG = Object.freeze([
   ...YANTRA_INTERIOR_CATALOG,
 ]);
 
-// Koordinat pilar sinar vertikal tembus atap & pendaran pintu masuk untuk setiap bangunan induk
-function resolveRoofBeaconCoords(parentLocationId) {
+// Koordinat pangkal pilar sinar atap (`baseY` tepat di atas puncak atap masing-masing bangunan/gua — v2.7.0)
+// Menembak vertikal ke langit saja (tidak pernah menembus lantai, dinding depan, atau pekarangan).
+const HOUSE_MODEL_ROOF_BASE_Y = Object.freeze({
+  'tropis-modern': 11.12,
+  'pendopo-nusantara': 13.75,
+  'studio-bengkel': 9.45,
+  'sawah-kebun': 12.12,
+  'kota-teknologi': 10.15,
+  'kabin-pegunungan': 13.62,
+  'oasis-gurun': 12.75,
+});
+
+function resolveRoofBeaconCoords(parentLocationId, { houseModel = '' } = {}) {
   if (parentLocationId === 'facility:bali-sekolah') {
     return {
-      roofPosition: [0, 0, -6.5],
-      entrancePosition: [0, 0.06, -2.1],
+      roofPosition: [0, 6.55, -6.5],
       hintText: '🏫 Masuk lewat Koridor Lt. 1 → Ruang Kelas 3D!',
+    };
+  }
+  if (parentLocationId === 'facility:bali-pasar') {
+    return {
+      roofPosition: [0, 3.55, -5.5],
+      hintText: '🏪 Periksa area dalam kios Pasar Ekosistem!',
+    };
+  }
+  if (parentLocationId === 'facility:bali-balai-latihan') {
+    return {
+      roofPosition: [0, 8.35, -2.2],
+      hintText: '🧘 Periksa ruang Pendopo Balai Latihan!',
+    };
+  }
+  if (parentLocationId === 'facility:sulawesi-bengkel') {
+    return {
+      roofPosition: [0, 5.45, -6.6],
+      hintText: '🛠️ Periksa area dalam Bengkel & Garasi!',
     };
   }
   if (parentLocationId === 'theme:gua-basement') {
     return {
-      roofPosition: [-4.65, 0, 4.2],
-      entrancePosition: [-3.1, 0.06, 4.2],
+      roofPosition: [-4.65, 4.98, 4.2],
       hintText: '🪨 Masuk lewat pintu Arsip Publik 1 (Ruang Batu Gua)!',
     };
   }
+  if (parentLocationId === 'showcase:sawah-kebun') {
+    return {
+      roofPosition: [0, HOUSE_MODEL_ROOF_BASE_Y['sawah-kebun'], -4.75],
+      hintText: '🚪 Naik ke Lantai 2 lalu masuk Kamar Publik untuk klik Suaka Yantra!',
+    };
+  }
+  if (parentLocationId === 'showcase:kota-teknologi') {
+    return {
+      roofPosition: [0, HOUSE_MODEL_ROOF_BASE_Y['kota-teknologi'], -5.0],
+      hintText: '🚪 Naik ke Lantai 2 lalu masuk Kamar Publik untuk klik Suaka Yantra!',
+    };
+  }
+  const cleanModel = String(houseModel || '').trim().toLowerCase();
+  const baseY = HOUSE_MODEL_ROOF_BASE_Y[cleanModel] || HOUSE_MODEL_ROOF_BASE_Y['tropis-modern'];
+  const roofZ = cleanModel === 'kota-teknologi' ? -5.0 : -4.75;
   return {
-    roofPosition: [0, 0, -5.2],
-    entrancePosition: [0, 0.06, 0.55],
+    roofPosition: [0, baseY, roofZ],
     hintText: '🚪 Naik ke Lantai 2 lalu masuk Kamar Publik untuk klik Suaka Yantra!',
   };
 }
@@ -922,8 +963,8 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
   }
 
   /**
-   * Menyelesaikan sinyal visual pilar sinar vertikal tembus atap saat `activeYantraTarget`
-   * berada di ruang interior dan pemain sedang berada di halaman luar bangunan induknya (v2.6.3).
+   * Menyelesaikan sinyal visual pilar sinar vertikal di atas atap saat `activeYantraTarget`
+   * berada di ruang interior dan pemain sedang berada di halaman luar bangunan induknya (v2.6.3 / v2.7.0).
    */
   function resolveYantraRoofBeaconForScene(playerCtx) {
     if (!state.active || state.phase !== 'escape_world') return null;
@@ -932,12 +973,13 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
     if (playerCtx.kind !== 'outdoor') return null;
     if (playerCtx.locationId !== target.parentLocationId) return null;
 
-    const coords = resolveRoofBeaconCoords(target.parentLocationId);
+    const coords = resolveRoofBeaconCoords(target.parentLocationId, {
+      houseModel: playerCtx.houseModel || target.parentHouseModel || '',
+    });
     return {
       target,
       mode: 'roof-beacon',
       position: coords.roofPosition,
-      entrancePosition: coords.entrancePosition,
       hintText: coords.hintText,
     };
   }

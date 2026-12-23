@@ -1636,14 +1636,23 @@ function syncVoidChaseVisuals() {
       else if (activeStage === 'spot') spots.setYantraDisplay(payload);
       else if (activeStage === 'cosmos') cosmos.setYantraDisplay(payload);
       else if (activeStage === 'dimension') dimensions.setYantraDisplay(payload);
-    } else {
-      const roofBeacon = voidChase.resolveYantraRoofBeaconForScene(playerCtx);
+    } else if (playerCtx) {
+      const activeHouseModel =
+        activeStage === 'building'
+          ? resolveHouseModel(
+              getActiveThemeId(),
+              currentHouse?.houseModel || demoModelOverride || ''
+            )
+          : '';
+      const roofBeacon = voidChase.resolveYantraRoofBeaconForScene({
+        ...playerCtx,
+        houseModel: activeHouseModel,
+      });
       if (roofBeacon) {
         const beaconPayload = {
           visible: true,
           mode: 'roof-beacon',
           position: roofBeacon.position,
-          entrancePosition: roofBeacon.entrancePosition,
         };
         if (activeStage === 'building') setBuildingYantraDisplay(beaconPayload);
         else if (activeStage === 'facility') facilities.setYantraDisplay(beaconPayload);

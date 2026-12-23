@@ -2740,16 +2740,18 @@ function buildGuaBasementEnvironment(walkableObjects, interactiveObjects, regist
     });
   });
 
-  // Busur rusuk terowongan batu sepanjang lorong tengah (tetap dramatis tanpa menghalangi jalur lingkar luar)
+  // Busur rusuk terowongan batu sepanjang lorong tengah — ditata rapi MENGAPIT di antara kusen 4 pintu
+  // (pintu berada di z = -3.4 & z = +4.2; tiang penyangga diposisikan di z = -7.2, -5.3, -1.3, 2.1, 6.4
+  // dan mundur rapat ke dinding x = ±4.84 agar bukaan pintu 100% bebas secara visual maupun klik)
   const archMat = new THREE.MeshLambertMaterial({ color: 0x57534e });
-  [-7.2, -3.4, 0.4, 4.2, 7.2].forEach((az) => {
-    const arch = new THREE.Mesh(new THREE.TorusGeometry(4.95, 0.38, 6, 14, Math.PI), archMat);
-    arch.position.set(0, 2.35, az);
+  [-7.2, -5.3, -1.3, 2.1, 6.4].forEach((az) => {
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(4.98, 0.34, 6, 14, Math.PI), archMat);
+    arch.position.set(0, 2.42, az);
     arch.scale.set(1.0, 0.66, 1.0);
     group.add(arch);
 
-    [-4.68, 4.68].forEach((px) => {
-      const col = new THREE.Mesh(new THREE.BoxGeometry(0.56, 4.65, 0.56), archMat);
+    [-4.84, 4.84].forEach((px) => {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.46, 4.65, 0.46), archMat);
       col.position.set(px, 2.32, az);
       group.add(col);
     });
@@ -2789,12 +2791,12 @@ function buildGuaBasementEnvironment(walkableObjects, interactiveObjects, regist
   const lanternOrbs = [];
   const sconceMat = new THREE.MeshLambertMaterial({ color: 0x1c1917 });
   const lanternCoords = [
-    [-4.55, 6.2],
-    [4.55, 6.2],
+    [-4.55, 7.05],
+    [4.55, 7.05],
     [-4.55, 0.4],
     [4.55, 0.4],
-    [-4.55, -5.8],
-    [4.55, -5.8],
+    [-4.55, -6.25],
+    [4.55, -6.25],
     [-6.45, 2.4],
     [6.45, 2.4],
     [-6.45, -4.4],

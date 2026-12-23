@@ -88,7 +88,7 @@ export const FACILITY_CONFIGS = Object.freeze({
       ambientIntensity: 0.48,
       sunColor: 0xfffbeb,
       sunIntensity: 1.22,
-      sunPos: [20, 28, 16],
+      sunPos: [20, 28, 14],
     }),
     camera: Object.freeze({
       startPosition: new THREE.Vector3(0, 1.7, 10.6),
@@ -193,7 +193,7 @@ export const FACILITY_CONFIGS = Object.freeze({
       ambientIntensity: 0.5,
       sunColor: 0xfff7ed,
       sunIntensity: 1.24,
-      sunPos: [18, 27, 15],
+      sunPos: [20, 28, 14],
     }),
     camera: Object.freeze({
       startPosition: new THREE.Vector3(0, 1.7, 10.4),
@@ -296,7 +296,7 @@ export const FACILITY_CONFIGS = Object.freeze({
       ambientIntensity: 0.48,
       sunColor: 0xfffbeb,
       sunIntensity: 1.18,
-      sunPos: [22, 26, 14],
+      sunPos: [20, 28, 14],
     }),
     camera: Object.freeze({
       startPosition: new THREE.Vector3(0, 1.7, 10.8),
@@ -396,7 +396,7 @@ export const FACILITY_CONFIGS = Object.freeze({
       ambientIntensity: 0.48,
       sunColor: 0xfff7ed,
       sunIntensity: 1.25,
-      sunPos: [18, 27, 16],
+      sunPos: [20, 28, 14],
     }),
     camera: Object.freeze({
       startPosition: new THREE.Vector3(0, 1.7, 10.6),
@@ -1395,9 +1395,10 @@ function buildFacilityNavigationPortals(interactiveObjects) {
   container.name = 'facility-navigation-portals';
   const disposables = [];
 
-  // 1. Portal Bulan (`bulan-portal`)
+  // 1. Portal Bulan (`bulan-portal` — sejajar kedalaman langit jauh di belakang lingkar bukit r ~65m)
   const bulanGroup = new THREE.Group();
-  bulanGroup.position.set(-27, 24.5, -39);
+  bulanGroup.position.set(-48, 43, -72);
+  bulanGroup.scale.setScalar(1.75);
 
   const moonSphere = new THREE.Mesh(
     new THREE.IcosahedronGeometry(3.1, 2),
@@ -1410,6 +1411,12 @@ function buildFacilityNavigationPortals(interactiveObjects) {
     })
   );
   bulanGroup.add(moonSphere);
+
+  const bulanHitbox = new THREE.Mesh(
+    new THREE.SphereGeometry(3.85, 10, 8),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, fog: false })
+  );
+  bulanGroup.add(bulanHitbox);
 
   const craterMat = new THREE.MeshStandardMaterial({
     color: 0xe2d8a8,
@@ -1443,9 +1450,16 @@ function buildFacilityNavigationPortals(interactiveObjects) {
   container.add(bulanPortal);
   interactiveObjects.push(bulanPortal);
 
-  // 2. Portal Planet Bercincin (`planet-portal`)
+  // 2. Portal Planet Bercincin (`planet-portal` — sejajar kedalaman langit jauh di belakang lingkar bukit)
   const planetGroup = new THREE.Group();
-  planetGroup.position.set(29, 25.5, -41);
+  planetGroup.position.set(50, 44, -74);
+  planetGroup.scale.setScalar(1.75);
+
+  const planetHitbox = new THREE.Mesh(
+    new THREE.SphereGeometry(3.85, 10, 8),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, fog: false })
+  );
+  planetGroup.add(planetHitbox);
 
   const planetPivot = new THREE.Group();
   const planetBody = new THREE.Mesh(
@@ -3851,7 +3865,7 @@ export function createFacilitiesScene() {
   scene.add(ambientLight);
 
   const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.22);
-  sunLight.position.set(20, 28, 16);
+  sunLight.position.set(20, 28, 14);
   scene.add(sunLight);
 
   // Lentera halaman & pencahayaan hangat malam/senja bersama (tanpa shadow map, 0 beban per-frame)

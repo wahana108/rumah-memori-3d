@@ -1063,9 +1063,10 @@ function buildCosmosNavigationPortals(interactiveObjects) {
   container.name = 'cosmos-navigation-portals';
   const disposables = [];
 
-  // 1. Portal Bulan (`bulan-portal`) di langit kiri atas
+  // 1. Portal Bulan (`bulan-portal`) di langit kiri atas (kedalaman seragam r ~86.5m bebas tumpang tindih)
   const bulanGroup = new THREE.Group();
-  bulanGroup.position.set(-28, 25, -42);
+  bulanGroup.position.set(-48, 43, -72);
+  bulanGroup.scale.setScalar(1.75);
 
   const moonSphere = new THREE.Mesh(
     new THREE.IcosahedronGeometry(3.2, 2),
@@ -1078,6 +1079,12 @@ function buildCosmosNavigationPortals(interactiveObjects) {
     })
   );
   bulanGroup.add(moonSphere);
+
+  const bulanHitbox = new THREE.Mesh(
+    new THREE.SphereGeometry(3.85, 10, 8),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, fog: false })
+  );
+  bulanGroup.add(bulanHitbox);
 
   const bulanLabel = createFloatingPillSprite('🌙 Portal Bulan', '#fde68a', 9.4, 1.95);
   bulanLabel.position.set(0, -4.8, 0);
@@ -1093,9 +1100,16 @@ function buildCosmosNavigationPortals(interactiveObjects) {
   container.add(bulanPortal);
   interactiveObjects.push(bulanPortal);
 
-  // 2. Portal Planet Bercincin (`planet-portal`) di langit kanan atas
+  // 2. Portal Planet Bercincin (`planet-portal`) di langit kanan atas (kedalaman seragam r ~89m)
   const planetGroup = new THREE.Group();
-  planetGroup.position.set(30, 26, -42);
+  planetGroup.position.set(50, 44, -74);
+  planetGroup.scale.setScalar(1.75);
+
+  const planetHitbox = new THREE.Mesh(
+    new THREE.SphereGeometry(3.85, 10, 8),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, fog: false })
+  );
+  planetGroup.add(planetHitbox);
 
   const planetPivot = new THREE.Group();
   const planetBody = new THREE.Mesh(
@@ -1643,9 +1657,9 @@ function buildAlienPlanetWorld(walkableObjects, interactiveObjects) {
     })
   );
 
-  // Planet cincin raksasa + 2 bulan di langit eksotis Planet Alien
+  // Planet cincin raksasa di cakrawala utara-tengah (bebas tumpang tindih dengan `bulan-portal` & `planet-portal`)
   const giantPlanetGroup = new THREE.Group();
-  giantPlanetGroup.position.set(-46, 38, -78);
+  giantPlanetGroup.position.set(-10, 36, -88);
   const giantBody = new THREE.Mesh(
     new THREE.IcosahedronGeometry(14, 2),
     new THREE.MeshStandardMaterial({
@@ -1674,10 +1688,10 @@ function buildAlienPlanetWorld(walkableObjects, interactiveObjects) {
   giantPlanetGroup.add(giantRing);
   group.add(giantPlanetGroup);
 
-  // 2 Bulan eksotis di langit kanan atas
+  // 2 Bulan eksotis di langit Timur-Timur Laut (bebas tumpang tindih dengan `planet-portal`)
   [
-    [42, 34, -68, 4.2, 0xf472b6, 0xdb2777],
-    [54, 24, -56, 2.3, 0x67e8f9, 0x06b6d4],
+    [74, 30, -34, 4.2, 0xf472b6, 0xdb2777],
+    [78, 22, -14, 2.3, 0x67e8f9, 0x06b6d4],
   ].forEach(([mx, my, mz, mr, col, em]) => {
     const moon = new THREE.Mesh(
       new THREE.IcosahedronGeometry(mr, 1),
@@ -2342,9 +2356,9 @@ function buildOrbitStationWorld(walkableObjects, interactiveObjects) {
     })
   );
 
-  // SILUET BUMI RAKSASA DI KEJAUHAN RUANG HAMPA
+  // SILUET BUMI RAKSASA DI BAWAH HORIZON UTARA (lengkung atmosfer megah tanpa menutup `horizon-maluku-tanah`)
   const earthGroup = new THREE.Group();
-  earthGroup.position.set(0, 14, -84);
+  earthGroup.position.set(0, -13, -80);
   const earthOcean = new THREE.Mesh(
     new THREE.IcosahedronGeometry(26, 3),
     new THREE.MeshStandardMaterial({

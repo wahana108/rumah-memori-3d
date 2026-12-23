@@ -48,6 +48,8 @@ import {
 } from '../config/house-models.js';
 import { DEFAULT_FENCE_COLOR, isValidHexColor } from './identity.js';
 import {
+  HORIZON_GLOW_POSITIONS,
+  SUN_COMPASS_POSITIONS,
   TIME_CYCLE_PRESETS,
   createStaticStarField,
   createTriStopSkyTexture,
@@ -2370,7 +2372,7 @@ function createHorizonGlowSprite() {
   });
 
   const sprite = new THREE.Sprite(material);
-  sprite.position.set(-34, 15, -108);
+  sprite.position.set(...HORIZON_GLOW_POSITIONS.siang);
   sprite.scale.set(58, 30, 1);
   return sprite;
 }
@@ -3396,7 +3398,7 @@ export function createHouseScene(container) {
   scene.add(ambientLight);
 
   const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
-  sunLight.position.set(10, 18, 12);
+  sunLight.position.set(...SUN_COMPASS_POSITIONS.siang);
   scene.add(sunLight);
 
   const walkableObjects = [];
@@ -5148,6 +5150,11 @@ export function createHouseScene(container) {
 
       horizonGlow.visible = preset.horizonGlowVisible && showCelestials;
       horizonGlow.material.color.setHex(preset.horizonGlowTint);
+      if (activeTimePhase === 'sore') {
+        horizonGlow.position.set(...HORIZON_GLOW_POSITIONS.sore);
+      } else {
+        horizonGlow.position.set(...HORIZON_GLOW_POSITIONS.siang);
+      }
 
       hemiLight.color.setHex(preset.hemiSky);
       hemiLight.groundColor.setHex(preset.hemiGround);
@@ -5241,7 +5248,9 @@ export function createHouseScene(container) {
 
       horizonGlow.visible = !isNight && showCelestials;
       horizonGlow.material.color.setHex(0xffffff);
-      sunLight.position.set(10, 18, 12);
+      horizonGlow.position.set(...HORIZON_GLOW_POSITIONS.siang);
+      const compassSunPos = isNight ? SUN_COMPASS_POSITIONS.malam : SUN_COMPASS_POSITIONS.siang;
+      sunLight.position.set(compassSunPos[0], compassSunPos[1], compassSunPos[2]);
 
       const activeCustomLighting = spaceSubAtmosphere?.lighting || envTheme.lighting;
       if (envTheme.useCustomSky && activeCustomLighting) {
@@ -5435,8 +5444,9 @@ export function createHouseScene(container) {
     syncHorizonRingVisibility();
     horizonGlow.visible = true;
     horizonGlow.material.color.setHex(0xffffff);
+    horizonGlow.position.set(...HORIZON_GLOW_POSITIONS.siang);
     applyHouseNightLights(0, { includeYard: false });
-    sunLight.position.set(10, 18, 12);
+    sunLight.position.set(...SUN_COMPASS_POSITIONS.siang);
 
     scene.background.setHex(0xbfdbfe);
     scene.fog.color.setHex(0xbfdbfe);

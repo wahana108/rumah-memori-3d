@@ -55,7 +55,7 @@ export const SPOT_CONFIGS = Object.freeze({
       ambientIntensity: 0.48,
       sunColor: 0xfffbeb,
       sunIntensity: 1.24,
-      sunPos: [16, 24, 14],
+      sunPos: [20, 28, 14],
     },
     camera: {
       startPosition: new THREE.Vector3(0, 1.7, 7.4),
@@ -154,7 +154,7 @@ export const SPOT_CONFIGS = Object.freeze({
       ambientIntensity: 0.5,
       sunColor: 0xfff7ed,
       sunIntensity: 1.3,
-      sunPos: [20, 28, 12],
+      sunPos: [20, 28, 14],
     },
     camera: {
       startPosition: new THREE.Vector3(0, 1.7, 5.6),
@@ -2119,7 +2119,7 @@ export function createSpotsScene() {
   scene.add(ambientLight);
 
   const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.24);
-  sunLight.position.set(16, 24, 14);
+  sunLight.position.set(20, 28, 14);
   scene.add(sunLight);
 
   // Cahaya lentera hangat malam/senja khusus Spot Terbuka (`spot-dermaga` & `spot-airship`, 0 untuk kapal selam)
