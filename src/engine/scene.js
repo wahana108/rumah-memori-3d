@@ -3486,21 +3486,21 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
   addExteriorPerimeterBandTo(kotaTeknologiGroup, 4.7, 0.12, 0.22, techCapsuleRibMat, {
     frontGapHalfX: 2.48,
   });
-  // Pilar kapsul melengkung di keempat sudut (menutupi sudut kotak menjadi kapsul melingkar mulus)
+  // Pilar kapsul melengkung di keempat sudut luar (digeser ke luar sudut dinding agar 0% masuk ruang dalam Lt. 1 & Lt. 2 — v2.7.5)
   [
-    [-6.16, 0.16],
-    [6.16, 0.16],
-    [-6.16, -9.66],
-    [6.16, -9.66],
+    [-6.48, 0.48],
+    [6.48, 0.48],
+    [-6.48, -9.98],
+    [6.48, -9.98],
   ].forEach(([cx, cz]) => {
     const cornerPod = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.58, 0.58, 2.94, 14),
+      new THREE.CylinderGeometry(0.48, 0.48, 2.86, 14),
       techCapsuleShellMat
     );
     cornerPod.position.set(cx, 3.34, cz);
     kotaTeknologiGroup.add(cornerPod);
     const cornerCyanRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.6, 0.04, 6, 16),
+      new THREE.TorusGeometry(0.5, 0.035, 6, 16),
       techAccentGlowMat
     );
     cornerCyanRing.rotation.x = Math.PI / 2;
@@ -3641,30 +3641,29 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
   capsuleApexBeacon.position.set(0, 16.52, -4.75);
   kotaTeknologiGroup.add(capsuleApexBeacon);
 
-  // 5) Hanggar Garasi Hover / Kapsul di Sisi Timur (x = 8.1, z = -4.0 — kubah kapsul memanjang + lengkung neon cyan)
+  // 5) Hanggar Garasi Hover / Kapsul di Sisi Timur (x = 8.26, z = -4.0 — melengkung sepanjang sumbu Z, 100% di luar dinding timur x=6.175 agar 0% bocor ke Lt. 1/Lt. 2 — v2.7.5)
   const garageHoverVault = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.26, 2.34, 5.95, 20, 1, false, 0, Math.PI),
+    new THREE.CylinderGeometry(1.98, 1.98, 5.88, 20, 1, false, Math.PI / 2, Math.PI),
     techCapsuleShellMat
   );
   garageHoverVault.rotation.x = Math.PI / 2;
-  garageHoverVault.rotation.z = Math.PI / 2;
-  garageHoverVault.position.set(8.1, 3.28, -4.0);
-  garageHoverVault.scale.set(0.72, 1.0, 1.0);
+  garageHoverVault.position.set(8.26, 3.28, -4.0);
+  garageHoverVault.scale.set(1.0, 1.0, 0.72);
   kotaTeknologiGroup.add(garageHoverVault);
 
   const garageHoverFrontArch = new THREE.Mesh(
-    new THREE.TorusGeometry(2.26, 0.1, 8, 22, Math.PI),
+    new THREE.TorusGeometry(1.98, 0.09, 8, 22, Math.PI),
     techAccentGlowMat
   );
-  garageHoverFrontArch.position.set(8.1, 3.28, -1.04);
+  garageHoverFrontArch.position.set(8.26, 3.28, -1.06);
   garageHoverFrontArch.scale.set(1.0, 0.72, 1.0);
   kotaTeknologiGroup.add(garageHoverFrontArch);
 
   const garageHoverBaseTrim = new THREE.Mesh(
-    new THREE.BoxGeometry(4.78, 0.2, 6.18),
+    new THREE.BoxGeometry(4.14, 0.2, 6.12),
     techCapsuleRibMat
   );
-  garageHoverBaseTrim.position.set(8.1, 3.3, -4.0);
+  garageHoverBaseTrim.position.set(8.26, 3.3, -4.0);
   kotaTeknologiGroup.add(garageHoverBaseTrim);
 
   // 6) Pita Dinding Bawah Menyambung Melengkung (silindris/melingkar halus di sudut kapsul, tinggi 1.78m, 0 z-fighting)
@@ -3985,14 +3984,14 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
   oasisGurunGroup.add(oasisAirlockDeck);
   walkableObjects.push(oasisAirlockDeck);
 
-  // Pilar penopang komposit sudut habitat (membulatkan/faset sudut dinding bawah)
+  // Pilar penopang komposit sudut luar habitat (digeser ke luar dinding agar 0% masuk ruang dalam Lt. 1 & Lt. 2 — v2.7.5)
   [
-    [-6.16, 0.16],
-    [6.16, 0.16],
-    [-6.16, -9.66],
-    [6.16, -9.66],
+    [-6.48, 0.48],
+    [6.48, 0.48],
+    [-6.48, -9.98],
+    [6.48, -9.98],
   ].forEach(([cx, cz]) => {
-    const habPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.62, 2.94, 8), oasisTerracottaMat);
+    const habPillar = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.5, 2.86, 8), oasisTerracottaMat);
     habPillar.position.set(cx, 3.34, cz);
     oasisGurunGroup.add(habPillar);
   });
@@ -4162,12 +4161,12 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
     return tubeGroup;
   };
 
-  // Koridor pipa bertekanan barat tinggi (aman di atas kepala jalur jalan x=-8.8!)
+  // Koridor pipa bertekanan barat tinggi (dimulai bersih di luar dinding barat x=-6.34, aman di atas jalur jalan x=-8.8! — v2.7.5)
   oasisGurunGroup.add(
     buildPressurizedTube(
-      new THREE.Vector3(-6.1, 4.25, -1.6),
+      new THREE.Vector3(-6.34, 4.18, -1.6),
       new THREE.Vector3(-11.1, 3.65, 0.5),
-      0.54
+      0.5
     )
   );
   // Pipa penyangga vertikal turun ke Bio-Pod Barat
@@ -4179,39 +4178,39 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
     )
   );
 
-  // 5) Kubah Satelit Garasi Rover Gurun di Timur (x = 8.1, z = -4.0) + Pipa Bertekanan Timur
+  // 5) Kubah Satelit Garasi Rover Gurun di Timur (x = 8.28, z = -4.0 — 100% di luar dinding timur x=6.175 agar 0% bocor ke Lt. 1/Lt. 2 — v2.7.5)
   const garageOasisBaseTrim = new THREE.Mesh(
-    new THREE.BoxGeometry(4.78, 0.28, 6.16),
+    new THREE.BoxGeometry(4.14, 0.28, 6.12),
     oasisRibMetalMat
   );
-  garageOasisBaseTrim.position.set(8.1, 3.34, -4.0);
+  garageOasisBaseTrim.position.set(8.26, 3.34, -4.0);
   oasisGurunGroup.add(garageOasisBaseTrim);
 
   const garageRoverDome = new THREE.Mesh(
-    new THREE.SphereGeometry(2.38, 12, 9, 0, Math.PI * 2, 0, Math.PI * 0.52),
+    new THREE.SphereGeometry(2.06, 12, 9, 0, Math.PI * 2, 0, Math.PI * 0.52),
     oasisSandMat
   );
-  garageRoverDome.position.set(8.1, 3.45, -4.0);
-  garageRoverDome.scale.set(0.96, 0.92, 1.12);
+  garageRoverDome.position.set(8.28, 3.45, -4.0);
+  garageRoverDome.scale.set(0.96, 0.94, 1.24);
   oasisGurunGroup.add(garageRoverDome);
 
   [0, Math.PI / 2].forEach((ry) => {
     const gRib = new THREE.Mesh(
-      new THREE.TorusGeometry(2.4, 0.08, 6, 16, Math.PI),
+      new THREE.TorusGeometry(2.08, 0.068, 6, 16, Math.PI),
       oasisRibMetalMat
     );
-    gRib.position.set(8.1, 3.45, -4.0);
+    gRib.position.set(8.28, 3.45, -4.0);
     gRib.rotation.y = ry;
-    gRib.scale.set(ry === 0 ? 0.97 : 1.13, 0.93, 1.0);
+    gRib.scale.set(ry === 0 ? 0.97 : 1.25, 0.95, 1.0);
     oasisGurunGroup.add(gRib);
   });
 
-  // Pipa bertekanan penghubung Kubah Utama -> Kubah Satelit Garasi Rover
+  // Pipa bertekanan penghubung Kubah Utama -> Kubah Satelit Garasi Rover (dimulai bersih di luar dinding timur x=6.28, 0% masuk ruang Lt. 2!)
   oasisGurunGroup.add(
     buildPressurizedTube(
-      new THREE.Vector3(5.6, 4.45, -4.0),
-      new THREE.Vector3(7.6, 4.25, -4.0),
-      0.52
+      new THREE.Vector3(6.28, 4.35, -4.0),
+      new THREE.Vector3(7.68, 4.22, -4.0),
+      0.46
     )
   );
 
@@ -5188,13 +5187,13 @@ function buildStandardHorizonScenery() {
   eastSea.position.set(86.5, -0.024, -4);
   group.add(eastSea);
 
-  // Siluet perbukitan low-poly lembut di horizon utara & barat
+  // Siluet perbukitan low-poly lembut di horizon utara-barat & barat (koridor tengah Utara -Z ±22° disisakan terbuka untuk Megastruktur v2.8.0)
   const hillMatA = new THREE.MeshLambertMaterial({ color: 0x3f7d4c });
   const hillMatB = new THREE.MeshLambertMaterial({ color: 0x4b8a57 });
   const hillConfigs = [
-    [-46, -54, 17, 11, hillMatA],
-    [-16, -62, 22, 13, hillMatB],
-    [14, -64, 19, 10.5, hillMatA],
+    [-48, -52, 17, 11, hillMatA],
+    [-28, -60, 19, 12, hillMatB],
+    [26, -62, 18, 10.5, hillMatA],
     [-58, -22, 18, 10, hillMatB],
     [-60, 18, 16, 8.5, hillMatA],
     [-44, 52, 20, 9.5, hillMatB],
@@ -5994,14 +5993,52 @@ export function createHouseScene(container) {
   standardEnvGroup.add(defaultYardDecorGroup);
 
   // =========================================================================
-  // DEKORASI HALAMAN, PAGAR TEMATIK, & LANSKAP LUAR PAGAR 360° (4 MODEL BARU v2.4)
+  // DEKORASI HALAMAN, PAGAR TEMATIK, & LINGKUNGAN TETANGGA SENADA 360° (v2.4 & v2.7.5)
+  // Seluruh siluet tetangga bersifat murni latar low-poly (tanpa interior, kolisi, & hitbox),
+  // menyatu kabut FogExp2, menjaga koridor Utara (-Z ±22°) terbuka untuk v2.8.0,
+  // serta dibersihkan tuntas melalui `neighborhoodDisposables` di `dispose()`.
   // =========================================================================
-  const yardTechGlowMat = new THREE.MeshStandardMaterial({
-    color: 0x67e8f9,
-    emissive: 0x06b6d4,
-    emissiveIntensity: 0.7,
-    roughness: 0.2,
-  });
+  const neighborhoodDisposables = [];
+  const trackNeighborhood = (...items) => {
+    items.forEach((item) => {
+      if (item && typeof item.dispose === 'function') neighborhoodDisposables.push(item);
+    });
+    return items[0];
+  };
+
+  const yardTechGlowMat = trackNeighborhood(
+    new THREE.MeshStandardMaterial({
+      color: 0x67e8f9,
+      emissive: 0x06b6d4,
+      emissiveIntensity: 0.7,
+      roughness: 0.2,
+    })
+  );
+  // Material pendaran jendela/lentera tetangga lintas model (otomatis hidup saat Sore & Malam)
+  const neighborWarmGlowMat = trackNeighborhood(
+    new THREE.MeshStandardMaterial({
+      color: 0xfef3c7,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.14,
+      roughness: 0.28,
+    })
+  );
+  const neighborCyanGlowMat = trackNeighborhood(
+    new THREE.MeshStandardMaterial({
+      color: 0xe0f2fe,
+      emissive: 0x06b6d4,
+      emissiveIntensity: 0.42,
+      roughness: 0.2,
+    })
+  );
+  const neighborMarsGlowMat = trackNeighborhood(
+    new THREE.MeshStandardMaterial({
+      color: 0xfef3c7,
+      emissive: 0xf97316,
+      emissiveIntensity: 0.2,
+      roughness: 0.24,
+    })
+  );
 
   // Helper membuat pohon pinus bertingkat 3 lapis untuk Kabin Pegunungan
   const createTieredPineTree = (x, z, scale = 1) => {
@@ -6172,6 +6209,53 @@ export function createHouseScene(container) {
     [26, 6, 1.1],
   ].forEach(([tx, tz, sc]) => sawahYardGroup.add(createLowPolyTree(tx, tz, sc)));
 
+  // 4 Siluet Gubuk/Saung Panggung Kayu Tetangga di tepi pematang sawah jauh (v2.7.5 — koridor Utara -Z ±22° terbuka)
+  const nbSaungStiltGeo = trackNeighborhood(new THREE.CylinderGeometry(0.14, 0.16, 1.6, 5));
+  const nbSaungDeckGeo = trackNeighborhood(new THREE.BoxGeometry(4.2, 0.2, 3.6));
+  const nbSaungBodyGeo = trackNeighborhood(new THREE.BoxGeometry(3.4, 2.0, 2.8));
+  const nbSaungRoofGeo = trackNeighborhood(new THREE.ConeGeometry(3.55, 2.5, 4));
+  const nbSaungLanternGeo = trackNeighborhood(new THREE.OctahedronGeometry(0.28, 0));
+  const nbSaungWinGeo = trackNeighborhood(new THREE.BoxGeometry(1.1, 0.72, 2.9));
+  [
+    [-34, -22, 0.52, 0.96],
+    [34, -24, -0.58, 0.94],
+    [40, 14, -1.95, 0.9],
+    [-38, 30, 2.45, 0.88],
+  ].forEach(([sx, sz, rotY, sc]) => {
+    const saung = new THREE.Group();
+    saung.position.set(sx, 0, sz);
+    saung.rotation.y = rotY;
+    saung.scale.setScalar(sc);
+    [
+      [-1.55, -1.25],
+      [1.55, -1.25],
+      [-1.55, 1.25],
+      [1.55, 1.25],
+    ].forEach(([lx, lz]) => {
+      const stilt = new THREE.Mesh(nbSaungStiltGeo, lWoodMat);
+      stilt.position.set(lx, 0.8, lz);
+      saung.add(stilt);
+    });
+    const deck = new THREE.Mesh(nbSaungDeckGeo, bambooFenceMat);
+    deck.position.y = 1.65;
+    saung.add(deck);
+    const body = new THREE.Mesh(nbSaungBodyGeo, lWoodMat);
+    body.position.y = 2.75;
+    saung.add(body);
+    const win = new THREE.Mesh(nbSaungWinGeo, neighborWarmGlowMat);
+    win.position.set(0, 2.82, 0);
+    saung.add(win);
+    const roof = new THREE.Mesh(nbSaungRoofGeo, lThatchMat);
+    roof.position.y = 4.88;
+    roof.rotation.y = Math.PI / 4;
+    roof.scale.set(1.12, 1.0, 0.98);
+    saung.add(roof);
+    const lantern = new THREE.Mesh(nbSaungLanternGeo, neighborWarmGlowMat);
+    lantern.position.set(0, 3.15, 1.72);
+    saung.add(lantern);
+    sawahYardGroup.add(saung);
+  });
+
   // Pagar kayu/bambu terbuka alami untuk `sawah-kebun` (palang bambu horizontal + tiang bambu vertikal, bebas z-fighting — v2.7.3)
   addFencePerimeterOverlay(sawahYardGroup, (grp, seg) => {
     [0.72, 1.48].forEach((ry) => {
@@ -6282,37 +6366,136 @@ export function createHouseScene(container) {
     }
   });
 
-  // Siluet gedung pencakar langit kota teknologi 360° di kejauhan luar pagar (radius 30..64m)
-  const techTowerSpecs = [
-    [-34, -26, 7.5, 24, 7.5],
-    [-22, -38, 6.8, 30, 6.8],
-    [-8, -42, 8.2, 26, 7.2],
-    [10, -40, 7.0, 34, 7.0],
-    [26, -34, 8.0, 25, 7.4],
-    [36, -18, 7.2, 29, 7.2],
-    [38, 2, 7.6, 22, 7.6],
-    [32, 24, 7.4, 27, 7.2],
-    [14, 34, 8.0, 23, 7.0],
-    [-14, 34, 7.6, 28, 7.4],
-    [-34, 24, 7.2, 24, 7.2],
-    [-40, 4, 8.0, 32, 7.6],
-    [-38, -12, 6.8, 21, 6.8],
-    [48, -32, 9.0, 38, 8.5],
-    [-48, -34, 8.6, 36, 8.2],
-    [0, -56, 10.0, 42, 9.0],
-  ];
-  techTowerSpecs.forEach(([tx, tz, tw, th, td], idx) => {
-    const tower = new THREE.Mesh(
-      new THREE.BoxGeometry(tw, th, td),
-      idx % 2 === 0 ? techSkyscraperMatA : techSkyscraperMatB
-    );
-    tower.position.set(tx, th / 2 - 0.05, tz);
-    techYardGroup.add(tower);
+  // Distrik Kota Kapsul Futuristik (v2.7.5):
+  // 1) 6 Rumah Kapsul Kubah Tetangga (mini capsule domes putih-perak + sabuk & porthole sian) di radius ~37–45m
+  // 2) 12 Menara Skyline Futuristik Melengkung (silinder kaca berkubah & menara kapsul bertingkat + antena) di radius ~60–65m
+  //    — seluruhnya strictly di depan `bulan-portal` (~86.5m) & `planet-portal` (~89.3m) dan menyisakan koridor Utara `-Z` ±27° 100% lapang!
+  const nbTechWhiteMat = trackNeighborhood(
+    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.28, metalness: 0.24 })
+  );
+  const nbTechSilverMat = trackNeighborhood(
+    new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.34, metalness: 0.5 })
+  );
+  const nbTechGlassCylMat = trackNeighborhood(
+    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.24, metalness: 0.56 })
+  );
 
-    // Strip aksen cahaya cyan di puncak menara
-    const crown = new THREE.Mesh(new THREE.BoxGeometry(tw + 0.2, 0.32, td + 0.2), yardTechGlowMat);
-    crown.position.set(tx, th - 0.6, tz);
-    techYardGroup.add(crown);
+  // Geometri berbagi untuk 6 Rumah Kapsul Kubah Tetangga
+  const nbCapBaseGeo = trackNeighborhood(new THREE.CylinderGeometry(3.6, 3.9, 2.4, 14));
+  const nbCapDomeGeo = trackNeighborhood(
+    new THREE.SphereGeometry(3.65, 14, 9, 0, Math.PI * 2, 0, Math.PI * 0.5)
+  );
+  const nbCapBeltGeo = trackNeighborhood(new THREE.TorusGeometry(3.72, 0.12, 6, 22));
+  const nbCapPortGeo = trackNeighborhood(new THREE.CylinderGeometry(0.62, 0.62, 7.45, 8));
+  const nbCapAntGeo = trackNeighborhood(new THREE.CylinderGeometry(0.08, 0.16, 2.2, 6));
+  const nbCapOrbGeo = trackNeighborhood(new THREE.SphereGeometry(0.26, 8, 6));
+  [
+    [-32, -24, 1.05],
+    [34, -22, 1.0],
+    [36, 10, 0.94],
+    [-36, 14, 0.96],
+    [-24, 34, 0.92],
+    [26, 36, 0.98],
+  ].forEach(([cx, cz, sc]) => {
+    const cap = new THREE.Group();
+    cap.position.set(cx, 0, cz);
+    cap.scale.setScalar(sc);
+
+    const base = new THREE.Mesh(nbCapBaseGeo, nbTechSilverMat);
+    base.position.y = 1.2;
+    cap.add(base);
+
+    const dome = new THREE.Mesh(nbCapDomeGeo, nbTechWhiteMat);
+    dome.position.y = 2.35;
+    dome.scale.set(1.0, 1.08, 1.0);
+    cap.add(dome);
+
+    const belt = new THREE.Mesh(nbCapBeltGeo, neighborCyanGlowMat);
+    belt.rotation.x = Math.PI / 2;
+    belt.position.y = 2.45;
+    cap.add(belt);
+
+    // 4 porthole berpendar sian silang di badan kubah
+    [0, Math.PI / 2].forEach((rotY) => {
+      const port = new THREE.Mesh(nbCapPortGeo, neighborCyanGlowMat);
+      port.rotation.z = Math.PI / 2;
+      port.rotation.y = rotY;
+      port.position.y = 3.65;
+      cap.add(port);
+    });
+
+    const mast = new THREE.Mesh(nbCapAntGeo, techSkyscraperMatA);
+    mast.position.y = 7.25;
+    cap.add(mast);
+
+    const orb = new THREE.Mesh(nbCapOrbGeo, neighborCyanGlowMat);
+    orb.position.y = 8.45;
+    cap.add(orb);
+
+    techYardGroup.add(cap);
+  });
+
+  // Geometri berbagi untuk 12 Menara Skyline Futuristik Melengkung (radius 60–65m, tinggi 24–31m, bebas koridor Utara -Z ±27°)
+  const nbSpireCylGeo = trackNeighborhood(new THREE.CylinderGeometry(0.84, 1.0, 1.0, 12));
+  const nbSpireCapGeo = trackNeighborhood(
+    new THREE.SphereGeometry(0.86, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5)
+  );
+  const nbSpireRingGeo = trackNeighborhood(new THREE.TorusGeometry(0.95, 0.055, 6, 18));
+  const nbSpireTipGeo = trackNeighborhood(new THREE.CylinderGeometry(0.08, 0.22, 4.6, 6));
+  const nbSpireBeaconGeo = trackNeighborhood(new THREE.SphereGeometry(0.32, 8, 6));
+  const futuristicSkylineSpecs = [
+    [-28, -54, 4.4, 22, 0],
+    [-44, -46, 4.8, 24, 1],
+    [-58, -28, 5.0, 28, 0],
+    [-62, -4, 4.6, 25, 1],
+    [28, -54, 4.4, 22, 1],
+    [46, -44, 4.8, 25, 0],
+    [60, -24, 5.2, 29, 1],
+    [64, 4, 4.6, 24, 0],
+    [54, 34, 4.8, 23, 1],
+    [24, 58, 4.5, 22, 0],
+    [-26, 56, 4.6, 23, 1],
+    [-54, 32, 4.9, 26, 0],
+  ];
+  futuristicSkylineSpecs.forEach(([tx, tz, rad, th, variant]) => {
+    const spire = new THREE.Group();
+    spire.position.set(tx, -0.05, tz);
+
+    const shaft = new THREE.Mesh(
+      nbSpireCylGeo,
+      variant === 0 ? nbTechGlassCylMat : nbTechWhiteMat
+    );
+    shaft.scale.set(rad, th, rad);
+    shaft.position.y = th / 2;
+    spire.add(shaft);
+
+    const domeCrown = new THREE.Mesh(
+      nbSpireCapGeo,
+      variant === 0 ? nbTechWhiteMat : nbTechSilverMat
+    );
+    domeCrown.scale.set(rad, rad * 0.85, rad);
+    domeCrown.position.y = th;
+    spire.add(domeCrown);
+
+    // 2 Cincin neon sian melingkar di bagian tengah & puncak menara
+    [0.52, 0.94].forEach((frac) => {
+      const ring = new THREE.Mesh(nbSpireRingGeo, neighborCyanGlowMat);
+      ring.rotation.x = Math.PI / 2;
+      const ringScale = rad * (1.02 - frac * 0.12);
+      ring.scale.set(ringScale, ringScale, 1.3);
+      ring.position.y = th * frac;
+      spire.add(ring);
+    });
+
+    const ant = new THREE.Mesh(nbSpireTipGeo, techSkyscraperMatB);
+    ant.position.y = th + rad * 0.82 + 2.1;
+    spire.add(ant);
+
+    const tipOrb = new THREE.Mesh(nbSpireBeaconGeo, neighborCyanGlowMat);
+    tipOrb.position.y = th + rad * 0.82 + 4.45;
+    spire.add(tipOrb);
+
+    techYardGroup.add(spire);
   });
   standardEnvGroup.add(techYardGroup);
 
@@ -6363,12 +6546,12 @@ export function createHouseScene(container) {
     cabinYardGroup.add(rock);
   });
 
-  // Puncak bukit pegunungan pinus di kejauhan 360°
+  // Puncak bukit pegunungan pinus di kejauhan 360° (koridor Utara -Z ±22° terbuka untuk Megastruktur v2.8.0)
   const mtnPeakMat = new THREE.MeshLambertMaterial({ color: 0x3f5e53 });
   [
-    [-46, -44, 18, 19],
-    [-14, -56, 22, 24],
-    [22, -52, 20, 21],
+    [-48, -44, 18, 19],
+    [-30, -56, 20, 22],
+    [30, -52, 19, 20],
     [48, -26, 18, 18],
     [52, 14, 19, 16],
     [-52, 12, 18, 17],
@@ -6378,6 +6561,44 @@ export function createHouseScene(container) {
     const peak = new THREE.Mesh(new THREE.ConeGeometry(mr, mh, 7), mtnPeakMat);
     peak.position.set(mx, mh * 0.44 - 0.1, mz);
     cabinYardGroup.add(peak);
+  });
+
+  // 4 Siluet Kabin A-Frame Segitiga Tetangga di lereng pinus kejauhan (v2.7.5 — berpendar keemasan saat Sore/Malam)
+  const nbAframeRoofMat = trackNeighborhood(new THREE.MeshLambertMaterial({ color: 0x2f3b40 }));
+  const nbAframePrismGeo = trackNeighborhood(new THREE.CylinderGeometry(3.2, 3.2, 5.2, 3));
+  const nbAframeWinGeo = trackNeighborhood(new THREE.ConeGeometry(1.15, 2.05, 3));
+  const nbAframeChimneyGeo = trackNeighborhood(new THREE.BoxGeometry(0.45, 1.5, 0.45));
+  [
+    [-36, -24, 0.56, 1.0],
+    [38, -26, -0.62, 0.96],
+    [42, 16, -2.05, 0.92],
+    [-40, 32, 2.48, 0.9],
+  ].forEach(([cx, cz, rotY, sc]) => {
+    const aframe = new THREE.Group();
+    aframe.position.set(cx, 0, cz);
+    aframe.rotation.y = rotY;
+    aframe.scale.setScalar(sc);
+
+    // Prisma segitiga atap A-Frame menghadap +Z (alas datar tepat di tanah y=0, ujung puncak lurus ke atas y=6.0)
+    const prism = new THREE.Mesh(nbAframePrismGeo, nbAframeRoofMat);
+    prism.rotation.x = -Math.PI / 2;
+    prism.scale.set(1.05, 1.0, 1.25);
+    prism.position.y = 2.0;
+    aframe.add(prism);
+
+    // Jendela segitiga keemasan di muka & belakang gable
+    [2.64, -2.64].forEach((wz) => {
+      const gWin = new THREE.Mesh(nbAframeWinGeo, neighborWarmGlowMat);
+      gWin.scale.set(1.0, 1.0, 0.08);
+      gWin.position.set(0, 2.15, wz);
+      aframe.add(gWin);
+    });
+
+    const chimney = new THREE.Mesh(nbAframeChimneyGeo, mountainRockMat);
+    chimney.position.set(1.1, 4.35, -0.8);
+    aframe.add(chimney);
+
+    cabinYardGroup.add(aframe);
   });
 
   // Pagar kayu pinus gelondongan terbuka untuk `kabin-pegunungan` (2 palang log + tiang log kokoh, bebas z-fighting — v2.7.3)
@@ -6450,11 +6671,11 @@ export function createHouseScene(container) {
     [15.0, -25.0, 1.15, -1.5],
   ].forEach(([px, pz, sc, rot]) => oasisYardGroup.add(createDesertPalmTree(px, pz, sc, rot)));
 
-  // Hamparan bukit pasir emas lembut 360° di luar pagar
+  // Hamparan bukit pasir emas lembut 360° di luar pagar (koridor Utara -Z ±22° terbuka untuk Megastruktur v2.8.0)
   [
     [-38, -28, 17, 6.2, desertDuneMatA],
-    [-12, -42, 21, 7.5, desertDuneMatB],
-    [22, -40, 19, 6.8, desertDuneMatA],
+    [-22, -42, 19, 7.0, desertDuneMatB],
+    [24, -40, 19, 6.8, desertDuneMatA],
     [42, -14, 18, 5.8, desertDuneMatB],
     [40, 22, 19, 6.0, desertDuneMatA],
     [-40, 22, 18, 6.2, desertDuneMatB],
@@ -6465,6 +6686,61 @@ export function createHouseScene(container) {
     dune.position.set(dx, -0.2, dz);
     dune.scale.set(1.25, dh / dr, 0.95);
     oasisYardGroup.add(dune);
+  });
+
+  // 4 Pos Kubah Habitat Mars / Bio-Dome Tetangga di balik bukit pasir kejauhan (v2.7.5 — panel surya & cahaya hangat Sore/Malam)
+  const nbMarsDomeMat = trackNeighborhood(new THREE.MeshLambertMaterial({ color: 0xe6c8a0 }));
+  const nbMarsTerracottaMat = trackNeighborhood(new THREE.MeshLambertMaterial({ color: 0xb45c36 }));
+  const nbMarsSolarMat = trackNeighborhood(
+    new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.3, metalness: 0.6 })
+  );
+  const nbMarsBaseGeo = trackNeighborhood(new THREE.CylinderGeometry(3.5, 3.85, 1.5, 10));
+  const nbMarsDomeGeo = trackNeighborhood(
+    new THREE.SphereGeometry(3.55, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.5)
+  );
+  const nbMarsRingGeo = trackNeighborhood(new THREE.TorusGeometry(3.62, 0.12, 6, 16));
+  const nbMarsWinGeo = trackNeighborhood(new THREE.CylinderGeometry(0.55, 0.55, 7.25, 6));
+  const nbMarsSolarGeo = trackNeighborhood(new THREE.BoxGeometry(2.6, 0.08, 1.35));
+  const nbMarsOrbGeo = trackNeighborhood(new THREE.OctahedronGeometry(0.32, 0));
+  [
+    [-36, -24, 0.52, 0.98],
+    [38, -28, -0.64, 0.94],
+    [44, 16, -2.1, 0.88],
+    [-42, 34, 2.35, 0.86],
+  ].forEach(([ox, oz, rotY, sc]) => {
+    const pod = new THREE.Group();
+    pod.position.set(ox, 0, oz);
+    pod.rotation.y = rotY;
+    pod.scale.setScalar(sc);
+
+    const base = new THREE.Mesh(nbMarsBaseGeo, nbMarsTerracottaMat);
+    base.position.y = 0.75;
+    pod.add(base);
+
+    const dome = new THREE.Mesh(nbMarsDomeGeo, nbMarsDomeMat);
+    dome.position.y = 1.48;
+    pod.add(dome);
+
+    const eqRing = new THREE.Mesh(nbMarsRingGeo, nbMarsTerracottaMat);
+    eqRing.rotation.x = Math.PI / 2;
+    eqRing.position.y = 1.54;
+    pod.add(eqRing);
+
+    const glowBand = new THREE.Mesh(nbMarsWinGeo, neighborMarsGlowMat);
+    glowBand.rotation.z = Math.PI / 2;
+    glowBand.position.y = 2.45;
+    pod.add(glowBand);
+
+    const solar = new THREE.Mesh(nbMarsSolarGeo, nbMarsSolarMat);
+    solar.position.set(4.5, 1.4, -0.8);
+    solar.rotation.x = 0.45;
+    pod.add(solar);
+
+    const beacon = new THREE.Mesh(nbMarsOrbGeo, neighborMarsGlowMat);
+    beacon.position.y = 5.38;
+    pod.add(beacon);
+
+    oasisYardGroup.add(pod);
   });
 
   // Pagar luar pipa/tiang pos riset gurun terbuka untuk `oasis-gurun` (bebas z-fighting, personalisasi gambar ditampilkan di Pita Dinding Bawah Bio-Dome — v2.7.4)
@@ -6509,6 +6785,125 @@ export function createHouseScene(container) {
     'kota-teknologi': techYardGroup,
     'kabin-pegunungan': cabinYardGroup,
     'oasis-gurun': oasisYardGroup,
+  };
+
+  // Kohesi Ringan Lingkungan Tetangga untuk 3 Model Daratan Pesisir (v2.7.5 — sisi darat Barat/BL/BD, bebas pantai Timur & koridor Utara -Z ±22°)
+  const tropisNeighborhoodGroup = new THREE.Group();
+  tropisNeighborhoodGroup.name = 'neighborhood-tropis-modern';
+  tropisNeighborhoodGroup.visible = false;
+  const nbModWhiteMat = trackNeighborhood(new THREE.MeshLambertMaterial({ color: 0xe2e8f0 }));
+  const nbModDarkMat = trackNeighborhood(new THREE.MeshLambertMaterial({ color: 0x334155 }));
+  const nbModLowerGeo = trackNeighborhood(new THREE.BoxGeometry(6.2, 3.0, 4.8));
+  const nbModUpperGeo = trackNeighborhood(new THREE.BoxGeometry(5.2, 2.6, 4.4));
+  const nbModSlabGeo = trackNeighborhood(new THREE.BoxGeometry(6.8, 0.28, 5.4));
+  const nbModWinGeo = trackNeighborhood(new THREE.BoxGeometry(5.4, 1.05, 4.56));
+  [
+    [-36, -30, 0.55, 0.96],
+    [-44, 6, 1.48, 0.92],
+    [-28, 42, 2.52, 0.9],
+  ].forEach(([mx, mz, rotY, sc]) => {
+    const mh = new THREE.Group();
+    mh.position.set(mx, 0, mz);
+    mh.rotation.y = rotY;
+    mh.scale.setScalar(sc);
+    const low = new THREE.Mesh(nbModLowerGeo, nbModWhiteMat);
+    low.position.y = 1.5;
+    mh.add(low);
+    const midSlab = new THREE.Mesh(nbModSlabGeo, nbModDarkMat);
+    midSlab.position.set(0.3, 3.12, 0.15);
+    mh.add(midSlab);
+    const up = new THREE.Mesh(nbModUpperGeo, nbModWhiteMat);
+    up.position.set(0.4, 4.5, 0);
+    mh.add(up);
+    const win = new THREE.Mesh(nbModWinGeo, neighborWarmGlowMat);
+    win.position.set(0.4, 4.5, 0);
+    mh.add(win);
+    const topSlab = new THREE.Mesh(nbModSlabGeo, nbModDarkMat);
+    topSlab.position.set(0.4, 5.9, 0);
+    mh.add(topSlab);
+    tropisNeighborhoodGroup.add(mh);
+  });
+  standardEnvGroup.add(tropisNeighborhoodGroup);
+
+  const pendopoNeighborhoodGroup = new THREE.Group();
+  pendopoNeighborhoodGroup.name = 'neighborhood-pendopo-nusantara';
+  pendopoNeighborhoodGroup.visible = false;
+  const nbJogloTileMat = trackNeighborhood(new THREE.MeshLambertMaterial({ color: 0x9a3412 }));
+  const nbJogloWoodMat = trackNeighborhood(new THREE.MeshLambertMaterial({ color: 0x5c3419 }));
+  const nbJogloBaseGeo = trackNeighborhood(new THREE.BoxGeometry(6.6, 0.7, 6.2));
+  const nbJogloBodyGeo = trackNeighborhood(new THREE.BoxGeometry(5.0, 2.5, 4.6));
+  const nbJogloRoofLowGeo = trackNeighborhood(new THREE.ConeGeometry(5.2, 2.0, 4));
+  const nbJogloRoofTopGeo = trackNeighborhood(new THREE.ConeGeometry(2.8, 2.3, 4));
+  const nbJogloGlowGeo = trackNeighborhood(new THREE.BoxGeometry(5.12, 0.9, 4.72));
+  [
+    [-38, -28, 0.52, 0.96],
+    [-45, 8, 1.52, 0.92],
+    [-26, 44, 2.48, 0.9],
+  ].forEach(([px, pz, rotY, sc]) => {
+    const jg = new THREE.Group();
+    jg.position.set(px, 0, pz);
+    jg.rotation.y = rotY;
+    jg.scale.setScalar(sc);
+    const base = new THREE.Mesh(nbJogloBaseGeo, nbJogloWoodMat);
+    base.position.y = 0.35;
+    jg.add(base);
+    const body = new THREE.Mesh(nbJogloBodyGeo, nbJogloWoodMat);
+    body.position.y = 1.95;
+    jg.add(body);
+    const glow = new THREE.Mesh(nbJogloGlowGeo, neighborWarmGlowMat);
+    glow.position.y = 2.05;
+    jg.add(glow);
+    const roofLow = new THREE.Mesh(nbJogloRoofLowGeo, nbJogloTileMat);
+    roofLow.position.y = 4.15;
+    roofLow.rotation.y = Math.PI / 4;
+    jg.add(roofLow);
+    const roofTop = new THREE.Mesh(nbJogloRoofTopGeo, nbJogloTileMat);
+    roofTop.position.y = 6.05;
+    roofTop.rotation.y = Math.PI / 4;
+    jg.add(roofTop);
+    pendopoNeighborhoodGroup.add(jg);
+  });
+  standardEnvGroup.add(pendopoNeighborhoodGroup);
+
+  const studioNeighborhoodGroup = new THREE.Group();
+  studioNeighborhoodGroup.name = 'neighborhood-studio-bengkel';
+  studioNeighborhoodGroup.visible = false;
+  const nbCastleStoneMat = trackNeighborhood(new THREE.MeshLambertMaterial({ color: 0xb8a894 }));
+  const nbCastleTrimMat = trackNeighborhood(new THREE.MeshLambertMaterial({ color: 0x8d7d6a }));
+  const nbCastleBannerMat = trackNeighborhood(new THREE.MeshLambertMaterial({ color: 0x2563eb }));
+  const nbTowerShaftGeo = trackNeighborhood(new THREE.CylinderGeometry(2.3, 2.65, 8.2, 8));
+  const nbTowerCrownGeo = trackNeighborhood(new THREE.CylinderGeometry(2.8, 2.45, 1.3, 8));
+  const nbTowerWinGeo = trackNeighborhood(new THREE.BoxGeometry(0.55, 1.5, 4.9));
+  const nbTowerFlagGeo = trackNeighborhood(new THREE.BoxGeometry(1.1, 2.2, 0.12));
+  [
+    [-38, -32, 0.55, 0.98],
+    [-46, 4, 1.48, 0.92],
+    [-30, 44, 2.45, 0.9],
+  ].forEach(([cx, cz, rotY, sc]) => {
+    const wt = new THREE.Group();
+    wt.position.set(cx, 0, cz);
+    wt.rotation.y = rotY;
+    wt.scale.setScalar(sc);
+    const shaft = new THREE.Mesh(nbTowerShaftGeo, nbCastleStoneMat);
+    shaft.position.y = 4.1;
+    wt.add(shaft);
+    const crown = new THREE.Mesh(nbTowerCrownGeo, nbCastleTrimMat);
+    crown.position.y = 8.75;
+    wt.add(crown);
+    const slit = new THREE.Mesh(nbTowerWinGeo, neighborWarmGlowMat);
+    slit.position.y = 5.6;
+    wt.add(slit);
+    const banner = new THREE.Mesh(nbTowerFlagGeo, nbCastleBannerMat);
+    banner.position.set(0, 6.2, 2.55);
+    wt.add(banner);
+    studioNeighborhoodGroup.add(wt);
+  });
+  standardEnvGroup.add(studioNeighborhoodGroup);
+
+  const modelNeighborhoodGroups = {
+    'tropis-modern': tropisNeighborhoodGroup,
+    'pendopo-nusantara': pendopoNeighborhoodGroup,
+    'studio-bengkel': studioNeighborhoodGroup,
   };
 
   // Pagar Kayu Tradisional Terbuka Keraton khusus `pendopo-nusantara` (tetap menjaga pepohonan & horizon standar)
@@ -6901,8 +7296,8 @@ export function createHouseScene(container) {
       returnPortal.userData.coreMesh.position.y = 1.45 + Math.sin(elapsedTime * 2.5) * 0.09;
     }
 
-    // Animasi lingkungan tema khusus aktif (awan, ombak, lentera gua, gelembung & ikan)
-    themeEnvironments.update(elapsedTime, delta);
+    // Animasi lingkungan tema khusus aktif (awan, ombak, lentera gua, gelembung & ikan — patuh Smart Eco Mode)
+    themeEnvironments.update(elapsedTime, delta, { isIdle });
     elementHorizonPortals.update(elapsedTime);
     islandNavPortals.update(elapsedTime, { isIdle });
     treasureProps.update(elapsedTime);
@@ -7015,6 +7410,9 @@ export function createHouseScene(container) {
       if (oasisDomeGlowMat) oasisDomeGlowMat.emissiveIntensity = 0.45;
       if (oasisAirlockGlowMat) oasisAirlockGlowMat.emissiveIntensity = 0.56;
       yardTechGlowMat.emissiveIntensity = 0.7;
+      neighborWarmGlowMat.emissiveIntensity = 0.14;
+      neighborCyanGlowMat.emissiveIntensity = 0.42;
+      neighborMarsGlowMat.emissiveIntensity = 0.2;
       porchBulbMat.emissiveIntensity = 0.15;
       porchLight.intensity = 0;
       yardLanternMat.emissiveIntensity = 0.18;
@@ -7060,6 +7458,9 @@ export function createHouseScene(container) {
     if (oasisDomeGlowMat) oasisDomeGlowMat.emissiveIntensity = 0.72 + f * 0.76;
     if (oasisAirlockGlowMat) oasisAirlockGlowMat.emissiveIntensity = 0.78 + f * 0.74;
     yardTechGlowMat.emissiveIntensity = 0.82 + f * 0.55;
+    neighborWarmGlowMat.emissiveIntensity = 0.48 + f * 0.92;
+    neighborCyanGlowMat.emissiveIntensity = 0.78 + f * 0.72;
+    neighborMarsGlowMat.emissiveIntensity = 0.56 + f * 0.88;
 
     porchBulbMat.emissiveIntensity = 0.45 + f * 1.05;
     porchLight.intensity = 0.48 + f * 1.18;
@@ -7584,6 +7985,9 @@ export function createHouseScene(container) {
     const hasCustomYardModel = Boolean(isStandardHome && houseYardModelGroups[resolvedModelId]);
     for (const [modelId, yardGroup] of Object.entries(houseYardModelGroups)) {
       yardGroup.visible = isStandardHome && modelId === resolvedModelId;
+    }
+    for (const [modelId, nbGroup] of Object.entries(modelNeighborhoodGroups)) {
+      nbGroup.visible = isStandardHome && modelId === resolvedModelId;
     }
     defaultYardDecorGroup.visible = !isSpecialEnv && !hasCustomYardModel;
     standardHorizon.group.visible = !isSpecialEnv && !hasCustomYardModel;
@@ -8111,7 +8515,7 @@ export function createHouseScene(container) {
         standardHorizon.seaMat.color.set(0x0ea5e9);
         applyHouseNightLights(0, { includeYard: false });
       }
-      themeEnvironments.applyTimePhase('siang');
+      themeEnvironments.applyTimePhase(isNight ? 'malam' : 'siang');
     }
 
     // Perbarui papan fasad depan sesuai teritori (Rumah memakai emblem+nama pemilik;
@@ -8231,6 +8635,9 @@ export function createHouseScene(container) {
     for (const yardGroup of Object.values(houseYardModelGroups)) {
       yardGroup.visible = false;
     }
+    for (const nbGroup of Object.values(modelNeighborhoodGroups)) {
+      nbGroup.visible = false;
+    }
     solidFenceUpperGroup.visible = true;
     pendopoOpenWoodFenceGroup.visible = false;
     castleFenceMerlonsGroup.visible = false;
@@ -8336,6 +8743,7 @@ export function createHouseScene(container) {
       kitchenDoorPortal?.userData?.labelSprite?.material?.map?.dispose();
       kitchenInnerDoorPortal?.userData?.labelSprite?.material?.map?.dispose();
       houseDisposables.forEach((d) => d?.dispose?.());
+      neighborhoodDisposables.forEach((d) => d?.dispose?.());
       returnPortal.userData.labelSprite?.material?.map?.dispose();
       treasureProps.dispose();
       anomalyProp.dispose();

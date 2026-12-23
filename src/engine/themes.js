@@ -2194,9 +2194,93 @@ function buildBalonAngkasaEnvironment(walkableObjects, interactiveObjects, regis
   group.add(airshipSpotPortal);
   interactiveObjects.push(airshipSpotPortal);
 
+  // Komunitas Kota Balon Langit (v2.7.5): 6 rumah balon angkasa tetangga warna-warni di berbagai jarak & ketinggian
+  // Murni siluet latar low-poly (tanpa interior/kolisi/hitbox), menyatu kabut, bebas spot-airship & koridor Utara -Z ±22°
+  const balonNeighborDisposables = [];
+  const trackBalonNb = (item) => {
+    if (item && typeof item.dispose === 'function') balonNeighborDisposables.push(item);
+    return item;
+  };
+  const nbBalonCabinGlowMat = trackBalonNb(
+    new THREE.MeshStandardMaterial({
+      color: 0xfef3c7,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.22,
+      roughness: 0.25,
+    })
+  );
+  const nbBalonWoodMat = trackBalonNb(new THREE.MeshLambertMaterial({ color: 0x7c4a2d }));
+  const nbBalonRoofMat = trackBalonNb(new THREE.MeshLambertMaterial({ color: 0x9a3412 }));
+  const nbBalonRopeMat = trackBalonNb(new THREE.MeshLambertMaterial({ color: 0xe2e8f0 }));
+  const nbBalonEnvGeo = trackBalonNb(new THREE.SphereGeometry(3.4, 12, 8));
+  const nbBalonBandGeo = trackBalonNb(new THREE.TorusGeometry(3.32, 0.26, 6, 18));
+  const nbBalonSkirtGeo = trackBalonNb(new THREE.ConeGeometry(2.0, 2.2, 10, 1, true));
+  const nbBalonRopeGeo = trackBalonNb(new THREE.CylinderGeometry(0.055, 0.055, 2.8, 5));
+  const nbBalonCabinGeo = trackBalonNb(new THREE.BoxGeometry(2.6, 1.8, 2.4));
+  const nbBalonWinGeo = trackBalonNb(new THREE.BoxGeometry(2.72, 0.65, 1.45));
+  const nbBalonRoofGeo = trackBalonNb(new THREE.ConeGeometry(2.35, 1.35, 4));
+
+  const neighborBalloons = [];
+  const neighborBalloonSpecs = [
+    { x: -34, y: 7.5, z: -24, sc: 1.02, envHex: 0xf43f5e, bandHex: 0xfbbf24, phase: 0.4 },
+    { x: -46, y: -2.2, z: 8, sc: 0.94, envHex: 0x0ea5e9, bandHex: 0xfef3c7, phase: 1.7 },
+    { x: 42, y: 4.2, z: 6, sc: 0.96, envHex: 0x6366f1, bandHex: 0xf59e0b, phase: 2.9 },
+    { x: 48, y: 13.8, z: -36, sc: 1.08, envHex: 0x10b981, bandHex: 0xfde047, phase: 4.1 },
+    { x: -28, y: -3.8, z: 34, sc: 0.9, envHex: 0xa855f7, bandHex: 0xfda4af, phase: 5.2 },
+    { x: 32, y: 10.6, z: 42, sc: 1.0, envHex: 0xf97316, bandHex: 0x38bdf8, phase: 3.5 },
+  ];
+  neighborBalloonSpecs.forEach((spec) => {
+    const nb = new THREE.Group();
+    nb.position.set(spec.x, spec.y, spec.z);
+    nb.scale.setScalar(spec.sc);
+
+    const envMat = trackBalonNb(new THREE.MeshStandardMaterial({ color: spec.envHex, roughness: 0.58 }));
+    const bandMat = trackBalonNb(new THREE.MeshStandardMaterial({ color: spec.bandHex, roughness: 0.48 }));
+
+    const envMesh = new THREE.Mesh(nbBalonEnvGeo, envMat);
+    envMesh.scale.set(1.0, 1.15, 1.0);
+    envMesh.position.y = 4.6;
+    nb.add(envMesh);
+
+    const bandMesh = new THREE.Mesh(nbBalonBandGeo, bandMat);
+    bandMesh.rotation.x = Math.PI / 2;
+    bandMesh.position.y = 4.6;
+    nb.add(bandMesh);
+
+    const skirtMesh = new THREE.Mesh(nbBalonSkirtGeo, bandMat);
+    skirtMesh.rotation.x = Math.PI;
+    skirtMesh.position.y = 1.65;
+    nb.add(skirtMesh);
+
+    // 2 Tali/tiang penggantung kabin rumah (0 THREE.Line!)
+    [-0.95, 0.95].forEach((rx) => {
+      const rope = new THREE.Mesh(nbBalonRopeGeo, nbBalonRopeMat);
+      rope.position.set(rx, 0.25, 0);
+      nb.add(rope);
+    });
+
+    // Kabin rumah gantung kecil dengan atap & jendela berpendar hangat saat Sore/Malam
+    const cabin = new THREE.Mesh(nbBalonCabinGeo, nbBalonWoodMat);
+    cabin.position.y = -1.65;
+    nb.add(cabin);
+
+    const winBand = new THREE.Mesh(nbBalonWinGeo, nbBalonCabinGlowMat);
+    winBand.position.y = -1.55;
+    nb.add(winBand);
+
+    const roof = new THREE.Mesh(nbBalonRoofGeo, nbBalonRoofMat);
+    roof.position.y = -0.18;
+    roof.rotation.y = Math.PI / 4;
+    nb.add(roof);
+
+    nb.userData = { baseY: spec.y, phase: spec.phase };
+    group.add(nb);
+    neighborBalloons.push(nb);
+  });
+
   return {
     group,
-    update(elapsedTime) {
+    update(elapsedTime, _delta, { isIdle = false } = {}) {
       balloonPivot.position.y = 18.8 + Math.sin(elapsedTime * 1.1) * 0.35;
       balloonPivot.rotation.z = Math.sin(elapsedTime * 0.7) * 0.025;
       burnerFlame.scale.y = 1.2 + Math.sin(elapsedTime * 8.0) * 0.22;
@@ -2208,22 +2292,34 @@ function buildBalonAngkasaEnvironment(walkableObjects, interactiveObjects, regis
         c.position.y = c.userData.baseY + Math.sin(elapsedTime * 0.55 + c.userData.phase) * 0.4;
         c.position.x = c.userData.baseX + Math.cos(elapsedTime * 0.25 + c.userData.phase) * 0.8;
       }
+
+      // Animasi mengapung super lambat & tenang untuk rumah balon tetangga (patuh Smart Eco Mode: berhenti saat idle)
+      if (!isIdle) {
+        for (const nb of neighborBalloons) {
+          nb.position.y = nb.userData.baseY + Math.sin(elapsedTime * 0.42 + nb.userData.phase) * 0.65;
+          nb.rotation.z = Math.sin(elapsedTime * 0.28 + nb.userData.phase) * 0.024;
+        }
+      }
     },
     applyTimePhase(phase = 'siang') {
       if (phase === 'malam') {
         cloudFloor.material.color.setHex(0x1e293b);
         cornerLanternMat.emissiveIntensity = 1.45;
+        nbBalonCabinGlowMat.emissiveIntensity = 1.48;
       } else if (phase === 'sore') {
         cloudFloor.material.color.setHex(0xfde4cc);
         cornerLanternMat.emissiveIntensity = 1.15;
+        nbBalonCabinGlowMat.emissiveIntensity = 0.88;
       } else {
         cloudFloor.material.color.setHex(0xeff6ff);
         cornerLanternMat.emissiveIntensity = 0.85;
+        nbBalonCabinGlowMat.emissiveIntensity = 0.22;
       }
     },
     dispose() {
       balloonTex.dispose();
       airshipLabel.material?.map?.dispose();
+      balonNeighborDisposables.forEach((d) => d.dispose());
     },
   };
 }
@@ -2596,10 +2692,85 @@ function buildPerahuLautEnvironment(walkableObjects, interactiveObjects, registe
   group.add(subSidePortal);
   interactiveObjects.push(subSidePortal);
 
+  // 3 Siluet Perahu Rumah Tetangga Jauh di cakrawala laut (v2.7.5 — bebas pulau, kapal selam, & koridor Utara -Z ±22°)
+  const boatNeighborDisposables = [];
+  const trackBoatNb = (item) => {
+    if (item && typeof item.dispose === 'function') boatNeighborDisposables.push(item);
+    return item;
+  };
+  const nbBoatHullMat = trackBoatNb(new THREE.MeshLambertMaterial({ color: 0x6b3e1e }));
+  const nbBoatCabinMat = trackBoatNb(new THREE.MeshLambertMaterial({ color: 0xe7dcc8 }));
+  const nbBoatSailMat = trackBoatNb(
+    new THREE.MeshLambertMaterial({ color: 0xf8fafc, side: THREE.DoubleSide })
+  );
+  const nbBoatLanternMat = trackBoatNb(
+    new THREE.MeshStandardMaterial({
+      color: 0xfef3c7,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.2,
+      roughness: 0.25,
+    })
+  );
+  const nbBoatHullGeo = trackBoatNb(new THREE.BoxGeometry(2.8, 1.05, 7.2));
+  const nbBoatBowGeo = trackBoatNb(new THREE.ConeGeometry(1.65, 2.6, 4));
+  const nbBoatCabinGeo = trackBoatNb(new THREE.BoxGeometry(2.15, 1.55, 3.0));
+  const nbBoatWinGeo = trackBoatNb(new THREE.BoxGeometry(2.26, 0.55, 1.8));
+  const nbBoatMastGeo = trackBoatNb(new THREE.CylinderGeometry(0.08, 0.11, 6.2, 6));
+  const nbBoatSailGeo = trackBoatNb(new THREE.ConeGeometry(1.9, 4.4, 3));
+  const nbBoatLanternGeo = trackBoatNb(new THREE.OctahedronGeometry(0.28, 0));
+
+  const neighborBoats = [];
+  [
+    { x: -44, z: -24, rotY: 0.58, sc: 1.0, phase: 0.5 },
+    { x: 46, z: -18, rotY: -0.72, sc: 0.95, phase: 2.2 },
+    { x: -36, z: 34, rotY: 2.35, sc: 0.92, phase: 4.1 },
+  ].forEach((spec) => {
+    const nb = new THREE.Group();
+    nb.position.set(spec.x, -0.45, spec.z);
+    nb.rotation.y = spec.rotY;
+    nb.scale.setScalar(spec.sc);
+
+    const hull = new THREE.Mesh(nbBoatHullGeo, nbBoatHullMat);
+    hull.position.y = 0.48;
+    nb.add(hull);
+
+    const bowTip = new THREE.Mesh(nbBoatBowGeo, nbBoatHullMat);
+    bowTip.rotation.x = Math.PI / 2;
+    bowTip.rotation.y = Math.PI / 4;
+    bowTip.scale.set(1.2, 1.0, 0.45);
+    bowTip.position.set(0, 0.48, 4.6);
+    nb.add(bowTip);
+
+    const cabin = new THREE.Mesh(nbBoatCabinGeo, nbBoatCabinMat);
+    cabin.position.set(0, 1.65, -0.8);
+    nb.add(cabin);
+
+    const win = new THREE.Mesh(nbBoatWinGeo, nbBoatLanternMat);
+    win.position.set(0, 1.72, -0.8);
+    nb.add(win);
+
+    const mastPole = new THREE.Mesh(nbBoatMastGeo, nbBoatHullMat);
+    mastPole.position.set(0, 3.65, 1.4);
+    nb.add(mastPole);
+
+    const sailTri = new THREE.Mesh(nbBoatSailGeo, nbBoatSailMat);
+    sailTri.scale.set(0.14, 1.0, 1.0);
+    sailTri.position.set(0, 4.1, 1.9);
+    nb.add(sailTri);
+
+    const sternLantern = new THREE.Mesh(nbBoatLanternGeo, nbBoatLanternMat);
+    sternLantern.position.set(0, 2.05, -3.45);
+    nb.add(sternLantern);
+
+    nb.userData = { baseY: -0.45, phase: spec.phase };
+    group.add(nb);
+    neighborBoats.push(nb);
+  });
+
   return {
     group,
     portals: { 'menyelam-portal': menyelamPortal },
-    update(elapsedTime) {
+    update(elapsedTime, _delta, { isIdle = false } = {}) {
       const wave = Math.sin(elapsedTime * 1.45);
       seaPlane.position.y = -0.52 + wave * 0.06;
       wakeRing.position.y = -0.45 + wave * 0.05;
@@ -2617,20 +2788,32 @@ function buildPerahuLautEnvironment(walkableObjects, interactiveObjects, registe
       dockBeacon.rotation.y = -elapsedTime * 1.4;
       tenderBoat.position.y = -0.35 + Math.sin(elapsedTime * 1.7) * 0.07;
       subVisual.position.y = Math.sin(elapsedTime * 1.5 + 1.0) * 0.08;
+
+      // Goyangan ombak sangat lambat pada perahu tetangga jauh (patuh Smart Eco Mode: berhenti saat idle)
+      if (!isIdle) {
+        for (const nb of neighborBoats) {
+          nb.position.y = nb.userData.baseY + Math.sin(elapsedTime * 0.65 + nb.userData.phase) * 0.08;
+          nb.rotation.z = Math.sin(elapsedTime * 0.52 + nb.userData.phase) * 0.032;
+        }
+      }
     },
     applyTimePhase(phase = 'siang') {
       if (phase === 'malam') {
         seaMat.color.setHex(0x0c3c5c);
+        nbBoatLanternMat.emissiveIntensity = 1.5;
       } else if (phase === 'sore') {
         seaMat.color.setHex(0x266c8c);
+        nbBoatLanternMat.emissiveIntensity = 0.9;
       } else {
         seaMat.color.setHex(0x0284c7);
+        nbBoatLanternMat.emissiveIntensity = 0.2;
       }
     },
     dispose() {
       diveLabel.material?.map?.dispose();
       dockAccessLabel.material?.map?.dispose();
       subSideLabel.material?.map?.dispose();
+      boatNeighborDisposables.forEach((d) => d.dispose());
     },
   };
 }
@@ -3397,10 +3580,77 @@ function buildBawahAirEnvironment(walkableObjects, interactiveObjects, registerI
     aquaSecretDoors.push(hatchProp);
   });
 
+  // 3 Kubah/Kapsul Observasi Bawah Laut Jauh di dasar laut luar kubah utama (v2.7.5 — berpendar samar, bebas koridor Utara -Z ±22°)
+  const aquaNeighborDisposables = [];
+  const trackAquaNb = (item) => {
+    if (item && typeof item.dispose === 'function') aquaNeighborDisposables.push(item);
+    return item;
+  };
+  const nbAquaMetalMat = trackAquaNb(
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.48 })
+  );
+  const nbAquaGlassMat = trackAquaNb(
+    new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0369a1,
+      emissiveIntensity: 0.26,
+      transparent: true,
+      opacity: 0.48,
+      roughness: 0.2,
+    })
+  );
+  const nbAquaGlowMat = trackAquaNb(
+    new THREE.MeshStandardMaterial({
+      color: 0xa5f3fc,
+      emissive: 0x22d3ee,
+      emissiveIntensity: 0.72,
+      roughness: 0.2,
+    })
+  );
+  const nbAquaBaseGeo = trackAquaNb(new THREE.CylinderGeometry(4.4, 5.1, 1.8, 12));
+  const nbAquaDomeGeo = trackAquaNb(
+    new THREE.SphereGeometry(4.35, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5)
+  );
+  const nbAquaRingGeo = trackAquaNb(new THREE.TorusGeometry(4.45, 0.16, 6, 18));
+  const nbAquaSpireGeo = trackAquaNb(new THREE.CylinderGeometry(0.12, 0.22, 2.6, 6));
+  const nbAquaOrbGeo = trackAquaNb(new THREE.SphereGeometry(0.38, 8, 6));
+  [
+    { x: -48, z: -30, sc: 1.05 },
+    { x: 52, z: -26, sc: 0.98 },
+    { x: 44, z: 42, sc: 0.94 },
+  ].forEach((spec) => {
+    const pod = new THREE.Group();
+    pod.position.set(spec.x, -0.85, spec.z);
+    pod.scale.setScalar(spec.sc);
+
+    const base = new THREE.Mesh(nbAquaBaseGeo, nbAquaMetalMat);
+    base.position.y = 0.9;
+    pod.add(base);
+
+    const dome = new THREE.Mesh(nbAquaDomeGeo, nbAquaGlassMat);
+    dome.position.y = 1.78;
+    pod.add(dome);
+
+    const ring = new THREE.Mesh(nbAquaRingGeo, nbAquaGlowMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 1.92;
+    pod.add(ring);
+
+    const spire = new THREE.Mesh(nbAquaSpireGeo, nbAquaMetalMat);
+    spire.position.y = 7.2;
+    pod.add(spire);
+
+    const orb = new THREE.Mesh(nbAquaOrbGeo, nbAquaGlowMat);
+    orb.position.y = 8.65;
+    pod.add(orb);
+
+    group.add(pod);
+  });
+
   return {
     group,
     portals: { 'lunas-kapal-portal': lunasKapalPortal },
-    update(elapsedTime, delta) {
+    update(elapsedTime, delta, { isIdle = false } = {}) {
       const dt = Math.min(delta, 0.1);
       // Rumput laut melambai pelan
       for (const s of seaweeds) {
@@ -3431,6 +3681,11 @@ function buildBawahAirEnvironment(walkableObjects, interactiveObjects, registerI
       shipHullGroup.rotation.z = Math.sin(elapsedTime * 0.9) * 0.04;
       propeller.rotation.z = elapsedTime * 2.2;
 
+      // Denyut suar stasiun observasi jauh sangat tenang (berhenti saat idle)
+      if (!isIdle) {
+        nbAquaGlowMat.emissiveIntensity = 0.65 + Math.sin(elapsedTime * 0.85) * 0.18;
+      }
+
       aquaSecretDoors.forEach((d, idx) => d.update(elapsedTime, idx * 1.25));
     },
     dispose() {
@@ -3438,6 +3693,7 @@ function buildBawahAirEnvironment(walkableObjects, interactiveObjects, registerI
       bubbleMat.dispose();
       shipLabel.material?.map?.dispose();
       aquaSecretDoors.forEach((d) => d.dispose());
+      aquaNeighborDisposables.forEach((d) => d.dispose());
     },
   };
 }
@@ -4643,10 +4899,10 @@ export function buildThemeEnvironments(
     active?.applyTimePhase?.(phase);
   }
 
-  function update(elapsedTime, delta) {
+  function update(elapsedTime, delta, options = {}) {
     const active = envs[activeId];
     if (active?.group.visible) {
-      active.update(elapsedTime, delta);
+      active.update(elapsedTime, delta, options);
     }
   }
 
