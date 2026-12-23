@@ -968,35 +968,115 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
   house.add(pendopoExtDoor);
   frontDoorThemeOverlays['pendopo-nusantara'] = pendopoExtDoor;
 
-  // 6) `studio-bengkel`: Bingkai besi industrial + strip keselamatan amber
-  const studioExtDoor = new THREE.Group();
-  [-1.9, 1.9].forEach((sx) => {
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.18, 0.22), extSteelMat);
-    frame.position.set(sx, 1.59, 0.18);
-    studioExtDoor.add(frame);
+  // 6b) `studio-bengkel`: Gerbang lengkung Kastil Batu + daun pintu kayu-besi terbuka mengundang & sepasang obor dinding hangat (v2.7.3)
+  const extCastleStoneMat = new THREE.MeshStandardMaterial({ color: 0xd6c7b2, roughness: 0.78 });
+  const extCastleDarkStoneMat = new THREE.MeshStandardMaterial({ color: 0x9c8c78, roughness: 0.82 });
+  const extCastleOakMat = new THREE.MeshStandardMaterial({ color: 0x6f4324, roughness: 0.68 });
+  const extCastleIronMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.55 });
+  const castleTorchGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xfef3c7,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.78,
+    roughness: 0.18,
   });
-  const studioTop = new THREE.Mesh(new THREE.BoxGeometry(4.06, 0.22, 0.24), extSteelMat);
-  studioTop.position.set(0, 3.16, 0.2);
-  studioExtDoor.add(studioTop);
-  const studioStripe = new THREE.Mesh(new THREE.BoxGeometry(3.96, 0.07, 0.26), extAmberMat);
-  studioStripe.position.set(0, 3.16, 0.21);
-  studioExtDoor.add(studioStripe);
+  const studioExtDoor = new THREE.Group();
+  // Pilar lengkung batu kiri & kanan + lengkung archway (pas di bawah plang nama y=3.16)
+  [-1.94, 1.94].forEach((sx) => {
+    const stonePier = new THREE.Mesh(new THREE.BoxGeometry(0.34, 2.52, 0.3), extCastleStoneMat);
+    stonePier.position.set(sx, 1.26, 0.18);
+    studioExtDoor.add(stonePier);
+    const pierCap = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.36), extCastleDarkStoneMat);
+    pierCap.position.set(sx, 2.54, 0.18);
+    studioExtDoor.add(pierCap);
+  });
+  const castleArchRing = new THREE.Mesh(
+    new THREE.TorusGeometry(1.94, 0.16, 8, 20, Math.PI),
+    extCastleStoneMat
+  );
+  castleArchRing.position.set(0, 2.18, 0.2);
+  castleArchRing.scale.set(1.0, 0.46, 1.0);
+  studioExtDoor.add(castleArchRing);
+  const castleKeystone = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.34, 0.32), extCastleDarkStoneMat);
+  castleKeystone.position.set(0, 3.04, 0.22);
+  studioExtDoor.add(castleKeystone);
+  // Dua daun pintu kastil kayu kokoh beraksen besi tempa terbuka elegan ke dalam (tengah 100% lega)
+  [
+    { x: -1.72, rotY: -1.14, handleX: 0.68 },
+    { x: 1.72, rotY: 1.14, handleX: -0.68 },
+  ].forEach(({ x, rotY, handleX }) => {
+    const leafPivot = new THREE.Group();
+    leafPivot.position.set(x, 0.08, 0.08);
+    leafPivot.rotation.y = rotY;
+    const dir = x < 0 ? 1 : -1;
+    const leafPanel = new THREE.Mesh(new THREE.BoxGeometry(0.86, 2.9, 0.09), extCastleOakMat);
+    leafPanel.position.set(dir * 0.43, 1.45, 0);
+    leafPivot.add(leafPanel);
+    [0.55, 1.45, 2.35].forEach((sy) => {
+      const ironStrap = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.1, 0.11), extCastleIronMat);
+      ironStrap.position.set(dir * 0.43, sy, 0);
+      leafPivot.add(ironStrap);
+    });
+    const ringPull = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.022, 6, 12), extBrassMat);
+    ringPull.position.set(handleX, 1.24, 0.06);
+    leafPivot.add(ringPull);
+    studioExtDoor.add(leafPivot);
+  });
+  // Sepasang obor / lentera dinding kastil hangat mengapit gerbang (menyala terang saat Sore/Malam)
+  [-2.38, 2.38].forEach((tx) => {
+    const bracket = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.36, 0.24), extCastleIronMat);
+    bracket.position.set(tx, 2.08, 0.24);
+    studioExtDoor.add(bracket);
+    const sconceCup = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.08, 0.24, 6), extCastleIronMat);
+    sconceCup.position.set(tx, 2.28, 0.34);
+    studioExtDoor.add(sconceCup);
+    const flameCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), castleTorchGlowMat);
+    flameCore.position.set(tx, 2.52, 0.34);
+    flameCore.scale.set(0.85, 1.35, 0.85);
+    studioExtDoor.add(flameCore);
+  });
   studioExtDoor.visible = false;
   house.add(studioExtDoor);
   frontDoorThemeOverlays['studio-bengkel'] = studioExtDoor;
 
-  // 7) `sawah-kebun`: Bingkai pintu kayu natural + palang bambu agraria (rapi di bawah plang nama y=3.16)
+  // 7) `sawah-kebun`: Bingkai pintu bambu-kayu Gubuk Panggung + daun pintu anyaman kayu terbuka mengundang (v2.7.3)
   const extBambooMat = new THREE.MeshStandardMaterial({ color: 0xb7a069, roughness: 0.78 });
+  const extWovenDoorMat = new THREE.MeshStandardMaterial({ color: 0x9c6e3b, roughness: 0.76 });
+  const extWovenTrimMat = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.8 });
   const sawahExtDoor = new THREE.Group();
   [-1.9, 1.9].forEach((sx) => {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.11, 3.1, 7), extBambooMat);
-    pole.position.set(sx, 1.55, 0.2);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 3.12, 7), extBambooMat);
+    pole.position.set(sx, 1.56, 0.2);
     sawahExtDoor.add(pole);
   });
-  const sawahTopPole = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 4.16, 7), extBambooMat);
+  const sawahTopPole = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 4.24, 7), extBambooMat);
   sawahTopPole.rotation.z = Math.PI / 2;
   sawahTopPole.position.set(0, 3.06, 0.21);
   sawahExtDoor.add(sawahTopPole);
+  // Dua daun pintu anyaman/kayu terbuka mengundang ke sisi kiri & kanan (tengah 100% lega)
+  [
+    { x: -1.72, rotY: -1.16, handleX: 0.68 },
+    { x: 1.72, rotY: 1.16, handleX: -0.68 },
+  ].forEach(({ x, rotY, handleX }) => {
+    const leafPivot = new THREE.Group();
+    leafPivot.position.set(x, 0.08, 0.08);
+    leafPivot.rotation.y = rotY;
+    const dir = x < 0 ? 1 : -1;
+    const leafFrame = new THREE.Mesh(new THREE.BoxGeometry(0.84, 2.86, 0.075), extWovenTrimMat);
+    leafFrame.position.set(dir * 0.42, 1.43, 0);
+    leafPivot.add(leafFrame);
+    const leafWeave = new THREE.Mesh(new THREE.BoxGeometry(0.68, 2.54, 0.09), extWovenDoorMat);
+    leafWeave.position.set(dir * 0.42, 1.43, 0);
+    leafPivot.add(leafWeave);
+    [-0.18, 0.18].forEach((slatOff) => {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.48, 0.1), extBambooMat);
+      slat.position.set(dir * 0.42 + slatOff, 1.43, 0);
+      leafPivot.add(slat);
+    });
+    const bambooPull = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.36, 6), extBambooMat);
+    bambooPull.position.set(handleX, 1.24, 0.06);
+    leafPivot.add(bambooPull);
+    sawahExtDoor.add(leafPivot);
+  });
   sawahExtDoor.visible = false;
   house.add(sawahExtDoor);
   frontDoorThemeOverlays['sawah-kebun'] = sawahExtDoor;
@@ -1021,8 +1101,15 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
   house.add(techExtDoor);
   frontDoorThemeOverlays['kota-teknologi'] = techExtDoor;
 
-  // 9) `kabin-pegunungan`: Bingkai pintu kayu log solid + lis besi tempa (bebas dari plang nama & bukaan pintu)
+  // 9) `kabin-pegunungan`: Bingkai pintu kayu pinus log solid + daun pintu kayu kaca hangat terbuka elegan (v2.7.3)
   const extPineLogMat = new THREE.MeshStandardMaterial({ color: 0x6b3f22, roughness: 0.84 });
+  const extPineLeafMat = new THREE.MeshStandardMaterial({ color: 0x854d27, roughness: 0.66 });
+  const extCabinDoorGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xfef3c7,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.58,
+    roughness: 0.22,
+  });
   const cabinExtDoor = new THREE.Group();
   [-1.92, 1.92].forEach((sx) => {
     const logJamb = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.15, 3.1, 7), extPineLogMat);
@@ -1032,10 +1119,30 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
     ironBand.position.set(sx, 2.48, 0.2);
     cabinExtDoor.add(ironBand);
   });
-  const logLintel = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 4.2, 7), extPineLogMat);
+  const logLintel = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 4.24, 7), extPineLogMat);
   logLintel.rotation.z = Math.PI / 2;
   logLintel.position.set(0, 3.05, 0.21);
   cabinExtDoor.add(logLintel);
+  // Dua daun pintu kayu pinus berpanel kaca hangat terbuka elegan ke sisi kiri & kanan
+  [
+    { x: -1.72, rotY: -1.16, handleX: 0.7 },
+    { x: 1.72, rotY: 1.16, handleX: -0.7 },
+  ].forEach(({ x, rotY, handleX }) => {
+    const leafPivot = new THREE.Group();
+    leafPivot.position.set(x, 0.08, 0.08);
+    leafPivot.rotation.y = rotY;
+    const dir = x < 0 ? 1 : -1;
+    const leafPanel = new THREE.Mesh(new THREE.BoxGeometry(0.86, 2.9, 0.08), extPineLeafMat);
+    leafPanel.position.set(dir * 0.43, 1.45, 0);
+    leafPivot.add(leafPanel);
+    const leafPane = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.38, 0.095), extCabinDoorGlowMat);
+    leafPane.position.set(dir * 0.43, 1.96, 0);
+    leafPivot.add(leafPane);
+    const leafHandle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.44, 0.14), extSteelMat);
+    leafHandle.position.set(handleX, 1.26, 0.04);
+    leafPivot.add(leafHandle);
+    cabinExtDoor.add(leafPivot);
+  });
   cabinExtDoor.visible = false;
   house.add(cabinExtDoor);
   frontDoorThemeOverlays['kabin-pegunungan'] = cabinExtDoor;
@@ -1279,12 +1386,122 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
     return tex;
   }
 
+  // Helper tekstur batu bata Kastil Kreatif terang-hangat prosedural (Zero-Upload — v2.7.3)
+  function createCastleStoneBrickTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#c5b49b';
+    ctx.fillRect(0, 0, 256, 256);
+
+    const rowH = 32;
+    const brickW = 64;
+    const shades = ['#ded1bc', '#d3c2a9', '#e5dac7', '#cbb99e', '#d9cab2'];
+    for (let row = 0; row < 8; row += 1) {
+      const y = row * rowH;
+      const offset = (row % 2) * (brickW / 2);
+      for (let col = -1; col < 5; col += 1) {
+        const x = col * brickW + offset;
+        ctx.fillStyle = shades[(row * 3 + col + 8) % shades.length];
+        ctx.fillRect(x + 2, y + 2, brickW - 4, rowH - 4);
+        // Sorotan tepi atas batu terang hangat
+        ctx.fillStyle = 'rgba(255, 251, 235, 0.24)';
+        ctx.fillRect(x + 2, y + 2, brickW - 4, 4);
+        // Bayangan tipis bawah batu
+        ctx.fillStyle = 'rgba(71, 58, 42, 0.18)';
+        ctx.fillRect(x + 2, y + rowH - 5, brickW - 4, 3);
+      }
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(2, 2);
+    tex.needsUpdate = true;
+    houseDisposables.push(tex);
+    return tex;
+  }
+
+  // Helper tekstur atap rumbia / ijuk prosedural hangat untuk Gubuk Panggung (Zero-Upload — v2.7.3)
+  function createThatchRoofTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#8b5e2c';
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Lapisan rumbia bertingkat horizontal + serat halus vertikal
+    for (let layer = 0; layer < 8; layer += 1) {
+      const y = layer * 32;
+      ctx.fillStyle = layer % 2 === 0 ? '#9c6b34' : '#7f5324';
+      ctx.fillRect(0, y, 256, 30);
+      ctx.fillStyle = 'rgba(48, 28, 12, 0.42)';
+      ctx.fillRect(0, y + 28, 256, 4);
+    }
+    for (let x = 0; x < 256; x += 4) {
+      ctx.fillStyle = x % 8 === 0 ? 'rgba(217, 174, 102, 0.34)' : 'rgba(62, 36, 14, 0.28)';
+      ctx.fillRect(x, 0, 2, 256);
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(3, 2);
+    tex.needsUpdate = true;
+    houseDisposables.push(tex);
+    return tex;
+  }
+
+  // Helper tekstur sirap / papan kayu gelap prosedural untuk Kabin A-Frame (Zero-Upload — v2.7.3)
+  function createCabinShingleTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#243038';
+    ctx.fillRect(0, 0, 256, 256);
+
+    const rowH = 32;
+    const tileW = 42;
+    const tones = ['#2c3a44', '#33424d', '#26323b', '#384650', '#2b363f'];
+    for (let row = 0; row < 8; row += 1) {
+      const y = row * rowH;
+      const offset = (row % 2) * (tileW / 2);
+      for (let col = -1; col < 8; col += 1) {
+        const x = col * tileW + offset;
+        ctx.fillStyle = tones[(row * 2 + col + 8) % tones.length];
+        ctx.fillRect(x + 1.5, y + 1.5, tileW - 3, rowH - 3);
+      }
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+      ctx.fillRect(0, y + rowH - 3, 256, 3);
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(3, 4);
+    tex.needsUpdate = true;
+    houseDisposables.push(tex);
+    return tex;
+  }
+
   // Helper tekstur panel Galeri Dinding Bawah Keliling prosedural (bebas z-fighting, default sebelum URL gambar diatur)
   function createPerimeterGalleryTexture({
     badge = 'GALERI DINDING',
     title = 'Papan Tautan & Karya',
     subtitle = 'Klik untuk membuka / atur gambar di Panel Tema',
     accentHex = '#fbbf24',
+    bgStartHex = '#2c1810',
+    bgMidHex = '#422011',
+    bgEndHex = '#1e130d',
   }) {
     const canvas = document.createElement('canvas');
     canvas.width = 512;
@@ -1292,27 +1509,27 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
     const ctx = canvas.getContext('2d');
 
     const grad = ctx.createLinearGradient(0, 0, 512, 320);
-    grad.addColorStop(0, '#2c1810');
-    grad.addColorStop(0.5, '#422011');
-    grad.addColorStop(1, '#1e130d');
+    grad.addColorStop(0, bgStartHex);
+    grad.addColorStop(0.5, bgMidHex);
+    grad.addColorStop(1, bgEndHex);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, 512, 320);
 
-    // Ornamen garis bingkai batik-emas tipis
+    // Ornamen garis bingkai ganda tipis
     ctx.strokeStyle = accentHex;
     ctx.lineWidth = 6;
     ctx.strokeRect(14, 14, 484, 292);
-    ctx.strokeStyle = 'rgba(253, 224, 71, 0.45)';
+    ctx.strokeStyle = 'rgba(255, 251, 235, 0.42)';
     ctx.lineWidth = 2;
     ctx.strokeRect(26, 26, 460, 268);
 
     // Lencana atas
     ctx.fillStyle = 'rgba(245, 158, 11, 0.2)';
-    ctx.fillRect(108, 44, 296, 42);
+    ctx.fillRect(88, 44, 336, 42);
     drawFittedSignText(ctx, badge, {
       x: 256,
       y: 66,
-      maxWidth: 276,
+      maxWidth: 316,
       maxHeight: 34,
       baseFontSize: 22,
       minFontSize: 14,
@@ -2054,6 +2271,138 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
   pendopoNusantaraGroup.add(perimeterGalleryGroup);
   house.add(pendopoNusantaraGroup);
 
+  // Helper reusable Perimeter Base Gallery untuk model Gelombang 2 & selanjutnya (0 z-fighting, hitbox DoubleSide — v2.7.3)
+  function addPerimeterBaseGalleryToModel(
+    targetModelGroup,
+    specs,
+    {
+      groupName = 'model-perimeter-base-gallery',
+      frameMat = teakDarkMat,
+      rimMat = mustakaGoldMat,
+      accentHex = '#fbbf24',
+      bgStartHex = '#1e293b',
+      bgMidHex = '#334155',
+      bgEndHex = '#0f172a',
+      emissiveHex = 0x2a1f14,
+      highlightColor = 0xf59e0b,
+    } = {}
+  ) {
+    const gGroup = new THREE.Group();
+    gGroup.name = groupName;
+    specs.forEach((spec) => {
+      const pGroup = new THREE.Group();
+      pGroup.position.set(spec.x, spec.y, spec.z);
+      pGroup.rotation.y = spec.rotY;
+
+      const outerFrame = new THREE.Mesh(
+        new THREE.BoxGeometry(spec.w + 0.18, spec.h + 0.18, 0.08),
+        frameMat
+      );
+      pGroup.add(outerFrame);
+
+      const trimRim = new THREE.Mesh(
+        new THREE.BoxGeometry(spec.w + 0.08, spec.h + 0.08, 0.1),
+        rimMat
+      );
+      pGroup.add(trimRim);
+
+      const defaultTex = createPerimeterGalleryTexture({
+        badge: spec.badge,
+        title: spec.title,
+        subtitle: spec.subtitle,
+        accentHex,
+        bgStartHex,
+        bgMidHex,
+        bgEndHex,
+      });
+      const faceMat = new THREE.MeshStandardMaterial({
+        map: defaultTex,
+        roughness: 0.42,
+        emissive: emissiveHex,
+        emissiveIntensity: 0.16,
+      });
+      const faceMesh = new THREE.Mesh(new THREE.PlaneGeometry(spec.w - 0.02, spec.h - 0.02), faceMat);
+      faceMesh.position.z = 0.068;
+      pGroup.add(faceMesh);
+
+      const hitMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(spec.w + 0.24, spec.h + 0.24, 0.26),
+        galleryHitboxMat
+      );
+      hitMesh.position.z = 0.11;
+      pGroup.add(hitMesh);
+
+      registerInteractiveGroup(pGroup, {
+        id: spec.id,
+        type: 'slot',
+        label: spec.label,
+        highlightColor,
+        isInterior: false,
+      });
+      perimeterGalleryPanels.push({ faceMat, defaultTex, group: pGroup });
+      gGroup.add(pGroup);
+      interactiveObjects.push(pGroup);
+    });
+    targetModelGroup.add(gGroup);
+    return gGroup;
+  }
+
+  // Tekstur & material prosedural Gelombang 2 (digunakan bersama di Pintu Dapur Lt. 1 & 3 siluet model)
+  const castleStoneBrickTex = createCastleStoneBrickTexture();
+  const castleStoneMat = new THREE.MeshStandardMaterial({
+    map: castleStoneBrickTex,
+    color: 0xf7f1e5,
+    roughness: 0.78,
+  });
+  const castleTrimStoneMat = new THREE.MeshStandardMaterial({ color: 0xb6a38a, roughness: 0.82 });
+  const castleRoofDeckMat = new THREE.MeshLambertMaterial({ color: 0xa6957e });
+  const castleBannerBlueMat = new THREE.MeshStandardMaterial({
+    color: 0x1d4ed8,
+    roughness: 0.62,
+  });
+  const castleBannerGoldMat = new THREE.MeshStandardMaterial({
+    color: 0xf59e0b,
+    emissive: 0xb45309,
+    emissiveIntensity: 0.22,
+    roughness: 0.36,
+    metalness: 0.45,
+  });
+
+  const thatchRoofTex = createThatchRoofTexture();
+  const sawahThatchMat = new THREE.MeshStandardMaterial({
+    map: thatchRoofTex,
+    color: 0xf5ebd6,
+    roughness: 0.88,
+  });
+  const sawahWoodMat = new THREE.MeshLambertMaterial({ color: 0x7c4d25 });
+  const sawahDarkTimberMat = new THREE.MeshLambertMaterial({ color: 0x4b2c14 });
+  const sawahBambooMat = new THREE.MeshLambertMaterial({ color: 0xc5ad72 });
+  const sawahRidgeMat = new THREE.MeshLambertMaterial({ color: 0x5d3716 });
+  const sawahLanternGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xfef3c7,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.78,
+    roughness: 0.22,
+  });
+
+  const cabinShingleTex = createCabinShingleTexture();
+  const cabinShingleMat = new THREE.MeshStandardMaterial({
+    map: cabinShingleTex,
+    color: 0xdbe5ec,
+    roughness: 0.72,
+  });
+  const cabinLogMat = new THREE.MeshLambertMaterial({ color: 0x6b3f22 });
+  const cabinLogTrimMat = new THREE.MeshLambertMaterial({ color: 0x472612 });
+  const cabinStoneMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
+  const cabinStoneDarkMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+  const cabinGlassGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xfde68a,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.44,
+    roughness: 0.18,
+    metalness: 0.12,
+  });
+
   // =========================================================================
   // PINTU AKSES DAPUR LANTAI 1 (Sisi Barat Luar x = -6.20 & Dalam x = -5.78, z = -4.90)
   // Dapat diklik langsung di `tropis-modern`, `pendopo-nusantara`, & reusable untuk 5 model lain!
@@ -2134,7 +2483,86 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
   kitchenDoorPendopo.visible = false;
   kitchenDoorGroup.add(kitchenDoorPendopo);
 
-  // Gaya 3: Pintu Dapur Reusable Default (untuk 5 model standar lainnya)
+  // Gaya 3: Pintu Dapur Lengkung Kastil Batu (`studio-bengkel` — v2.7.3)
+  const kitchenDoorCastle = new THREE.Group();
+  [-0.72, 0.72].forEach((sx) => {
+    const col = new THREE.Mesh(new THREE.BoxGeometry(0.24, 2.02, 0.24), castleStoneMat);
+    col.position.set(sx, 1.01, 0.09);
+    kitchenDoorCastle.add(col);
+  });
+  const kcArch = new THREE.Mesh(
+    new THREE.TorusGeometry(0.72, 0.12, 8, 16, Math.PI),
+    castleStoneMat
+  );
+  kcArch.position.set(0, 1.98, 0.11);
+  kcArch.scale.set(1.0, 0.72, 1.0);
+  kitchenDoorCastle.add(kcArch);
+  const kcKeystone = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, 0.26), castleTrimStoneMat);
+  kcKeystone.position.set(0, 2.52, 0.12);
+  kitchenDoorCastle.add(kcKeystone);
+  const kcCorbelHood = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.18, 0.72), castleTrimStoneMat);
+  kcCorbelHood.position.set(0, 2.8, 0.26);
+  kitchenDoorCastle.add(kcCorbelHood);
+  const kcTorchCup = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.06, 0.2, 6), extCastleIronMat);
+  kcTorchCup.position.set(0.96, 2.04, 0.2);
+  kitchenDoorCastle.add(kcTorchCup);
+  const kcTorchFlame = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), castleTorchGlowMat);
+  kcTorchFlame.position.set(0.96, 2.24, 0.2);
+  kitchenDoorCastle.add(kcTorchFlame);
+  kitchenDoorCastle.visible = false;
+  kitchenDoorGroup.add(kitchenDoorCastle);
+
+  // Gaya 4: Pintu Dapur Tungku Gubuk Panggung (`sawah-kebun` — v2.7.3)
+  const kitchenDoorSawah = new THREE.Group();
+  [-0.68, 0.68].forEach((sx) => {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.095, 2.48, 7), sawahBambooMat);
+    pole.position.set(sx, 1.24, 0.1);
+    kitchenDoorSawah.add(pole);
+  });
+  const ksTopPole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.66, 7), sawahBambooMat);
+  ksTopPole.rotation.z = Math.PI / 2;
+  ksTopPole.position.set(0, 2.46, 0.11);
+  kitchenDoorSawah.add(ksTopPole);
+  const ksThatchEave = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.16, 1.05), sawahThatchMat);
+  ksThatchEave.position.set(0, 2.82, 0.42);
+  ksThatchEave.rotation.x = 0.26;
+  kitchenDoorSawah.add(ksThatchEave);
+  const ksLanternCord = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.42, 5), sawahDarkTimberMat);
+  ksLanternCord.position.set(0.86, 2.46, 0.48);
+  kitchenDoorSawah.add(ksLanternCord);
+  const ksLantern = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.26, 6), sawahLanternGlowMat);
+  ksLantern.position.set(0.86, 2.16, 0.48);
+  kitchenDoorSawah.add(ksLantern);
+  kitchenDoorSawah.visible = false;
+  kitchenDoorGroup.add(kitchenDoorSawah);
+
+  // Gaya 5: Pintu Dapur Kabin A-Frame (`kabin-pegunungan` — v2.7.3)
+  const kitchenDoorCabin = new THREE.Group();
+  [-0.7, 0.7].forEach((sx) => {
+    const logPost = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.11, 2.48, 7), cabinLogMat);
+    logPost.position.set(sx, 1.24, 0.1);
+    kitchenDoorCabin.add(logPost);
+  });
+  const kcbLintel = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 1.72, 7), cabinLogTrimMat);
+  kcbLintel.rotation.z = Math.PI / 2;
+  kcbLintel.position.set(0, 2.48, 0.11);
+  kitchenDoorCabin.add(kcbLintel);
+  // Mini gable atap sirap di atas pintu dapur kabin
+  const kcbGableL = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.12, 0.96), cabinShingleMat);
+  kcbGableL.position.set(-0.5, 2.86, 0.36);
+  kcbGableL.rotation.z = 0.42;
+  kitchenDoorCabin.add(kcbGableL);
+  const kcbGableR = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.12, 0.96), cabinShingleMat);
+  kcbGableR.position.set(0.5, 2.86, 0.36);
+  kcbGableR.rotation.z = -0.42;
+  kitchenDoorCabin.add(kcbGableR);
+  const kcbLantern = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.26, 0.16), cabinGlassGlowMat);
+  kcbLantern.position.set(0.92, 2.08, 0.18);
+  kitchenDoorCabin.add(kcbLantern);
+  kitchenDoorCabin.visible = false;
+  kitchenDoorGroup.add(kitchenDoorCabin);
+
+  // Gaya 6: Pintu Dapur Reusable Default (untuk model standar lainnya)
   const kitchenDoorDefault = new THREE.Group();
   [-0.66, 0.66].forEach((sx) => {
     const col = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.46, 0.2), trimMat);
@@ -2229,234 +2657,778 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
   interactiveObjects.push(kitchenInnerDoorPortal);
 
   // =========================================================================
-  // SUB-MODEL 3: `studio-bengkel` — Studio & Bengkel Industrial (Atap Miring Tunggal)
+  // SUB-MODEL 3: `studio-bengkel` — Benteng / Kastil Batu Kreatif (v2.7.3)
+  // Nuansa batu pasir terang-hangat berwibawa dengan 4 menara sudut bermahkota bergerigi (merlons),
+  // atap datar benteng + menara Keep tengah, panji biru-emas kreatif (kontras dari Benteng Void Hunter),
+  // gerbang lengkung + obor hangat, Perimeter Base Gallery, Dapur Kastil Lt. 1, & Gudang Kereta.
   // =========================================================================
   const studioBengkelGroup = new THREE.Group();
   studioBengkelGroup.name = 'house-model-studio-bengkel';
   studioBengkelGroup.visible = false;
 
-  const steelDarkMat = new THREE.MeshStandardMaterial({
-    color: 0x1e293b,
-    roughness: 0.48,
-    metalness: 0.35,
-  });
-  const steelRoofMat = new THREE.MeshStandardMaterial({
-    color: 0x334155,
-    roughness: 0.42,
-    metalness: 0.38,
-  });
-  const safetyAmberMat = new THREE.MeshStandardMaterial({
-    color: 0xf59e0b,
-    emissive: 0xd97706,
-    emissiveIntensity: 0.25,
-    roughness: 0.4,
-  });
   const studioGlassMat = new THREE.MeshStandardMaterial({
-    color: 0x7dd3fc,
-    emissive: 0x0284c7,
-    emissiveIntensity: 0.22,
-    roughness: 0.22,
-  });
-
-  // Rangka Kolom Baja I-Beam Eksterior (sudut + bay tengah depan/belakang)
-  [
-    [-6.16, 0.14, 9.72],
-    [6.16, 0.14, 9.72],
-    [-2.42, 0.16, 9.72],
-    [2.42, 0.16, 9.72],
-    [-6.16, -9.64, 7.95],
-    [6.16, -9.64, 7.95],
-  ].forEach(([cx, cz, ch]) => {
-    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.34, ch, 0.34), steelDarkMat);
-    beam.position.set(cx, ch / 2, cz);
-    studioBengkelGroup.add(beam);
-  });
-
-  // Sabuk baja eksterior tengah + aksen garis kuning industrial (100% eksterior)
-  addExteriorPerimeterBandTo(studioBengkelGroup, 4.06, 0.26, 0.16, steelDarkMat);
-  addExteriorPerimeterBandTo(studioBengkelGroup, 4.06, 0.08, 0.2, safetyAmberMat);
-
-  // Dinding Clerestory tinggi di sisi depan (y: 7.90..9.72) + jendela pita kaca bengkel
-  const clerestoryWall = new THREE.Mesh(new THREE.BoxGeometry(12.5, 1.82, 0.34), steelDarkMat);
-  clerestoryWall.position.set(0, 8.81, 0);
-  studioBengkelGroup.add(clerestoryWall);
-
-  [-4.1, 0, 4.1].forEach((gx) => {
-    const cGlass = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.92, 0.42), studioGlassMat);
-    cGlass.position.set(gx, 8.82, 0.02);
-    studioBengkelGroup.add(cGlass);
-  });
-
-  // Panel segitiga penutup sisi kiri & kanan atap miring (eksterior x = ±6.05, di atas loftCeiling y = 7.92)
-  const gableShape = new THREE.Shape();
-  gableShape.moveTo(0, 0);
-  gableShape.lineTo(9.7, 0);
-  gableShape.lineTo(9.7, 1.82);
-  gableShape.lineTo(0, 0.14);
-  gableShape.closePath();
-  const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: 0.28, bevelEnabled: false });
-  [-6.18, 5.9].forEach((gx) => {
-    const gableMesh = new THREE.Mesh(gableGeo, steelDarkMat);
-    gableMesh.rotation.y = -Math.PI / 2;
-    gableMesh.position.set(gx, 7.92, -9.6);
-    studioBengkelGroup.add(gableMesh);
-  });
-
-  // Atap Miring Tunggal (Shed / Mono-Pitch Roof) + 7 rusuk baja bergelombang (standing seam)
-  const shedRoofGroup = new THREE.Group();
-  shedRoofGroup.position.set(0, 8.98, -4.75);
-  shedRoofGroup.rotation.x = -0.178;
-
-  const shedRoofPlate = new THREE.Mesh(new THREE.BoxGeometry(13.3, 0.22, 11.4), steelRoofMat);
-  shedRoofGroup.add(shedRoofPlate);
-
-  for (let i = -3; i <= 3; i += 1) {
-    const seam = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 11.45), steelDarkMat);
-    seam.position.set(i * 1.95, 0.16, 0);
-    shedRoofGroup.add(seam);
-  }
-  const frontRoofFascia = new THREE.Mesh(new THREE.BoxGeometry(13.36, 0.28, 0.14), safetyAmberMat);
-  frontRoofFascia.position.set(0, 0.02, 5.72);
-  shedRoofGroup.add(frontRoofFascia);
-  studioBengkelGroup.add(shedRoofGroup);
-
-  // Kisi jendela industrial tinggi (mullion baja) di fasad depan & silang baja X-bracing di sisi luar
-  [-3.9, 3.9].forEach((wx) => {
-    const tallMullion = new THREE.Mesh(new THREE.BoxGeometry(0.1, 4.9, 0.08), steelDarkMat);
-    tallMullion.position.set(wx, 4.1, 0.22);
-    studioBengkelGroup.add(tallMullion);
-  });
-
-  [-1, 1].forEach((dir) => {
-    const sideBrace = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 4.6), steelDarkMat);
-    sideBrace.position.set(-6.24, 5.95, -4.75);
-    sideBrace.rotation.x = dir * 0.64;
-    studioBengkelGroup.add(sideBrace);
-
-    const backBrace = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.12, 0.1), steelDarkMat);
-    backBrace.position.set(3.2, 5.95, -9.74);
-    backBrace.rotation.z = dir * 0.62;
-    studioBengkelGroup.add(backBrace);
-  });
-
-  // Kanopi Pintu Masuk Kantilever Baja + Batang Tarik Diagonal (tanpa pilar depan, papan nama tetap bersih)
-  const entryCanopy = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.16, 2.05), steelDarkMat);
-  entryCanopy.position.set(0, 4.74, 1.18);
-  studioBengkelGroup.add(entryCanopy);
-
-  const entryStripe = new THREE.Mesh(new THREE.BoxGeometry(5.54, 0.07, 0.08), safetyAmberMat);
-  entryStripe.position.set(0, 4.74, 2.22);
-  studioBengkelGroup.add(entryStripe);
-
-  [-2.35, 2.35].forEach((tx) => {
-    const tieRod = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.15, 6), steelDarkMat);
-    tieRod.position.set(tx, 5.45, 1.05);
-    tieRod.rotation.x = 0.78;
-    studioBengkelGroup.add(tieRod);
-  });
-
-  // Kanopi Kerja Garasi Industrial menonjol + strip keselamatan amber + 2 lampu sorot bengkel
-  const garageIndRoof = new THREE.Mesh(new THREE.BoxGeometry(4.65, 0.26, 6.2), steelRoofMat);
-  garageIndRoof.position.set(8.1, 3.45, -4.0);
-  garageIndRoof.rotation.x = -0.07;
-  studioBengkelGroup.add(garageIndRoof);
-
-  const garageIndAwning = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.18, 1.55), steelDarkMat);
-  garageIndAwning.position.set(8.1, 3.32, -0.45);
-  studioBengkelGroup.add(garageIndAwning);
-
-  const garageIndStripe = new THREE.Mesh(new THREE.BoxGeometry(4.84, 0.08, 0.08), safetyAmberMat);
-  garageIndStripe.position.set(8.1, 3.32, 0.34);
-  studioBengkelGroup.add(garageIndStripe);
-
-  const workshopLampMat = new THREE.MeshStandardMaterial({
     color: 0xfef3c7,
-    emissive: 0xfbbf24,
-    emissiveIntensity: 0.9,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.3,
+    roughness: 0.24,
   });
-  [6.95, 9.25].forEach((lx) => {
-    const wLamp = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.1, 0.24), workshopLampMat);
-    wLamp.position.set(lx, 3.18, -0.2);
-    studioBengkelGroup.add(wLamp);
+
+  // Sabuk batu keliling eksterior & penopang dinding batu (buttress) — 100% eksterior bebas z-fighting
+  addExteriorPerimeterBandTo(studioBengkelGroup, 0.42, 0.84, 0.14, castleTrimStoneMat, {
+    frontGapHalfX: 2.15,
   });
+  addExteriorPerimeterBandTo(studioBengkelGroup, 4.08, 0.28, 0.22, castleTrimStoneMat, {
+    frontGapHalfX: 2.55,
+  });
+  addExteriorPerimeterBandTo(studioBengkelGroup, 7.9, 0.34, 0.34, castleTrimStoneMat);
+
+  // Penopang batu (stone buttresses) mengapit fasad depan & belakang (bebas jendela, mural, & pintu)
+  [
+    [-2.58, 0.24],
+    [2.58, 0.24],
+    [-0.1, -9.74],
+    [-4.35, -9.74],
+    [4.35, -9.74],
+  ].forEach(([bx, bz]) => {
+    const buttress = new THREE.Mesh(new THREE.BoxGeometry(0.42, 7.8, 0.28), castleStoneMat);
+    buttress.position.set(bx, 3.9, bz);
+    studioBengkelGroup.add(buttress);
+    const buttressFoot = new THREE.Mesh(new THREE.BoxGeometry(0.54, 1.35, 0.42), castleTrimStoneMat);
+    buttressFoot.position.set(bx, 0.68, bz);
+    studioBengkelGroup.add(buttressFoot);
+  });
+
+  // Pelat teras batu alam kastil di depan gerbang lengkung (walkable)
+  const castlePorchDeck = new THREE.Mesh(
+    new THREE.BoxGeometry(12.8, 0.14, 2.25),
+    castleTrimStoneMat
+  );
+  castlePorchDeck.position.set(0, 0.07, 1.12);
+  castlePorchDeck.userData.walkable = true;
+  studioBengkelGroup.add(castlePorchDeck);
+  walkableObjects.push(castlePorchDeck);
+
+  // Atap datar benteng utama (y: 7.98..8.34 — terpisah bersih di atas loftCeiling y=7.94)
+  const castleMainRoofDeck = new THREE.Mesh(
+    new THREE.BoxGeometry(12.6, 0.36, 10.1),
+    castleRoofDeckMat
+  );
+  castleMainRoofDeck.position.set(0, 8.16, -4.75);
+  studioBengkelGroup.add(castleMainRoofDeck);
+  obstacleObjects.push(castleMainRoofDeck);
+
+  // Dinding parapet keliling atap datar benteng (4 strip berongga) + deretan merlon bergerigi
+  addExteriorPerimeterBandTo(studioBengkelGroup, 8.56, 0.48, 0.28, castleStoneMat);
+  for (let mx = -4.6; mx <= 4.61; mx += 1.52) {
+    const merlonF = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.48, 0.34), castleStoneMat);
+    merlonF.position.set(mx, 9.04, 0.3);
+    studioBengkelGroup.add(merlonF);
+    const merlonFCap = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.08, 0.4), castleTrimStoneMat);
+    merlonFCap.position.set(mx, 9.3, 0.3);
+    studioBengkelGroup.add(merlonFCap);
+
+    const merlonB = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.48, 0.34), castleStoneMat);
+    merlonB.position.set(mx, 9.04, -9.8);
+    studioBengkelGroup.add(merlonB);
+    const merlonBCap = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.08, 0.4), castleTrimStoneMat);
+    merlonBCap.position.set(mx, 9.3, -9.8);
+    studioBengkelGroup.add(merlonBCap);
+  }
+  for (let mz = -8.2; mz <= -1.2; mz += 1.72) {
+    [-6.3, 6.3].forEach((mx) => {
+      const merlonS = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.48, 0.82), castleStoneMat);
+      merlonS.position.set(mx, 9.04, mz);
+      studioBengkelGroup.add(merlonS);
+      const merlonSCap = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.08, 0.9), castleTrimStoneMat);
+      merlonSCap.position.set(mx, 9.3, mz);
+      studioBengkelGroup.add(merlonSCap);
+    });
+  }
+
+  // 4 Menara Sudut (Corner Turrets) dengan korbel & mahkota bergerigi (merlons puncak y = 11.76)
+  [
+    { cx: -6.28, cz: 0.22, isFront: true },
+    { cx: 6.28, cz: 0.22, isFront: true },
+    { cx: -6.28, cz: -9.72, isFront: false },
+    { cx: 6.28, cz: -9.72, isFront: false },
+  ].forEach(({ cx, cz, isFront }) => {
+    const turret = new THREE.Group();
+    turret.position.set(cx, 0, cz);
+
+    const basePlinth = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.24, 1.38, 1.05, 10),
+      castleTrimStoneMat
+    );
+    basePlinth.position.y = 0.525;
+    turret.add(basePlinth);
+
+    const shaft = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.12, 1.22, 9.2, 10),
+      castleStoneMat
+    );
+    shaft.position.y = 5.62;
+    turret.add(shaft);
+
+    const midBand = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.24, 1.24, 0.24, 10),
+      castleTrimStoneMat
+    );
+    midBand.position.y = 4.1;
+    turret.add(midBand);
+
+    // Jendela celah menara bercahaya hangat
+    [3.1, 6.8].forEach((wy) => {
+      const slit = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.92, 0.16), studioGlassMat);
+      slit.position.set(0, wy, isFront ? 1.14 : -1.14);
+      turret.add(slit);
+    });
+
+    // Korbel puncak & drum parapet menara
+    const corbel = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.38, 1.16, 0.42, 10),
+      castleTrimStoneMat
+    );
+    corbel.position.y = 10.42;
+    turret.add(corbel);
+
+    const parapetDrum = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.36, 1.36, 0.56, 10),
+      castleStoneMat
+    );
+    parapetDrum.position.y = 10.91;
+    turret.add(parapetDrum);
+
+    const turretCapDeck = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.22, 1.22, 0.14, 10),
+      castleRoofDeckMat
+    );
+    turretCapDeck.position.y = 11.02;
+    turret.add(turretCapDeck);
+
+    // 8 Merlon mahkota bergerigi mengelilingi puncak menara (top = 11.76)
+    for (let i = 0; i < 8; i += 1) {
+      const angle = (i / 8) * Math.PI * 2;
+      const merlon = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.58, 0.34), castleStoneMat);
+      merlon.position.set(Math.cos(angle) * 1.22, 11.47, Math.sin(angle) * 1.22);
+      merlon.rotation.y = -angle;
+      turret.add(merlon);
+    }
+
+    // Panji kreatif biru-emas di kedua menara depan (kontras cerah dari Void Hunter)
+    if (isFront) {
+      const bannerRod = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.04, 0.04, 1.18, 6),
+        castleBannerGoldMat
+      );
+      bannerRod.rotation.z = Math.PI / 2;
+      bannerRod.position.set(0, 9.55, 1.32);
+      turret.add(bannerRod);
+
+      const bannerCloth = new THREE.Mesh(
+        new THREE.BoxGeometry(0.92, 2.35, 0.05),
+        castleBannerBlueMat
+      );
+      bannerCloth.position.set(0, 8.34, 1.32);
+      turret.add(bannerCloth);
+
+      const bannerGoldStripe = new THREE.Mesh(
+        new THREE.BoxGeometry(0.24, 2.15, 0.07),
+        castleBannerGoldMat
+      );
+      bannerGoldStripe.position.set(0, 8.36, 1.33);
+      turret.add(bannerGoldStripe);
+
+      const bannerTail = new THREE.Mesh(
+        new THREE.ConeGeometry(0.46, 0.52, 4),
+        castleBannerBlueMat
+      );
+      bannerTail.rotation.x = Math.PI;
+      bannerTail.rotation.y = Math.PI / 4;
+      bannerTail.scale.set(1.0, 1.0, 0.14);
+      bannerTail.position.set(0, 6.96, 1.32);
+      turret.add(bannerTail);
+    }
+
+    studioBengkelGroup.add(turret);
+  });
+
+  // Menara Keep / Donjon Tengah (pusat (0, y, -4.75), merlon puncak tepat y = 11.80 -> roof-beacon baseY = 11.84)
+  const keepCore = new THREE.Mesh(new THREE.BoxGeometry(6.4, 2.4, 5.4), castleStoneMat);
+  keepCore.position.set(0, 9.54, -4.75);
+  studioBengkelGroup.add(keepCore);
+
+  const keepCornice = new THREE.Mesh(new THREE.BoxGeometry(6.74, 0.26, 5.74), castleTrimStoneMat);
+  keepCornice.position.set(0, 10.87, -4.75);
+  studioBengkelGroup.add(keepCornice);
+
+  const keepDeck = new THREE.Mesh(new THREE.BoxGeometry(6.32, 0.14, 5.32), castleRoofDeckMat);
+  keepDeck.position.set(0, 11.07, -4.75);
+  studioBengkelGroup.add(keepDeck);
+
+  // Jendela lengkung hangat pada fasad depan & belakang Menara Keep
+  [-1.7, 0, 1.7].forEach((kx) => {
+    [ -2.01, -7.49 ].forEach((kz) => {
+      const kWin = new THREE.Mesh(new THREE.BoxGeometry(0.74, 1.12, 0.12), studioGlassMat);
+      kWin.position.set(kx, 9.64, kz);
+      studioBengkelGroup.add(kWin);
+    });
+  });
+
+  // Parapet & Merlon puncak Menara Keep (top tepat y = 11.80)
+  [-2.04, -7.46].forEach((kz) => {
+    const kParapet = new THREE.Mesh(new THREE.BoxGeometry(6.62, 0.36, 0.28), castleStoneMat);
+    kParapet.position.set(0, 11.18, kz);
+    studioBengkelGroup.add(kParapet);
+    for (let mx = -2.6; mx <= 2.61; mx += 1.3) {
+      const km = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.44, 0.32), castleStoneMat);
+      km.position.set(mx, 11.58, kz);
+      studioBengkelGroup.add(km);
+    }
+  });
+  [-3.2, 3.2].forEach((kx) => {
+    const kSideParapet = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.36, 5.42), castleStoneMat);
+    kSideParapet.position.set(kx, 11.18, -4.75);
+    studioBengkelGroup.add(kSideParapet);
+    for (let mz = -6.7; mz <= -2.8; mz += 1.3) {
+      const km = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.44, 0.72), castleStoneMat);
+      km.position.set(kx, 11.58, mz);
+      studioBengkelGroup.add(km);
+    }
+  });
+
+  // Gudang Kereta / Garasi Kastil Samping (posisi lokal relatif rumah = (8.1, 0, -4.0))
+  const castleGarageCornice = new THREE.Mesh(
+    new THREE.BoxGeometry(4.78, 0.28, 6.24),
+    castleTrimStoneMat
+  );
+  castleGarageCornice.position.set(8.1, 3.4, -4.0);
+  studioBengkelGroup.add(castleGarageCornice);
+  const castleGarageParapet = new THREE.Mesh(
+    new THREE.BoxGeometry(4.66, 0.3, 6.12),
+    castleStoneMat
+  );
+  castleGarageParapet.position.set(8.1, 3.68, -4.0);
+  studioBengkelGroup.add(castleGarageParapet);
+  // Merlon atap Gudang Kereta (depan & belakang)
+  [6.35, 7.52, 8.68, 9.85].forEach((gx) => {
+    [-1.08, -6.92].forEach((gz) => {
+      const gm = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.36, 0.28), castleStoneMat);
+      gm.position.set(gx, 4.0, gz);
+      studioBengkelGroup.add(gm);
+    });
+  });
+  // Pilar batu sudut depan Gudang Kereta + lentera besi hangat di atas gerbang garasi
+  [6.12, 10.08].forEach((gx) => {
+    const gPier = new THREE.Mesh(new THREE.BoxGeometry(0.36, 3.3, 0.36), castleTrimStoneMat);
+    gPier.position.set(gx, 1.65, -1.04);
+    studioBengkelGroup.add(gPier);
+  });
+  const castleGarageLantern = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.18, 0),
+    castleTorchGlowMat
+  );
+  castleGarageLantern.position.set(8.1, 2.95, -0.96);
+  studioBengkelGroup.add(castleGarageLantern);
+
+  // Perimeter Base Gallery Kastil Batu (panel tautan & gambar keliling dinding bawah, bebas z-fighting)
+  addPerimeterBaseGalleryToModel(
+    studioBengkelGroup,
+    [
+      {
+        id: 'papan-taman',
+        badge: '🏰 GALERI KASTIL DEPAN KIRI',
+        title: 'Papan Tautan & Karya',
+        subtitle: 'Klik untuk buka Papan Taman • Gambar personalisasi',
+        x: -3.9,
+        y: 0.96,
+        z: 0.38,
+        rotY: 0,
+        w: 1.98,
+        h: 0.88,
+        label: '🖼️ Galeri Kastil Depan Kiri (Papan Taman)',
+      },
+      {
+        id: 'papan-taman',
+        badge: '🏰 GALERI KASTIL DEPAN KANAN',
+        title: 'Papan Tautan & Karya',
+        subtitle: 'Klik untuk buka Papan Taman • Gambar personalisasi',
+        x: 3.9,
+        y: 0.96,
+        z: 0.38,
+        rotY: 0,
+        w: 1.98,
+        h: 0.88,
+        label: '🖼️ Galeri Kastil Depan Kanan (Papan Taman)',
+      },
+      {
+        id: 'galeri-dinding',
+        badge: '🖼️ GALERI BENTENG BARAT DEPAN',
+        title: 'Galeri Dinding Kastil',
+        subtitle: 'Klik untuk tautan galeri & 📌 Pin Pribadi',
+        x: -6.36,
+        y: 1.82,
+        z: -1.65,
+        rotY: -Math.PI / 2,
+        w: 1.52,
+        h: 1.2,
+        label: '🖼️ Galeri Benteng Barat Depan',
+      },
+      {
+        id: 'galeri-dinding',
+        badge: '🖼️ GALERI BENTENG BARAT BELAKANG',
+        title: 'Galeri Dinding Kastil',
+        subtitle: 'Klik untuk tautan galeri & 📌 Pin Pribadi',
+        x: -6.36,
+        y: 1.82,
+        z: -7.95,
+        rotY: -Math.PI / 2,
+        w: 1.52,
+        h: 1.2,
+        label: '🖼️ Galeri Benteng Barat Belakang',
+      },
+      {
+        id: 'galeri-dinding',
+        badge: '🖼️ GALERI BELAKANG BARAT',
+        title: 'Arsip Panji & Tautan',
+        subtitle: 'Klik untuk membuka papan galeri kastil',
+        x: -4.95,
+        y: 1.82,
+        z: -9.86,
+        rotY: Math.PI,
+        w: 1.48,
+        h: 1.2,
+        label: '🖼️ Galeri Kastil Belakang Barat',
+      },
+      {
+        id: 'galeri-dinding',
+        badge: '🖼️ GALERI BELAKANG TIMUR',
+        title: 'Arsip Panji & Tautan',
+        subtitle: 'Klik untuk membuka papan galeri kastil',
+        x: 4.85,
+        y: 1.82,
+        z: -9.86,
+        rotY: Math.PI,
+        w: 1.48,
+        h: 1.2,
+        label: '🖼️ Galeri Kastil Belakang Timur',
+      },
+      {
+        id: 'galeri-dinding',
+        badge: '🖼️ GALERI TIMUR BELAKANG',
+        title: 'Galeri Sisi Taman Timur',
+        subtitle: 'Klik untuk membuka papan galeri kastil',
+        x: 6.36,
+        y: 1.82,
+        z: -8.05,
+        rotY: Math.PI / 2,
+        w: 1.56,
+        h: 1.2,
+        label: '🖼️ Galeri Kastil Timur Belakang',
+      },
+      {
+        id: 'galeri-dinding',
+        badge: '🏰 GALERI GUDANG KERETA',
+        title: 'Papan Gambar & Tautan',
+        subtitle: 'Klik untuk membuka galeri & 📌 Pin Saya',
+        x: 10.38,
+        y: 1.74,
+        z: -4.0,
+        rotY: Math.PI / 2,
+        w: 2.68,
+        h: 1.38,
+        label: '🖼️ Galeri Dinding Gudang Kereta',
+      },
+    ],
+    {
+      groupName: 'castle-perimeter-base-gallery',
+      frameMat: castleTrimStoneMat,
+      rimMat: castleBannerGoldMat,
+      accentHex: '#60a5fa',
+      bgStartHex: '#1e3a5f',
+      bgMidHex: '#1e293b',
+      bgEndHex: '#172554',
+      emissiveHex: 0x172554,
+      highlightColor: 0x3b82f6,
+    }
+  );
 
   house.add(studioBengkelGroup);
 
   // =========================================================================
-  // SUB-MODEL 4: `sawah-kebun` — Rumah Sawah & Kebun (Agraria Nusantara)
+  // SUB-MODEL 4: `sawah-kebun` — Gubuk / Saung Panggung Kayu & Tangga (v2.7.3)
+  // Bangunan panggung tradisional di atas tiang kayu/bambu kokoh dengan tangga kayu beranak-tangga jelas,
+  // atap miring rumbia/ijuk prosedural bercucuran lebar, lentera bambu gantung, Perimeter Base Gallery,
+  // Dapur Tungku Lt. 1, & Lumbung Alat — portal 360° Sumatra tetap 100% lega.
   // =========================================================================
   const sawahKebunGroup = new THREE.Group();
   sawahKebunGroup.name = 'house-model-sawah-kebun';
   sawahKebunGroup.visible = false;
 
-  const sawahWoodMat = new THREE.MeshLambertMaterial({ color: 0x7c4d25 });
-  const sawahBambooMat = new THREE.MeshLambertMaterial({ color: 0xbfa56b });
-  const thatchRoofMat = new THREE.MeshLambertMaterial({ color: 0xb07c3c });
-  const thatchRidgeMat = new THREE.MeshLambertMaterial({ color: 0x78481d });
+  const sawahUnderShadowMat = new THREE.MeshLambertMaterial({ color: 0x2c1c0f });
+  const sawahUmpakMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
 
-  // Kolom kayu-bambu sudut & sabuk bambu keliling antar-lantai
+  // Sabuk balok kayu panggung keliling bawah (y = 0.68..0.82) & bayangan kolong panggung eksterior (0 z-fighting)
+  addExteriorPerimeterBandTo(sawahKebunGroup, 0.34, 0.64, 0.1, sawahUnderShadowMat, {
+    frontGapHalfX: 2.05,
+  });
+  addExteriorPerimeterBandTo(sawahKebunGroup, 0.76, 0.2, 0.22, sawahWoodMat, {
+    frontGapHalfX: 2.05,
+  });
+  addExteriorPerimeterBandTo(sawahKebunGroup, 4.06, 0.22, 0.18, sawahBambooMat, {
+    frontGapHalfX: 2.55,
+  });
+  addExteriorPerimeterBandTo(sawahKebunGroup, 7.88, 0.28, 0.32, sawahWoodMat);
+
+  // Deretan tiang panggung kayu + umpak batu kali mengelilingi kolong badan bangunan (4 sisi, bebas pintu dapur/utama)
   [
-    [-6.1, 0.1],
-    [6.1, 0.1],
-    [-6.1, -9.6],
-    [6.1, -9.6],
+    [-6.26, 0.22],
+    [-3.15, 0.22],
+    [3.15, 0.22],
+    [6.26, 0.22],
+    [-6.26, -3.2],
+    [-6.26, -6.6],
+    [-6.26, -9.72],
+    [6.26, -9.72],
+    [-3.1, -9.72],
+    [0, -9.72],
+    [3.1, -9.72],
+  ].forEach(([px, pz]) => {
+    const umpak = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.24, 7), sawahUmpakMat);
+    umpak.position.set(px, 0.12, pz);
+    sawahKebunGroup.add(umpak);
+    const stiltPost = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 0.86, 7), sawahDarkTimberMat);
+    stiltPost.position.set(px, 0.56, pz);
+    sawahKebunGroup.add(stiltPost);
+  });
+
+  // Kolom kayu-bambu vertikal sudut tinggi
+  [
+    [-6.16, 0.16],
+    [6.16, 0.16],
+    [-6.16, -9.66],
+    [6.16, -9.66],
   ].forEach(([cx, cz]) => {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 7.86, 7), sawahWoodMat);
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.21, 7.86, 7), sawahWoodMat);
     post.position.set(cx, 3.93, cz);
     sawahKebunGroup.add(post);
   });
-  addExteriorPerimeterBandTo(sawahKebunGroup, 4.06, 0.22, 0.16, sawahBambooMat, {
-    frontGapHalfX: 2.55,
+
+  // Beranda Panggung Kayu Depan di atas tiang panggung & silang kayu (z = 0.2..2.45, walkable)
+  const sawahVerandaDeck = new THREE.Mesh(
+    new THREE.BoxGeometry(12.8, 0.16, 2.3),
+    sawahWoodMat
+  );
+  sawahVerandaDeck.position.set(0, 0.34, 1.32);
+  sawahVerandaDeck.userData.walkable = true;
+  sawahKebunGroup.add(sawahVerandaDeck);
+  walkableObjects.push(sawahVerandaDeck);
+
+  // Tiang panggung depan beranda + palang silang bambu di bawah dek kiri & kanan (bebas tangga tengah)
+  [-5.95, -4.1, -2.2, 2.2, 4.1, 5.95].forEach((px) => {
+    const fUmpak = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 0.18, 7), sawahUmpakMat);
+    fUmpak.position.set(px, 0.09, 2.28);
+    sawahKebunGroup.add(fUmpak);
+    const fStilt = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.17, 0.44, 7), sawahDarkTimberMat);
+    fStilt.position.set(px, 0.22, 2.28);
+    sawahKebunGroup.add(fStilt);
   });
-  addExteriorPerimeterBandTo(sawahKebunGroup, 7.88, 0.26, 0.3, sawahWoodMat);
+  [-4.1, 4.1].forEach((bx) => {
+    const underBeam = new THREE.Mesh(new THREE.BoxGeometry(3.75, 0.12, 0.14), sawahDarkTimberMat);
+    underBeam.position.set(bx, 0.22, 2.26);
+    sawahKebunGroup.add(underBeam);
+  });
 
-  // Atap genteng/jerami Nusantara 2 tingkat hangat & meneduhkan
-  const sawahRoofLower = new THREE.Mesh(new THREE.ConeGeometry(10.6, 2.4, 4), thatchRoofMat);
-  sawahRoofLower.position.set(0, 9.08, -4.75);
-  sawahRoofLower.rotation.y = Math.PI / 4;
-  sawahRoofLower.scale.set(1.16, 1, 0.96);
-  sawahKebunGroup.add(sawahRoofLower);
+  // Tangga Kayu Beranak-Tangga Jelas di depan (x: -1.95..+1.95, z: 2.45..4.15 — 100% lega dari portal Sumatra & Papan Taman!)
+  const sawahStairSpecs = [
+    { z: 3.95, y: 0.07, h: 0.1, d: 0.46 },
+    { z: 3.48, y: 0.14, h: 0.12, d: 0.48 },
+    { z: 3.01, y: 0.21, h: 0.14, d: 0.48 },
+    { z: 2.55, y: 0.28, h: 0.14, d: 0.46 },
+  ];
+  sawahStairSpecs.forEach((st) => {
+    const tread = new THREE.Mesh(new THREE.BoxGeometry(3.85, st.h, st.d), sawahWoodMat);
+    tread.position.set(0, st.y, st.z);
+    tread.userData.walkable = true;
+    sawahKebunGroup.add(tread);
+    walkableObjects.push(tread);
 
-  const sawahRoofUpper = new THREE.Mesh(new THREE.ConeGeometry(5.9, 2.35, 4), thatchRidgeMat);
-  sawahRoofUpper.position.set(0, 10.92, -4.75);
-  sawahRoofUpper.rotation.y = Math.PI / 4;
-  sawahRoofUpper.scale.set(1.22, 1, 0.78);
-  sawahKebunGroup.add(sawahRoofUpper);
+    const noseBamboo = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.038, 0.038, 3.88, 6),
+      sawahBambooMat
+    );
+    noseBamboo.rotation.z = Math.PI / 2;
+    noseBamboo.position.set(0, st.y + st.h / 2, st.z + st.d / 2 - 0.03);
+    sawahKebunGroup.add(noseBamboo);
+  });
+  // Pipi tangga (stringers) & pegangan tangga bambu kiri-kanan
+  [-2.02, 2.02].forEach((sx) => {
+    const stringer = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, 2.05), sawahDarkTimberMat);
+    stringer.position.set(sx, 0.22, 3.28);
+    stringer.rotation.x = 0.16;
+    sawahKebunGroup.add(stringer);
 
-  const sawahRidgeBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 5.2, 7), sawahBambooMat);
-  sawahRidgeBeam.rotation.z = Math.PI / 2;
-  sawahRidgeBeam.position.set(0, 11.92, -4.75);
-  sawahKebunGroup.add(sawahRidgeBeam);
+    const stairPostFront = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.96, 6), sawahBambooMat);
+    stairPostFront.position.set(sx, 0.48, 4.08);
+    sawahKebunGroup.add(stairPostFront);
 
-  // Serambi teras bambu alami (pilar dibuka lebar ±2.65 & kanopi tinggi y=5.05 agar plang nama 100% bebas penghalang)
-  [-5.75, -2.65, 2.65, 5.75].forEach((px) => {
-    const bCol = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 4.78, 7), sawahBambooMat);
-    bCol.position.set(px, 2.46, 1.74);
+    const stairHandrail = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 2.05, 6), sawahBambooMat);
+    stairHandrail.rotation.x = Math.PI / 2 + 0.18;
+    stairHandrail.position.set(sx, 1.06, 3.18);
+    sawahKebunGroup.add(stairHandrail);
+  });
+
+  // Tiang beranda bambu & pagar teras samping (pilar terbuka lebar ±2.25 agar pintu & plang nama 100% lega)
+  [-5.85, -4.1, -2.25, 2.25, 4.1, 5.85].forEach((px) => {
+    const bCol = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 4.66, 7), sawahBambooMat);
+    bCol.position.set(px, 2.7, 2.24);
     sawahKebunGroup.add(bCol);
   });
-  const sawahVerandaRoof = new THREE.Mesh(new THREE.BoxGeometry(12.9, 0.18, 2.35), thatchRoofMat);
-  sawahVerandaRoof.position.set(0, 5.05, 1.15);
-  sawahVerandaRoof.rotation.x = 0.12;
-  sawahKebunGroup.add(sawahVerandaRoof);
-
-  // Pagar serambi bambu di sisi kiri & kanan
-  [-4.2, 4.2].forEach((rx) => {
-    const topBamboo = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.05, 6), sawahBambooMat);
-    topBamboo.rotation.z = Math.PI / 2;
-    topBamboo.position.set(rx, 0.96, 1.74);
-    sawahKebunGroup.add(topBamboo);
-    const midBamboo = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3.05, 6), sawahWoodMat);
-    midBamboo.rotation.z = Math.PI / 2;
-    midBamboo.position.set(rx, 0.56, 1.74);
-    sawahKebunGroup.add(midBamboo);
+  [-4.05, 4.05].forEach((rx) => {
+    [1.22, 0.84].forEach((ry, idx) => {
+      const rail = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.055, 0.055, 3.55, 6),
+        idx === 0 ? sawahBambooMat : sawahWoodMat
+      );
+      rail.rotation.z = Math.PI / 2;
+      rail.position.set(rx, ry, 2.24);
+      sawahKebunGroup.add(rail);
+    });
   });
 
-  // Atap garasi samping beratap jerami hangat
-  const garageSawahRoof = new THREE.Mesh(new THREE.ConeGeometry(3.95, 1.45, 4), thatchRoofMat);
-  garageSawahRoof.position.set(8.1, 4.1, -4.0);
-  garageSawahRoof.rotation.y = Math.PI / 4;
-  garageSawahRoof.scale.set(0.92, 1, 1.18);
-  sawahKebunGroup.add(garageSawahRoof);
+  // Kanopi serambi beranda atap rumbia lebar & 4 lentera bambu gantung hangat
+  const sawahVerandaBeam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.11, 0.11, 12.6, 7),
+    sawahWoodMat
+  );
+  sawahVerandaBeam.rotation.z = Math.PI / 2;
+  sawahVerandaBeam.position.set(0, 4.92, 2.24);
+  sawahKebunGroup.add(sawahVerandaBeam);
+
+  const sawahVerandaRoof = new THREE.Mesh(new THREE.BoxGeometry(13.6, 0.22, 3.15), sawahThatchMat);
+  sawahVerandaRoof.position.set(0, 5.26, 1.48);
+  sawahVerandaRoof.rotation.x = 0.22;
+  sawahKebunGroup.add(sawahVerandaRoof);
+
+  [-4.95, -2.85, 2.85, 4.95].forEach((lx) => {
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.72, 5), sawahDarkTimberMat);
+    cord.position.set(lx, 4.5, 2.22);
+    sawahKebunGroup.add(cord);
+    const lCap = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.18, 7), sawahBambooMat);
+    lCap.position.set(lx, 4.14, 2.22);
+    sawahKebunGroup.add(lCap);
+    const lCore = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.13, 0.11, 0.34, 7),
+      sawahLanternGlowMat
+    );
+    lCore.position.set(lx, 3.9, 2.22);
+    sawahKebunGroup.add(lCore);
+    const lRim = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.1, 0.08, 7), sawahDarkTimberMat);
+    lRim.position.set(lx, 3.7, 2.22);
+    sawahKebunGroup.add(lRim);
+  });
+
+  // Atap Miring Rumbia/Ijuk Prosedural Lebar (sudut 0.56 rad, cucuran lebar ±7.8m, puncak bubungan tepat y = 12.36 -> roof-beacon baseY = 12.40)
+  const sawahRoofSlopeL = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.26, 12.5), sawahThatchMat);
+  sawahRoofSlopeL.position.set(-3.9, 9.68, -4.65);
+  sawahRoofSlopeL.rotation.z = 0.56;
+  sawahKebunGroup.add(sawahRoofSlopeL);
+  obstacleObjects.push(sawahRoofSlopeL);
+
+  const sawahRoofSlopeR = new THREE.Mesh(new THREE.BoxGeometry(9.2, 0.26, 12.5), sawahThatchMat);
+  sawahRoofSlopeR.position.set(3.9, 9.68, -4.65);
+  sawahRoofSlopeR.rotation.z = -0.56;
+  sawahKebunGroup.add(sawahRoofSlopeR);
+  obstacleObjects.push(sawahRoofSlopeR);
+
+  // Dinding segitiga sopi-sopi anyaman kayu depan & belakang di bawah atap rumbia
+  const sawahGableShape = new THREE.Shape();
+  sawahGableShape.moveTo(-6.2, 0);
+  sawahGableShape.lineTo(6.2, 0);
+  sawahGableShape.lineTo(0, 4.18);
+  sawahGableShape.closePath();
+  const sawahGableGeo = new THREE.ExtrudeGeometry(sawahGableShape, { depth: 0.3, bevelEnabled: false });
+  [-0.15, -9.65].forEach((gz) => {
+    const gable = new THREE.Mesh(sawahGableGeo, sawahWoodMat);
+    gable.position.set(0, 7.9, gz);
+    sawahKebunGroup.add(gable);
+  });
+
+  // Bubungan ijuk/bambu puncak atap (y = 12.18, radius = 0.18 -> puncak tertinggi tepat y = 12.36)
+  const sawahRidgeBeam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.18, 0.18, 12.8, 8),
+    sawahRidgeMat
+  );
+  sawahRidgeBeam.rotation.x = Math.PI / 2;
+  sawahRidgeBeam.position.set(0, 12.18, -4.65);
+  sawahKebunGroup.add(sawahRidgeBeam);
+
+  // Silang tanduk bambu tradisional di ujung depan & belakang bubungan (puncak <= 12.32)
+  [1.55, -10.85].forEach((rz) => {
+    [-1, 1].forEach((dir) => {
+      const horn = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 1.35, 6), sawahBambooMat);
+      horn.position.set(dir * 0.26, 11.78, rz);
+      horn.rotation.z = -dir * 0.56;
+      sawahKebunGroup.add(horn);
+    });
+  });
+
+  // Lumbung Alat & Garasi Sawah (sisi kanan x = 8.1, z = -4.0, bebas pintu rol & hitbox)
+  const garageSawahRoofL = new THREE.Mesh(new THREE.BoxGeometry(3.25, 0.2, 7.1), sawahThatchMat);
+  garageSawahRoofL.position.set(6.82, 4.18, -3.85);
+  garageSawahRoofL.rotation.z = 0.48;
+  sawahKebunGroup.add(garageSawahRoofL);
+  const garageSawahRoofR = new THREE.Mesh(new THREE.BoxGeometry(3.25, 0.2, 7.1), sawahThatchMat);
+  garageSawahRoofR.position.set(9.38, 4.18, -3.85);
+  garageSawahRoofR.rotation.z = -0.48;
+  sawahKebunGroup.add(garageSawahRoofR);
+  const garageSawahRidge = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.12, 0.12, 7.25, 7),
+    sawahRidgeMat
+  );
+  garageSawahRidge.rotation.x = Math.PI / 2;
+  garageSawahRidge.position.set(8.1, 4.92, -3.85);
+  sawahKebunGroup.add(garageSawahRidge);
+  [6.12, 10.08].forEach((gx) => {
+    const gBambooCol = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.14, 3.35, 7), sawahBambooMat);
+    gBambooCol.position.set(gx, 1.68, -0.78);
+    sawahKebunGroup.add(gBambooCol);
+  });
+  const garageSawahBeam = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.1, 0.1, 4.35, 7),
+    sawahBambooMat
+  );
+  garageSawahBeam.rotation.z = Math.PI / 2;
+  garageSawahBeam.position.set(8.1, 3.24, -0.78);
+  sawahKebunGroup.add(garageSawahBeam);
+  const garageSawahLantern = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.12, 0.1, 0.28, 7),
+    sawahLanternGlowMat
+  );
+  garageSawahLantern.position.set(8.1, 2.94, -0.78);
+  sawahKebunGroup.add(garageSawahLantern);
+
+  // Perimeter Base Gallery Gubuk Panggung (keliling badan bawah/sisi bangunan, bebas z-fighting & mudah diklik)
+  addPerimeterBaseGalleryToModel(
+    sawahKebunGroup,
+    [
+      {
+        id: 'papan-taman',
+        badge: '🌾 GALERI SAUNG DEPAN KIRI',
+        title: 'Papan Tautan & Karya',
+        subtitle: 'Klik untuk buka Papan Taman • Gambar personalisasi',
+        x: -3.9,
+        y: 1.04,
+        z: 0.36,
+        rotY: 0,
+        w: 1.98,
+        h: 0.88,
+        label: '🖼️ Galeri Saung Depan Kiri (Papan Taman)',
+      },
+      {
+        id: 'papan-taman',
+        badge: '🌾 GALERI SAUNG DEPAN KANAN',
+        title: 'Papan Tautan & Karya',
+        subtitle: 'Klik untuk buka Papan Taman • Gambar personalisasi',
+        x: 3.9,
+        y: 1.04,
+        z: 0.36,
+        rotY: 0,
+        w: 1.98,
+        h: 0.88,
+        label: '🖼️ Galeri Saung Depan Kanan (Papan Taman)',
+      },
+      {
+        id: 'galeri-dinding',
+        badge: '🖼️ GALERI PANGGUNG BARAT DEPAN',
+        title: 'Galeri Dinding Gubuk',
+        subtitle: 'Klik untuk tautan galeri & 📌 Pin Pribadi',
+        x: -6.36,
+        y: 1.78,
+        z: -1.3,
+        rotY: -Math.PI / 2,
+        w: 1.62,
+        h: 1.22,
+        label: '🖼️ Galeri Panggung Barat Depan',
+      },
+      {
+        id: 'galeri-dinding',
+        badge: '🖼️ GALERI PANGGUNG BARAT BELAKANG',
+        title: 'Galeri Dinding Gubuk',
+        subtitle: 'Klik untuk tautan galeri & 📌 Pin Pribadi',
+        x: -6.36,
+        y: 1.78,
+        z: -8.35,
+        rotY: -Math.PI / 2,
+        w: 1.56,
+        h: 1.22,
+        label: '🖼️ Galeri Panggung Barat Belakang',
+      },
+      {
+        id: 'galeri-dinding',
+        badge: '🖼️ GALERI BELAKANG BARAT',
+        title: 'Arsip Tani & Tautan',
+        subtitle: 'Klik untuk membuka papan galeri saung',
+        x: -4.95,
+        y: 1.78,
+        z: -9.86,
+        rotY: Math.PI,
+        w: 1.54,
+        h: 1.22,
+        label: '🖼️ Galeri Saung Belakang Barat',
+      },
+      {
+        id: 'galeri-dinding',
+        badge: '🖼️ GALERI BELAKANG TIMUR',
+        title: 'Arsip Tani & Tautan',
+        subtitle: 'Klik untuk membuka papan galeri saung',
+        x: 4.85,
+        y: 1.78,
+        z: -9.86,
+        rotY: Math.PI,
+        w: 1.54,
+        h: 1.22,
+        label: '🖼️ Galeri Saung Belakang Timur',
+      },
+      {
+        id: 'galeri-dinding',
+        badge: '🖼️ GALERI TIMUR BELAKANG',
+        title: 'Galeri Sisi Kebun Timur',
+        subtitle: 'Klik untuk membuka papan galeri saung',
+        x: 6.36,
+        y: 1.78,
+        z: -8.25,
+        rotY: Math.PI / 2,
+        w: 1.62,
+        h: 1.22,
+        label: '🖼️ Galeri Saung Timur Belakang',
+      },
+      {
+        id: 'galeri-dinding',
+        badge: '🌾 GALERI LUMBUNG ALAT',
+        title: 'Papan Gambar & Tautan',
+        subtitle: 'Klik untuk membuka galeri & 📌 Pin Saya',
+        x: 10.38,
+        y: 1.74,
+        z: -4.0,
+        rotY: Math.PI / 2,
+        w: 2.68,
+        h: 1.38,
+        label: '🖼️ Galeri Dinding Lumbung Alat',
+      },
+    ],
+    {
+      groupName: 'sawah-perimeter-base-gallery',
+      frameMat: sawahDarkTimberMat,
+      rimMat: sawahBambooMat,
+      accentHex: '#a3e635',
+      bgStartHex: '#283618',
+      bgMidHex: '#3a4a1f',
+      bgEndHex: '#1f2912',
+      emissiveHex: 0x263114,
+      highlightColor: 0x84cc16,
+    }
+  );
+
   house.add(sawahKebunGroup);
 
   // =========================================================================
@@ -2566,16 +3538,29 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
   house.add(kotaTeknologiGroup);
 
   // =========================================================================
-  // SUB-MODEL 6: `kabin-pegunungan` — Kabin Pegunungan Pinus (Chalet Kayu Log)
+  // SUB-MODEL 6: `kabin-pegunungan` — Kabin Kayu Segitiga Lancip (A-Frame — v2.7.3)
+  // Bidang atap segitiga sangat curam (50°) bertekstur sirap gelap hampir menyentuh pondasi batu,
+  // fasad kayu gelondongan & dinding kaca segitiga besar berpendar hangat keemasan (Sore/Malam),
+  // cerobong batu menjulang, teras dek pinus berpintu terbuka, Perimeter Base Gallery,
+  // Dapur Kabin Lt. 1, & Gudang Kayu/Garasi menyatu di bawah lereng A-Frame.
   // =========================================================================
   const kabinPegununganGroup = new THREE.Group();
   kabinPegununganGroup.name = 'house-model-kabin-pegunungan';
   kabinPegununganGroup.visible = false;
 
-  const cabinLogMat = new THREE.MeshLambertMaterial({ color: 0x6b3f22 });
-  const cabinLogTrimMat = new THREE.MeshLambertMaterial({ color: 0x4a2915 });
-  const chaletRoofMat = new THREE.MeshLambertMaterial({ color: 0x2f3e46 });
-  const chaletStoneMat = new THREE.MeshLambertMaterial({ color: 0x64748b });
+  // Pondasi batu pegunungan keliling bawah & sabuk log timber (ketat di zona bebas pintu, jendela, & plang nama)
+  addExteriorPerimeterBandTo(kabinPegununganGroup, 0.38, 0.76, 0.16, cabinStoneDarkMat, {
+    frontGapHalfX: 2.08,
+  });
+  addExteriorPerimeterBandTo(kabinPegununganGroup, 1.06, 0.18, 0.12, cabinLogTrimMat, {
+    frontGapHalfX: 2.15,
+  });
+  addExteriorPerimeterBandTo(kabinPegununganGroup, 3.98, 0.22, 0.14, cabinLogTrimMat, {
+    frontGapHalfX: 2.55,
+  });
+  addExteriorPerimeterBandTo(kabinPegununganGroup, 4.92, 0.18, 0.12, cabinLogTrimMat);
+  addExteriorPerimeterBandTo(kabinPegununganGroup, 7.36, 0.18, 0.12, cabinLogTrimMat);
+  addExteriorPerimeterBandTo(kabinPegununganGroup, 7.88, 0.24, 0.22, cabinLogMat);
 
   // Kolom gelondongan sudut + tonjolan ujung kayu log (notch ends) khas kabin pegunungan
   [
@@ -2587,93 +3572,301 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
     const col = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 7.9, 8), cabinLogMat);
     col.position.set(cx, 3.95, cz);
     kabinPegununganGroup.add(col);
-    // Ujung sambungan kayu log menonjol khas sudut kabin (tidak pernah memotong pintu/jendela)
-    [0.55, 1.45, 2.35, 3.25, 4.55, 5.45, 6.35, 7.25].forEach((ny) => {
-      const notchX = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.72, 6), cabinLogTrimMat);
+    [0.9, 1.75, 2.6, 3.45, 4.55, 5.45, 6.35, 7.25].forEach((ny) => {
+      const notchX = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.68, 6), cabinLogTrimMat);
       notchX.rotation.z = Math.PI / 2;
       notchX.position.set(cx + (cx < 0 ? -0.14 : 0.14), ny, cz);
       kabinPegununganGroup.add(notchX);
-      const notchZ = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.72, 6), cabinLogTrimMat);
+      const notchZ = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.68, 6), cabinLogTrimMat);
       notchZ.rotation.x = Math.PI / 2;
-      notchZ.position.set(cx, ny + 0.18, cz + (cz > -4 ? 0.14 : -0.14));
+      notchZ.position.set(cx, ny + 0.16, cz + (cz > -4 ? 0.14 : -0.14));
       kabinPegununganGroup.add(notchZ);
     });
   });
 
-  // Sabuk kayu gelondongan ditempatkan ketat di zona bebas jendela & terpotong rapi di pintu depan & plang nama
-  addExteriorPerimeterBandTo(kabinPegununganGroup, 0.42, 0.18, 0.12, cabinLogTrimMat, {
-    frontGapHalfX: 2.15,
-  });
-  addExteriorPerimeterBandTo(kabinPegununganGroup, 1.08, 0.18, 0.12, cabinLogTrimMat, {
-    frontGapHalfX: 2.15,
-  });
-  addExteriorPerimeterBandTo(kabinPegununganGroup, 3.98, 0.22, 0.14, cabinLogTrimMat, {
-    frontGapHalfX: 2.55,
-  });
-  addExteriorPerimeterBandTo(kabinPegununganGroup, 4.92, 0.18, 0.12, cabinLogTrimMat);
-  addExteriorPerimeterBandTo(kabinPegununganGroup, 7.36, 0.18, 0.12, cabinLogTrimMat);
-  addExteriorPerimeterBandTo(kabinPegununganGroup, 7.88, 0.24, 0.22, cabinLogMat);
+  // BIDANG ATAP SEGITIGA CURAM A-FRAME (sudut 0.87 rad ≈ 50°, puncak centerline y = 15.72, 0 potong interior & garasi!)
+  // Sisi kiri menukik tajam hampir menyentuh pondasi batu di x = -12.35, y = 1.08 (ruang jalan x = -8.8 lega 5.07m!)
+  const aFrameSlopeL = new THREE.Mesh(new THREE.BoxGeometry(19.15, 0.28, 11.8), cabinShingleMat);
+  aFrameSlopeL.position.set(-6.175, 8.4, -4.65);
+  aFrameSlopeL.rotation.z = 0.87;
+  kabinPegununganGroup.add(aFrameSlopeL);
+  obstacleObjects.push(aFrameSlopeL);
 
-  // Atap miring curam gaya chalet pegunungan (2 sisi miring + gable kayu + cerobong batu)
-  const chaletSlopeL = new THREE.Mesh(new THREE.BoxGeometry(8.9, 0.28, 11.9), chaletRoofMat);
-  chaletSlopeL.position.set(-3.55, 10.68, -4.75);
-  chaletSlopeL.rotation.z = 0.72;
-  kabinPegununganGroup.add(chaletSlopeL);
+  // Sisi kanan menyapu curam menutupi Gudang Kayu/Garasi (x = 6.0..10.2) sampai x = +10.75, y = 2.98 (koridor timur lega!)
+  const aFrameSlopeR = new THREE.Mesh(new THREE.BoxGeometry(16.67, 0.28, 11.8), cabinShingleMat);
+  aFrameSlopeR.position.set(5.375, 9.35, -4.65);
+  aFrameSlopeR.rotation.z = -0.87;
+  kabinPegununganGroup.add(aFrameSlopeR);
+  obstacleObjects.push(aFrameSlopeR);
 
-  const chaletSlopeR = new THREE.Mesh(new THREE.BoxGeometry(8.9, 0.28, 11.9), chaletRoofMat);
-  chaletSlopeR.position.set(3.55, 10.68, -4.75);
-  chaletSlopeR.rotation.z = -0.72;
-  kabinPegununganGroup.add(chaletSlopeR);
+  // Sepasang kaki sayap segitiga depan & belakang sisi kanan (z = +0.65 & z = -9.95) agar siluet A-Frame simetris tajam hingga dekat pondasi batu
+  [0.65, -9.95].forEach((fz) => {
+    const rightWingLeg = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.28, 1.2), cabinShingleMat);
+    rightWingLeg.position.set(11.3, 2.32, fz);
+    rightWingLeg.rotation.z = -0.87;
+    kabinPegununganGroup.add(rightWingLeg);
 
-  const chaletRidge = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 12.1, 7), cabinLogTrimMat);
+    // Pondasi batu gunung penyangga kaki A-Frame kiri & kanan
+    const leftStonePier = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.25, 1.35), cabinStoneMat);
+    leftStonePier.position.set(-12.15, 0.62, fz);
+    kabinPegununganGroup.add(leftStonePier);
+
+    const rightStonePier = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.65, 1.25), cabinStoneMat);
+    rightStonePier.position.set(11.45, 0.82, fz);
+    kabinPegununganGroup.add(rightStonePier);
+  });
+  // Pondasi batu penopang ujung bawah kiri di tengah sisi barat (tetap bebas jalan x = -8.8)
+  const leftMidPier = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.25, 2.2), cabinStoneMat);
+  leftMidPier.position.set(-12.15, 0.62, -4.65);
+  kabinPegununganGroup.add(leftMidPier);
+
+  // Balok kayu besar A-Frame (bargeboard fascia) di tepi depan & belakang mempertegas garis segitiga lancip
+  [1.26, -10.56].forEach((bz) => {
+    const fasciaL = new THREE.Mesh(new THREE.BoxGeometry(19.25, 0.34, 0.22), cabinLogTrimMat);
+    fasciaL.position.set(-6.175, 8.4, bz);
+    fasciaL.rotation.z = 0.87;
+    kabinPegununganGroup.add(fasciaL);
+
+    const fasciaR = new THREE.Mesh(new THREE.BoxGeometry(18.5, 0.34, 0.22), cabinLogTrimMat);
+    fasciaR.position.set(5.96, 8.66, bz);
+    fasciaR.rotation.z = -0.87;
+    kabinPegununganGroup.add(fasciaR);
+  });
+
+  // Balok bubungan puncak lancip A-Frame (y = 15.86, radius = 0.22 -> puncak tertinggi tepat y = 16.08 -> roof-beacon baseY = 16.12)
+  const chaletRidge = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.22, 0.22, 12.2, 8),
+    cabinLogTrimMat
+  );
   chaletRidge.rotation.x = Math.PI / 2;
-  chaletRidge.position.set(0, 13.55, -4.75);
+  chaletRidge.position.set(0, 15.86, -4.65);
   kabinPegununganGroup.add(chaletRidge);
 
-  // Dinding segitiga gable depan & belakang atap chalet
-  const chaletGableShape = new THREE.Shape();
-  chaletGableShape.moveTo(-6.2, 0);
-  chaletGableShape.lineTo(6.2, 0);
-  chaletGableShape.lineTo(0, 5.55);
-  chaletGableShape.closePath();
-  const chaletGableGeo = new THREE.ExtrudeGeometry(chaletGableShape, { depth: 0.34, bevelEnabled: false });
-  [-0.17, -9.67].forEach((gz) => {
-    const gable = new THREE.Mesh(chaletGableGeo, cabinLogMat);
-    gable.position.set(0, 7.9, gz);
-    kabinPegununganGroup.add(gable);
+  // DINDING KACA SEGITIGA BESAR BERPENDAR HANGAT KEEMASAN (Depan & Belakang — hidup di Sore/Malam!)
+  const aFrameGlassShape = new THREE.Shape();
+  aFrameGlassShape.moveTo(-6.15, 0);
+  aFrameGlassShape.lineTo(6.15, 0);
+  aFrameGlassShape.lineTo(0, 7.28);
+  aFrameGlassShape.closePath();
+  const aFrameGlassGeo = new THREE.ExtrudeGeometry(aFrameGlassShape, {
+    depth: 0.22,
+    bevelEnabled: false,
+  });
+  [0.02, -9.62].forEach((gz) => {
+    const triGlass = new THREE.Mesh(aFrameGlassGeo, cabinGlassGlowMat);
+    triGlass.position.set(0, 7.92, gz);
+    kabinPegununganGroup.add(triGlass);
+
+    // Kusen kayu pinus gelap pembagi dinding kaca segitiga (mullion vertikal & balok horizontal)
+    const faceZ = gz > -2 ? 0.26 : -9.66;
+    const centerMullion = new THREE.Mesh(new THREE.BoxGeometry(0.2, 7.32, 0.14), cabinLogTrimMat);
+    centerMullion.position.set(0, 11.58, faceZ);
+    kabinPegununganGroup.add(centerMullion);
+
+    [-2.4, 2.4].forEach((mx) => {
+      const sideMullion = new THREE.Mesh(new THREE.BoxGeometry(0.16, 4.44, 0.14), cabinLogTrimMat);
+      sideMullion.position.set(mx, 10.14, faceZ);
+      kabinPegununganGroup.add(sideMullion);
+    });
+
+    const collarBeamLower = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.22, 0.18), cabinLogTrimMat);
+    collarBeamLower.position.set(0, 10.35, faceZ);
+    kabinPegununganGroup.add(collarBeamLower);
+
+    const collarBeamUpper = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.2, 0.18), cabinLogTrimMat);
+    collarBeamUpper.position.set(0, 12.82, faceZ);
+    kabinPegununganGroup.add(collarBeamUpper);
   });
 
-  // Cerobong asap batu pegunungan di sisi kiri atap
-  const chimneyBase = new THREE.Mesh(new THREE.BoxGeometry(1.15, 4.6, 1.15), chaletStoneMat);
-  chimneyBase.position.set(-4.35, 11.4, -3.2);
+  // Cerobong asap batu pegunungan menjulang di sisi kiri atap (puncak y = 15.35, di bawah apex 16.08)
+  const chimneyBase = new THREE.Mesh(new THREE.BoxGeometry(1.22, 6.2, 1.22), cabinStoneMat);
+  chimneyBase.position.set(-3.8, 12.12, -3.6);
   kabinPegununganGroup.add(chimneyBase);
-  const chimneyCap = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.24, 1.38), cabinLogTrimMat);
-  chimneyCap.position.set(-4.35, 13.78, -3.2);
+  const chimneyMidTrim = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.22, 1.36), cabinStoneDarkMat);
+  chimneyMidTrim.position.set(-3.8, 13.65, -3.6);
+  kabinPegununganGroup.add(chimneyMidTrim);
+  const chimneyCap = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.26, 1.48), cabinStoneDarkMat);
+  chimneyCap.position.set(-3.8, 15.22, -3.6);
   kabinPegununganGroup.add(chimneyCap);
 
-  // Teras kayu gelondongan & kanopi miring tinggi (pilar ±2.65 & kanopi y=5.10 agar plang nama 100% lega)
-  [-5.75, -2.65, 2.65, 5.75].forEach((px) => {
-    const pLog = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.17, 4.82, 7), cabinLogMat);
-    pLog.position.set(px, 2.48, 1.76);
-    kabinPegununganGroup.add(pLog);
-  });
-  const cabinPorchRoof = new THREE.Mesh(new THREE.BoxGeometry(13.0, 0.2, 2.4), chaletRoofMat);
-  cabinPorchRoof.position.set(0, 5.1, 1.15);
-  cabinPorchRoof.rotation.x = 0.14;
-  kabinPegununganGroup.add(cabinPorchRoof);
+  // Teras dek kayu pinus depan (walkable) + pagar log pinus + lentera hangat kabin
+  const cabinPineDeck = new THREE.Mesh(new THREE.BoxGeometry(12.6, 0.16, 2.25), cabinLogMat);
+  cabinPineDeck.position.set(0, 0.08, 1.15);
+  cabinPineDeck.userData.walkable = true;
+  kabinPegununganGroup.add(cabinPineDeck);
+  walkableObjects.push(cabinPineDeck);
 
-  [-4.2, 4.2].forEach((rx) => {
-    const logRail = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.05, 7), cabinLogTrimMat);
-    logRail.rotation.z = Math.PI / 2;
-    logRail.position.set(rx, 0.94, 1.76);
-    kabinPegununganGroup.add(logRail);
+  [-5.75, -2.55, 2.55, 5.75].forEach((px) => {
+    const deckPost = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 1.15, 7), cabinLogTrimMat);
+    deckPost.position.set(px, 0.64, 2.12);
+    kabinPegununganGroup.add(deckPost);
+  });
+  [-4.15, 4.15].forEach((rx) => {
+    [1.06, 0.62].forEach((ry) => {
+      const logRail = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 3.25, 7), cabinLogMat);
+      logRail.rotation.z = Math.PI / 2;
+      logRail.position.set(rx, ry, 2.12);
+      kabinPegununganGroup.add(logRail);
+    });
+  });
+  [-2.55, 2.55].forEach((lx) => {
+    const postLamp = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.3, 0.22), cabinGlassGlowMat);
+    postLamp.position.set(lx, 1.36, 2.12);
+    kabinPegununganGroup.add(postLamp);
   });
 
-  // Atap garasi miring kayu chalet
-  const garageCabinRoof = new THREE.Mesh(new THREE.BoxGeometry(5.1, 0.24, 6.4), chaletRoofMat);
-  garageCabinRoof.position.set(8.2, 3.85, -4.0);
-  garageCabinRoof.rotation.z = -0.26;
-  kabinPegununganGroup.add(garageCabinRoof);
+  // Gudang Kayu & Garasi Kabin (menyatu rapi di bawah lereng kanan A-Frame, bebas pintu rol & hitbox)
+  [6.12, 10.08].forEach((gx) => {
+    const gLogCol = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.15, 3.28, 7), cabinLogMat);
+    gLogCol.position.set(gx, 1.64, -1.04);
+    kabinPegununganGroup.add(gLogCol);
+  });
+  const garageCabinHeader = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.13, 0.13, 4.25, 7),
+    cabinLogTrimMat
+  );
+  garageCabinHeader.rotation.z = Math.PI / 2;
+  garageCabinHeader.position.set(8.1, 3.24, -1.04);
+  kabinPegununganGroup.add(garageCabinHeader);
+  const garageCabinLantern = new THREE.Mesh(
+    new THREE.BoxGeometry(0.24, 0.3, 0.2),
+    cabinGlassGlowMat
+  );
+  garageCabinLantern.position.set(8.1, 2.94, -0.96);
+  kabinPegununganGroup.add(garageCabinLantern);
+
+  // Tumpukan kayu bakar dekoratif di sisi belakang luar garasi (100% bebas jalan & hitbox garasi)
+  for (let row = 0; row < 3; row += 1) {
+    for (let col = 0; col < 3 - row; col += 1) {
+      const fLog = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.9, 6), cabinLogMat);
+      fLog.rotation.z = Math.PI / 2;
+      fLog.position.set(8.1, 0.16 + row * 0.22, -7.12 - col * 0.25 - row * 0.12);
+      kabinPegununganGroup.add(fLog);
+    }
+  }
+
+  // Perimeter Base Gallery Kabin A-Frame (sepanjang dinding pondasi/bawah, bebas z-fighting dari pagar pinus terbuka)
+  addPerimeterBaseGalleryToModel(
+    kabinPegununganGroup,
+    [
+      {
+        id: 'papan-taman',
+        badge: '🏔️ GALERI KABIN DEPAN KIRI',
+        title: 'Papan Tautan & Karya',
+        subtitle: 'Klik untuk buka Papan Taman • Gambar personalisasi',
+        x: -3.9,
+        y: 0.96,
+        z: 0.36,
+        rotY: 0,
+        w: 1.98,
+        h: 0.88,
+        label: '🖼️ Galeri Kabin Depan Kiri (Papan Taman)',
+      },
+      {
+        id: 'papan-taman',
+        badge: '🏔️ GALERI KABIN DEPAN KANAN',
+        title: 'Papan Tautan & Karya',
+        subtitle: 'Klik untuk buka Papan Taman • Gambar personalisasi',
+        x: 3.9,
+        y: 0.96,
+        z: 0.36,
+        rotY: 0,
+        w: 1.98,
+        h: 0.88,
+        label: '🖼️ Galeri Kabin Depan Kanan (Papan Taman)',
+      },
+      {
+        id: 'galeri-dinding',
+        badge: '🖼️ GALERI PONDASI BARAT DEPAN',
+        title: 'Galeri Dinding Kabin',
+        subtitle: 'Klik untuk tautan galeri & 📌 Pin Pribadi',
+        x: -6.36,
+        y: 1.78,
+        z: -1.3,
+        rotY: -Math.PI / 2,
+        w: 1.62,
+        h: 1.22,
+        label: '🖼️ Galeri Kabin Barat Depan',
+      },
+      {
+        id: 'galeri-dinding',
+        badge: '🖼️ GALERI PONDASI BARAT BELAKANG',
+        title: 'Galeri Dinding Kabin',
+        subtitle: 'Klik untuk tautan galeri & 📌 Pin Pribadi',
+        x: -6.36,
+        y: 1.78,
+        z: -8.35,
+        rotY: -Math.PI / 2,
+        w: 1.56,
+        h: 1.22,
+        label: '🖼️ Galeri Kabin Barat Belakang',
+      },
+      {
+        id: 'galeri-dinding',
+        badge: '🖼️ GALERI BELAKANG BARAT',
+        title: 'Arsip Pinus & Tautan',
+        subtitle: 'Klik untuk membuka papan galeri kabin',
+        x: -4.95,
+        y: 1.78,
+        z: -9.86,
+        rotY: Math.PI,
+        w: 1.54,
+        h: 1.22,
+        label: '🖼️ Galeri Kabin Belakang Barat',
+      },
+      {
+        id: 'galeri-dinding',
+        badge: '🖼️ GALERI BELAKANG TIMUR',
+        title: 'Arsip Pinus & Tautan',
+        subtitle: 'Klik untuk membuka papan galeri kabin',
+        x: 4.85,
+        y: 1.78,
+        z: -9.86,
+        rotY: Math.PI,
+        w: 1.54,
+        h: 1.22,
+        label: '🖼️ Galeri Kabin Belakang Timur',
+      },
+      {
+        id: 'galeri-dinding',
+        badge: '🖼️ GALERI TIMUR BELAKANG',
+        title: 'Galeri Sisi Hutan Timur',
+        subtitle: 'Klik untuk membuka papan galeri kabin',
+        x: 6.36,
+        y: 1.78,
+        z: -8.25,
+        rotY: Math.PI / 2,
+        w: 1.62,
+        h: 1.22,
+        label: '🖼️ Galeri Kabin Timur Belakang',
+      },
+      {
+        id: 'galeri-dinding',
+        badge: '🪵 GALERI GUDANG KAYU',
+        title: 'Papan Gambar & Tautan',
+        subtitle: 'Klik untuk membuka galeri & 📌 Pin Saya',
+        x: 10.38,
+        y: 1.74,
+        z: -4.0,
+        rotY: Math.PI / 2,
+        w: 2.68,
+        h: 1.38,
+        label: '🖼️ Galeri Dinding Gudang Kayu',
+      },
+    ],
+    {
+      groupName: 'cabin-perimeter-base-gallery',
+      frameMat: cabinStoneDarkMat,
+      rimMat: cabinLogMat,
+      accentHex: '#34d399',
+      bgStartHex: '#1b2e26',
+      bgMidHex: '#253b31',
+      bgEndHex: '#12211b',
+      emissiveHex: 0x15271f,
+      highlightColor: 0x10b981,
+    }
+  );
+
   house.add(kabinPegununganGroup);
 
   // =========================================================================
@@ -3158,6 +4351,9 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
     studioGlassMat,
     modPanGlassMat,
     pendopoLanternGlowMat,
+    castleTorchGlowMat,
+    sawahLanternGlowMat,
+    cabinGlassGlowMat,
     techAccentGlowMat,
     porchBulbMat,
     porchLight,
@@ -3178,6 +4374,9 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
     kitchenDoorStyles: {
       'tropis-modern': kitchenDoorTropis,
       'pendopo-nusantara': kitchenDoorPendopo,
+      'studio-bengkel': kitchenDoorCastle,
+      'sawah-kebun': kitchenDoorSawah,
+      'kabin-pegunungan': kitchenDoorCabin,
       default: kitchenDoorDefault,
     },
     kitchenDoorPortal,
@@ -4673,19 +5872,35 @@ export function createHouseScene(container) {
     [26, 6, 1.1],
   ].forEach(([tx, tz, sc]) => sawahYardGroup.add(createLowPolyTree(tx, tz, sc)));
 
-  // Pagar bambu alami (palang & tiang bambu tipis di atas/sisi pagar)
+  // Pagar kayu/bambu terbuka alami untuk `sawah-kebun` (palang bambu horizontal + tiang bambu vertikal, bebas z-fighting — v2.7.3)
   addFencePerimeterOverlay(sawahYardGroup, (grp, seg) => {
-    const rail = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.06, 0.06, seg.len, 6),
-      bambooFenceMat
-    );
-    if (seg.horiz) {
-      rail.rotation.z = Math.PI / 2;
-    } else {
-      rail.rotation.x = Math.PI / 2;
+    [0.72, 1.48].forEach((ry) => {
+      const rail = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.065, 0.065, seg.len, 6),
+        bambooFenceMat
+      );
+      if (seg.horiz) {
+        rail.rotation.z = Math.PI / 2;
+      } else {
+        rail.rotation.x = Math.PI / 2;
+      }
+      rail.position.set(seg.x, ry, seg.z);
+      grp.add(rail);
+    });
+    const picketCount = Math.max(6, Math.floor(seg.len / 1.15));
+    for (let i = 0; i < picketCount; i += 1) {
+      const offset = -seg.len / 2 + (i + 0.5) * (seg.len / picketCount);
+      const picket = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.045, 0.052, 1.38, 6),
+        i % 2 === 0 ? bambooFenceMat : lWoodMat
+      );
+      picket.position.set(
+        seg.horiz ? seg.x + offset : seg.x,
+        0.96,
+        seg.horiz ? seg.z : seg.z + offset
+      );
+      grp.add(picket);
     }
-    rail.position.set(seg.x, 1.78, seg.z);
-    grp.add(rail);
   });
   standardEnvGroup.add(sawahYardGroup);
 
@@ -4847,19 +6062,35 @@ export function createHouseScene(container) {
     cabinYardGroup.add(peak);
   });
 
-  // Pagar kayu gelondongan (balok kayu log bulat sepanjang puncak pagar)
+  // Pagar kayu pinus gelondongan terbuka untuk `kabin-pegunungan` (2 palang log + tiang log kokoh, bebas z-fighting — v2.7.3)
   addFencePerimeterOverlay(cabinYardGroup, (grp, seg) => {
-    const logTop = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.11, 0.11, seg.len, 7),
-      cabinFenceLogMat
-    );
-    if (seg.horiz) {
-      logTop.rotation.z = Math.PI / 2;
-    } else {
-      logTop.rotation.x = Math.PI / 2;
+    [0.74, 1.46].forEach((ry) => {
+      const logRail = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.095, 0.095, seg.len, 7),
+        cabinFenceLogMat
+      );
+      if (seg.horiz) {
+        logRail.rotation.z = Math.PI / 2;
+      } else {
+        logRail.rotation.x = Math.PI / 2;
+      }
+      logRail.position.set(seg.x, ry, seg.z);
+      grp.add(logRail);
+    });
+    const postCount = Math.max(4, Math.floor(seg.len / 2.25));
+    for (let i = 0; i < postCount; i += 1) {
+      const offset = -seg.len / 2 + (i + 0.5) * (seg.len / postCount);
+      const logPost = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.11, 0.125, 1.54, 7),
+        cabinFenceLogMat
+      );
+      logPost.position.set(
+        seg.horiz ? seg.x + offset : seg.x,
+        1.0,
+        seg.horiz ? seg.z : seg.z + offset
+      );
+      grp.add(logPost);
     }
-    logTop.position.set(seg.x, 1.76, seg.z);
-    grp.add(logTop);
   });
   standardEnvGroup.add(cabinYardGroup);
 
@@ -4992,6 +6223,29 @@ export function createHouseScene(container) {
   });
   standardEnvGroup.add(pendopoOpenWoodFenceGroup);
 
+  // Mahkota merlon batu hangat di atas pagar keliling khusus `studio-bengkel` (Kastil Batu Kreatif — v2.7.3)
+  const castleFenceMerlonsGroup = new THREE.Group();
+  castleFenceMerlonsGroup.name = 'yard-fence-castle-merlons';
+  castleFenceMerlonsGroup.visible = false;
+  const castleFenceStoneMat = new THREE.MeshLambertMaterial({ color: 0xcbb99e });
+  addFencePerimeterOverlay(castleFenceMerlonsGroup, (grp, seg) => {
+    const count = Math.max(4, Math.floor(seg.len / 2.2));
+    for (let i = 0; i < count; i += 1) {
+      const offset = -seg.len / 2 + (i + 0.5) * (seg.len / count);
+      const merlon = new THREE.Mesh(
+        new THREE.BoxGeometry(seg.horiz ? 0.72 : 0.3, 0.34, seg.horiz ? 0.3 : 0.72),
+        castleFenceStoneMat
+      );
+      merlon.position.set(
+        seg.horiz ? seg.x + offset : seg.x,
+        1.85,
+        seg.horiz ? seg.z : seg.z + offset
+      );
+      grp.add(merlon);
+    }
+  });
+  standardEnvGroup.add(castleFenceMerlonsGroup);
+
   // 4 Tiang Lentera Halaman Hangat (depan dekat papan taman & halaman belakang, menyala saat Sore/Malam)
   const yardLanternPostMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
   const yardLanternMat = new THREE.MeshStandardMaterial({
@@ -5054,6 +6308,9 @@ export function createHouseScene(container) {
     studioGlassMat,
     modPanGlassMat,
     pendopoLanternGlowMat,
+    castleTorchGlowMat,
+    sawahLanternGlowMat,
+    cabinGlassGlowMat,
     techAccentGlowMat,
     porchBulbMat,
     porchLight,
@@ -5405,6 +6662,13 @@ export function createHouseScene(container) {
         modPanGlassMat.emissiveIntensity = 0.28;
       }
       if (pendopoLanternGlowMat) pendopoLanternGlowMat.emissiveIntensity = 0.72;
+      if (castleTorchGlowMat) castleTorchGlowMat.emissiveIntensity = 0.65;
+      if (sawahLanternGlowMat) sawahLanternGlowMat.emissiveIntensity = 0.68;
+      if (cabinGlassGlowMat) {
+        cabinGlassGlowMat.color.setHex(0xfde68a);
+        cabinGlassGlowMat.emissive.setHex(0xf59e0b);
+        cabinGlassGlowMat.emissiveIntensity = 0.4;
+      }
       if (techAccentGlowMat) techAccentGlowMat.emissiveIntensity = 0.72;
       yardTechGlowMat.emissiveIntensity = 0.7;
       porchBulbMat.emissiveIntensity = 0.15;
@@ -5430,6 +6694,17 @@ export function createHouseScene(container) {
     }
     if (pendopoLanternGlowMat) {
       pendopoLanternGlowMat.emissiveIntensity = 0.85 + f * 0.75;
+    }
+    if (castleTorchGlowMat) {
+      castleTorchGlowMat.emissiveIntensity = 0.88 + f * 0.82;
+    }
+    if (sawahLanternGlowMat) {
+      sawahLanternGlowMat.emissiveIntensity = 0.86 + f * 0.78;
+    }
+    if (cabinGlassGlowMat) {
+      cabinGlassGlowMat.color.setHex(0xfef3c7);
+      cabinGlassGlowMat.emissive.setHex(0xf59e0b);
+      cabinGlassGlowMat.emissiveIntensity = 0.58 + f * 0.72;
     }
 
     if (techAccentGlowMat) techAccentGlowMat.emissiveIntensity = 0.85 + f * 0.55;
@@ -5927,10 +7202,16 @@ export function createHouseScene(container) {
     defaultYardDecorGroup.visible = !isSpecialEnv && !hasCustomYardModel;
     standardHorizon.group.visible = !isSpecialEnv && !hasCustomYardModel;
 
-    // Pagar tradisional kayu terbuka untuk `pendopo-nusantara` (panel gambar dialihkan ke Galeri Dinding Bawah)
+    // Pagar terbuka bebas z-fighting untuk `pendopo-nusantara`, `sawah-kebun`, & `kabin-pegunungan`
+    // (panel gambar personalisasi dialihkan ke Perimeter Base Gallery dinding bawah bangunan)
     const isPendopoStandard = isStandardHome && resolvedModelId === 'pendopo-nusantara';
-    solidFenceUpperGroup.visible = !isPendopoStandard;
+    const isCastleStandard = isStandardHome && resolvedModelId === 'studio-bengkel';
+    const isSawahStandard = isStandardHome && resolvedModelId === 'sawah-kebun';
+    const isCabinStandard = isStandardHome && resolvedModelId === 'kabin-pegunungan';
+    const usesOpenPerimeterFence = isPendopoStandard || isSawahStandard || isCabinStandard;
+    solidFenceUpperGroup.visible = !usesOpenPerimeterFence;
     pendopoOpenWoodFenceGroup.visible = isPendopoStandard;
+    castleFenceMerlonsGroup.visible = isCastleStandard;
 
     // Seluruh 7 model Rumah Standar kini memiliki siluet atap khususnya sendiri (baseRoof hanya untuk non-standar/teritori lain)
     baseRoof.visible = !hideHouse && envTheme.id !== 'luar-angkasa' && !isStandardHome;
@@ -5938,44 +7219,107 @@ export function createHouseScene(container) {
 
     // Sinkronkan gaya Pintu Dapur Lantai 1 & Label Garasi sesuai model rumah aktif
     if (kitchenDoorStyles) {
-      kitchenDoorStyles['tropis-modern'].visible = isStandardHome && resolvedModelId === 'tropis-modern';
-      kitchenDoorStyles['pendopo-nusantara'].visible = isPendopoStandard;
-      kitchenDoorStyles.default.visible =
-        isStandardHome && resolvedModelId !== 'tropis-modern' && !isPendopoStandard;
+      const styledKeys = [
+        'tropis-modern',
+        'pendopo-nusantara',
+        'studio-bengkel',
+        'sawah-kebun',
+        'kabin-pegunungan',
+      ];
+      let matchedStyle = false;
+      for (const k of styledKeys) {
+        const showStyle = isStandardHome && resolvedModelId === k;
+        if (kitchenDoorStyles[k]) {
+          kitchenDoorStyles[k].visible = showStyle;
+          if (showStyle) matchedStyle = true;
+        }
+      }
+      if (kitchenDoorStyles.default) {
+        kitchenDoorStyles.default.visible = isStandardHome && !matchedStyle;
+      }
     }
+    const kitchenLabelConfigByModel = {
+      'pendopo-nusantara': {
+        shortText: '🍲 Dapur Pawon Lt. 1',
+        hoverLabel: '🍲 Masuk Dapur Pawon Lantai 1',
+        accent: '#f59e0b',
+      },
+      'studio-bengkel': {
+        shortText: '🏰 Dapur Kastil Lt. 1',
+        hoverLabel: '🏰 Masuk Dapur Kastil Lantai 1',
+        accent: '#60a5fa',
+      },
+      'sawah-kebun': {
+        shortText: '🔥 Dapur Tungku Lt. 1',
+        hoverLabel: '🔥 Masuk Dapur Tungku Lantai 1',
+        accent: '#a3e635',
+      },
+      'kabin-pegunungan': {
+        shortText: '🪵 Dapur Kabin Lt. 1',
+        hoverLabel: '🪵 Masuk Dapur Kabin Lantai 1',
+        accent: '#34d399',
+      },
+    };
+    const activeKitchenCfg =
+      (isStandardHome && kitchenLabelConfigByModel[resolvedModelId]) || {
+        shortText: '🍳 Dapur Lantai 1',
+        hoverLabel: '🍳 Masuk Ruang Dapur Lantai 1',
+        accent: '#fb923c',
+      };
     if (kitchenDoorPortal?.userData?.labelSprite?.material) {
-      const nextKitchenText = isPendopoStandard ? '🍲 Dapur Pawon Lt. 1' : '🍳 Dapur Lantai 1';
-      if (kitchenDoorPortal.userData.lastLabelText !== nextKitchenText) {
+      if (kitchenDoorPortal.userData.lastLabelText !== activeKitchenCfg.shortText) {
         const prevMap = kitchenDoorPortal.userData.labelSprite.material.map;
         kitchenDoorPortal.userData.labelSprite.material.map = createFloatingLabelTexture(
-          nextKitchenText,
-          isPendopoStandard ? '#f59e0b' : '#fb923c'
+          activeKitchenCfg.shortText,
+          activeKitchenCfg.accent
         );
         kitchenDoorPortal.userData.labelSprite.material.needsUpdate = true;
         prevMap?.dispose();
-        kitchenDoorPortal.userData.lastLabelText = nextKitchenText;
+        kitchenDoorPortal.userData.lastLabelText = activeKitchenCfg.shortText;
       }
-      kitchenDoorPortal.userData.label = isPendopoStandard
-        ? '🍲 Masuk Dapur Pawon Lantai 1'
-        : '🍳 Masuk Ruang Dapur Lantai 1';
+      kitchenDoorPortal.userData.label = activeKitchenCfg.hoverLabel;
     }
+
+    const garageLabelConfigByModel = {
+      'pendopo-nusantara': {
+        shortText: '🏛️ Paviliun Garasi & Kendaraan',
+        hoverLabel: '🏛️ Masuk Paviliun Garasi & Kendaraan',
+        accent: '#f59e0b',
+      },
+      'studio-bengkel': {
+        shortText: '🏰 Gudang Kereta & Garasi',
+        hoverLabel: '🏰 Masuk Gudang Kereta & Garasi Kastil',
+        accent: '#60a5fa',
+      },
+      'sawah-kebun': {
+        shortText: '🌾 Lumbung Alat & Garasi',
+        hoverLabel: '🌾 Masuk Lumbung Alat & Garasi Sawah',
+        accent: '#a3e635',
+      },
+      'kabin-pegunungan': {
+        shortText: '🪵 Gudang Kayu & Garasi',
+        hoverLabel: '🪵 Masuk Gudang Kayu & Garasi Kabin',
+        accent: '#34d399',
+      },
+    };
+    const activeGarageCfg =
+      (isStandardHome && garageLabelConfigByModel[resolvedModelId]) || {
+        shortText: '🚗 Garasi & Bengkel Pribadi',
+        hoverLabel: '🚗 Masuk Ruang Garasi & Bengkel Pribadi',
+        accent: '#38bdf8',
+      };
     if (garagePortal?.userData?.labelSprite?.material) {
-      const nextGarageText = isPendopoStandard
-        ? '🏛️ Paviliun Garasi & Kendaraan'
-        : '🚗 Garasi & Bengkel Pribadi';
-      if (garagePortal.userData.lastLabelText !== nextGarageText) {
+      if (garagePortal.userData.lastLabelText !== activeGarageCfg.shortText) {
         const prevMap = garagePortal.userData.labelSprite.material.map;
         garagePortal.userData.labelSprite.material.map = createFloatingLabelTexture(
-          nextGarageText,
-          isPendopoStandard ? '#f59e0b' : '#38bdf8'
+          activeGarageCfg.shortText,
+          activeGarageCfg.accent
         );
         garagePortal.userData.labelSprite.material.needsUpdate = true;
         prevMap?.dispose();
-        garagePortal.userData.lastLabelText = nextGarageText;
+        garagePortal.userData.lastLabelText = activeGarageCfg.shortText;
       }
-      garagePortal.userData.label = isPendopoStandard
-        ? '🏛️ Masuk Paviliun Garasi & Kendaraan'
-        : '🚗 Masuk Ruang Garasi & Bengkel Pribadi';
+      garagePortal.userData.label = activeGarageCfg.hoverLabel;
     }
 
     gerbang.visible = !hideHouse;
@@ -6101,6 +7445,7 @@ export function createHouseScene(container) {
       onReady: onAsyncVisualReady,
     });
     const modelDefaultFenceColors = {
+      'studio-bengkel': '#b8a995',
       'sawah-kebun': '#a68b5b',
       'kota-teknologi': '#334155',
       'kabin-pegunungan': '#6b4423',
@@ -6475,6 +7820,9 @@ export function createHouseScene(container) {
     for (const yardGroup of Object.values(houseYardModelGroups)) {
       yardGroup.visible = false;
     }
+    solidFenceUpperGroup.visible = true;
+    pendopoOpenWoodFenceGroup.visible = false;
+    castleFenceMerlonsGroup.visible = false;
     defaultYardDecorGroup.visible = true;
     standardHorizon.group.visible = true;
     for (const overlayGrp of Object.values(frontDoorThemeOverlays)) {

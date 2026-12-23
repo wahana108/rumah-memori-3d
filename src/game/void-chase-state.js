@@ -46,15 +46,15 @@ const ALL_YANTRA_LOCATION_CATALOG = Object.freeze([
   ...YANTRA_INTERIOR_CATALOG,
 ]);
 
-// Koordinat pangkal pilar sinar atap (`baseY` tepat di atas puncak atap masing-masing bangunan/gua — v2.7.2)
+// Koordinat pangkal pilar sinar atap (`baseY` tepat +4 cm di atas puncak tertinggi masing-masing bangunan/gua — v2.7.3)
 // Menembak vertikal ke langit saja (tidak pernah menembus lantai, dinding depan, atau pekarangan).
 const HOUSE_MODEL_ROOF_BASE_Y = Object.freeze({
   'tropis-modern': 9.56,
   'pendopo-nusantara': 15.78,
-  'studio-bengkel': 9.45,
-  'sawah-kebun': 12.12,
+  'studio-bengkel': 11.84,
+  'sawah-kebun': 12.40,
   'kota-teknologi': 10.15,
-  'kabin-pegunungan': 13.62,
+  'kabin-pegunungan': 16.12,
   'oasis-gurun': 12.75,
 });
 

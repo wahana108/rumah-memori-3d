@@ -3162,15 +3162,39 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
         activeThemeId,
         currentHouse?.houseModel || demoModelOverride
       );
-      const isPendopoModel = resolvedModel === 'pendopo-nusantara';
+      const wingMetaByModel = {
+        'pendopo-nusantara': {
+          garageTitle: 'Paviliun Garasi & Bengkel',
+          garageEmoji: '🏛️',
+          kitchenTitle: 'Dapur Pawon Lantai 1',
+          kitchenEmoji: '🍲',
+        },
+        'studio-bengkel': {
+          garageTitle: 'Gudang Kereta & Garasi Kastil',
+          garageEmoji: '🏰',
+          kitchenTitle: 'Dapur Kastil Lantai 1',
+          kitchenEmoji: '🏰',
+        },
+        'sawah-kebun': {
+          garageTitle: 'Lumbung Alat & Garasi Sawah',
+          garageEmoji: '🌾',
+          kitchenTitle: 'Dapur Tungku Lantai 1',
+          kitchenEmoji: '🔥',
+        },
+        'kabin-pegunungan': {
+          garageTitle: 'Gudang Kayu & Garasi Kabin',
+          garageEmoji: '🪵',
+          kitchenTitle: 'Dapur Kabin Lantai 1',
+          kitchenEmoji: '🪵',
+        },
+      };
+      const wingMeta = wingMetaByModel[resolvedModel] || null;
       const wingTitle = isGarageWing
-        ? isPendopoModel
-          ? 'Paviliun Garasi & Bengkel'
-          : 'Ruang Garasi & Bengkel Pribadi'
-        : isPendopoModel
-          ? 'Dapur Pawon Lantai 1'
-          : 'Ruang Dapur Lantai 1';
-      const wingEmoji = isGarageWing ? (isPendopoModel ? '🏛️' : '🚗') : isPendopoModel ? '🍲' : '🍳';
+        ? wingMeta?.garageTitle || 'Ruang Garasi & Bengkel Pribadi'
+        : wingMeta?.kitchenTitle || 'Ruang Dapur Lantai 1';
+      const wingEmoji = isGarageWing
+        ? wingMeta?.garageEmoji || '🚗'
+        : wingMeta?.kitchenEmoji || '🍳';
 
       interiors.setActiveInterior({
         templateId: activeInteriorContext.templateId,
@@ -6037,11 +6061,21 @@ const buildingRaycaster = setupRaycaster({
       useSharedFacilityBoard || sumatraShowcaseBoard || demoHouseBoard || isDemoWallGallery
     );
 
+    const activeGalleryModelId = resolveHouseModel(
+      getActiveThemeId(),
+      currentHouse?.houseModel || demoModelOverride
+    );
+    const galleryModelLabelMap = {
+      'pendopo-nusantara': 'Pendopo Nusantara',
+      'studio-bengkel': 'Kastil Batu Kreatif',
+      'sawah-kebun': 'Gubuk Panggung Sawah',
+      'kabin-pegunungan': 'Kabin Segitiga A-Frame',
+    };
     const gallerySlotMeta =
       slotId === 'galeri-dinding'
         ? {
             name: '🖼️ Galeri Dinding Bawah Keliling',
-            location: 'Keliling Dinding Badan Bawah Bangunan • Pendopo Nusantara',
+            location: `Keliling Dinding Badan Bawah Bangunan • ${galleryModelLabelMap[activeGalleryModelId] || 'Rumah Memori'}`,
             accentClass: 'bg-amber-500/15 text-amber-200 border-amber-400/35',
             description:
               'Panel galeri keliling dinding bawah rumah. Pemilik dapat menambah tautan di sini serta memasang gambar mural/pagar di Panel Tema.',

@@ -34,19 +34,19 @@ export const HOUSE_MODELS_BY_THEME = Object.freeze({
     }),
     Object.freeze({
       id: 'studio-bengkel',
-      label: 'Studio & Bengkel Industrial',
-      shortLabel: 'Studio Industrial',
-      emoji: '🏗️',
+      label: 'Benteng / Kastil Batu Kreatif',
+      shortLabel: 'Kastil Batu',
+      emoji: '🏰',
       description:
-        'Siluet industrial loft tegas beratap miring tunggal (mono-pitch), rangka baja gelap, jendela tinggi, dan kanopi kerja.',
+        'Benteng/kastil batu hangat berwibawa dengan 4 menara sudut bermahkota bergerigi (merlons), gerbang lengkung berpintu kayu-besi terbuka, obor dinding hangat, galeri dinding bawah, Dapur Kastil Lt. 1, & Gudang Kereta.',
     }),
     Object.freeze({
       id: 'sawah-kebun',
-      label: 'Rumah Sawah & Kebun',
-      shortLabel: 'Sawah & Kebun',
+      label: 'Gubuk Panggung Kayu & Tangga',
+      shortLabel: 'Gubuk Panggung',
       emoji: '🌾',
       description:
-        'Rumah agraria Nusantara beratap genteng-jerami hangat, lumbung kayu, petak sawah terasering, kebun sayur, parit irigasi, & pagar bambu alami.',
+        'Gubuk/saung panggung kayu tradisional estetik bertiang kokoh dengan tangga kayu depan, atap miring rumbia/ijuk lebar, lentera bambu gantung, pagar bambu terbuka, galeri dinding bawah, Dapur Tungku Lt. 1, & Lumbung Alat.',
     }),
     Object.freeze({
       id: 'kota-teknologi',
@@ -58,11 +58,11 @@ export const HOUSE_MODELS_BY_THEME = Object.freeze({
     }),
     Object.freeze({
       id: 'kabin-pegunungan',
-      label: 'Kabin Pegunungan Pinus',
-      shortLabel: 'Kabin Pegunungan',
+      label: 'Kabin Kayu Segitiga A-Frame',
+      shortLabel: 'Kabin A-Frame',
       emoji: '🏔️',
       description:
-        'Kabin kayu log / chalet beratap miring curam bernuansa sejuk, dikelilingi deretan pohon pinus bertingkat, batu pegunungan, & pagar kayu gelondongan.',
+        'Kabin kayu segitiga lancip (A-Frame) pegunungan beratap sirap curam hampir menyentuh pondasi batu, dinding kaca segitiga besar berpendar emas, cerobong batu, pagar pinus terbuka, galeri pondasi bawah, Dapur Kabin Lt. 1, & Gudang Kayu.',
     }),
     Object.freeze({
       id: 'oasis-gurun',
