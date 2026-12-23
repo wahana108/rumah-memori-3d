@@ -3181,11 +3181,23 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
           kitchenTitle: 'Dapur Tungku Lantai 1',
           kitchenEmoji: '🔥',
         },
+        'kota-teknologi': {
+          garageTitle: 'Garasi Hover & Kapsul',
+          garageEmoji: '🛸',
+          kitchenTitle: 'Dapur Sintesis Lantai 1',
+          kitchenEmoji: '🛸',
+        },
         'kabin-pegunungan': {
           garageTitle: 'Gudang Kayu & Garasi Kabin',
           garageEmoji: '🪵',
           kitchenTitle: 'Dapur Kabin Lantai 1',
           kitchenEmoji: '🪵',
+        },
+        'oasis-gurun': {
+          garageTitle: 'Garasi Rover Gurun',
+          garageEmoji: '🏜️',
+          kitchenTitle: 'Dapur Habitat Lantai 1',
+          kitchenEmoji: '🏜️',
         },
       };
       const wingMeta = wingMetaByModel[resolvedModel] || null;

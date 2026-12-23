@@ -50,11 +50,11 @@ export const HOUSE_MODELS_BY_THEME = Object.freeze({
     }),
     Object.freeze({
       id: 'kota-teknologi',
-      label: 'Rumah Pusat Kota Teknologi',
-      shortLabel: 'Kota Teknologi',
-      emoji: '🏙️',
+      label: 'Kapsul Kubah Masa Depan',
+      shortLabel: 'Kapsul Kubah',
+      emoji: '🛸',
       description:
-        'Rumah modern-futuristik bertingkat berfasad kaca-baja gelap & aksen cahaya cyan, halaman paving minimalis, siluet pencakar langit, & pagar kaca-metalik.',
+        'Rumah kapsul kubah futuristik melengkung putih-perak ala Capsule Dome dengan sabuk cyan neon trim (berpendar Sore/Malam), jendela porthole, dek melingkar, antena komunikasi, pita dinding bawah menyambung, Dapur Sintesis Lt. 1, & Garasi Hover.',
     }),
     Object.freeze({
       id: 'kabin-pegunungan',
@@ -66,11 +66,11 @@ export const HOUSE_MODELS_BY_THEME = Object.freeze({
     }),
     Object.freeze({
       id: 'oasis-gurun',
-      label: 'Rumah Oasis Gurun',
-      shortLabel: 'Oasis Gurun',
+      label: 'Kubah Habitat Mars / Bio-Dome',
+      shortLabel: 'Bio-Dome Gurun',
       emoji: '🏜️',
       description:
-        'Rumah kubah batu pasir / terakota di hamparan bukit pasir emas lembut, lengkap dengan kolam oasis biru jernih, pohon palem, & pagar batu lengkung.',
+        'Kompleks Kubah Habitat Mars / Bio-Dome pasir-terakota berrusuk geodesik lengkung, kubah satelit & koridor pipa bertekanan, panel sirip surya miring, pintu airlock terbuka hangat, pita dinding bawah menyambung, Dapur Habitat Lt. 1, & Garasi Rover Gurun.',
     }),
   ]),
   'balon-angkasa': Object.freeze([

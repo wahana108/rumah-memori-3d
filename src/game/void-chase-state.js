@@ -46,16 +46,16 @@ const ALL_YANTRA_LOCATION_CATALOG = Object.freeze([
   ...YANTRA_INTERIOR_CATALOG,
 ]);
 
-// Koordinat pangkal pilar sinar atap (`baseY` tepat +4 cm di atas puncak tertinggi masing-masing bangunan/gua — v2.7.3)
+// Koordinat pangkal pilar sinar atap (`baseY` tepat +4 cm di atas puncak tertinggi masing-masing bangunan/gua — v2.7.4)
 // Menembak vertikal ke langit saja (tidak pernah menembus lantai, dinding depan, atau pekarangan).
 const HOUSE_MODEL_ROOF_BASE_Y = Object.freeze({
   'tropis-modern': 9.56,
   'pendopo-nusantara': 15.78,
   'studio-bengkel': 11.84,
   'sawah-kebun': 12.40,
-  'kota-teknologi': 10.15,
+  'kota-teknologi': 16.78,
   'kabin-pegunungan': 16.12,
-  'oasis-gurun': 12.75,
+  'oasis-gurun': 15.76,
 });
 
 function resolveRoofBeaconCoords(parentLocationId, { houseModel = '' } = {}) {
@@ -97,15 +97,14 @@ function resolveRoofBeaconCoords(parentLocationId, { houseModel = '' } = {}) {
   }
   if (parentLocationId === 'showcase:kota-teknologi') {
     return {
-      roofPosition: [0, HOUSE_MODEL_ROOF_BASE_Y['kota-teknologi'], -5.0],
+      roofPosition: [0, HOUSE_MODEL_ROOF_BASE_Y['kota-teknologi'], -4.75],
       hintText: '🚪 Naik ke Lantai 2 lalu masuk Kamar Publik untuk klik Suaka Yantra!',
     };
   }
   const cleanModel = String(houseModel || '').trim().toLowerCase();
   const baseY = HOUSE_MODEL_ROOF_BASE_Y[cleanModel] || HOUSE_MODEL_ROOF_BASE_Y['tropis-modern'];
-  const roofZ = cleanModel === 'kota-teknologi' ? -5.0 : -4.75;
   return {
-    roofPosition: [0, baseY, roofZ],
+    roofPosition: [0, baseY, -4.75],
     hintText: '🚪 Naik ke Lantai 2 lalu masuk Kamar Publik untuk klik Suaka Yantra!',
   };
 }
