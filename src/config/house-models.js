@@ -18,19 +18,19 @@ export const HOUSE_MODELS_BY_THEME = Object.freeze({
   standar: Object.freeze([
     Object.freeze({
       id: 'tropis-modern',
-      label: 'Tropis Modern 2 Lantai',
-      shortLabel: 'Tropis Modern',
+      label: 'Minimalis Kaca Modern',
+      shortLabel: 'Minimalis Modern',
       emoji: '🏡',
       description:
-        'Rumah 2 lantai modern tropis dengan teras berpilar, balkon kaca atas, lis beton tegas, dan garasi samping.',
+        'Arsitektur minimalis modern asimetris beratap datar cantilever, beton putih-abu bersih berpadu wood louver hangat, kaca panoramik, carport modern, & pintu Dapur Lt. 1.',
     }),
     Object.freeze({
       id: 'pendopo-nusantara',
-      label: 'Pendopo / Joglo Nusantara',
-      shortLabel: 'Pendopo Joglo',
+      label: 'Istana / Pendopo Kerajaan Nusantara',
+      shortLabel: 'Pendopo Keraton',
       emoji: '🏛️',
       description:
-        'Arsitektur tradisional megah beratap limasan/joglo bertingkat, mahkota mustaka, pilar kayu hangat, dan serambi klasik.',
+        'Istana Pendopo Kerajaan Nusantara beratap joglo bertingkat bermahkota mustaka, tiang soko guru ukir emas, pilar benteng keraton, galeri dinding bawah keliling, Pawon, & Paviliun Garasi.',
     }),
     Object.freeze({
       id: 'studio-bengkel',

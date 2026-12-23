@@ -97,6 +97,7 @@ export function setupRaycaster({
   onSelectLangit = () => {},
   onSelectHorizon = () => {},
   onSelectGarage = () => {},
+  onSelectKitchenDoor = () => {},
   onSelectReturn = () => {},
   onSelectRoom = () => {},
   onSelectVertical = () => {},
@@ -347,6 +348,8 @@ export function setupRaycaster({
         onSelectHorizon(interactiveId);
       } else if (interactiveType === 'garage') {
         onSelectGarage(interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'kitchen-door') {
+        onSelectKitchenDoor(interactiveId, interactiveGroup.userData);
       } else if (interactiveType === 'return') {
         onSelectReturn();
       } else if (interactiveType === 'room') {

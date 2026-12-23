@@ -622,6 +622,100 @@ export const INTERIOR_TEMPLATES = Object.freeze({
       { id: 'apollo-tengah', position: [0, 0.05, 1.8], areaLabel: 'tengah dek pengamatan kabin kokpit Apollo', mountStyle: 'ground' },
     ]),
   }),
+
+  'interior-dapur': Object.freeze({
+    id: 'interior-dapur',
+    name: 'Ruang Dapur Lantai 1',
+    emoji: '🍳',
+    primaryHint: 'Papan Resep & Catatan Dapur',
+    pinHint: 'Pin Dapur Pribadi',
+    exitHint: 'Keluar ke Halaman Rumah',
+    atmosphere: Object.freeze({
+      bgHex: '#211915',
+      fogHex: '#2b201a',
+      fogDensity: 0.012,
+      hemiSky: 0xfff7ed,
+      hemiGround: 0x7c2d12,
+      hemiIntensity: 0.96,
+      ambientColor: 0xfffbeb,
+      ambientIntensity: 0.5,
+      keyLightColor: 0xfef3c7,
+      keyLightIntensity: 1.08,
+      keyLightPos: [-2.2, 3.6, 1.8],
+    }),
+    camera: Object.freeze({
+      startPosition: new THREE.Vector3(0, 1.65, 3.05),
+      startYaw: 0,
+      startPitch: -0.04,
+      eyeHeight: 1.65,
+      isIndoor: true,
+      walkBounds: Object.freeze({ minX: -4.55, maxX: 4.55, minZ: -3.55, maxZ: 3.9 }),
+      dronePosition: new THREE.Vector3(0, 9.8, 8.6),
+      droneYaw: 0,
+      dronePitch: -0.82,
+      droneBounds: Object.freeze({ minX: -6.4, maxX: 6.4, minZ: -5.4, maxZ: 10.6 }),
+      colliders: Object.freeze([
+        // Kabinet & kompor belakang (utara)
+        { minX: -4.85, maxX: 4.35, minZ: -4.75, maxZ: -3.22 },
+        // Kitchen island di tengah ruangan (lorong keliling lega > 2.4m)
+        { minX: -1.62, maxX: 1.62, minZ: -1.62, maxZ: -0.08 },
+        // Meja makan sederhana di sisi kanan depan
+        { minX: 2.1, maxX: 4.85, minZ: 0.52, maxZ: 2.55 },
+      ]),
+    }),
+    treasureAnchors: Object.freeze([
+      { id: 'dapur-dekat-jendela', position: [-3.6, 0.05, -1.2], areaLabel: 'sisi kiri dekat jendela dapur', mountStyle: 'ground' },
+      { id: 'dapur-lorong-timur', position: [3.4, 0.05, -1.6], areaLabel: 'lorong kanan dekat rak bumbu dapur', mountStyle: 'ground' },
+      { id: 'dapur-dekat-papan', position: [-3.3, 0.05, 2.2], areaLabel: 'dekat Papan Resep & Catatan Dapur', mountStyle: 'ground' },
+    ]),
+  }),
+
+  'interior-garasi': Object.freeze({
+    id: 'interior-garasi',
+    name: 'Ruang Garasi & Bengkel Pribadi',
+    emoji: '🚗',
+    primaryHint: 'Papan Tautan & Koleksi Garasi',
+    pinHint: 'Pin Bengkel Pribadi',
+    exitHint: 'Keluar ke Halaman Rumah',
+    atmosphere: Object.freeze({
+      bgHex: '#111827',
+      fogHex: '#162033',
+      fogDensity: 0.011,
+      hemiSky: 0xe2e8f0,
+      hemiGround: 0x334155,
+      hemiIntensity: 0.94,
+      ambientColor: 0xf8fafc,
+      ambientIntensity: 0.48,
+      keyLightColor: 0xe0f2fe,
+      keyLightIntensity: 1.05,
+      keyLightPos: [1.6, 3.8, 1.4],
+    }),
+    camera: Object.freeze({
+      startPosition: new THREE.Vector3(1.55, 1.65, 3.3),
+      startYaw: 0.14,
+      startPitch: -0.04,
+      eyeHeight: 1.65,
+      isIndoor: true,
+      walkBounds: Object.freeze({ minX: -5.05, maxX: 5.05, minZ: -4.25, maxZ: 4.35 }),
+      dronePosition: new THREE.Vector3(0, 11.2, 9.6),
+      droneYaw: 0,
+      dronePitch: -0.82,
+      droneBounds: Object.freeze({ minX: -7.2, maxX: 7.2, minZ: -6.2, maxZ: 11.6 }),
+      colliders: Object.freeze([
+        // Siluet mobil minimalis di jalur parkir kiri
+        { minX: -3.65, maxX: -1.05, minZ: -2.65, maxZ: 1.75 },
+        // Meja kerja & rak perkakas belakang (utara) + skuter sudut kanan belakang
+        { minX: -0.65, maxX: 5.4, minZ: -5.2, maxZ: -3.35 },
+        // Rak penyimpanan dinding barat
+        { minX: -5.85, maxX: -4.55, minZ: -3.9, maxZ: -0.45 },
+      ]),
+    }),
+    treasureAnchors: Object.freeze([
+      { id: 'garasi-lorong-tengah', position: [0.6, 0.05, -0.4], areaLabel: 'lorong tengah Ruang Garasi', mountStyle: 'ground' },
+      { id: 'garasi-dekat-papan', position: [3.8, 0.05, 0.8], areaLabel: 'dekat Papan Tautan & Koleksi Garasi', mountStyle: 'ground' },
+      { id: 'garasi-depan-kiri', position: [-3.9, 0.05, 3.1], areaLabel: 'sudut depan kiri dekat pintu rol garasi', mountStyle: 'ground' },
+    ]),
+  }),
 });
 
 export function getCinemaVariantConfig(variantId = 'cinema') {
@@ -6520,6 +6614,901 @@ function buildInteriorApolloCockpit(walkableObjects, interactiveObjects) {
   };
 }
 
+/**
+ * Tekstur keramik lantai dapur prosedural (Zero-Upload — v2.7.2).
+ */
+function createKitchenTileTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+
+  const size = 64;
+  for (let y = 0; y < 4; y += 1) {
+    for (let x = 0; x < 4; x += 1) {
+      const even = (x + y) % 2 === 0;
+      ctx.fillStyle = even ? '#f3eadc' : '#e5d4be';
+      ctx.fillRect(x * size, y * size, size, size);
+      ctx.strokeStyle = '#c4b199';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x * size + 1, y * size + 1, size - 2, size - 2);
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(5, 4);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * Tekstur lantai beton garasi bersih bergaris parkir prosedural (Zero-Upload — v2.7.2).
+ */
+function createGarageFloorTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+
+  // Beton epoxy abu-abu bersih
+  ctx.fillStyle = '#475569';
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Sambungan expansion joint halus
+  ctx.strokeStyle = 'rgba(30, 41, 59, 0.55)';
+  ctx.lineWidth = 3;
+  for (let i = 128; i < 512; i += 128) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i, 512);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, i);
+    ctx.lineTo(512, i);
+    ctx.stroke();
+  }
+
+  // Area parkir kendaraan sisi kiri bergaris kuning rapi
+  ctx.strokeStyle = '#facc15';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(48, 84, 182, 316);
+
+  // Garis pemandu jalan tengah sisi kanan (area kerja & papan koleksi)
+  ctx.strokeStyle = 'rgba(226, 232, 240, 0.52)';
+  ctx.lineWidth = 4;
+  ctx.setLineDash([18, 14]);
+  ctx.beginPath();
+  ctx.moveTo(268, 42);
+  ctx.lineTo(268, 470);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Strip keselamatan di ambang pintu rol selatan
+  for (let sx = 32; sx < 480; sx += 44) {
+    ctx.fillStyle = (sx / 44) % 2 === 0 ? 'rgba(250, 204, 21, 0.72)' : 'rgba(15, 23, 42, 0.65)';
+    ctx.fillRect(sx, 480, 22, 16);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/**
+ * ============================================================================
+ * TEMPLATE 10: `interior-dapur` — Ruang Dapur Lantai 1 (Modular Reusable — v2.7.2)
+ * Meja dapur (kitchen island) & kabinet, area kompor/tungku berpendar hangat,
+ * rak bumbu/peralatan, meja makan sederhana, jendela cahaya luar, Papan Resep
+ * & Catatan Dapur (tautan pribadi/lokal, 0 kunci public_boards baru), serta
+ * pintu keluar ber-hitbox DoubleSide.
+ * ============================================================================
+ */
+function buildInteriorDapur(walkableObjects, interactiveObjects) {
+  const group = new THREE.Group();
+  group.name = 'interior-template-dapur';
+  group.visible = false;
+
+  const disposables = [];
+  const floatingSprites = [];
+  const emberMeshes = [];
+
+  const roomW = 10.6;
+  const roomD = 9.2;
+  const roomH = 3.85;
+
+  // Lantai keramik dapur hangat (walkable)
+  const tileTex = createKitchenTileTexture();
+  disposables.push(tileTex);
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(roomW, roomD),
+    new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.68 })
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.userData.walkable = true;
+  group.add(floor);
+  walkableObjects.push(floor);
+
+  // Tikar dapur tenun hangat di depan meja kompor (walkable)
+  const runnerRug = new THREE.Mesh(
+    new THREE.BoxGeometry(3.4, 0.025, 1.1),
+    new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.9 })
+  );
+  runnerRug.position.set(0, 0.013, -2.55);
+  runnerRug.userData.walkable = true;
+  group.add(runnerRug);
+  walkableObjects.push(runnerRug);
+
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xf7efe4, roughness: 0.82 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x7c4a2d, roughness: 0.72 });
+  const ceilingGroup = buildRoomShell({
+    group,
+    roomW,
+    roomD,
+    roomH,
+    wallMat,
+    trimMat,
+    ceilingHex: 0xfffaf3,
+  });
+
+  // 2 Lampu gantung dapur hangat di atas kitchen island
+  const fixtureDarkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.5 });
+  const bulbGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xfffbeb,
+    emissive: 0xfbbf24,
+    emissiveIntensity: 1.1,
+    roughness: 0.2,
+  });
+  [-0.85, 0.85].forEach((lx) => {
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.82, 6), fixtureDarkMat);
+    cord.position.set(lx, roomH - 0.42, -0.85);
+    ceilingGroup.add(cord);
+    const shade = new THREE.Mesh(
+      new THREE.ConeGeometry(0.32, 0.28, 12, 1, true),
+      new THREE.MeshStandardMaterial({
+        color: 0xd97706,
+        side: THREE.DoubleSide,
+        roughness: 0.45,
+      })
+    );
+    shade.position.set(lx, roomH - 0.88, -0.85);
+    ceilingGroup.add(shade);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8), bulbGlowMat);
+    bulb.position.set(lx, roomH - 0.94, -0.85);
+    ceilingGroup.add(bulb);
+  });
+
+  // 1. Jendela Cahaya Luar di dinding barat (-X) lengkap dengan pot herbal
+  const winGroup = new THREE.Group();
+  winGroup.position.set(-roomW / 2 + 0.08, 2.08, -1.25);
+  winGroup.rotation.y = Math.PI / 2;
+  const winTex = createScenicWindowTexture('day');
+  disposables.push(winTex);
+  const winFrame = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.65, 0.14), trimMat);
+  winGroup.add(winFrame);
+  const winGlass = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.26, 1.42),
+    new THREE.MeshStandardMaterial({
+      map: winTex,
+      emissive: 0xfef3c7,
+      emissiveIntensity: 0.35,
+      roughness: 0.2,
+    })
+  );
+  winGlass.position.z = 0.085;
+  winGroup.add(winGlass);
+  const winSill = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.1, 0.34), trimMat);
+  winSill.position.set(0, -0.84, 0.12);
+  winGroup.add(winSill);
+  // 2 Pot herbal kecil di ambang jendela
+  [-0.65, 0.65].forEach((hx) => {
+    const pot = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.12, 0.09, 0.18, 8),
+      new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.8 })
+    );
+    pot.position.set(hx, -0.7, 0.16);
+    winGroup.add(pot);
+    const herb = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(0.14, 0),
+      new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.78 })
+    );
+    herb.position.set(hx, -0.54, 0.16);
+    winGroup.add(herb);
+  });
+  group.add(winGroup);
+
+  // 2. Kabinet Belakang, Bak Cuci, Kompor/Tungku Berpendar Hangat, & Rak Bumbu (dinding utara -Z)
+  const cabBodyMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.58 });
+  const counterTopMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.32 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.32, metalness: 0.55 });
+  const copperMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.34, metalness: 0.48 });
+
+  const backCab = new THREE.Mesh(new THREE.BoxGeometry(8.6, 0.9, 0.92), cabBodyMat);
+  backCab.position.set(-0.2, 0.45, -roomD / 2 + 0.56);
+  group.add(backCab);
+
+  const backCounter = new THREE.Mesh(new THREE.BoxGeometry(8.76, 0.08, 1.02), counterTopMat);
+  backCounter.position.set(-0.2, 0.94, -roomD / 2 + 0.56);
+  group.add(backCounter);
+
+  // Backsplash keramik tipis terangkat 3cm dari dinding utara (0 z-fighting)
+  const backsplash = new THREE.Mesh(
+    new THREE.BoxGeometry(8.6, 0.88, 0.04),
+    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5 })
+  );
+  backsplash.position.set(-0.2, 1.42, -roomD / 2 + 0.08);
+  group.add(backsplash);
+
+  // Bak cuci piring & keran lengkung di sisi kiri kabinet
+  const sinkBasin = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.06, 0.62), steelMat);
+  sinkBasin.position.set(-2.7, 0.98, -roomD / 2 + 0.56);
+  group.add(sinkBasin);
+  const faucetStem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.38, 8), steelMat);
+  faucetStem.position.set(-2.7, 1.18, -roomD / 2 + 0.24);
+  group.add(faucetStem);
+  const faucetArc = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.025, 6, 12, Math.PI), steelMat);
+  faucetArc.position.set(-2.7, 1.36, -roomD / 2 + 0.36);
+  faucetArc.rotation.y = Math.PI / 2;
+  group.add(faucetArc);
+
+  // Area Kompor / Tungku Berpendar Hangat di tengah kabinet utara
+  const stovePlate = new THREE.Mesh(
+    new THREE.BoxGeometry(1.65, 0.06, 0.8),
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.42 })
+  );
+  stovePlate.position.set(0.0, 0.99, -roomD / 2 + 0.56);
+  group.add(stovePlate);
+
+  [
+    [-0.4, -0.18],
+    [0.4, -0.18],
+    [-0.4, 0.18],
+    [0.4, 0.18],
+  ].forEach(([bx, bz], idx) => {
+    const burnerMat = new THREE.MeshStandardMaterial({
+      color: 0xfb923c,
+      emissive: 0xea580c,
+      emissiveIntensity: 0.95,
+      roughness: 0.25,
+    });
+    const burner = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.04, 12), burnerMat);
+    burner.position.set(bx, 1.03, -roomD / 2 + 0.56 + bz);
+    burner.userData.phase = idx * 1.1;
+    group.add(burner);
+    emberMeshes.push(burner);
+  });
+
+  // Panci tembaga hangat di atas kompor
+  const potBody = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.22, 0.26, 12), copperMat);
+  potBody.position.set(-0.4, 1.18, -roomD / 2 + 0.38);
+  group.add(potBody);
+  const potLid = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 0.04, 12), steelMat);
+  potLid.position.set(-0.4, 1.32, -roomD / 2 + 0.38);
+  group.add(potLid);
+
+  // Cerobong penghisap asap (range hood) di atas kompor
+  const hoodBase = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.22, 0.84), steelMat);
+  hoodBase.position.set(0, 2.38, -roomD / 2 + 0.56);
+  group.add(hoodBase);
+  const hoodFlue = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.32, 0.5), steelMat);
+  hoodFlue.position.set(0, 3.15, -roomD / 2 + 0.42);
+  group.add(hoodFlue);
+
+  // Rak Bumbu & Peralatan Dinding (kiri & kanan cerobong)
+  const shelfWoodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.65 });
+  const jarColors = [0xef4444, 0xf59e0b, 0x10b981, 0x38bdf8, 0xf97316, 0xa855f7];
+  [-2.65, 2.45].forEach((sx, sideIdx) => {
+    [1.92, 2.46].forEach((sy, rowIdx) => {
+      const shelf = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.08, 0.34), shelfWoodMat);
+      shelf.position.set(sx, sy, -roomD / 2 + 0.24);
+      group.add(shelf);
+      for (let j = 0; j < 5; j += 1) {
+        const jar = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.08, 0.08, 0.22 + (j % 2) * 0.06, 8),
+          new THREE.MeshStandardMaterial({
+            color: jarColors[(j + rowIdx * 2 + sideIdx) % jarColors.length],
+            roughness: 0.4,
+          })
+        );
+        jar.position.set(sx - 0.8 + j * 0.4, sy + 0.16, -roomD / 2 + 0.26);
+        group.add(jar);
+      }
+    });
+  });
+
+  // 3. Kitchen Island di Tengah Ruangan + Peralatan + 2 Kursi Bar
+  const islandGroup = new THREE.Group();
+  islandGroup.position.set(0, 0, -0.85);
+  const islandBase = new THREE.Mesh(new THREE.BoxGeometry(2.72, 0.88, 1.04), cabBodyMat);
+  islandBase.position.y = 0.44;
+  islandGroup.add(islandBase);
+  const islandTop = new THREE.Mesh(new THREE.BoxGeometry(2.94, 0.09, 1.24), counterTopMat);
+  islandTop.position.y = 0.925;
+  islandGroup.add(islandTop);
+  // Talenan kayu, mangkuk buah, & teko keramik
+  const board = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.04, 0.42), shelfWoodMat);
+  board.position.set(-0.78, 0.99, 0.04);
+  islandGroup.add(board);
+  const bowl = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.24, 0.14, 0.14, 10),
+    new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.45 })
+  );
+  bowl.position.set(0.05, 1.04, -0.06);
+  islandGroup.add(bowl);
+  [
+    [-0.06, 1.14, 0xef4444],
+    [0.08, 1.15, 0xf97316],
+    [0.0, 1.17, 0x22c55e],
+  ].forEach(([fx, fy, col]) => {
+    const fruit = new THREE.Mesh(
+      new THREE.SphereGeometry(0.08, 8, 8),
+      new THREE.MeshStandardMaterial({ color: col, roughness: 0.45 })
+    );
+    fruit.position.set(0.05 + fx, fy, -0.06);
+    islandGroup.add(fruit);
+  });
+  const teapot = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), copperMat);
+  teapot.position.set(0.86, 1.09, -0.04);
+  islandGroup.add(teapot);
+  // 2 Kursi Bar di sisi selatan (+Z) island
+  [-0.72, 0.72].forEach((sx) => {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.08, 0.64, 8), fixtureDarkMat);
+    leg.position.set(sx, 0.32, 0.78);
+    islandGroup.add(leg);
+    const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.22, 0.08, 10), shelfWoodMat);
+    seat.position.set(sx, 0.66, 0.78);
+    islandGroup.add(seat);
+  });
+  group.add(islandGroup);
+
+  // 4. Meja Makan Sederhana & 2 Kursi di sisi Timur-Selatan
+  const diningGroup = new THREE.Group();
+  diningGroup.position.set(3.45, 0, 1.55);
+  const dTop = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.09, 1.28), shelfWoodMat);
+  dTop.position.y = 0.78;
+  diningGroup.add(dTop);
+  [
+    [-0.78, -0.52],
+    [0.78, -0.52],
+    [-0.78, 0.52],
+    [0.78, 0.52],
+  ].forEach(([lx, lz]) => {
+    const dLeg = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.76, 0.09), trimMat);
+    dLeg.position.set(lx, 0.38, lz);
+    diningGroup.add(dLeg);
+  });
+  // Vas bunga sederhana
+  const vase = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.08, 0.11, 0.24, 8),
+    new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.35 })
+  );
+  vase.position.set(0, 0.94, 0);
+  diningGroup.add(vase);
+  const flower = new THREE.Mesh(
+    new THREE.DodecahedronGeometry(0.14, 0),
+    new THREE.MeshStandardMaterial({ color: 0xf472b6, roughness: 0.55 })
+  );
+  flower.position.set(0, 1.12, 0);
+  diningGroup.add(flower);
+  // 2 Kursi makan
+  [-0.95, 0.95].forEach((cx) => {
+    const cSeat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.07, 0.46), shelfWoodMat);
+    cSeat.position.set(cx, 0.46, 0);
+    diningGroup.add(cSeat);
+    const cBack = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.48, 0.46), shelfWoodMat);
+    cBack.position.set(cx + (cx < 0 ? -0.2 : 0.2), 0.72, 0);
+    diningGroup.add(cBack);
+  });
+  group.add(diningGroup);
+
+  // 5. OBJEK INTERAKTIF 1: PAPAN RESEP & CATATAN DAPUR (Tautan Lokal/Pribadi — 0 public_boards baru)
+  const recipeBoardGroup = new THREE.Group();
+  recipeBoardGroup.position.set(-roomW / 2 + 0.16, 0, 1.65);
+  recipeBoardGroup.rotation.y = Math.PI / 2;
+
+  const rbFrame = new THREE.Mesh(new THREE.BoxGeometry(2.34, 1.44, 0.12), trimMat);
+  rbFrame.position.y = 1.82;
+  recipeBoardGroup.add(rbFrame);
+
+  const rbTex = createPanelTexture({
+    badge: '🍳 DAPUR LANTAI 1',
+    title: 'PAPAN RESEP & CATATAN DAPUR',
+    subtitle: 'Simpan resep, tautan belanja, & catatan pribadi rumah Anda',
+    cta: 'Klik untuk Buka / Tambah Tautan',
+    bgTop: '#431407',
+    bgBottom: '#1c1917',
+    accentHex: '#fb923c',
+    width: 640,
+    height: 360,
+  });
+  disposables.push(rbTex);
+  const rbFace = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.14, 1.24),
+    new THREE.MeshStandardMaterial({
+      map: rbTex,
+      emissive: 0xf97316,
+      emissiveIntensity: 0.18,
+      roughness: 0.42,
+    })
+  );
+  rbFace.position.set(0, 1.82, 0.08);
+  recipeBoardGroup.add(rbFace);
+
+  const rbHitbox = new THREE.Mesh(
+    new THREE.BoxGeometry(2.55, 1.75, 0.45),
+    new THREE.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  rbHitbox.position.set(0, 1.82, 0.22);
+  recipeBoardGroup.add(rbHitbox);
+
+  const rbLabel = createLabelSprite('🍳 Papan Resep & Catatan Dapur', '#fb923c', 3.05, 0.58);
+  rbLabel.position.set(0, 2.95, 0.24);
+  rbLabel.userData = { baseY: 2.95, phase: 0.7 };
+  tagClarityLabel(rbLabel, { isPortal: false, nearMinOpacity: 0.18, farMinOpacity: 0.22 });
+  recipeBoardGroup.add(rbLabel);
+  floatingSprites.push(rbLabel);
+
+  registerInteriorInteractive(recipeBoardGroup, {
+    id: 'dapur-papan-resep',
+    type: 'interior-primary',
+    label: '🍳 Papan Resep & Catatan Dapur (Tautan & Pin)',
+    highlightColor: 0xfb923c,
+  });
+  group.add(recipeBoardGroup);
+  interactiveObjects.push(recipeBoardGroup);
+
+  // 6. OBJEK INTERAKTIF 2: PINTU KELUAR (`↩ Keluar ke Halaman Rumah`) + Hitbox DoubleSide lega
+  const exitDoor = createExitDoorGroup({
+    zPos: roomD / 2 - 0.04,
+    accentHex: '#fb923c',
+    doorHex: 0x7c4a2d,
+    signTitle: 'KELUAR KE HALAMAN RUMAH',
+    signSubtitle: 'Kembali ke Lantai 1',
+  });
+  updateLabelSprite(exitDoor.labelSprite, '↩ Keluar ke Halaman Rumah', '#fb923c');
+  tagClarityLabel(exitDoor.labelSprite, { isPortal: true, nearMinOpacity: 0.2, farMinOpacity: 0.24 });
+  floatingSprites.push(exitDoor.labelSprite);
+
+  const dapurExitHit = new THREE.Mesh(
+    new THREE.BoxGeometry(2.55, 3.25, 0.85),
+    new THREE.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  dapurExitHit.position.set(0, 1.62, 0.34);
+  exitDoor.group.add(dapurExitHit);
+
+  registerInteriorInteractive(exitDoor.group, {
+    id: 'dapur-pintu-keluar',
+    type: 'interior-exit',
+    label: '↩ Keluar ke Halaman Rumah',
+    highlightColor: 0xfb923c,
+  });
+  group.add(exitDoor.group);
+  interactiveObjects.push(exitDoor.group);
+
+  // Aksen adaptif per `houseModel`: Pendopo Pawon (balok kayu gelap & lentera kuningan)
+  const pendopoKitchenAccent = new THREE.Group();
+  pendopoKitchenAccent.visible = false;
+  const kpTeakMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.72 });
+  [-4.95, 4.95].forEach((px) => {
+    [-4.25, 4.25].forEach((pz) => {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.28, roomH, 0.28), kpTeakMat);
+      col.position.set(px, roomH / 2, pz);
+      pendopoKitchenAccent.add(col);
+    });
+  });
+  const kpBeam = new THREE.Mesh(new THREE.BoxGeometry(roomW - 0.2, 0.22, 0.24), kpTeakMat);
+  kpBeam.position.set(0, roomH - 0.22, -0.85);
+  pendopoKitchenAccent.add(kpBeam);
+  group.add(pendopoKitchenAccent);
+
+  const warmKitchenLight = new THREE.PointLight(0xffedd5, 1.35, 16);
+  warmKitchenLight.position.set(0, 3.15, -0.6);
+  group.add(warmKitchenLight);
+
+  function configureRoom({ houseModel = 'tropis-modern' } = {}) {
+    const cleanModel = String(houseModel || 'tropis-modern').trim().toLowerCase();
+    const isPendopo = cleanModel === 'pendopo-nusantara';
+    pendopoKitchenAccent.visible = isPendopo;
+    wallMat.color.setHex(isPendopo ? 0xf3e5d0 : 0xf7efe4);
+    cabBodyMat.color.setHex(isPendopo ? 0x5c3419 : 0x334155);
+  }
+
+  return {
+    group,
+    ceilingGroup,
+    floatingSprites,
+    configureRoom,
+    update(elapsedTime) {
+      for (let i = 0; i < emberMeshes.length; i += 1) {
+        const m = emberMeshes[i];
+        m.material.emissiveIntensity = 0.8 + Math.sin(elapsedTime * 3.1 + (m.userData.phase || 0)) * 0.24;
+      }
+      for (const sp of floatingSprites) {
+        if (sp.userData?.baseY !== undefined) {
+          sp.position.y = sp.userData.baseY + Math.sin(elapsedTime * 2.1 + (sp.userData.phase || 0)) * 0.05;
+        }
+      }
+    },
+    dispose() {
+      disposables.forEach((d) => d?.dispose?.());
+      exitDoor.signMat.map?.dispose();
+      floatingSprites.forEach((sp) => sp.material?.map?.dispose());
+    },
+  };
+}
+
+/**
+ * ============================================================================
+ * TEMPLATE 11: `interior-garasi` — Ruang Garasi & Bengkel Pribadi (Modular Reusable — v2.7.2)
+ * Lantai beton bergaris parkir, siluet kendaraan prosedural ringan (mobil & skuter),
+ * rak perkakas dinding, pintu rol dalam bebas z-fighting, Papan Tautan & Koleksi Garasi
+ * (tautan pribadi/lokal, 0 kunci public_boards baru), serta pintu keluar ber-hitbox DoubleSide.
+ * ============================================================================
+ */
+function buildInteriorGarasi(walkableObjects, interactiveObjects) {
+  const group = new THREE.Group();
+  group.name = 'interior-template-garasi';
+  group.visible = false;
+
+  const disposables = [];
+  const floatingSprites = [];
+
+  const roomW = 11.6;
+  const roomD = 10.2;
+  const roomH = 4.1;
+
+  // Lantai beton bersih bergaris parkir (walkable)
+  const garageFloorTex = createGarageFloorTexture();
+  disposables.push(garageFloorTex);
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(roomW, roomD),
+    new THREE.MeshStandardMaterial({ map: garageFloorTex, roughness: 0.72 })
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.userData.walkable = true;
+  group.add(floor);
+  walkableObjects.push(floor);
+
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.82 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65 });
+  const ceilingGroup = buildRoomShell({
+    group,
+    roomW,
+    roomD,
+    roomH,
+    wallMat,
+    trimMat,
+    ceilingHex: 0xf1f5f9,
+  });
+
+  // 2 Lampu LED bar plafon bengkel terang & bersih
+  const ledBarMat = new THREE.MeshStandardMaterial({
+    color: 0xf8fafc,
+    emissive: 0xbae6fd,
+    emissiveIntensity: 1.05,
+    roughness: 0.2,
+  });
+  [-2.3, 2.3].forEach((lx) => {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 4.6), ledBarMat);
+    bar.position.set(lx, roomH - 0.1, -0.3);
+    ceilingGroup.add(bar);
+  });
+
+  // 1. Siluet Kendaraan Prosedural Ringan: Mobil Listrik Minimalis di Bay Kiri (x = -2.35, z = -0.45)
+  const carGroup = new THREE.Group();
+  carGroup.position.set(-2.35, 0, -0.45);
+  const carBodyMat = new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.28, metalness: 0.45 });
+  const carCabinMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2, metalness: 0.3 });
+  const tireMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.3, metalness: 0.6 });
+  const headLightMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    emissive: 0xe0f2fe,
+    emissiveIntensity: 0.9,
+  });
+  const tailLightMat = new THREE.MeshStandardMaterial({
+    color: 0xf43f5e,
+    emissive: 0xe11d48,
+    emissiveIntensity: 0.85,
+  });
+
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.56, 3.85), carBodyMat);
+  chassis.position.y = 0.56;
+  carGroup.add(chassis);
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.54, 1.95), carCabinMat);
+  cabin.position.set(0, 1.08, -0.18);
+  carGroup.add(cabin);
+  const roofCap = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.08, 1.65), carBodyMat);
+  roofCap.position.set(0, 1.36, -0.18);
+  carGroup.add(roofCap);
+  const headBar = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.1, 0.06), headLightMat);
+  headBar.position.set(0, 0.62, 1.93);
+  carGroup.add(headBar);
+  const tailBar = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.1, 0.06), tailLightMat);
+  tailBar.position.set(0, 0.66, -1.93);
+  carGroup.add(tailBar);
+  [
+    [-0.96, 1.18],
+    [0.96, 1.18],
+    [-0.96, -1.18],
+    [0.96, -1.18],
+  ].forEach(([wx, wz]) => {
+    const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.24, 14), tireMat);
+    tire.rotation.z = Math.PI / 2;
+    tire.position.set(wx, 0.34, wz);
+    carGroup.add(tire);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.26, 10), rimMat);
+    rim.rotation.z = Math.PI / 2;
+    rim.position.set(wx, 0.34, wz);
+    carGroup.add(rim);
+  });
+  group.add(carGroup);
+
+  // Siluet Skuter / Motor Minimalis ringan di sudut kanan belakang (x = 4.05, z = -3.95)
+  const motoGroup = new THREE.Group();
+  motoGroup.position.set(4.05, 0, -3.95);
+  motoGroup.rotation.y = -0.35;
+  const motoAccentMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.38, metalness: 0.4 });
+  [-0.58, 0.58].forEach((mz) => {
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.14, 12), tireMat);
+    w.rotation.z = Math.PI / 2;
+    w.position.set(0, 0.28, mz);
+    motoGroup.add(w);
+  });
+  const motoBody = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.34, 1.25), motoAccentMat);
+  motoBody.position.set(0, 0.62, 0);
+  motoGroup.add(motoBody);
+  const motoHandle = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.06, 0.08), rimMat);
+  motoHandle.position.set(0, 1.02, 0.44);
+  motoGroup.add(motoHandle);
+  const motoStem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.62, 8), trimMat);
+  motoStem.position.set(0, 0.74, 0.48);
+  motoStem.rotation.x = -0.22;
+  motoGroup.add(motoStem);
+  group.add(motoGroup);
+
+  // 2. Meja Kerja Bengkel & Rak Perkakas Dinding di Utara (-Z, offset proud = 0 z-fighting)
+  const benchFrameMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55 });
+  const benchWoodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.68 });
+  const redToolMat = new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.45 });
+
+  const benchBase = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.88, 0.82), benchFrameMat);
+  benchBase.position.set(1.2, 0.44, -roomD / 2 + 0.55);
+  group.add(benchBase);
+  const benchTop = new THREE.Mesh(new THREE.BoxGeometry(3.56, 0.09, 0.94), benchWoodMat);
+  benchTop.position.set(1.2, 0.92, -roomD / 2 + 0.55);
+  group.add(benchTop);
+  const toolbox = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.42, 0.42), redToolMat);
+  toolbox.position.set(0.2, 1.17, -roomD / 2 + 0.48);
+  group.add(toolbox);
+
+  // Pegboard Rak Perkakas Dinding terangkat bersih di z = -roomD/2 + 0.14
+  const pegboard = new THREE.Mesh(
+    new THREE.BoxGeometry(3.3, 1.25, 0.06),
+    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.65 })
+  );
+  pegboard.position.set(1.2, 2.02, -roomD / 2 + 0.15);
+  group.add(pegboard);
+  // Siluet perkakas (kunci pas, palu, obeng) di depan pegboard (z = -roomD/2 + 0.21)
+  for (let t = 0; t < 6; t += 1) {
+    const tool = new THREE.Mesh(
+      new THREE.BoxGeometry(0.1, 0.46 + (t % 3) * 0.12, 0.05),
+      t % 2 === 0 ? rimMat : redToolMat
+    );
+    tool.position.set(-0.05 + t * 0.46, 2.02, -roomD / 2 + 0.21);
+    group.add(tool);
+  }
+
+  // Rak penyimpanan sisi Barat (-X)
+  const westRack = new THREE.Group();
+  westRack.position.set(-roomW / 2 + 0.46, 0, -2.15);
+  [0.2, 0.95, 1.7, 2.45].forEach((sy) => {
+    const sh = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.07, 3.1), benchFrameMat);
+    sh.position.y = sy;
+    westRack.add(sh);
+  });
+  [-1.48, 1.48].forEach((sz) => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.6, 0.08), benchFrameMat);
+    post.position.set(0, 1.3, sz);
+    westRack.add(post);
+  });
+  [
+    [0.52, -0.8, 0x2563eb],
+    [0.52, 0.4, 0xf59e0b],
+    [1.26, -0.3, 0x10b981],
+    [2.0, 0.6, 0xef4444],
+  ].forEach(([by, bz, col]) => {
+    const crate = new THREE.Mesh(
+      new THREE.BoxGeometry(0.52, 0.38, 0.64),
+      new THREE.MeshStandardMaterial({ color: col, roughness: 0.55 })
+    );
+    crate.position.set(0.04, by, bz);
+    westRack.add(crate);
+  });
+  group.add(westRack);
+
+  // 3. Pintu Rol Dalam Garasi di Selatan (+Z) — pemisahan kedalaman ketat bebas z-fighting!
+  const rollerGroup = new THREE.Group();
+  rollerGroup.position.set(-1.65, 0, roomD / 2 - 0.06);
+  const rFrame = new THREE.Mesh(new THREE.BoxGeometry(4.6, 2.86, 0.14), benchFrameMat);
+  rFrame.position.set(0, 1.43, 0.0);
+  rollerGroup.add(rFrame);
+  const rPanel = new THREE.Mesh(
+    new THREE.BoxGeometry(4.24, 2.62, 0.05),
+    new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.46, metalness: 0.28 })
+  );
+  rPanel.position.set(0, 1.34, -0.09);
+  rollerGroup.add(rPanel);
+  const rSlatMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.55 });
+  for (let s = 0; s < 7; s += 1) {
+    const slat = new THREE.Mesh(new THREE.BoxGeometry(4.16, 0.045, 0.03), rSlatMat);
+    slat.position.set(0, 0.34 + s * 0.35, -0.135);
+    rollerGroup.add(slat);
+  }
+  const rDrum = new THREE.Mesh(new THREE.BoxGeometry(4.62, 0.36, 0.38), benchFrameMat);
+  rDrum.position.set(0, 3.04, -0.18);
+  rollerGroup.add(rDrum);
+  group.add(rollerGroup);
+
+  // 4. OBJEK INTERAKTIF 1: PAPAN TAUTAN & KOLEKSI GARASI (Dinding Timur +X, 0 z-fighting)
+  const garageBoardGroup = new THREE.Group();
+  garageBoardGroup.position.set(roomW / 2 - 0.16, 0, 0.35);
+  garageBoardGroup.rotation.y = -Math.PI / 2;
+
+  const gbFrame = new THREE.Mesh(new THREE.BoxGeometry(2.54, 1.54, 0.12), benchFrameMat);
+  gbFrame.position.y = 1.92;
+  garageBoardGroup.add(gbFrame);
+
+  const gbTex = createPanelTexture({
+    badge: '🚗 GARASI & BENGKEL PRIBADI',
+    title: 'PAPAN TAUTAN & KOLEKSI GARASI',
+    subtitle: 'Simpan referensi proyek, koleksi hobi, & tautan pribadi Anda',
+    cta: 'Klik untuk Buka / Tambah Tautan',
+    bgTop: '#0c4a6e',
+    bgBottom: '#0f172a',
+    accentHex: '#38bdf8',
+    width: 640,
+    height: 360,
+  });
+  disposables.push(gbTex);
+  const gbFace = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.34, 1.34),
+    new THREE.MeshStandardMaterial({
+      map: gbTex,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.2,
+      roughness: 0.38,
+    })
+  );
+  gbFace.position.set(0, 1.92, 0.08);
+  garageBoardGroup.add(gbFace);
+
+  const gbHitbox = new THREE.Mesh(
+    new THREE.BoxGeometry(2.75, 1.85, 0.45),
+    new THREE.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  gbHitbox.position.set(0, 1.92, 0.22);
+  garageBoardGroup.add(gbHitbox);
+
+  const gbLabel = createLabelSprite('🚗 Papan Tautan & Koleksi Garasi', '#38bdf8', 3.15, 0.58);
+  gbLabel.position.set(0, 3.08, 0.24);
+  gbLabel.userData = { baseY: 3.08, phase: 1.1 };
+  tagClarityLabel(gbLabel, { isPortal: false, nearMinOpacity: 0.18, farMinOpacity: 0.22 });
+  garageBoardGroup.add(gbLabel);
+  floatingSprites.push(gbLabel);
+
+  registerInteriorInteractive(garageBoardGroup, {
+    id: 'garasi-papan-tautan',
+    type: 'interior-primary',
+    label: '🚗 Papan Tautan & Koleksi Garasi (Tautan & Pin)',
+    highlightColor: 0x38bdf8,
+  });
+  group.add(garageBoardGroup);
+  interactiveObjects.push(garageBoardGroup);
+
+  // 5. OBJEK INTERAKTIF 2: PINTU KELUAR (`↩ Keluar ke Halaman Rumah`) di sisi kanan Selatan (+Z)
+  const exitDoor = createExitDoorGroup({
+    zPos: roomD / 2 - 0.04,
+    accentHex: '#38bdf8',
+    doorHex: 0x1e293b,
+    frameHex: 0x475569,
+    signTitle: 'KELUAR KE HALAMAN RUMAH',
+    signSubtitle: 'Kembali ke Driveway Garasi',
+  });
+  exitDoor.group.position.x = 2.65;
+  updateLabelSprite(exitDoor.labelSprite, '↩ Keluar ke Halaman Rumah', '#38bdf8');
+  tagClarityLabel(exitDoor.labelSprite, { isPortal: true, nearMinOpacity: 0.2, farMinOpacity: 0.24 });
+  floatingSprites.push(exitDoor.labelSprite);
+
+  const garasiExitHit = new THREE.Mesh(
+    new THREE.BoxGeometry(2.65, 3.3, 0.9),
+    new THREE.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  garasiExitHit.position.set(0, 1.65, 0.36);
+  exitDoor.group.add(garasiExitHit);
+
+  registerInteriorInteractive(exitDoor.group, {
+    id: 'garasi-pintu-keluar',
+    type: 'interior-exit',
+    label: '↩ Keluar ke Halaman Rumah',
+    highlightColor: 0x38bdf8,
+  });
+  group.add(exitDoor.group);
+  interactiveObjects.push(exitDoor.group);
+
+  // Aksen adaptif Paviliun Pendopo (kuda-kuda kayu jati gelap)
+  const pendopoGarageAccent = new THREE.Group();
+  pendopoGarageAccent.visible = false;
+  const gpTeakMat = new THREE.MeshStandardMaterial({ color: 0x451a03, roughness: 0.72 });
+  [-5.45, 5.45].forEach((px) => {
+    [-4.75, 4.75].forEach((pz) => {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.3, roomH, 0.3), gpTeakMat);
+      col.position.set(px, roomH / 2, pz);
+      pendopoGarageAccent.add(col);
+    });
+  });
+  [-2.5, 2.5].forEach((bz) => {
+    const truss = new THREE.Mesh(new THREE.BoxGeometry(roomW - 0.3, 0.22, 0.24), gpTeakMat);
+    truss.position.set(0, roomH - 0.22, bz);
+    pendopoGarageAccent.add(truss);
+  });
+  group.add(pendopoGarageAccent);
+
+  const garageLight = new THREE.PointLight(0xe0f2fe, 1.35, 18);
+  garageLight.position.set(0.6, 3.45, 0.2);
+  group.add(garageLight);
+
+  function configureRoom({ houseModel = 'tropis-modern' } = {}) {
+    const cleanModel = String(houseModel || 'tropis-modern').trim().toLowerCase();
+    const isPendopo = cleanModel === 'pendopo-nusantara';
+    pendopoGarageAccent.visible = isPendopo;
+    wallMat.color.setHex(isPendopo ? 0xefe3cf : 0xe2e8f0);
+    carBodyMat.color.setHex(isPendopo ? 0xb45309 : 0x0ea5e9);
+  }
+
+  return {
+    group,
+    ceilingGroup,
+    floatingSprites,
+    configureRoom,
+    update(elapsedTime) {
+      for (const sp of floatingSprites) {
+        if (sp.userData?.baseY !== undefined) {
+          sp.position.y = sp.userData.baseY + Math.sin(elapsedTime * 2.0 + (sp.userData.phase || 0)) * 0.05;
+        }
+      }
+    },
+    dispose() {
+      disposables.forEach((d) => d?.dispose?.());
+      exitDoor.signMat.map?.dispose();
+      floatingSprites.forEach((sp) => sp.material?.map?.dispose());
+    },
+  };
+}
+
 function createInteriorTapMarker() {
   const group = new THREE.Group();
   const ring = new THREE.Mesh(
@@ -6609,6 +7598,8 @@ export function createInteriorsScene() {
     'interior-orbit': buildInteriorOrbit(walkableObjects, interactiveObjects),
     'interior-cinema': buildInteriorCinema(walkableObjects, interactiveObjects),
     'interior-apollo-cockpit': buildInteriorApolloCockpit(walkableObjects, interactiveObjects),
+    'interior-dapur': buildInteriorDapur(walkableObjects, interactiveObjects),
+    'interior-garasi': buildInteriorGarasi(walkableObjects, interactiveObjects),
   };
 
   Object.values(builders).forEach((entry) => {

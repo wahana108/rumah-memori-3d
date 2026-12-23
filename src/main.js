@@ -5,6 +5,7 @@
 
 import './style.css';
 import * as THREE from 'three';
+import { ECOSYSTEM_LINKS } from './config/demo-data.js';
 import { createHouseScene } from './engine/scene.js';
 import { createIslandScene } from './engine/island-scene.js';
 import {
@@ -3009,7 +3010,9 @@ function syncStageUI() {
     controlsHintEl.innerHTML = isIsland
       ? `<p><strong class="text-white">${islandCfg.name} (${islandCfg.regionTag}):</strong> Drag untuk putar • Scroll / Cubit 2 jari / +/- untuk zoom</p><p><strong class="text-white">${islandCfg.landmarks.length} ${islandCfg.layoutMode === 'elements-5' ? 'Dimensi Elemen' : islandCfg.layoutMode === 'papua-game' ? 'Wilayah Game Papua' : 'Konsep Pulau'}:</strong> Klik landmark (${landmarkNames}) • Gunakan <strong>🗺️ Peta Nusantara</strong> untuk pindah pulau</p>`
       : isInterior
-        ? isRoomInterior
+        ? isRoomInterior ||
+            activeInteriorContext?.templateId === 'interior-dapur' ||
+            activeInteriorContext?.templateId === 'interior-garasi'
           ? `<p><strong class="text-white">${activeInteriorTpl?.name || 'Interior Kamar 3D'}:</strong> WASD / Panah • Drag menoleh • Zoom −/+ (Wide FOV 84°) • Mode Atas</p><p><strong class="text-white">Interaksi:</strong> Klik <strong>${activeInteriorTpl?.primaryHint || 'Meja Belajar'}</strong> (Tautan) • <strong>${activeInteriorTpl?.pinHint || 'Lemari Memori'}</strong> (Pin Saya) • <strong>${activeInteriorTpl?.exitHint || 'Pintu Keluar'}</strong></p>`
           : '<p><strong class="text-white">Interior Modular 3D (0 DB):</strong> WASD / Panah • Drag menoleh • Zoom −/+ (Wide FOV 84°) • Mode Atas</p><p><strong class="text-white">Interaksi:</strong> Klik <strong>Layar / Konsol Utama</strong> (Koleksi CCL) • <strong>Papan Pin Samping</strong> • <strong>Pintu Keluar</strong></p>'
         : isVoidArena
@@ -3150,6 +3153,59 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
         wakeRenderer({ forceRender: true });
         return;
       }
+    } else if (
+      activeInteriorContext.templateId === 'interior-dapur' ||
+      activeInteriorContext.templateId === 'interior-garasi'
+    ) {
+      const isGarageWing = activeInteriorContext.templateId === 'interior-garasi';
+      const resolvedModel = resolveHouseModel(
+        activeThemeId,
+        currentHouse?.houseModel || demoModelOverride
+      );
+      const isPendopoModel = resolvedModel === 'pendopo-nusantara';
+      const wingTitle = isGarageWing
+        ? isPendopoModel
+          ? 'Paviliun Garasi & Bengkel'
+          : 'Ruang Garasi & Bengkel Pribadi'
+        : isPendopoModel
+          ? 'Dapur Pawon Lantai 1'
+          : 'Ruang Dapur Lantai 1';
+      const wingEmoji = isGarageWing ? (isPendopoModel ? '🏛️' : '🚗') : isPendopoModel ? '🍲' : '🍳';
+
+      interiors.setActiveInterior({
+        templateId: activeInteriorContext.templateId,
+        houseName: identity.nama,
+        houseModel: resolvedModel,
+      });
+
+      if (houseEmblemEl) {
+        houseEmblemEl.textContent = wingEmoji;
+      }
+      houseTitleEl.textContent = wingTitle;
+      houseSubtitleEl.textContent = `${identity.nama} • Ruang Modular Lantai 1 (0 Biaya DB)`;
+      houseStatusDotEl.className = isGarageWing
+        ? 'h-2 w-2 shrink-0 rounded-full bg-sky-400'
+        : 'h-2 w-2 shrink-0 rounded-full bg-orange-400';
+
+      if (returnThemeButton) {
+        returnThemeButton.classList.remove('hidden');
+        returnThemeButton.classList.add('flex');
+        if (returnThemeLabel) {
+          returnThemeLabel.textContent = 'Kembali';
+        }
+      }
+      document.title = `${wingEmoji} ${wingTitle} — ${identity.nama}`;
+
+      if (floorDownButton) {
+        floorDownButton.classList.add('hidden');
+        floorDownButton.classList.remove('flex');
+      }
+      syncViewModeUI(interiorControls.getViewMode());
+      syncStageUI();
+      syncTreasureState();
+      syncAmbientAudioContext({ isIndoor: true });
+      wakeRenderer({ forceRender: true });
+      return;
     } else if (activeInteriorContext.templateId === 'interior-apollo-cockpit') {
       interiors.setActiveInterior({
         templateId: 'interior-apollo-cockpit',
@@ -5277,6 +5333,125 @@ function enterApolloCockpit({ pushUrl = true, silent = false } = {}) {
   }
 }
 
+function openHouseWingBoardModal(wingType = 'dapur', { initialTab = 'house' } = {}) {
+  const isGarage = wingType === 'garasi';
+  const slotId = isGarage ? 'garasi-pribadi' : 'dapur-lt1';
+  const ownerMode = isCurrentUserOwner();
+  const isDemoHouse = Boolean(!currentHouse || currentHouse.isDemo);
+
+  const demoFallbackLinks = isGarage
+    ? [
+        { ...ECOSYSTEM_LINKS.mindmapper, id: 'demo-garasi-mindmapper' },
+        { ...ECOSYSTEM_LINKS.cclGamingHub, id: 'demo-garasi-ccl-gaming' },
+        { ...ECOSYSTEM_LINKS.inspiraBetterWorldYoutube, id: 'demo-garasi-yt' },
+      ]
+    : [
+        { ...ECOSYSTEM_LINKS.cclEbook, id: 'demo-dapur-ebook' },
+        { ...ECOSYSTEM_LINKS.cclPlaylist, id: 'demo-dapur-playlist' },
+        { ...ECOSYSTEM_LINKS.motherEarthMarket, id: 'demo-dapur-market' },
+      ];
+
+  const effectiveHouse = isDemoHouse
+    ? {
+        ...(currentHouse || { id: 'demo', slug: 'demo', nama: 'Rumah Demo' }),
+        slots: {
+          ...(currentHouse?.slots || {}),
+          [slotId]: demoFallbackLinks,
+        },
+      }
+    : currentHouse;
+
+  const slotMetaOverride = isGarage
+    ? {
+        name: '🚗 Papan Tautan & Koleksi Garasi',
+        location: 'Ruang Garasi & Bengkel Pribadi • Lantai 1',
+        accentClass: 'bg-sky-500/15 text-sky-200 border-sky-400/35',
+        description:
+          'Papan koleksi proyek, kendaraan, bengkel hobi, serta tautan pribadi pemilik rumah (tanpa kunci public_boards tambahan).',
+      }
+    : {
+        name: '🍳 Papan Resep & Catatan Dapur',
+        location: 'Ruang Dapur Lantai 1 • Modular',
+        accentClass: 'bg-orange-500/15 text-orange-200 border-orange-400/35',
+        description:
+          'Papan resep masakan, catatan harian keluarga, serta tautan pribadi pemilik rumah (tanpa kunci public_boards tambahan).',
+      };
+
+  openModalRak({
+    slotId,
+    house: effectiveHouse,
+    isOwner: isDemoHouse ? false : ownerMode,
+    isCollectionBoard: isDemoHouse,
+    initialTab,
+    slotMetaOverride,
+    footerNoteOverride: isDemoHouse
+      ? 'Papan Ruang Modular (Mode Demo Lokal • 0 Biaya DB) — gunakan tab 📌 Pin Saya untuk catatan pribadi Anda'
+      : ownerMode
+        ? 'Pemilik rumah dapat menambah atau menghapus tautan ruang ini langsung di dokumen rumah Anda'
+        : 'Tautan ruang modular rumah ini • gunakan tab 📌 Pin Saya untuk menyimpan catatan pribadi Anda',
+    featuredConfig,
+    onVisitFeaturedHouse(slug) {
+      navigateToHouseSlug(slug, { pushReturnHistory: true });
+    },
+    currentUser,
+    initialPersonalPins: getCachedUserPins(currentUser?.uid),
+    loadPersonalPins: () => loadUserPinsOnce(currentUser),
+    async onAddLink(targetSlotId, payload) {
+      const updated = await addLinkToHouseSlot(currentHouse, targetSlotId, payload);
+      currentHouse = updated;
+      return updated;
+    },
+    async onDeleteLink(targetSlotId, linkKey) {
+      const updated = await deleteLinkFromHouseSlot(currentHouse, targetSlotId, linkKey);
+      currentHouse = updated;
+      return updated;
+    },
+    async onAddPersonalPin(pinPayload) {
+      return addUserPersonalPin(currentUser, pinPayload);
+    },
+    async onDeletePersonalPin(pinId) {
+      return deleteUserPersonalPin(currentUser, pinId);
+    },
+  });
+}
+
+function enterHouseWingInterior(wingType = 'dapur') {
+  const isGarage = wingType === 'garasi';
+  const templateId = isGarage ? 'interior-garasi' : 'interior-dapur';
+  const tplCfg = INTERIOR_TEMPLATES[templateId];
+  if (!tplCfg) return;
+
+  escapeAtmosphere.restoreAll();
+
+  activeInteriorContext = {
+    templateId,
+    wingType: isGarage ? 'garasi' : 'dapur',
+    territoryId: activeTerritoryId,
+    returnStage: 'building',
+    returnFloor: 1,
+  };
+  activeStage = 'interior';
+  setHoverHintText(null);
+  buildingRaycaster.clearHover();
+  island.clearHover();
+  spotRaycaster.clearHover();
+  interiorRaycaster.clearHover();
+  facilityRaycaster.clearHover();
+  cosmosRaycaster.clearHover();
+  dimensionRaycaster.clearHover();
+  papuaMonumentRaycaster.clearHover();
+
+  interiorControls.setZoneConfig(tplCfg.camera);
+  interiorControls.resetPosition();
+  syncHouseVisualsAndHUD();
+  showToast(
+    isGarage
+      ? '🚗 Memasuki Ruang Garasi & Bengkel Pribadi — klik Papan Tautan Garasi atau Pintu Keluar.'
+      : '🍳 Memasuki Ruang Dapur Lantai 1 — klik Papan Resep & Catatan Dapur atau Pintu Keluar.',
+    'info'
+  );
+}
+
 function navigateViaSecretTunnel(targetId, data = null) {
   const resolvedId = String(
     targetId || data?.secretTargetId || data?.targetId || ''
@@ -5329,6 +5504,7 @@ function exitActiveInterior() {
   const ctx = activeInteriorContext;
   activeInteriorContext = null;
   interiors.hideAll();
+  escapeAtmosphere.restoreAll();
   setHoverHintText(null);
   interiorRaycaster.clearHover();
 
@@ -5842,11 +6018,35 @@ const buildingRaycaster = setupRaycaster({
       effectiveFootprintBoardId = buildFootprintBoardId({
         houseSlug: currentHouse.isDemo ? 'demo' : currentHouse.slug,
       });
+    } else if (slotId === 'galeri-dinding' && (!currentHouse || currentHouse.isDemo)) {
+      effectiveHouse = {
+        ...(currentHouse || { id: 'demo', slug: 'demo', nama: 'Rumah Demo' }),
+        slots: {
+          ...(currentHouse?.slots || {}),
+          'galeri-dinding': [
+            { ...ECOSYSTEM_LINKS.cclEbook, id: 'demo-galeri-ebook' },
+            { ...ECOSYSTEM_LINKS.mindmapper, id: 'demo-galeri-mindmapper' },
+            { ...ECOSYSTEM_LINKS.motherEarthMarket, id: 'demo-galeri-market' },
+          ],
+        },
+      };
     }
 
+    const isDemoWallGallery = Boolean(slotId === 'galeri-dinding' && (!currentHouse || currentHouse.isDemo));
     const usePublicBoardView = Boolean(
-      useSharedFacilityBoard || sumatraShowcaseBoard || demoHouseBoard
+      useSharedFacilityBoard || sumatraShowcaseBoard || demoHouseBoard || isDemoWallGallery
     );
+
+    const gallerySlotMeta =
+      slotId === 'galeri-dinding'
+        ? {
+            name: '🖼️ Galeri Dinding Bawah Keliling',
+            location: 'Keliling Dinding Badan Bawah Bangunan • Pendopo Nusantara',
+            accentClass: 'bg-amber-500/15 text-amber-200 border-amber-400/35',
+            description:
+              'Panel galeri keliling dinding bawah rumah. Pemilik dapat menambah tautan di sini serta memasang gambar mural/pagar di Panel Tema.',
+          }
+        : null;
 
     openModalRak({
       slotId,
@@ -5861,7 +6061,7 @@ const buildingRaycaster = setupRaycaster({
             accentClass: sumatraShowcaseBoard.accentClass,
             description: sumatraShowcaseBoard.description,
           }
-        : null,
+        : gallerySlotMeta,
       footerNoteOverride: sumatraShowcaseBoard
         ? isCurrentUserAdmin()
           ? `Showcase Sumatra (${sumatraShowcaseBoard.boardKey}) • Mode Admin Aktif (Edit di Tempat)`
@@ -5870,7 +6070,9 @@ const buildingRaycaster = setupRaycaster({
           ? isCurrentUserAdmin()
             ? `Rumah Demo (${demoHouseBoard.boardKey}) • Mode Admin Aktif (Edit di Tempat)`
             : 'Rumah Demo Publik • Gunakan tab Tautan, Pin Saya & Jejak Publik'
-          : '',
+          : isDemoWallGallery
+            ? 'Galeri Dinding Bawah (Mode Demo Lokal • 0 Biaya DB) — atur gambar kustom pada rumah pribadi Anda'
+            : '',
       featuredConfig,
       isHybridDemoBoard: isHybridDemoSlot(slotId),
       treasureStage1Card: buildStage1MapCardIfMatch(slotId),
@@ -5966,7 +6168,10 @@ const buildingRaycaster = setupRaycaster({
     navigateToSpot(spotId, { pushReturnHistory: true });
   },
   onSelectGarage() {
-    navigateToIsland(activeIslandId, { pushReturnHistory: true });
+    enterHouseWingInterior('garasi');
+  },
+  onSelectKitchenDoor() {
+    enterHouseWingInterior('dapur');
   },
   onSelectFacilityTransit(_id, data) {
     handleSelectTransitPortal(data);
@@ -6028,7 +6233,10 @@ const spotRaycaster = setupRaycaster({
     navigateToSpot(spotId, { pushReturnHistory: true });
   },
   onSelectGarage() {
-    navigateToIsland(activeIslandId, { pushReturnHistory: true });
+    enterHouseWingInterior('garasi');
+  },
+  onSelectKitchenDoor() {
+    enterHouseWingInterior('dapur');
   },
   onSelectSpotTheme(_id, data) {
     const spotCfg = getSpotConfig(data?.originSpotId || activeSpotId);
@@ -6089,6 +6297,10 @@ const interiorRaycaster = setupRaycaster({
       openSchoolLockerPinModal();
       return;
     }
+    if (activeInteriorContext.templateId === 'interior-dapur' || activeInteriorContext.templateId === 'interior-garasi') {
+      openHouseWingBoardModal(activeInteriorContext.wingType, { initialTab: 'house' });
+      return;
+    }
     if (activeInteriorContext.templateId === 'interior-apollo-cockpit') {
       openPublicFacilityBoardByKey('ntt-roket', { initialTab: 'house' });
       return;
@@ -6107,6 +6319,10 @@ const interiorRaycaster = setupRaycaster({
     if (!activeInteriorContext) return;
     if (activeInteriorContext.templateId === 'interior-loker') {
       openSchoolLockerPinModal();
+      return;
+    }
+    if (activeInteriorContext.templateId === 'interior-dapur' || activeInteriorContext.templateId === 'interior-garasi') {
+      openHouseWingBoardModal(activeInteriorContext.wingType, { initialTab: 'pins' });
       return;
     }
     if (activeInteriorContext.templateId === 'interior-apollo-cockpit') {
