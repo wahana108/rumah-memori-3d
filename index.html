@@ -237,6 +237,17 @@
           </button>
 
           <button
+            id="btn-cycle-weather"
+            type="button"
+            aria-label="Cuaca otomatis"
+            title="Cuaca / Musim (Otomatis → Cerah → Hujan → Salju → Terik)"
+            class="hud-glass hud-ctrl-btn hud-micro-btn flex min-h-9 cursor-pointer items-center justify-center gap-1 rounded-xl border border-sky-300/40 px-2 py-1.5 text-xs font-semibold text-sky-100 shadow-md shadow-slate-950/20 transition hover:border-sky-300/75 hover:bg-slate-900/65 hover:text-white active:scale-95 focus:outline-none focus:ring-2 focus:ring-sky-400 sm:min-h-11 sm:gap-1.5 sm:px-2.5"
+          >
+            <span id="btn-cycle-weather-icon" aria-hidden="true">🌤️</span>
+            <span id="btn-cycle-weather-label" class="hud-weather-label whitespace-nowrap">Auto</span>
+          </button>
+
+          <button
             id="btn-toggle-audio"
             type="button"
             aria-pressed="false"

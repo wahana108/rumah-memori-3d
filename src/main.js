@@ -68,6 +68,20 @@ import {
   resolveTimePhase,
   saveTimeMode,
 } from './engine/time-cycle.js';
+import {
+  detectCalendarNorthLandmark,
+  loadSavedNorthLandmarkOverride,
+  resolveActiveNorthLandmark,
+  saveNorthLandmarkOverride,
+} from './engine/north-megastructure.js';
+import {
+  createWeatherAtmosphereVeil,
+  getNextWeatherMode,
+  getWeatherHudMeta,
+  loadSavedWeatherMode,
+  resolveEffectiveWeather,
+  saveWeatherMode,
+} from './engine/weather-system.js';
 import { createProceduralAudioEngine } from './engine/ambient-audio.js';
 import {
   DEFAULT_THEME_ID,
@@ -223,6 +237,9 @@ const fullscreenLabel = document.getElementById('btn-fullscreen-label');
 const cycleTimeButton = document.getElementById('btn-cycle-time');
 const cycleTimeIcon = document.getElementById('btn-cycle-time-icon');
 const cycleTimeLabel = document.getElementById('btn-cycle-time-label');
+const cycleWeatherButton = document.getElementById('btn-cycle-weather');
+const cycleWeatherIcon = document.getElementById('btn-cycle-weather-icon');
+const cycleWeatherLabel = document.getElementById('btn-cycle-weather-label');
 const toggleAudioButton = document.getElementById('btn-toggle-audio');
 const toggleAudioIcon = document.getElementById('btn-toggle-audio-icon');
 const toggleAudioLabel = document.getElementById('btn-toggle-audio-label');
@@ -279,6 +296,10 @@ let isGameHudReady = false;
 let toastTimer = null;
 let timeCycleMode = loadSavedTimeMode();
 let resolvedTimePhase = resolveTimePhase(timeCycleMode);
+let northLandmarkOverride = loadSavedNorthLandmarkOverride();
+let weatherMode = loadSavedWeatherMode();
+let activeWeatherState = resolveEffectiveWeather({ mode: weatherMode });
+const weatherVeil = createWeatherAtmosphereVeil();
 
 // State Smart Eco Render Loop (dideklarasikan di atas agar aman dipanggil kapan pun dari syncHouseVisualsAndHUD)
 const ECO_IDLE_TIMEOUT_MS = 6000; // Turun ke mode hemat setelah 6 detik tanpa interaksi & kamera diam
@@ -323,6 +344,35 @@ function syncTimeButtonUI() {
   } else {
     cycleTimeButton.classList.add('border-amber-300/35', 'text-amber-100');
   }
+}
+
+function syncWeatherButtonUI(weatherState = activeWeatherState) {
+  if (!cycleWeatherButton) return;
+  const meta = getWeatherHudMeta(weatherState);
+  if (cycleWeatherIcon) cycleWeatherIcon.textContent = meta.icon;
+  if (cycleWeatherLabel) cycleWeatherLabel.textContent = meta.shortLabel;
+  cycleWeatherButton.title = meta.tooltip;
+  cycleWeatherButton.setAttribute('aria-label', meta.ariaLabel);
+
+  cycleWeatherButton.classList.remove(
+    'border-sky-300/40',
+    'text-sky-100',
+    'border-amber-300/45',
+    'text-amber-100',
+    'border-cyan-300/55',
+    'text-cyan-100',
+    'border-sky-200/60',
+    'text-sky-50',
+    'border-orange-300/55',
+    'text-orange-100',
+    'border-rose-300/40',
+    'text-rose-100',
+    'border-white/20',
+    'text-slate-300'
+  );
+  meta.accentClass.split(' ').forEach((cls) => {
+    if (cls) cycleWeatherButton.classList.add(cls);
+  });
 }
 
 function syncAudioButtonUI(status = ambientAudio.getStatus()) {
@@ -565,6 +615,8 @@ const {
   setYantraDisplay: setBuildingYantraDisplay,
   getYantraWorldPosition: getBuildingYantraWorldPosition,
   setIslandNavPortals: setBuildingIslandNavPortals,
+  setNorthLandmark: setBuildingNorthLandmark,
+  setWeatherEffect: setBuildingWeatherEffect,
   updateVisuals: updateBuildingVisuals,
 } = createHouseScene(container);
 
@@ -1566,6 +1618,57 @@ function syncVoidChaseAudioState(snap = voidChase.getSnapshot(), hunterDistance 
   });
 }
 
+function syncNorthLandmarkAndWeather() {
+  const activeLandmarkId = resolveActiveNorthLandmark(northLandmarkOverride);
+  setBuildingNorthLandmark(activeLandmarkId);
+  facilities.setNorthLandmark(activeLandmarkId);
+  spots.setNorthLandmark(activeLandmarkId);
+
+  const voidSnap = voidChase.getSnapshot();
+  const isEscapeWorldActive = Boolean(voidSnap?.active && voidSnap.phase === 'escape_world');
+  const activeThemeId = getActiveThemeId();
+  const activeHouseModel =
+    activeStage === 'building'
+      ? resolveHouseModel(activeThemeId, currentHouse?.houseModel || demoModelOverride || '')
+      : '';
+
+  activeWeatherState = resolveEffectiveWeather({
+    mode: weatherMode,
+    stage: activeStage,
+    themeId: activeThemeId,
+    houseModel: activeHouseModel,
+    spotId: activeStage === 'spot' ? activeSpotId : '',
+    isEscapeWorld: isEscapeWorldActive,
+  });
+
+  const canShowWeather = Boolean(activeWeatherState.allowed && !activeWeatherState.pausedByEscape);
+  const weatherType = activeWeatherState.effectiveType;
+
+  setBuildingWeatherEffect({
+    active: canShowWeather && activeStage === 'building',
+    type: weatherType,
+    timePhase: resolvedTimePhase,
+  });
+  facilities.setWeatherEffect({
+    active: canShowWeather && activeStage === 'facility',
+    type: weatherType,
+    timePhase: resolvedTimePhase,
+  });
+  spots.setWeatherEffect({
+    active: canShowWeather && activeStage === 'spot',
+    type: weatherType,
+    timePhase: resolvedTimePhase,
+  });
+
+  weatherVeil.sync(activeWeatherState);
+  ambientAudio.setWeatherRainActive(Boolean(canShowWeather && weatherType === 'hujan'));
+  syncWeatherButtonUI(activeWeatherState);
+  return {
+    activeNorthLandmarkId: activeLandmarkId,
+    weatherState: activeWeatherState,
+  };
+}
+
 function getCurrentEscapeLocationKey(playerCtx) {
   if (activeStage === 'building') {
     return `building:${playerCtx?.locationId || 'house'}:${currentHouse?.slug || 'demo'}:${getActiveThemeId()}:${currentHouse?.houseModel || ''}`;
@@ -1598,6 +1701,7 @@ function syncVoidChaseVisuals() {
       treasureClueTitle: currentHuntPlan?.stage3?.title || '',
       hiddenByStage3: false,
     });
+    syncNorthLandmarkAndWeather();
     syncGameHudModeUI();
     return;
   }
@@ -1668,12 +1772,18 @@ function syncVoidChaseVisuals() {
     hunterDistance: hunterDist,
     escapeAtmosphereMode: escapeMode,
   });
+  syncNorthLandmarkAndWeather();
   syncVoidChaseAudioState(snap, hunterDist);
   syncGameHudModeUI();
 }
 
 function enterVoidArena(arenaStage, { toastMessage = '', heavenView = '' } = {}) {
   escapeAtmosphere.restoreAll();
+  setBuildingWeatherEffect({ active: false });
+  facilities.setWeatherEffect({ active: false });
+  spots.setWeatherEffect({ active: false });
+  weatherVeil.sync({ allowed: false, pausedByEscape: false, effectiveType: 'cerah' });
+  ambientAudio.setWeatherRainActive(false);
   const snap = voidChase.getSnapshot();
   const camCfg = voidChaseScenes.setActiveArena(arenaStage, {
     layerIndex: snap.voidLayerIndex,
@@ -6778,6 +6888,27 @@ async function openAdminPanelModal() {
         };
       },
     },
+    environmentDebug: {
+      getSnapshot() {
+        const calendarDetection = detectCalendarNorthLandmark();
+        return {
+          northLandmarkOverride,
+          calendarDetection,
+          activeNorthLandmarkId: resolveActiveNorthLandmark(northLandmarkOverride),
+          weatherState: { ...activeWeatherState },
+        };
+      },
+      onChangeNorthLandmark(nextOverride) {
+        northLandmarkOverride = saveNorthLandmarkOverride(nextOverride);
+        syncNorthLandmarkAndWeather();
+        wakeRenderer({ forceRender: true });
+      },
+      onChangeWeatherMode(nextMode) {
+        weatherMode = saveWeatherMode(nextMode);
+        syncNorthLandmarkAndWeather();
+        wakeRenderer({ forceRender: true });
+      },
+    },
     gameDebug: {
       getSnapshot: () => anomalyHunt.getSnapshot(),
       getTreasureHint: () => currentHuntPlan?.stage3 || null,
@@ -7095,6 +7226,14 @@ const authBar = initAuthBar({
       house: currentHouse,
       muralStatus: getMuralStatus(),
       fenceImageStatus: getFenceImageStatus(),
+      currentWeatherMode: weatherMode,
+      onChangeWeatherMode(nextMode) {
+        weatherMode = saveWeatherMode(nextMode);
+        syncNorthLandmarkAndWeather();
+        wakeRenderer({ forceRender: true });
+        const meta = getWeatherHudMeta(activeWeatherState);
+        showToast(meta.toastLabel, 'info');
+      },
       async onUpdateName(newName) {
         const updated = await updateHouseName(currentHouse, newName);
         currentHouse = updated;
@@ -7280,6 +7419,14 @@ cycleTimeButton?.addEventListener('click', () => {
   syncHouseVisualsAndHUD();
   const meta = getTimeModeHudMeta(timeCycleMode, resolvedTimePhase);
   showToast(`Waktu atmosfer: ${meta.toastLabel}`, 'info');
+});
+
+cycleWeatherButton?.addEventListener('click', () => {
+  weatherMode = saveWeatherMode(getNextWeatherMode(weatherMode));
+  syncNorthLandmarkAndWeather();
+  wakeRenderer({ forceRender: true });
+  const meta = getWeatherHudMeta(activeWeatherState);
+  showToast(meta.toastLabel, 'info');
 });
 
 function handleToggleProceduralAudio() {
@@ -7831,6 +7978,7 @@ document.addEventListener('visibilitychange', () => {
     }
   } else {
     refreshAutoTimePhaseIfChanged();
+    syncNorthLandmarkAndWeather();
     clock.getDelta();
     wakeRenderer({ forceRender: true });
   }

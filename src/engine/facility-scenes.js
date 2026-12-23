@@ -21,6 +21,8 @@
 import * as THREE from 'three';
 import { createHorizonRing } from './horizon-ring.js';
 import { createElementHorizonPortals } from './element-horizon.js';
+import { createNorthMegastructure } from './north-megastructure.js';
+import { createSceneWeatherEffect } from './weather-system.js';
 import { createIslandNavPortals } from './island-portals.js';
 import { drawFittedSignText } from './sign-text.js';
 import { createTreasurePropManager } from './treasure-props.js';
@@ -3846,10 +3848,12 @@ export function createFacilitiesScene() {
     fog: false,
   });
   const skyDome = new THREE.Mesh(new THREE.SphereGeometry(185, 24, 16), skyDomeMat);
+  skyDome.renderOrder = -10;
   scene.add(skyDome);
 
   // Taburan bintang statis malam (0 animasi per-frame, tersembunyi di Siang/Sore & Mode Atas)
   const starField = createStaticStarField(280, 165, 2441);
+  starField.renderOrder = -6;
   scene.add(starField);
 
   // Cincin Panorama Horizon 360° (`horizon-ring.js`), otomatis sembunyi di Mode Atas
@@ -3939,6 +3943,14 @@ export function createFacilitiesScene() {
   elementHorizonPortals.setVisible(false);
   scene.add(elementHorizonPortals.container);
 
+  // Megastruktur Samar Penunjuk Arah Utara (`z = -142`, bebas kolisi & raycaster — v2.8.0)
+  const northMegastructure = createNorthMegastructure();
+  northMegastructure.setVisible(false);
+  scene.add(northMegastructure.container);
+
+  // Sistem Musim & Cuaca Prosedural Ringan (1 draw call THREE.Points — v2.8.0)
+  const weatherEffect = createSceneWeatherEffect(scene);
+
   // Properti 3D Perburuan Harta Karun modular khusus Scene Fasilitas Publik
   const treasureProps = createTreasurePropManager(
     scene,
@@ -3978,6 +3990,8 @@ export function createFacilitiesScene() {
     starField.visible = isFacilityVisible && isStarFieldAllowed && !isTopView;
     elementHorizonPortals.setVisible(isFacilityVisible);
     elementHorizonPortals.setTopViewMode(isTopView);
+    northMegastructure.setVisible(isFacilityVisible);
+    northMegastructure.setTopViewMode(isTopView);
   }
 
   function setTopViewMode(nextTopView) {
@@ -4046,6 +4060,10 @@ export function createFacilitiesScene() {
       sunLight.position.set(preset.sunPos[0], preset.sunPos[1], preset.sunPos[2]);
 
       horizonRing.setTheme(cfg.horizonTheme || 'kota', activePhase);
+      northMegastructure.applyAtmosphere({
+        timePhase: activePhase,
+        fogColor: scene.fog.color,
+      });
       isStarFieldAllowed = preset.starsVisible;
 
       const f = preset.nightLightFactor;
@@ -4077,6 +4095,10 @@ export function createFacilitiesScene() {
       }
 
       horizonRing.setTheme(cfg.horizonTheme || 'kota', 'siang');
+      northMegastructure.applyAtmosphere({
+        timePhase: 'siang',
+        fogColor: scene.fog.color,
+      });
       isStarFieldAllowed = false;
       facilityNightRig.visible = true;
       facilityLanternMat.emissiveIntensity = 0.16;
@@ -4108,6 +4130,8 @@ export function createFacilitiesScene() {
     horizonRing.mesh.visible = false;
     starField.visible = false;
     elementHorizonPortals.setVisible(false);
+    northMegastructure.setVisible(false);
+    weatherEffect.setWeather({ active: false });
     tapMarker.visible = false;
     treasureProps.setDisplay({ mode: 'none' });
     anomalyProp.setDisplay({ visible: false });
@@ -4126,6 +4150,8 @@ export function createFacilitiesScene() {
     }
 
     elementHorizonPortals.update(elapsedTime);
+    northMegastructure.update(elapsedTime, { isIdle });
+    weatherEffect.update(delta, elapsedTime, camera, { isIdle });
     islandNavPortals.update(elapsedTime, { isIdle });
     treasureProps.update(elapsedTime);
     anomalyProp.update(elapsedTime, { isIdle });
@@ -4157,6 +4183,8 @@ export function createFacilitiesScene() {
     starField.material.dispose();
     horizonRing.dispose();
     elementHorizonPortals.dispose();
+    northMegastructure.dispose();
+    weatherEffect.dispose();
     navPortals.dispose();
     treasureProps.dispose();
     anomalyProp.dispose();
@@ -4192,6 +4220,8 @@ export function createFacilitiesScene() {
     setYantraDisplay: yantraProp.setDisplay,
     getYantraWorldPosition: yantraProp.getWorldPosition,
     setIslandNavPortals: islandNavPortals.configure,
+    setNorthLandmark: northMegastructure.setLandmark,
+    setWeatherEffect: weatherEffect.setWeather,
     hideAll,
     update,
     dispose,

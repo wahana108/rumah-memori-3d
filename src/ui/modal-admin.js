@@ -75,6 +75,11 @@ import {
   getThemeConfig,
   normalizeThemeId,
 } from '../engine/themes.js';
+import {
+  NORTH_LANDMARK_ADMIN_OPTIONS,
+  NORTH_LANDMARK_META,
+} from '../engine/north-megastructure.js';
+import { WEATHER_MODE_OPTIONS } from '../engine/weather-system.js';
 
 let dialogEl = null;
 
@@ -128,6 +133,7 @@ export function openModalAdmin({
   featuredConfig = null,
   treasureDebug = null,
   gameDebug = null,
+  environmentDebug = null,
   onHouseCreated = () => {},
   onUserTierUpdated = () => {},
   onFeaturedConfigUpdated = () => {},
@@ -150,6 +156,7 @@ export function openModalAdmin({
   let currentFeatured = featuredConfig || getCachedFeaturedConfig();
   let currentTreasureDebug = treasureDebug;
   let currentGameDebug = gameDebug;
+  let currentEnvDebug = environmentDebug;
   let isGameTestExpanded = false;
   let draftDemoSlug = currentFeatured.demoHouseSlug || '';
   let draftHelpUrl = currentFeatured.helpUrl || '';
@@ -594,6 +601,104 @@ export function openModalAdmin({
               </div>
             </div>
           </section>`
+              : ''
+          }
+
+          ${
+            currentEnvDebug?.getSnapshot
+              ? (() => {
+                  const envSnap = currentEnvDebug.getSnapshot();
+                  const cal = envSnap.calendarDetection;
+                  const activeLandmarkMeta =
+                    NORTH_LANDMARK_META[envSnap.activeNorthLandmarkId] ||
+                    NORTH_LANDMARK_META.himalaya;
+                  const weatherSt = envSnap.weatherState || {};
+                  const weatherMeta =
+                    WEATHER_MODE_OPTIONS.find((w) => w.id === weatherSt.effectiveType) ||
+                    WEATHER_MODE_OPTIONS[1];
+                  const selectedWeatherOpt =
+                    WEATHER_MODE_OPTIONS.find((w) => w.id === weatherSt.mode) ||
+                    WEATHER_MODE_OPTIONS[0];
+
+                  const northSelectOptions = NORTH_LANDMARK_ADMIN_OPTIONS.map(
+                    (opt) =>
+                      `<option value="${escapeHtml(opt.value)}" ${opt.value === envSnap.northLandmarkOverride ? 'selected' : ''}>${escapeHtml(opt.label)}</option>`
+                  ).join('');
+
+                  const adminWeatherBtns = WEATHER_MODE_OPTIONS.map((opt) => {
+                    const isSelected = opt.id === weatherSt.mode;
+                    return `<button
+                      type="button"
+                      data-admin-weather-mode="${escapeHtml(opt.id)}"
+                      aria-pressed="${isSelected}"
+                      class="cursor-pointer rounded-lg border px-2 py-1 text-[11px] font-semibold transition active:scale-95 ${
+                        isSelected
+                          ? 'border-sky-400 bg-sky-500/25 text-white ring-1 ring-sky-400/45'
+                          : 'border-white/15 bg-slate-900/75 text-slate-300 hover:border-white/35 hover:text-white'
+                      }"
+                    >
+                      ${escapeHtml(opt.emoji)} ${escapeHtml(opt.label)}
+                    </button>`;
+                  }).join('');
+
+                  const weatherStatusBadge = weatherSt.pausedByEscape
+                    ? `<span class="inline-flex items-center gap-1 rounded-full border border-rose-400/50 bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold text-rose-100">⏸️ Dijeda Otomatis oleh escape_world</span>`
+                    : !weatherSt.allowed
+                      ? `<span class="inline-flex items-center gap-1 rounded-full border border-slate-500/45 bg-slate-800/80 px-2 py-0.5 text-[10px] font-semibold text-slate-300">🚫 Nonaktif di lokasi tertutup / non-Bumi</span>`
+                      : `<span class="inline-flex items-center gap-1 rounded-full border border-emerald-400/45 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-100">${escapeHtml(weatherMeta.emoji)} Aktif: ${escapeHtml(weatherMeta.label)}</span>`;
+
+                  return `<!-- 1c-2. Kontrol Uji Megastruktur Utara & Cuaca Prosedural (v2.8.0 • 0 Biaya DB) -->
+          <section class="space-y-3 rounded-2xl border border-sky-400/35 bg-sky-950/20 p-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-sky-200">
+                🏔️ Megastruktur Utara &amp; Cuaca Prosedural (v2.8.0)
+              </h3>
+              <span class="rounded-full border border-sky-400/35 bg-sky-500/15 px-2 py-0.5 text-[10px] font-semibold text-sky-200">
+                Lokal • 0 Biaya DB
+              </span>
+            </div>
+
+            <div class="space-y-1.5">
+              <label for="select-admin-north-landmark" class="block text-[11px] font-semibold text-slate-200">
+                🏔️ Pratinjau Instan Siluet Megastruktur Utara (7 Siluet)
+              </label>
+              <select
+                id="select-admin-north-landmark"
+                class="w-full cursor-pointer rounded-xl border border-slate-700 bg-slate-950/90 px-3 py-2 text-xs text-white focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/30"
+              >
+                ${northSelectOptions}
+              </select>
+            </div>
+
+            <div class="space-y-1.5">
+              <div class="text-[11px] font-semibold text-slate-200">
+                🌦️ Mode Cuaca / Musim (Tersimpan Lokal)
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                ${adminWeatherBtns}
+              </div>
+            </div>
+
+            <div class="space-y-1.5 rounded-xl border border-white/10 bg-slate-950/65 p-2.5 text-[11px] leading-relaxed text-slate-200">
+              <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <span>
+                  <strong class="text-sky-200">Kalender Lokal (${escapeHtml(cal?.dateLabel || '-')}):</strong>
+                  ${escapeHtml(cal?.meta?.emoji || '🏔️')} <strong>${escapeHtml(cal?.holidayName || 'Hari Biasa')}</strong>
+                </span>
+                <span class="rounded-full border border-amber-400/35 bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
+                  Tampil: ${escapeHtml(activeLandmarkMeta.emoji)} ${escapeHtml(activeLandmarkMeta.shortLabel)}${envSnap.northLandmarkOverride !== 'auto' ? ' (Preview)' : ''}
+                </span>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <span>
+                  <strong class="text-cyan-200">Preferensi Cuaca:</strong>
+                  ${escapeHtml(selectedWeatherOpt.emoji)} ${escapeHtml(selectedWeatherOpt.label)}
+                </span>
+                ${weatherStatusBadge}
+              </div>
+            </div>
+          </section>`;
+                })()
               : ''
           }
 
@@ -2218,6 +2323,30 @@ export function openModalAdmin({
         feedbackTone = 'success';
         onToast(feedbackMsg, 'info');
         render();
+      });
+
+      dialog.querySelector('#select-admin-north-landmark')?.addEventListener('change', (e) => {
+        if (typeof currentEnvDebug?.onChangeNorthLandmark !== 'function') return;
+        const val = e.target.value;
+        currentEnvDebug.onChangeNorthLandmark(val);
+        const opt = NORTH_LANDMARK_ADMIN_OPTIONS.find((o) => o.value === val);
+        feedbackMsg = `🏔️ Megastruktur Utara diubah ke: ${opt?.label || val}. Arahkan pandangan ke Utara (-Z) di lokasi luar.`;
+        feedbackTone = 'success';
+        onToast(feedbackMsg, 'success');
+        render();
+      });
+
+      dialog.querySelectorAll('[data-admin-weather-mode]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (typeof currentEnvDebug?.onChangeWeatherMode !== 'function') return;
+          const mode = btn.getAttribute('data-admin-weather-mode') || 'auto';
+          currentEnvDebug.onChangeWeatherMode(mode);
+          const opt = WEATHER_MODE_OPTIONS.find((w) => w.id === mode);
+          feedbackMsg = `🌦️ Mode cuaca diubah ke: ${opt ? `${opt.emoji} ${opt.label}` : mode}.`;
+          feedbackTone = 'success';
+          onToast(feedbackMsg, 'info');
+          render();
+        });
       });
 
       const gameDetailsEl = dialog.querySelector('#details-admin-game-test');

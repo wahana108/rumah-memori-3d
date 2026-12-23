@@ -40,6 +40,8 @@ import {
   normalizeHorizonTheme,
 } from './horizon-ring.js';
 import { createElementHorizonPortals } from './element-horizon.js';
+import { createNorthMegastructure } from './north-megastructure.js';
+import { createSceneWeatherEffect } from './weather-system.js';
 import { createIslandNavPortals } from './island-portals.js';
 import {
   DEFAULT_STANDARD_HOUSE_MODEL,
@@ -5764,7 +5766,7 @@ export function createHouseScene(container) {
     60,
     window.innerWidth / window.innerHeight,
     0.15,
-    260
+    360
   );
   camera.rotation.order = 'YXZ';
   camera.position.copy(WORLD_CONFIG.startPosition);
@@ -5784,11 +5786,13 @@ export function createHouseScene(container) {
     depthWrite: false,
     fog: false,
   });
-  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(148, 24, 16), skyDomeMat);
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(185, 24, 16), skyDomeMat);
+  skyDome.renderOrder = -10;
   scene.add(skyDome);
 
   // Bintang malam statis (360 titik THREE.Points, 0 animasi per-frame, tampil otomatis saat fase Malam)
-  const starField = createStaticStarField(360, 132, 1337);
+  const starField = createStaticStarField(360, 165, 1337);
+  starField.renderOrder = -6;
   scene.add(starField);
 
   // Pendaran cahaya hangat lembut di horizon (tampil saat tema siang / senja)
@@ -7012,6 +7016,13 @@ export function createHouseScene(container) {
   const elementHorizonPortals = createElementHorizonPortals(interactiveObjects);
   scene.add(elementHorizonPortals.container);
 
+  // Megastruktur Samar Penunjuk Arah Utara (`z = -142`, bebas kolisi & raycaster, tampil di tema beratmosfer Bumi — v2.8.0)
+  const northMegastructure = createNorthMegastructure();
+  scene.add(northMegastructure.container);
+
+  // Sistem Musim & Cuaca Prosedural Ringan (1 draw call THREE.Points, patuh Smart Eco Mode & isolasi game — v2.8.0)
+  const weatherEffect = createSceneWeatherEffect(scene);
+
   // Lanskap horizon minim-void (teluk laut timur, bukit jauh, & awan) untuk tema standar
   const standardHorizon = buildStandardHorizonScenery();
   standardEnvGroup.add(standardHorizon.group);
@@ -7299,6 +7310,8 @@ export function createHouseScene(container) {
     // Animasi lingkungan tema khusus aktif (awan, ombak, lentera gua, gelembung & ikan — patuh Smart Eco Mode)
     themeEnvironments.update(elapsedTime, delta, { isIdle });
     elementHorizonPortals.update(elapsedTime);
+    northMegastructure.update(elapsedTime, { isIdle });
+    weatherEffect.update(delta, elapsedTime, camera, { isIdle });
     islandNavPortals.update(elapsedTime, { isIdle });
     treasureProps.update(elapsedTime);
     anomalyProp.update(elapsedTime, { isIdle });
@@ -7368,8 +7381,9 @@ export function createHouseScene(container) {
   let lastFenceRequestedUrl = '';
   let currentFenceFallbackColor = DEFAULT_FENCE_COLOR;
 
-  // Kontrol visibilitas cincin horizon & bintang siklus waktu (keduanya tersembunyi bersih di Mode Atas)
+  // Kontrol visibilitas cincin horizon, megastruktur Utara, & bintang siklus waktu (tersembunyi bersih di Mode Atas)
   let isHorizonAllowedByEnv = true;
+  let isNorthLandmarkAllowedByEnv = true;
   let isStarFieldAllowedByEnv = false;
   let isTopViewActive = false;
 
@@ -7377,6 +7391,8 @@ export function createHouseScene(container) {
     horizonRing.mesh.visible = isHorizonAllowedByEnv && !isTopViewActive;
     starField.visible = isStarFieldAllowedByEnv && !isTopViewActive;
     elementHorizonPortals.setTopViewMode(isTopViewActive);
+    northMegastructure.setVisible(isNorthLandmarkAllowedByEnv);
+    northMegastructure.setTopViewMode(isTopViewActive);
   }
 
   function applyHouseNightLights(factor = 0, { includeYard = false } = {}) {
@@ -7965,6 +7981,7 @@ export function createHouseScene(container) {
 
     standardEnvGroup.visible = !isSpecialEnv;
     isHorizonAllowedByEnv = !isSpecialEnv;
+    isNorthLandmarkAllowedByEnv = isThemeTimeCycleEligible(envTheme.id);
     const isOpenOutdoorTheme = envTheme.id !== 'gua-basement' && envTheme.id !== 'bawah-air';
     elementHorizonPortals.setVisible(isOpenOutdoorTheme);
     syncHorizonRingVisibility();
@@ -8387,6 +8404,10 @@ export function createHouseScene(container) {
       }
       standardHorizon.seaMat.color.setHex(preset.seaHex);
       themeEnvironments.applyTimePhase(activeTimePhase);
+      northMegastructure.applyAtmosphere({
+        timePhase: activeTimePhase,
+        fogColor: scene.fog.color,
+      });
       applyHouseNightLights(preset.nightLightFactor, { includeYard: !isSpecialEnv });
     } else {
       const spaceSubAtmosphere =
@@ -8516,6 +8537,10 @@ export function createHouseScene(container) {
         applyHouseNightLights(0, { includeYard: false });
       }
       themeEnvironments.applyTimePhase(isNight ? 'malam' : 'siang');
+      northMegastructure.applyAtmosphere({
+        timePhase: isNight ? 'malam' : 'siang',
+        fogColor: scene.fog.color,
+      });
     }
 
     // Perbarui papan fasad depan sesuai teritori (Rumah memakai emblem+nama pemilik;
@@ -8622,7 +8647,9 @@ export function createHouseScene(container) {
     islandNavPortals.configure({ visible: false });
     standardEnvGroup.visible = true;
     isHorizonAllowedByEnv = false;
+    isNorthLandmarkAllowedByEnv = false;
     elementHorizonPortals.setVisible(false);
+    weatherEffect.setWeather({ active: false });
     syncHorizonRingVisibility();
     horizonPortals.container.visible = false;
     horizonPortals.perahuPortal.visible = true;
@@ -8684,7 +8711,7 @@ export function createHouseScene(container) {
       hemiLight,
       ambientLight,
       sunLight,
-      skyRadius: 146,
+      skyRadius: 180,
       getSkyObjects: () => [skyDome, horizonGlow],
       getStarObjects: () => [starField],
       getTintMaterials: () => [horizonRing.mesh.material],
@@ -8711,6 +8738,8 @@ export function createHouseScene(container) {
     setYantraDisplay: yantraProp.setDisplay,
     getYantraWorldPosition: yantraProp.getWorldPosition,
     setIslandNavPortals: islandNavPortals.configure,
+    setNorthLandmark: northMegastructure.setLandmark,
+    setWeatherEffect: weatherEffect.setWeather,
     updateVisuals,
     dispose() {
       clearMuralTimeout();
@@ -8723,6 +8752,8 @@ export function createHouseScene(container) {
       activeFenceWrapTexture?.dispose();
       horizonRing.dispose();
       elementHorizonPortals.dispose();
+      northMegastructure.dispose();
+      weatherEffect.dispose();
       garageSignLabel.material.map?.dispose();
       emblemSignMat.map?.dispose();
       skyDomeMat.map?.dispose();

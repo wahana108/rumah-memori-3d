@@ -19,6 +19,8 @@ import { tagClarityLabel, updateLabelClarity } from './label-clarity.js';
 import { createAnomalyPropManager } from '../game/anomaly-prop.js';
 import { createYantraSafePropManager } from '../game/yantra-safe-prop.js';
 import { createElementHorizonPortals } from './element-horizon.js';
+import { createNorthMegastructure } from './north-megastructure.js';
+import { createSceneWeatherEffect } from './weather-system.js';
 import { createIslandNavPortals } from './island-portals.js';
 import {
   TIME_CYCLE_PRESETS,
@@ -2149,7 +2151,7 @@ export function createSpotsScene() {
     60,
     window.innerWidth / window.innerHeight,
     0.1,
-    280
+    360
   );
   camera.rotation.order = 'YXZ';
 
@@ -2160,11 +2162,13 @@ export function createSpotsScene() {
     depthWrite: false,
     fog: false,
   });
-  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(156, 24, 16), skyDomeMat);
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(185, 24, 16), skyDomeMat);
+  skyDome.renderOrder = -10;
   scene.add(skyDome);
 
   // Taburan bintang statis malam (hanya tampil pada Spot Terbuka saat fase Malam & bukan Mode Atas)
-  const starField = createStaticStarField(260, 144, 3779);
+  const starField = createStaticStarField(260, 165, 3779);
+  starField.renderOrder = -6;
   scene.add(starField);
 
   // Pencahayaan terisolasi khusus Spot (di-reset penuh tiap kali berpindah Spot)
@@ -2225,6 +2229,14 @@ export function createSpotsScene() {
   elementHorizonPortals.setVisible(false);
   scene.add(elementHorizonPortals.container);
 
+  // Megastruktur Samar Penunjuk Arah Utara (hanya spot-dermaga & spot-airship, BUKAN spot-kapal-selam — v2.8.0)
+  const northMegastructure = createNorthMegastructure();
+  northMegastructure.setVisible(false);
+  scene.add(northMegastructure.container);
+
+  // Sistem Musim & Cuaca Prosedural Ringan (1 draw call THREE.Points — v2.8.0)
+  const weatherEffect = createSceneWeatherEffect(scene);
+
   let activeSpotId = 'spot-dermaga';
   let isSpotVisible = false;
   let isStarFieldAllowed = false;
@@ -2235,6 +2247,8 @@ export function createSpotsScene() {
     const isOpenSpot = activeSpotId === 'spot-dermaga' || activeSpotId === 'spot-airship';
     elementHorizonPortals.setVisible(isSpotVisible && isOpenSpot);
     elementHorizonPortals.setTopViewMode(isTopView);
+    northMegastructure.setVisible(isSpotVisible && isOpenSpot);
+    northMegastructure.setTopViewMode(isTopView);
   }
 
   function setTopViewMode(nextTopView) {
@@ -2300,6 +2314,10 @@ export function createSpotsScene() {
       sunLight.position.set(preset.sunPos[0], preset.sunPos[1], preset.sunPos[2]);
 
       isStarFieldAllowed = preset.starsVisible;
+      northMegastructure.applyAtmosphere({
+        timePhase: activePhase,
+        fogColor: scene.fog.color,
+      });
       spotWarmLight.position.set(0, 3.6, activeSpotId === 'spot-dermaga' ? -1.8 : 0.8);
       spotWarmLight.intensity = 0.55 + preset.nightLightFactor * 1.25;
     } else {
@@ -2326,6 +2344,12 @@ export function createSpotsScene() {
       }
 
       isStarFieldAllowed = false;
+      if (isSpotTimeCycleEligible(cfg.id)) {
+        northMegastructure.applyAtmosphere({
+          timePhase: 'siang',
+          fogColor: scene.fog.color,
+        });
+      }
       spotWarmLight.intensity = 0;
     }
 
@@ -2339,6 +2363,8 @@ export function createSpotsScene() {
     isStarFieldAllowed = false;
     starField.visible = false;
     elementHorizonPortals.setVisible(false);
+    northMegastructure.setVisible(false);
+    weatherEffect.setWeather({ active: false });
     spotWarmLight.intensity = 0;
     for (const entry of Object.values(spotBuilders)) {
       entry.group.visible = false;
@@ -2362,6 +2388,8 @@ export function createSpotsScene() {
     }
 
     elementHorizonPortals.update(elapsedTime);
+    northMegastructure.update(elapsedTime, { isIdle });
+    weatherEffect.update(delta, elapsedTime, camera, { isIdle });
     islandNavPortals.update(elapsedTime, { isIdle });
     treasureProps.update(elapsedTime);
     anomalyProp.update(elapsedTime, { isIdle });
@@ -2396,6 +2424,8 @@ export function createSpotsScene() {
     yantraProp.dispose();
     islandNavPortals.dispose();
     elementHorizonPortals.dispose();
+    northMegastructure.dispose();
+    weatherEffect.dispose();
     Object.values(spotBuilders).forEach((entry) => entry.dispose?.());
   }
 
@@ -2407,7 +2437,7 @@ export function createSpotsScene() {
       hemiLight,
       ambientLight,
       sunLight,
-      skyRadius: 154,
+      skyRadius: 180,
       getSkyObjects: () => [skyDome],
       getStarObjects: () => [starField],
     },
@@ -2424,6 +2454,8 @@ export function createSpotsScene() {
     setYantraDisplay: yantraProp.setDisplay,
     getYantraWorldPosition: yantraProp.getWorldPosition,
     setIslandNavPortals: islandNavPortals.configure,
+    setNorthLandmark: northMegastructure.setLandmark,
+    setWeatherEffect: weatherEffect.setWeather,
     hideAll,
     update,
     dispose,

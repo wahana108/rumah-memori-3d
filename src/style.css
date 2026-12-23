@@ -179,6 +179,41 @@ body.hud-hidden.game-active #btn-reenter-game-hud {
   animation-play-state: paused !important;
 }
 
+/* Nuansa atmosfer cuaca tipis non-destruktif (Fase v2.8.0 — otomatis display:none saat escape_world aktif) */
+#weather-atmosphere-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+#weather-atmosphere-veil.weather-veil-rain {
+  background: linear-gradient(
+    180deg,
+    rgba(15, 23, 42, 0.22) 0%,
+    rgba(30, 41, 59, 0.08) 54%,
+    rgba(15, 23, 42, 0) 100%
+  );
+}
+
+#weather-atmosphere-veil.weather-veil-heat {
+  background: linear-gradient(
+    180deg,
+    rgba(251, 191, 36, 0.14) 0%,
+    rgba(245, 158, 11, 0.05) 54%,
+    rgba(251, 191, 36, 0) 100%
+  );
+}
+
+#weather-atmosphere-veil.weather-veil-snow {
+  background: linear-gradient(
+    180deg,
+    rgba(224, 242, 254, 0.11) 0%,
+    rgba(241, 245, 249, 0.04) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+}
+
 /* Tahap 3 (v2.6): Efek Layar Merayap CSS Ringan (0% beban saat display: none / tidak aktif) */
 #escape-atmosphere-tint {
   position: fixed;
@@ -349,6 +384,7 @@ body.hud-hidden.game-active #btn-reenter-game-hud {
   }
 
   .hud-focus-label,
+  .hud-weather-label,
   .hud-game-return-label {
     display: none !important;
   }
@@ -433,6 +469,7 @@ body.hud-hidden.game-active #btn-reenter-game-hud {
   }
 
   .hud-fullscreen-label,
+  .hud-weather-label,
   .hud-audio-label {
     display: none !important;
   }

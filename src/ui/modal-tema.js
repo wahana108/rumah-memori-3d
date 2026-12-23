@@ -40,6 +40,11 @@ import {
   HORIZON_THEMES,
   normalizeHorizonTheme,
 } from '../engine/horizon-ring.js';
+import {
+  DEFAULT_WEATHER_MODE,
+  WEATHER_MODE_OPTIONS,
+  normalizeWeatherMode,
+} from '../engine/weather-system.js';
 import { confirmDeleteAction } from './modal-confirm.js';
 import {
   MAX_FENCE_IMAGE_URL_LENGTH,
@@ -87,6 +92,8 @@ export function openModalTema({
   house,
   muralStatus = null,
   fenceImageStatus = null,
+  currentWeatherMode = DEFAULT_WEATHER_MODE,
+  onChangeWeatherMode = null,
   onSaveTema,
   onUpdateName = null,
 }) {
@@ -104,6 +111,7 @@ export function openModalTema({
   let selectedHouseModel = resolveHouseModel(selectedThemeId, house.houseModel);
   let selectedWallPattern = normalizeWallPattern(house.wallPattern);
   let selectedHorizonTheme = normalizeHorizonTheme(house.horizonTheme);
+  let selectedWeatherMode = normalizeWeatherMode(currentWeatherMode);
   let draftMuralUrl = String(house.muralUrl || '').trim();
   let selectedFenceColor = String(house.fenceColor || '').trim() || DEFAULT_FENCE_COLOR;
   let draftFenceImageUrl = String(house.fenceImageUrl || '').trim();
@@ -246,6 +254,24 @@ export function openModalTema({
         >
           <span class="shrink-0 text-sm" aria-hidden="true">${escapeHtml(item.emoji)}</span>
           <span class="truncate text-[11px] font-medium">${escapeHtml(item.label)}</span>
+        </button>`;
+    }).join('');
+
+    const weatherButtons = WEATHER_MODE_OPTIONS.map((item) => {
+      const active = item.id === selectedWeatherMode;
+      return `
+        <button
+          type="button"
+          data-pick-weather="${item.id}"
+          aria-pressed="${active}"
+          class="flex cursor-pointer items-center justify-center gap-1 rounded-xl border px-2 py-2 text-[11px] font-semibold transition active:scale-95 ${
+            active
+              ? 'border-sky-400 bg-sky-500/20 text-white ring-2 ring-sky-400/35'
+              : 'border-slate-700/80 bg-slate-800/60 text-slate-300 hover:border-slate-500 hover:bg-slate-800'
+          }"
+        >
+          <span aria-hidden="true">${escapeHtml(item.emoji)}</span>
+          <span>${escapeHtml(item.label)}</span>
         </button>`;
     }).join('');
 
@@ -531,6 +557,20 @@ export function openModalTema({
             </div>
           </div>
 
+          <!-- Pilihan Cuaca / Musim Prosedural (Preferensi Lokal Perangkat, 0 Biaya DB — v2.8.0) -->
+          <div class="space-y-2 rounded-2xl border border-sky-400/25 bg-slate-950/50 p-3.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="text-xs font-semibold text-sky-200">🌦️ Cuaca / Musim (Lokasi Luar)</div>
+              <span class="text-[10px] text-slate-400">Lokal • 0 Biaya DB</span>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+              ${weatherButtons}
+            </div>
+            <p class="text-[11px] leading-snug text-slate-400">
+              Berlaku instan di seluruh lokasi luar beratmosfer Bumi &amp; otomatis jeda saat mode pelarian game aktif.
+            </p>
+          </div>
+
           <!-- Tautan Portal Horizon (Khusus Tema Standar) -->
           <div class="space-y-2.5 rounded-2xl border border-slate-700/80 bg-slate-950/50 p-3.5">
             <div class="flex items-center justify-between gap-2">
@@ -779,6 +819,16 @@ export function openModalTema({
       btn.addEventListener('click', () => {
         selectedSky = btn.getAttribute('data-pick-sky') || selectedSky;
         errorMsg = '';
+        render();
+      });
+    });
+
+    dialog.querySelectorAll('[data-pick-weather]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedWeatherMode = normalizeWeatherMode(btn.getAttribute('data-pick-weather'));
+        if (typeof onChangeWeatherMode === 'function') {
+          onChangeWeatherMode(selectedWeatherMode);
+        }
         render();
       });
     });

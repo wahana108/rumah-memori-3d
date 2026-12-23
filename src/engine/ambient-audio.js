@@ -112,6 +112,10 @@ export function createProceduralAudioEngine({
   let masterGain = null;
   let footstepBuffer = null;
   let breezeBuffer = null;
+  let rainBuffer = null;
+  let rainSourceNode = null;
+  let rainFilterNode = null;
+  let rainGainNode = null;
 
   // Selalu mulai MATI saat halaman pertama dibuka (0 AudioContext sebelum klik user)
   let enabled = false;
@@ -119,6 +123,7 @@ export function createProceduralAudioEngine({
   let isHidden = Boolean(document.hidden);
   let isModalBlocked = false;
   let isSuspended = true;
+  let isWeatherRaining = false;
 
   let ambientTimer = 0;
   let idleTimer = 0;
@@ -176,6 +181,7 @@ export function createProceduralAudioEngine({
       // Buffer noise ringan dibuat sekali saja (0 alokasi per-langkah / per-event)
       footstepBuffer = createNoiseBuffer(audioCtx, 0.075, 0.42);
       breezeBuffer = createNoiseBuffer(audioCtx, 1.35, 0.82);
+      rainBuffer = createNoiseBuffer(audioCtx, 2.4, 0.68);
       return true;
     } catch {
       audioCtx = null;
@@ -343,12 +349,91 @@ export function createProceduralAudioEngine({
     osc.stop(now + dur + 0.015);
   }
 
+  function stopWeatherRainLoop({ immediate = false } = {}) {
+    if (!rainSourceNode) return;
+    const src = rainSourceNode;
+    const flt = rainFilterNode;
+    const gn = rainGainNode;
+    rainSourceNode = null;
+    rainFilterNode = null;
+    rainGainNode = null;
+
+    if (audioCtx && gn && !immediate && audioCtx.state === 'running') {
+      const now = audioCtx.currentTime;
+      try {
+        gn.gain.cancelScheduledValues(now);
+        gn.gain.setValueAtTime(Math.max(0.0001, gn.gain.value), now);
+        gn.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+      } catch {
+        // Abaikan bila node sedang ditutup
+      }
+      window.setTimeout(() => {
+        try {
+          src.stop();
+        } catch {
+          // Abaikan
+        }
+        src.disconnect();
+        flt?.disconnect();
+        gn.disconnect();
+      }, 190);
+      return;
+    }
+
+    try {
+      src.stop();
+    } catch {
+      // Abaikan
+    }
+    src.disconnect();
+    flt?.disconnect();
+    gn?.disconnect();
+  }
+
+  function syncWeatherRainLoop() {
+    const shouldPlayRain = Boolean(
+      isWeatherRaining && isAudioRunning() && rainBuffer && !contextState.isIndoor
+    );
+    if (!shouldPlayRain) {
+      stopWeatherRainLoop();
+      return;
+    }
+    if (rainSourceNode) return;
+
+    try {
+      const now = audioCtx.currentTime;
+      const src = audioCtx.createBufferSource();
+      src.buffer = rainBuffer;
+      src.loop = true;
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(760, now);
+      filter.Q.setValueAtTime(0.55, now);
+
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(0.022, now + 0.35);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(masterGain);
+      src.start(now);
+
+      rainSourceNode = src;
+      rainFilterNode = filter;
+      rainGainNode = gain;
+    } catch {
+      stopWeatherRainLoop({ immediate: true });
+    }
+  }
+
   function scheduleNextAmbient(isImmediate = false) {
     clearAmbientTimer();
     if (!enabled || isSuspended) return;
 
     const profile = resolveAmbientProfile(contextState);
-    if (profile === 'silent') return;
+    if (profile === 'silent' || isWeatherRaining) return;
 
     let delayMs;
     if (isImmediate) {
@@ -539,6 +624,7 @@ export function createProceduralAudioEngine({
       const changed = !isSuspended;
       isSuspended = true;
       clearAmbientTimer();
+      stopWeatherRainLoop();
       if (!enabled || isHidden || isModalBlocked) {
         clearIdleTimer();
       }
@@ -582,6 +668,7 @@ export function createProceduralAudioEngine({
           // Abaikan
         }
         scheduleNextAmbient(immediateAmbient || wasSuspended);
+        syncWeatherRainLoop();
       };
 
       if (audioCtx.state === 'suspended') {
@@ -667,12 +754,25 @@ export function createProceduralAudioEngine({
     const nextProfile = resolveAmbientProfile(contextState);
 
     if (enabled && !isSuspended && (nextProfile !== prevProfile || contextState.timePhase !== prevPhase)) {
-      if (nextProfile === 'silent') {
+      if (nextProfile === 'silent' || isWeatherRaining) {
         clearAmbientTimer();
       } else {
         scheduleNextAmbient(true);
       }
     }
+    syncWeatherRainLoop();
+  }
+
+  function setWeatherRainActive(raining) {
+    const nextRaining = Boolean(raining);
+    if (nextRaining === isWeatherRaining) return;
+    isWeatherRaining = nextRaining;
+    if (isWeatherRaining) {
+      clearAmbientTimer();
+    } else if (enabled && !isSuspended) {
+      scheduleNextAmbient(true);
+    }
+    syncWeatherRainLoop();
   }
 
   function getStatus() {
@@ -689,9 +789,11 @@ export function createProceduralAudioEngine({
 
   function dispose() {
     enabled = false;
+    isWeatherRaining = false;
     clearAmbientTimer();
     clearIdleTimer();
     clearSuspendTimer();
+    stopWeatherRainLoop({ immediate: true });
     if (audioCtx) {
       audioCtx.close().catch(() => {});
       audioCtx = null;
@@ -705,6 +807,7 @@ export function createProceduralAudioEngine({
     isEnabled: () => enabled,
     getStatus,
     setContext,
+    setWeatherRainActive,
     playFootstep,
     playAnomalyChime,
     notifyUserActivity,
