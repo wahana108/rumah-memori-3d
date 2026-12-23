@@ -4139,9 +4139,9 @@ function buildInteriorCinema(walkableObjects, interactiveObjects) {
     group.add(ledRing);
   });
 
-  // 12 rusuk dinding luar setiap 30° (di sudut ganjil 15°, 45°, ... agar tidak menabrak 4 pintu utama!)
-  for (let i = 0; i < 12; i += 1) {
-    const angle = ((i * 30 + 15) * Math.PI) / 180;
+  // 6 rusuk struktural dinding luar ditempatkan di celah bersih agar 100% bebas menabrak pintu rahasia, pintu keluar, & papan pin
+  [33, 92, 148, -148, -92, -33].forEach((deg) => {
+    const angle = (deg * Math.PI) / 180;
     const rx = Math.sin(angle) * (R_OUTER - 0.16);
     const rz = Math.cos(angle) * (R_OUTER - 0.16);
     const rib = new THREE.Mesh(new THREE.BoxGeometry(0.28, ROOM_H - 0.35, 0.34), panelMat);
@@ -4157,7 +4157,7 @@ function buildInteriorCinema(walkableObjects, interactiveObjects) {
     );
     accentVertical.rotation.y = Math.atan2(-rx, -rz);
     group.add(accentVertical);
-  }
+  });
 
   // 3. Cincin Kolonade Aula Dalam (r = 7.4m): 8 Pilar Lengkung + 4 Bukaan Kardinal Lebar (N/S/E/W)
   //    + 4 Jendela Pandang Kaca Lengkung Diagonal ke Layar Cinema / Arena Arcade!
@@ -4323,38 +4323,117 @@ function buildInteriorCinema(walkableObjects, interactiveObjects) {
   });
   group.add(arcadePropsGroup);
 
-  // 7. Lentera Melayang (hanya tampak pada varian `lentera`, tersebar di aula & koridor 360°)
+  // 7. Paviliun Taman & Lentera Melayang 360° (khusus varian `lentera`: nuansa taman bermain hangat & lapang)
   const lenteraPropsGroup = new THREE.Group();
+
+  // Teras paviliun taman bundar hangat di tengah aula (y = +0.02, walkable, bebas z-fighting)
+  const pavilionDeck = new THREE.Mesh(
+    new THREE.CircleGeometry(5.65, 36),
+    new THREE.MeshStandardMaterial({ color: 0x3b2618, roughness: 0.78 })
+  );
+  pavilionDeck.rotation.x = -Math.PI / 2;
+  pavilionDeck.position.y = 0.02;
+  lenteraPropsGroup.add(pavilionDeck);
+
+  // Bangku taman kayu hangat di sisi kiri & kanan aula (selaras zona kolisi kursi agar mulus tanpa kolisi baru)
+  const benchWoodMat = new THREE.MeshStandardMaterial({ color: 0x92400e, roughness: 0.68 });
+  const benchGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xfef08a,
+    emissive: 0xf59e0b,
+    emissiveIntensity: 0.72,
+    roughness: 0.28,
+  });
+  [-3.3, 3.3].forEach((bx) => {
+    const bench = new THREE.Group();
+    bench.position.set(bx, 0, 0.25);
+
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.14, 2.8), benchWoodMat);
+    seat.position.y = 0.48;
+    bench.add(seat);
+
+    [-1.1, 1.1].forEach((lz) => {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.46, 0.16), panelMat);
+      leg.position.set(0, 0.23, lz);
+      bench.add(leg);
+    });
+
+    // Lampu taman kecil di ujung bangku
+    const miniLantern = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.32, 8), benchGlowMat);
+    miniLantern.position.set(0, 0.72, -1.22);
+    bench.add(miniLantern);
+
+    lenteraPropsGroup.add(bench);
+  });
+
+  // 4 Pot Tanaman Bonsai Lentera di dekat 4 jendela diagonal (dalam koridor taman 360°)
+  const potMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.75 });
+  const foliageMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.78 });
+  [45, -45, 135, -135].forEach((deg) => {
+    const rad = (deg * Math.PI) / 180;
+    const px = Math.sin(rad) * 6.35;
+    const pz = Math.cos(rad) * 6.35;
+    const planter = new THREE.Group();
+    planter.position.set(px, 0, pz);
+
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.28, 0.56, 8), potMat);
+    pot.position.y = 0.28;
+    planter.add(pot);
+
+    const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.46, 0), foliageMat);
+    bush.position.y = 0.88;
+    planter.add(bush);
+
+    lenteraPropsGroup.add(planter);
+  });
+
+  // 14 Lentera Gantung & Melayang berpendar hangat mengelilingi paviliun tengah & koridor taman 360°
+  const lanternPalette = [0xf59e0b, 0xfbbf24, 0xfb7185, 0xfde68a];
   [
     [-3.6, 3.55, -2.6, 0.2],
     [3.6, 3.65, -2.6, 1.1],
-    [0, 3.9, 1.2, 2.2],
-    [10.2, 3.4, 0, 3.1],
-    [-10.2, 3.4, 0, 4.0],
-    [0, 3.5, -10.2, 5.0],
-    [0, 3.5, 10.2, 5.8],
-  ].forEach(([lx, ly, lz, phase]) => {
+    [-2.4, 3.8, 1.6, 1.8],
+    [2.4, 3.8, 1.6, 2.5],
+    [0, 4.15, 0.2, 3.1],
+    [0, 3.75, 4.6, 3.8],
+    // 8 lentera sepanjang koridor jalan melingkar 360° (r = 10.3m)
+    [10.3, 3.55, 0, 0.5],
+    [-10.3, 3.55, 0, 1.4],
+    [0, 3.55, -10.3, 2.3],
+    [0, 3.55, 10.3, 3.2],
+    [7.28, 3.7, 7.28, 4.1],
+    [-7.28, 3.7, 7.28, 4.9],
+    [7.28, 3.7, -7.28, 5.6],
+    [-7.28, 3.7, -7.28, 6.2],
+  ].forEach(([lx, ly, lz, phase], idx) => {
     const lantern = new THREE.Group();
     lantern.position.set(lx, ly, lz);
     lantern.userData = { baseY: ly, phase };
 
+    const glowHex = lanternPalette[idx % lanternPalette.length];
     const body = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.24, 0.2, 0.48, 8),
+      new THREE.CylinderGeometry(0.24, 0.2, 0.5, 8),
       new THREE.MeshStandardMaterial({
         color: 0xfef3c7,
-        emissive: 0xf59e0b,
+        emissive: glowHex,
         emissiveIntensity: 0.95,
-        roughness: 0.3,
+        roughness: 0.28,
       })
     );
     lantern.add(body);
 
     const cap = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.26, 0.26, 0.06, 8),
+      new THREE.CylinderGeometry(0.27, 0.27, 0.06, 8),
       new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.65 })
     );
-    cap.position.y = 0.26;
+    cap.position.y = 0.27;
     lantern.add(cap);
+
+    const baseCap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.22, 0.16, 0.06, 8),
+      new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.65 })
+    );
+    baseCap.position.y = -0.27;
+    lantern.add(baseCap);
 
     lenteraPropsGroup.add(lantern);
     animatedLanterns.push(lantern);
@@ -4423,7 +4502,7 @@ function buildInteriorCinema(walkableObjects, interactiveObjects) {
   interactiveObjects.push(screenGroup);
 
   // --- OBJEK INTERAKTIF 2: PAPAN PIN GALERI 360° (terbuka di dinding Timur-Utara koridor, bebas pilar) ---
-  const pinAngleRad = (114 * Math.PI) / 180;
+  const pinAngleRad = (118 * Math.PI) / 180;
   const pinX = Math.sin(pinAngleRad) * (R_OUTER - 0.55);
   const pinZ = Math.cos(pinAngleRad) * (R_OUTER - 0.55);
   const sidePinGroup = new THREE.Group();
@@ -4505,12 +4584,13 @@ function buildInteriorCinema(walkableObjects, interactiveObjects) {
   group.add(exitDoor.group);
   interactiveObjects.push(exitDoor.group);
 
-  // --- OBJEK INTERAKTIF 4–6: 3 PINTU TEROWONGAN RAHASIA BAWAH TANAH / AIR (Fase v2.7.1) ---
-  // Dipasang rapi menyatu dengan dinding lengkung luar koridor 360° (Barat, Utara, & Timur-Selatan)
+  // --- OBJEK INTERAKTIF 4–7: 4 PINTU TEROWONGAN RAHASIA BAWAH TANAH / AIR (Fase v2.7.1 — 5 Simpul Penuh) ---
+  // Dipasang rapi menyatu dengan dinding lengkung luar koridor 360° (Barat-Selatan, Barat-Utara, Utara, & Timur-Selatan)
   const secretDoorSlots = [
-    { id: 'cinema-secret-west', angleDeg: -90, defaultTarget: 'gua-basement' },
+    { id: 'cinema-secret-west-south', angleDeg: -66, defaultTarget: 'gua-basement' },
+    { id: 'cinema-secret-west-north', angleDeg: -118, defaultTarget: 'bawah-air' },
     { id: 'cinema-secret-north', angleDeg: 180, defaultTarget: 'hanggar-arcade' },
-    { id: 'cinema-secret-east', angleDeg: 66, defaultTarget: 'bawah-air' },
+    { id: 'cinema-secret-east-south', angleDeg: 66, defaultTarget: 'taman-lentera' },
   ];
   secretDoorSlots.forEach((slot) => {
     const rad = (slot.angleDeg * Math.PI) / 180;
@@ -4562,11 +4642,19 @@ function buildInteriorCinema(walkableObjects, interactiveObjects) {
       m.emissive.setHex(idx % 2 === 0 ? v.secondaryInt : v.accentInt);
     });
 
+    seatingGroup.visible = v.id !== 'lentera';
     arcadePropsGroup.visible = v.id === 'arcade';
     lenteraPropsGroup.visible = v.id === 'lentera';
 
-    // Konfigurasi 3 Pintu Terowongan Rahasia untuk `cinema` & `arcade` (sembunyikan di `lentera`)
-    const secretOriginId = v.id === 'cinema' ? 'cinema' : v.id === 'arcade' ? 'hanggar-arcade' : '';
+    // Konfigurasi 4 Pintu Terowongan Rahasia untuk ketiga ruang koridor 360° (`cinema`, `arcade`, `lentera`)
+    const secretOriginId =
+      v.id === 'cinema'
+        ? 'cinema'
+        : v.id === 'arcade'
+          ? 'hanggar-arcade'
+          : v.id === 'lentera'
+            ? 'taman-lentera'
+            : '';
     const secretTargets = secretOriginId ? getSecretTunnelTargetsFor(secretOriginId) : [];
     secretDoors.forEach((doorProp, idx) => {
       const targetNode = secretTargets[idx] || null;

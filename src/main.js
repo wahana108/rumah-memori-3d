@@ -4747,7 +4747,10 @@ function navigateToHouseSlug(slug, { pushReturnHistory = false } = {}) {
   loadHouseFromUrl();
 }
 
-function navigateToDemoTheme(themeId, { pushReturnHistory = true, originIslandId = '' } = {}) {
+function navigateToDemoTheme(
+  themeId,
+  { pushReturnHistory = true, originIslandId = '', silent = false } = {}
+) {
   const cleanTheme = normalizeThemeId(themeId);
   if (originIslandId && isValidActiveIslandId(originIslandId)) {
     activeIslandId = normalizeActiveIslandId(originIslandId);
@@ -4789,8 +4792,10 @@ function navigateToDemoTheme(themeId, { pushReturnHistory = true, originIslandId
   controls.resetPosition();
   loadHouseFromUrl();
 
-  const cfg = getThemeConfig(cleanTheme);
-  showToast(`Memasuki ${cfg.emoji} ${cfg.demoName}`, 'info');
+  if (!silent) {
+    const cfg = getThemeConfig(cleanTheme);
+    showToast(`Memasuki ${cfg.emoji} ${cfg.demoName}`, 'info');
+  }
 }
 
 function navigateToDemoModel(
@@ -5272,8 +5277,11 @@ function enterApolloCockpit({ pushUrl = true, silent = false } = {}) {
   }
 }
 
-function navigateViaSecretTunnel(targetId) {
-  const node = getSecretTunnelNode(targetId);
+function navigateViaSecretTunnel(targetId, data = null) {
+  const resolvedId = String(
+    targetId || data?.secretTargetId || data?.targetId || ''
+  ).trim().toLowerCase();
+  const node = getSecretTunnelNode(resolvedId);
   if (!node) return;
 
   const sym = getSpotSymbol(node.spotSymbolId);
@@ -5295,6 +5303,7 @@ function navigateViaSecretTunnel(targetId) {
     navigateToDemoTheme(node.themeId, {
       pushReturnHistory: false,
       originIslandId: node.islandId,
+      silent: true,
     });
     showToast(
       `${icon} Melintasi Terowongan Rahasia → ${node.name} (${node.islandLabel}).`,
@@ -5977,8 +5986,8 @@ const buildingRaycaster = setupRaycaster({
   onSelectIslandNavPortal(_id, data) {
     handleSelectIslandNavPortal(data);
   },
-  onSelectSecretTunnel(targetId) {
-    navigateViaSecretTunnel(targetId);
+  onSelectSecretTunnel(targetId, data) {
+    navigateViaSecretTunnel(targetId, data);
   },
   onSelectReturn() {
     navigateReturnFromTheme();
@@ -6117,8 +6126,8 @@ const interiorRaycaster = setupRaycaster({
   onSelectInteriorExit() {
     exitActiveInterior();
   },
-  onSelectSecretTunnel(targetId) {
-    navigateViaSecretTunnel(targetId);
+  onSelectSecretTunnel(targetId, data) {
+    navigateViaSecretTunnel(targetId, data);
   },
   onSelectGameAnomaly() {
     handleSelectGameAnomaly();

@@ -423,7 +423,11 @@ export function setupRaycaster({
       } else if (interactiveType === 'island-nav-portal') {
         onSelectIslandNavPortal(interactiveId, interactiveGroup.userData);
       } else if (interactiveType === 'secret-tunnel') {
-        onSelectSecretTunnel(interactiveGroup.userData.secretTargetId || interactiveId, interactiveGroup.userData);
+        const resolvedSecretTarget =
+          interactiveGroup.userData.secretTargetId ||
+          interactiveGroup.userData.targetId ||
+          interactiveId;
+        onSelectSecretTunnel(resolvedSecretTarget, interactiveGroup.userData);
       } else if (interactiveType === 'cosmos-rocket-boarding') {
         onSelectRocketBoarding(interactiveId, interactiveGroup.userData);
       } else if (interactiveType === 'slot') {

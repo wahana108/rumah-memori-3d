@@ -1,16 +1,17 @@
 /**
- * Jaringan Pintu Rahasia Bawah Tanah & Bawah Air — Fase v2.7.1.
+ * Jaringan Pintu Rahasia Bawah Tanah & Bawah Air — Fase v2.7.1 (5 Simpul Penuh = 20 Jalur 2 Arah).
  *
- * Menghubungkan 4 lokasi secara 2 arah dengan jalur logika bawah tanah / bawah air:
+ * Menghubungkan 5 lokasi secara 2 arah dengan jalur logika bawah tanah / bawah air:
  *   🦇 Lorong Gua / Basement (`gua-basement`, Kalimantan)
+ *   🪼 Tabung Bawah Air (`bawah-air`, Jawa)
  *   🦋 Gedung Cinema (`cinema`, Kalimantan)
  *   🎲 Hanggar Arcade (`hanggar-arcade`, Sulawesi)
- *   🪼 Tabung Bawah Air (`bawah-air`, Jawa)
+ *   🏮 Taman Lentera (`taman-lentera`, Sulawesi)
  *
  * Prinsip Desain:
  * - 100% prosedural (Three.js + CanvasTexture + `drawAssociationBadge` dari `island-symbols.js`).
  * - 0 aset 3D/gambar/audio eksternal, 0 `THREE.Line`, 0 Read/Write Firestore tambahan.
- * - Hitbox klik lebar & ramah layar sentuh HP.
+ * - Hitbox klik DoubleSide menonjol rapi di depan kusen/papan & ramah layar sentuh HP.
  */
 
 import * as THREE from 'three';
@@ -20,9 +21,10 @@ import { tagClarityLabel } from './label-clarity.js';
 
 export const SECRET_TUNNEL_ORDER = Object.freeze([
   'gua-basement',
+  'bawah-air',
   'cinema',
   'hanggar-arcade',
-  'bawah-air',
+  'taman-lentera',
 ]);
 
 export const SECRET_TUNNEL_NODES = Object.freeze({
@@ -35,6 +37,16 @@ export const SECRET_TUNNEL_NODES = Object.freeze({
     islandLabel: 'Kalimantan • Bawah Tanah',
     kind: 'theme',
     themeId: 'gua-basement',
+  }),
+  'bawah-air': Object.freeze({
+    id: 'bawah-air',
+    spotSymbolId: 'bawah-air',
+    name: 'Tabung Bawah Air',
+    shortName: 'Tabung Bawah Air',
+    islandId: 'jawa',
+    islandLabel: 'Jawa • Kedalaman Laut',
+    kind: 'theme',
+    themeId: 'bawah-air',
   }),
   cinema: Object.freeze({
     id: 'cinema',
@@ -58,15 +70,16 @@ export const SECRET_TUNNEL_NODES = Object.freeze({
     landmarkId: 'hanggar-arcade',
     variant: 'arcade',
   }),
-  'bawah-air': Object.freeze({
-    id: 'bawah-air',
-    spotSymbolId: 'bawah-air',
-    name: 'Tabung Bawah Air',
-    shortName: 'Tabung Bawah Air',
-    islandId: 'jawa',
-    islandLabel: 'Jawa • Kedalaman Laut',
-    kind: 'theme',
-    themeId: 'bawah-air',
+  'taman-lentera': Object.freeze({
+    id: 'taman-lentera',
+    spotSymbolId: 'taman-lentera',
+    name: 'Taman Lentera',
+    shortName: 'Taman Lentera',
+    islandId: 'sulawesi',
+    islandLabel: 'Sulawesi • Koridor Lentera 360°',
+    kind: 'landmark-interior',
+    landmarkId: 'taman-lentera',
+    variant: 'lentera',
   }),
 });
 
@@ -405,12 +418,18 @@ export function createSecretTunnelDoorProp({
   });
   group.add(labelSprite);
 
-  // 4. Hitbox luas ramah sentuh HP (menutup seluruh kusen, daun pintu, & papan tanda)
+  // 4. Hitbox luas ramah sentuh HP & bebas backface-culling (DoubleSide, menonjol rapi di depan kusen/papan)
   const hitbox = new THREE.Mesh(
-    new THREE.BoxGeometry(2.75, 3.55, 1.35),
-    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+    new THREE.BoxGeometry(2.9, 3.85, 0.64),
+    new THREE.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
   );
-  hitbox.position.set(0, 1.78, 0.25);
+  hitbox.name = `secret-tunnel-hitbox-${id}`;
+  hitbox.position.set(0, 1.92, 0.28);
   group.add(hitbox);
 
   const symIcon = initialSym?.icon || '🚪';
@@ -418,10 +437,19 @@ export function createSecretTunnelDoorProp({
     id,
     type: 'secret-tunnel',
     secretTargetId: initialNode.id,
+    targetId: initialNode.id,
     label: `${symIcon} Terowongan Rahasia → ${initialNode.name}`,
     highlightColor: initialAccentColor.getHex(),
     isInterior: false,
   });
+
+  // Defense-in-depth: pastikan targetId & secretTargetId selalu terikat pada group.userData
+  // serta seluruh mesh anak menunjuk balik ke interactiveGroup
+  registered.userData.secretTargetId = initialNode.id;
+  registered.userData.targetId = initialNode.id;
+  registered.userData.interactiveType = 'secret-tunnel';
+  hitbox.userData.interactiveGroup = registered;
+  labelSprite.userData.interactiveGroup = registered;
 
   function setTarget(nextTargetId) {
     const node = getSecretTunnelNode(nextTargetId);
@@ -445,7 +473,17 @@ export function createSecretTunnelDoorProp({
     pillMat.needsUpdate = true;
     prevPillMap?.dispose();
 
+    // Sinkronkan baseEmissive pada highlightMeshes agar warna hover selalu kembali ke warna target terbaru
+    if (Array.isArray(registered.userData.highlightMeshes)) {
+      for (const hm of registered.userData.highlightMeshes) {
+        if (hm.material === glowMat || hm.material === signMat) {
+          hm.userData.baseEmissive = nextColor.clone();
+        }
+      }
+    }
+
     registered.userData.secretTargetId = node.id;
+    registered.userData.targetId = node.id;
     registered.userData.label = `${sym?.icon || '🚪'} Terowongan Rahasia → ${node.name}`;
     registered.userData.highlightColor = nextColor.getHex();
   }

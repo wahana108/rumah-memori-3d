@@ -2983,22 +2983,29 @@ function buildGuaBasementEnvironment(walkableObjects, interactiveObjects, regist
   group.add(basementNextPortal);
   interactiveObjects.push(basementNextPortal);
 
-  // JARINGAN PINTU RAHASIA BAWAH TANAH / AIR (Fase v2.7.1):
-  // 3 gerbang terowongan cabang di dinding luar jalur lingkar gua (100% bebas dari 4 pintu kamar & tangga!)
+  // JARINGAN PINTU RAHASIA BAWAH TANAH / AIR (Fase v2.7.1 — 5 Simpul Penuh):
+  // 4 gerbang terowongan cabang di dinding luar jalur lingkar gua (100% bebas dari 4 pintu kamar & tangga!)
   const basementSecretDoors = [];
   [
     {
       id: 'gua-secret-cinema',
       targetId: 'cinema',
       x: -10.88,
-      z: -2.0,
+      z: 3.2,
+      rotationY: Math.PI / 2,
+    },
+    {
+      id: 'gua-secret-lentera',
+      targetId: 'taman-lentera',
+      x: -10.88,
+      z: -6.8,
       rotationY: Math.PI / 2,
     },
     {
       id: 'gua-secret-arcade',
       targetId: 'hanggar-arcade',
       x: 10.88,
-      z: -2.0,
+      z: -3.2,
       rotationY: -Math.PI / 2,
     },
     {
@@ -3344,8 +3351,8 @@ function buildBawahAirEnvironment(walkableObjects, interactiveObjects, registerI
   group.add(lunasKapalPortal);
   interactiveObjects.push(lunasKapalPortal);
 
-  // JARINGAN PALKA KEDAP AIR (AIRLOCK HATCH) TEROWONGAN RAHASIA (Fase v2.7.1):
-  // 3 palka kedap air di tepi dek observasi dalam (Barat, Utara, & Timur — 0 halangan kabin/gerbang)
+  // JARINGAN PALKA KEDAP AIR (AIRLOCK HATCH) TEROWONGAN RAHASIA (Fase v2.7.1 — 5 Simpul Penuh):
+  // 4 palka kedap air di sekeliling dek observasi dalam (Barat, Utara-Barat, Utara-Timur, & Timur — 0 halangan kabin/gerbang)
   const aquaSecretDoors = [];
   [
     {
@@ -3358,7 +3365,14 @@ function buildBawahAirEnvironment(walkableObjects, interactiveObjects, registerI
     {
       id: 'bawah-air-secret-cinema',
       targetId: 'cinema',
-      x: 0,
+      x: -4.6,
+      z: -13.98,
+      rotationY: 0,
+    },
+    {
+      id: 'bawah-air-secret-lentera',
+      targetId: 'taman-lentera',
+      x: 4.6,
       z: -13.98,
       rotationY: 0,
     },

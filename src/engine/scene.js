@@ -329,9 +329,10 @@ function createHouseIdentityTexture(
  */
 function registerInteractiveGroup(
   group,
-  { id, type, label, highlightColor = 0x10b981, isInterior = false }
+  { id, type, label, highlightColor = 0x10b981, isInterior = false, ...extraMeta }
 ) {
   group.userData = {
+    ...extraMeta,
     interactiveId: id,
     interactiveType: type,
     label,
