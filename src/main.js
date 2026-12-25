@@ -179,9 +179,9 @@ import {
   setActiveAuthUser,
 } from './config/limits.js';
 import {
-  getCurrentLocationKey,
   getMountStyleLabel,
   loadTreasureProgress,
+  matchesTreasureLocationKey,
   resetTreasureProgress,
   resolveCycleHuntPlan,
   saveTreasureProgress,
@@ -298,7 +298,7 @@ let activeDimensionId = ''; // '' | 'maluku-tanah' | 'maluku-air' | 'maluku-api'
 let activeGameId = ''; // '' | 'papua-monumen'
 let activeInteriorContext = null; // Konteks aktif saat berada di stage 'interior'
 let activeTerritoryId = 'rumah'; // 'rumah' | 'sekolah' | 'taman' | 'bengkel'
-let currentFloorLevel = 1; // 1 | 2
+let currentFloorLevel = 1; // 1 | 2 | 3 (Upper Deck 360° pada perahu-laut)
 let demoThemeOverride = ''; // Terisi bila URL memakai ?demoTema=<themeId>
 let demoModelOverride = ''; // Terisi bila URL memakai ?demoModel=<houseModel>
 let returnRouteStack = [];
@@ -1294,7 +1294,7 @@ const anomalyHud = createAnomalyHud({
     const signal = computeCurrentLocalSignal();
     anomalyHud.openStatusModal(snap, signal, {
       fromMonument: activeStage === 'papua-monument',
-      treasureHint: currentHuntPlan?.stage3 || null,
+      treasureHint: getActiveTreasureStageTarget(),
     });
   },
   onStartHunt() {
@@ -1343,34 +1343,20 @@ const anomalyHud = createAnomalyHud({
     if (isGameSessionActive()) {
       const confirmed = await confirmDeleteAction({
         title: 'Keluar dari Mode Permainan?',
-        itemLabel: 'Siklus Eksplorasi 3 Tahap',
+        itemLabel: 'Siklus Eksplorasi Game Panjang',
         message:
-          'Yakin ingin menonaktifkan permainan dan kembali ke jelajah normal Mode Standar? Anda bisa memulainya lagi kapan saja lewat Monumen Papua.',
+          'Yakin ingin keluar dari Mode Game dan kembali ke mode jelajah normal? Seluruh prop & HUD 3 Benda Harta Karun dan Void Hunter akan dibersihkan (Benda Anomali tetap tersedia untuk memulai lagi).',
         confirmText: '✖ Ya, Keluar Game',
         cancelText: 'Lanjut Main',
         tone: 'warning',
       });
       if (!confirmed) return;
     }
-    const wasInVoidArena = isVoidArenaStage();
-    if (voidChase.getSnapshot().active) {
-      voidChase.surrenderAndStop();
-      voidChaseAudio.stopAll();
-      voidChaseHud.clearAllVisuals();
-      voidChaseScenes.hideAll();
-      escapeAtmosphere.restoreAll();
-    }
-    hasClosedVictoryModal = false;
-    anomalyHunt.exitHunt();
-    setGameHudMode(false);
-    if (wasInVoidArena) {
-      navigateToIsland('papua', { pushReturnHistory: false });
-    }
-    syncTreasureState();
-    showToast(
-      '✖ Mode Permainan 3 Tahap dinonaktifkan — kembali ke Mode Standar.',
-      'info'
-    );
+    exitToDefaultNormalMode({
+      returnToPapuaIfInArena: true,
+      toastMessage:
+        '✖ Keluar dari Mode Game — 3 Benda Harta Karun disembunyikan total, kembali ke Mode Normal.',
+    });
   },
   onGoPapuaMonument() {
     navigateToPapuaMonument({ pushReturnHistory: true });
@@ -1416,29 +1402,23 @@ const voidChaseHud = createVoidChaseHud({
     openSpotlight27hClaimModal();
   },
   onReplayOrExplore() {
-    hasClosedVictoryModal = true;
-    voidChase.surrenderAndStop();
-    voidChaseAudio.stopAll();
-    voidChaseHud.clearAllVisuals();
-    voidChaseScenes.hideAll();
-    escapeAtmosphere.restoreAll();
-    setGameHudMode(false);
-    syncVoidChaseVisuals();
-    showToast('✨ Kembali ke jelajah normal Mode Standar Rumah Memori 3D.', 'info');
+    exitToDefaultNormalMode({
+      returnToPapuaIfInArena: true,
+      toastMessage:
+        '✨ Kembali ke jelajah normal Mode Standar — 3 Benda Harta Karun disembunyikan total.',
+    });
   },
   onVictoryModalClosed() {
     hasClosedVictoryModal = true;
     escapeAtmosphere.restoreAll();
     setGameHudMode(false);
+    syncTreasureState();
   },
   onReturnSafeAfterGameOver() {
-    hasClosedVictoryModal = false;
-    voidChase.surrenderAndStop();
-    voidChaseAudio.stopAll();
-    voidChaseHud.clearAllVisuals();
-    voidChaseScenes.hideAll();
-    escapeAtmosphere.restoreAll();
-    setGameHudMode(false);
+    exitToDefaultNormalMode({
+      returnToPapuaIfInArena: false,
+      toastMessage: '🏝️ Kembali ke Pulau Papua (Mode Normal — Benda Anomali siap memulai siklus baru).',
+    });
     navigateToIsland('papua', { pushReturnHistory: false });
   },
 });
@@ -1477,6 +1457,51 @@ function isGameSessionActive() {
   );
 }
 
+function isStage2TreasureActive() {
+  if (!isGameHudReady) return false;
+  const vcSnap = voidChase.getSnapshot();
+  if (vcSnap.active) return false;
+  const ahSnap = anomalyHunt.getSnapshot();
+  return !ahSnap.dismissed && ahSnap.stage === 'treasure_hunt';
+}
+
+function getActiveTreasureStageTarget() {
+  if (!currentHuntPlan) return null;
+  const st = Math.max(0, Math.min(3, Number(treasureProgress?.stage) || 0));
+  if (st === 0) return currentHuntPlan.stage1 || null;
+  if (st === 1) return currentHuntPlan.stage2 || null;
+  if (st === 2) return currentHuntPlan.stage3 || null;
+  return null;
+}
+
+/**
+ * Mengembalikan game ke Mode Normal (Game Mode OFF):
+ * - Benda Anomali TETAP tampil di dunia normal (`stage: 'anomalies', foundCount: 0, dismissed: false`)
+ *   sebagai pemicu masuk Mode Game saat diklik.
+ * - Perburuan 3 Benda Harta Karun & Void Hunter dibersihkan & disembunyikan 100%.
+ */
+function exitToDefaultNormalMode({ returnToPapuaIfInArena = true, toastMessage = '' } = {}) {
+  const wasInVoidArena = isVoidArenaStage();
+  hasClosedVictoryModal = false;
+  escapeAtmosphere.restoreAll();
+  voidChase.surrenderAndStop();
+  voidChaseAudio.stopAll();
+  voidChaseHud.clearAllVisuals();
+  voidChaseScenes.hideAll();
+  anomalyHunt.resetHunt();
+  treasureProgress = resetTreasureProgress();
+  setGameHudMode(false);
+  if (returnToPapuaIfInArena && wasInVoidArena) {
+    navigateToIsland('papua', { pushReturnHistory: false });
+  }
+  syncTreasureState();
+  syncVoidChaseVisuals();
+  if (toastMessage) {
+    showToast(toastMessage, 'info');
+  }
+  wakeRenderer({ forceRender: true });
+}
+
 function syncReenterGamePill(vcSnap = voidChase.getSnapshot(), ahSnap = anomalyHunt.getSnapshot(), localSignal = null) {
   if (!reenterGameHudButton || !reenterGameHudLabel) return;
   const active = isGameSessionActive();
@@ -1502,8 +1527,9 @@ function syncReenterGamePill(vcSnap = voidChase.getSnapshot(), ahSnap = anomalyH
     labelText = 'Mode Game • 🎭 Gerbang Void Hunter';
     sig = 'void_gate_unlocked';
   } else if (ahSnap.stage === 'treasure_hunt') {
-    labelText = 'Mode Game • 🗺️ Tahap 2: Harta Karun';
-    sig = 'treasure_hunt';
+    const tCount = Math.max(0, Math.min(3, Number(treasureProgress?.stage) || 0));
+    labelText = `Mode Game • 🗺️ Tahap 2: Harta Karun (${tCount}/3)`;
+    sig = `treasure_hunt:${tCount}`;
   } else {
     const emoji = localSignal?.emoji || '';
     labelText = emoji
@@ -1561,9 +1587,13 @@ function syncGameHudModeUI({ localSignal = null } = {}) {
   }
 
   if (gameFloorDownButton) {
-    const showFloorDown = activeStage === 'building' && currentFloorLevel === 2;
+    const showFloorDown = activeStage === 'building' && (currentFloorLevel === 2 || currentFloorLevel === 3);
     gameFloorDownButton.classList.toggle('hidden', !showFloorDown);
     gameFloorDownButton.classList.toggle('inline-flex', showFloorDown);
+    if (showFloorDown) {
+      gameFloorDownButton.textContent =
+        currentFloorLevel === 3 ? '⬇️ Lantai 2' : '⬇️ Lantai 1';
+    }
   }
 
   if (gameSurrenderButton) {
@@ -1699,8 +1729,10 @@ function syncVoidChaseVisuals() {
     voidChaseScenes.resetCameraShake();
     // Pastikan HUD anomali muncul kembali bila tidak dismissed
     const ahSnap = anomalyHunt.getSnapshot();
+    const activeTreasureTarget = getActiveTreasureStageTarget();
     anomalyHud.updateHud(ahSnap, computeCurrentLocalSignal(), {
-      treasureClueTitle: currentHuntPlan?.stage3?.title || '',
+      treasureClueTitle: activeTreasureTarget?.title || '',
+      treasureFoundCount: Math.max(0, Math.min(3, Number(treasureProgress?.stage) || 0)),
       hiddenByStage3: false,
     });
     syncNorthLandmarkAndWeather();
@@ -1710,7 +1742,8 @@ function syncVoidChaseVisuals() {
 
   // Sembunyikan strip anomali sementara Tahap 3 aktif agar HUD atas bersih 1 jalur
   anomalyHud.updateHud(anomalyHunt.getSnapshot(), null, {
-    treasureClueTitle: currentHuntPlan?.stage3?.title || '',
+    treasureClueTitle: getActiveTreasureStageTarget()?.title || '',
+    treasureFoundCount: Math.max(0, Math.min(3, Number(treasureProgress?.stage) || 0)),
     hiddenByStage3: true,
   });
 
@@ -2142,22 +2175,11 @@ async function handleRequestVoidSurrender() {
   });
   if (!confirmed) return;
 
-  const wasInArena = isVoidArenaStage();
-  escapeAtmosphere.restoreAll();
-  voidChase.surrenderAndStop();
-  voidChaseAudio.stopAll();
-  voidChaseHud.clearAllVisuals();
-  voidChaseScenes.hideAll();
-  setGameHudMode(false);
-  syncVoidChaseVisuals();
-  if (wasInArena) {
-    navigateToIsland('papua', { pushReturnHistory: false });
-  }
-  showToast(
-    '🏳 Anda keluar dari Tahap 3. Seluruh efek pengejaran dibersihkan — kembali ke Mode Standar.',
-    'info'
-  );
-  wakeRenderer({ forceRender: true });
+  exitToDefaultNormalMode({
+    returnToPapuaIfInArena: true,
+    toastMessage:
+      '🏳 Anda keluar dari Void Hunter. Seluruh efek pengejaran & 3 Benda Harta Karun dibersihkan — kembali ke Mode Normal.',
+  });
 }
 
 async function openSpotlight27hClaimModal() {
@@ -2306,11 +2328,12 @@ function syncAnomalyHuntVisuals() {
   dimensions.setAnomalyDisplay({ visible: false });
   papuaMonument.setAnomalyDisplay({ visible: false });
 
-  // HUD bersih 1 jalur permainan: sembunyikan lencana Harta Karun lama selama Tahap 1 & Siap Tahap 3
+  // HUD bersih 1 jalur permainan terpadu (v2.9.0):
+  // Tombol & HUD 3 Benda Harta Karun WAJIB 100% TERSEMBUNYI kecuali saat Tahap 2 aktif!
   if (openTreasureButton) {
-    const showLegacyTreasureBtn = snap.dismissed || snap.isStage2Treasure;
-    openTreasureButton.classList.toggle('hidden', !showLegacyTreasureBtn);
-    openTreasureButton.classList.toggle('flex', showLegacyTreasureBtn);
+    const showStage2TreasureBtn = isStage2TreasureActive();
+    openTreasureButton.classList.toggle('hidden', !showStage2TreasureBtn);
+    openTreasureButton.classList.toggle('flex', showStage2TreasureBtn);
   }
 
   const playerCtx = getCurrentPlayerHuntContext();
@@ -2339,8 +2362,10 @@ function syncAnomalyHuntVisuals() {
 
   const localSignal = computeCurrentLocalSignal();
   const isStage3Active = Boolean(voidChase.getSnapshot().active);
+  const activeTreasureTarget = getActiveTreasureStageTarget();
   anomalyHud.updateHud(snap, localSignal, {
-    treasureClueTitle: currentHuntPlan?.stage3?.title || '',
+    treasureClueTitle: activeTreasureTarget?.title || '',
+    treasureFoundCount: Math.max(0, Math.min(3, Number(treasureProgress?.stage) || 0)),
     hiddenByStage3: isStage3Active,
   });
 
@@ -2364,8 +2389,10 @@ function updateAnomalyRadarProximity(nowMs) {
   lastRadarProximityCheckMs = nowMs;
   const localSignal = computeCurrentLocalSignal();
   const isStage3Active = Boolean(voidChase.getSnapshot().active);
+  const activeTreasureTarget = getActiveTreasureStageTarget();
   anomalyHud.updateHud(snap, localSignal, {
-    treasureClueTitle: currentHuntPlan?.stage3?.title || '',
+    treasureClueTitle: activeTreasureTarget?.title || '',
+    treasureFoundCount: Math.max(0, Math.min(3, Number(treasureProgress?.stage) || 0)),
     hiddenByStage3: isStage3Active,
   });
   if (!gameHudMode && isGameSessionActive()) {
@@ -2382,18 +2409,18 @@ function handleSelectGameAnomaly() {
   ambientAudio.playAnomalyChime({ isFinal: result.justUnlockedStage2 });
 
   if (result.justUnlockedStage2) {
-    // Tahap 2 langsung terbuka tanpa cooldown: anugerahkan Peta Petunjuk Peti Harta Karun & aktifkan Mode Game
-    treasureProgress = saveTreasureProgress(2);
+    // Tahap 2 langsung terbuka tanpa cooldown: mulai perburuan 3 Benda Harta Karun (0/3 → 3/3) sebelum Void Hunter!
+    treasureProgress = saveTreasureProgress(0);
     setGameHudMode(true);
     syncTreasureState();
     ensurePublicHousesCachedOnce();
     wakeRenderer({ forceRender: true });
     showToast(
-      '🗺️ 13/13 Benda Anomali Terkumpul! Peta Petunjuk Harta Karun diterima — Tahap 2 dimulai!',
+      '🗺️ 13/13 Benda Anomali Terkumpul! Babak 2 Terbuka: Temukan 3 Benda Harta Karun (0/3 → 3/3) sebelum menghadapi Void Hunter!',
       'success'
     );
     anomalyHud.openStage2TreasureCard({
-      treasureHint: currentHuntPlan?.stage3 || null,
+      treasureHint: currentHuntPlan?.stage1 || null,
     });
     return;
   }
@@ -2495,23 +2522,113 @@ function jumpToAnomalyByKindForAdmin(kind = 'outdoor') {
   }
 }
 
-function jumpToTreasureChestForAdmin() {
-  const s3 = currentHuntPlan?.stage3;
-  if (!s3) {
-    showToast('Lokasi Peti Harta Karun belum tersedia.', 'info');
+function navigateToTreasureTargetForAdmin(target, itemNum = 1) {
+  if (!target) {
+    showToast(`Lokasi Benda Harta Karun ${itemNum}/3 belum tersedia.`, 'info');
     return;
   }
-  const msg = `💎 Admin Lompat ke Peti Harta Karun Tahap 2: ${s3.title}`;
-  if (s3.kind === 'spot' && s3.spotId) {
-    navigateToSpot(s3.spotId, { pushReturnHistory: true });
-    showToast(msg, 'success');
-  } else if (s3.slug) {
-    navigateToHouseSlug(s3.slug, { pushReturnHistory: true });
-    showToast(msg, 'success');
-  } else {
-    navigateToDemoTheme(DEFAULT_THEME_ID, { pushReturnHistory: true });
-    showToast(msg, 'success');
+  const itemEmoji = itemNum === 1 ? '🗺️' : itemNum === 2 ? '✨' : '💎';
+  const msg = `${itemEmoji} Admin Lompat ke Benda Harta Karun ${itemNum}/3: ${target.emoji || ''} ${target.title}`;
+
+  if (target.kind === 'interior') {
+    if (target.templateId === 'interior-dapur' || target.templateId === 'interior-garasi') {
+      demoThemeOverride = '';
+      demoModelOverride = resolveHouseModel(DEFAULT_THEME_ID, currentHouse?.houseModel || '');
+      currentHouse = buildDemoHouseWithOverrides(DEFAULT_THEME_ID, demoModelOverride);
+      activeTerritoryId = 'rumah';
+      activeIslandId = 'bali';
+      spots.hideAll();
+      facilities.hideAll();
+      cosmos.hideAll();
+      dimensions.hideAll();
+      enterHouseWingInterior(target.wingType || (target.templateId === 'interior-garasi' ? 'garasi' : 'dapur'));
+      showToast(msg, 'success');
+      return;
+    }
+    if (target.templateId === 'interior-apollo-cockpit') {
+      activeCosmosId = 'ntt-roket';
+      activeIslandId = 'nusa-tenggara';
+      spots.hideAll();
+      facilities.hideAll();
+      cosmos.hideAll();
+      dimensions.hideAll();
+      enterApolloCockpit({ silent: true });
+      showToast(msg, 'success');
+      return;
+    }
+    if (target.templateId === 'interior-cinema') {
+      const islandCfg = getActiveIslandConfig(target.islandId || 'kalimantan');
+      const lm = islandCfg?.landmarks?.find((item) => item.id === target.landmarkId);
+      if (lm) {
+        enterLandmarkInterior(lm, islandCfg);
+        showToast(msg, 'success');
+        return;
+      }
+    }
   }
+
+  if (target.kind === 'spot' && target.spotId) {
+    navigateToSpot(target.spotId, { pushReturnHistory: true });
+    showToast(msg, 'success');
+    return;
+  }
+  if (target.kind === 'facility' && target.facilityId) {
+    navigateToFacility(target.facilityId, { pushReturnHistory: true, toastMessage: msg });
+    return;
+  }
+  if (target.kind === 'cosmos' && target.cosmosId) {
+    navigateToCosmos(target.cosmosId, { pushReturnHistory: true, toastMessage: msg });
+    return;
+  }
+  if (target.kind === 'dimension' && target.dimensionId) {
+    navigateToDimension(target.dimensionId, { pushReturnHistory: true, toastMessage: msg });
+    return;
+  }
+  if (target.kind === 'showcase' && target.houseModel) {
+    navigateToDemoModel(DEFAULT_THEME_ID, target.houseModel, {
+      pushReturnHistory: true,
+      originIslandId: target.islandId || 'sumatra',
+    });
+    showToast(msg, 'success');
+    return;
+  }
+  if (target.kind === 'theme' && target.themeId) {
+    navigateToDemoTheme(target.themeId, {
+      pushReturnHistory: true,
+      originIslandId: target.islandId || 'jawa',
+    });
+    if (target.themeId === 'perahu-laut' && Array.isArray(target.anchor?.position)) {
+      const ay = Number(target.anchor.position[1]) || 0;
+      if (ay >= 7.5) {
+        controls.goToFloor(3);
+      } else if (ay >= 3.8) {
+        controls.goToFloor(2);
+      }
+    }
+    showToast(msg, 'success');
+    return;
+  }
+  if (target.slug || target.houseSlug) {
+    navigateToHouseSlug(target.slug || target.houseSlug, { pushReturnHistory: true });
+    showToast(msg, 'success');
+    return;
+  }
+  navigateToDemoTheme(DEFAULT_THEME_ID, { pushReturnHistory: true });
+  showToast(msg, 'success');
+}
+
+function jumpToTreasureChestForAdmin(itemIndex = null) {
+  const stageNum =
+    itemIndex !== null && itemIndex !== undefined
+      ? Math.max(0, Math.min(2, Number(itemIndex) || 0))
+      : Math.max(0, Math.min(2, Number(treasureProgress?.stage) || 0));
+  const target =
+    stageNum === 0
+      ? currentHuntPlan?.stage1
+      : stageNum === 1
+        ? currentHuntPlan?.stage2
+        : currentHuntPlan?.stage3;
+  navigateToTreasureTargetForAdmin(target, stageNum + 1);
 }
 
 /**
@@ -2530,44 +2647,34 @@ async function ensurePublicHousesCachedOnce() {
 }
 
 function syncTreasureHUDAndProps() {
-  const gameSnap = anomalyHunt.getSnapshot();
-  // Di Tahap 2 (13/13 anomali terkumpul), pastikan siklus harta karun langsung siap memburu Peti Harta (stage 2) tanpa cooldown
-  if (!gameSnap.dismissed && gameSnap.isStage2Treasure && (treasureProgress?.stage ?? 0) < 2) {
-    treasureProgress = saveTreasureProgress(2);
-  }
+  const stage2Active = isStage2TreasureActive();
+  const stage = Math.max(0, Math.min(3, Number(treasureProgress?.stage) || 0));
 
-  const stage = treasureProgress?.stage ?? 0;
   if (treasureBadgeEl) {
-    treasureBadgeEl.textContent =
-      !gameSnap.dismissed && gameSnap.isStage2Treasure
-        ? '💎'
-        : stage >= 3
-          ? '✓'
-          : `${stage}/3`;
+    treasureBadgeEl.textContent = stage >= 3 ? '✓' : `${stage}/3`;
   }
 
+  // Selalu bersihkan 100% prop 3 Benda Harta Karun di seluruh 6 scene terlebih dahulu
   setBuildingTreasureDisplay({ mode: 'none' });
   spots.setTreasureDisplay({ mode: 'none' });
   facilities.setTreasureDisplay({ mode: 'none' });
   cosmos.setTreasureDisplay({ mode: 'none' });
   dimensions.setTreasureDisplay({ mode: 'none' });
+  interiors.setTreasureDisplay({ mode: 'none' });
   active27hTreasurePosition = null;
 
-  // Selama Tahap 1 (Anomali) & setelah Gerbang Void Hunter Terbuka, kunci & sembunyikan prop Harta Karun lama
-  if (!gameSnap.dismissed && (gameSnap.isStage1Anomalies || gameSnap.isVoidGateUnlocked)) {
+  // ATURAN KETAT v2.9.0:
+  // Perburuan 3 Benda Harta Karun WAJIB 100% TERSEMBUNYI saat Game Mode OFF, Tahap 1 (13 Anomali),
+  // Tahap 3 (Void Hunter), maupun setelah keluar/selesai permainan!
+  if (!stage2Active || !currentHuntPlan || stage >= 3) {
     syncAnomalyHuntVisuals();
     return;
   }
 
   if (
     activeStage === 'island' ||
-    activeStage === 'interior' ||
-    activeStage === 'facility' ||
-    activeStage === 'cosmos' ||
-    activeStage === 'dimension' ||
     activeStage === 'papua-monument' ||
-    isVoidArenaStage() ||
-    !currentHuntPlan
+    isVoidArenaStage()
   ) {
     syncAnomalyHuntVisuals();
     return;
@@ -2577,30 +2684,57 @@ function syncTreasureHUDAndProps() {
     return;
   }
 
-  const locKey = getCurrentLocationKey({ activeStage, activeSpotId, currentHouse });
-  if (!locKey) {
-    syncAnomalyHuntVisuals();
-    return;
-  }
+  const locCtx = {
+    activeStage,
+    activeSpotId,
+    activeFacilityId,
+    activeCosmosId,
+    activeDimensionId,
+    activeThemeId: getActiveThemeId(),
+    activeHouseModel: currentHouse?.houseModel || '',
+    activeInteriorContext,
+    currentHouse,
+  };
 
-  const targetSetter = activeStage === 'spot' ? spots.setTreasureDisplay : setBuildingTreasureDisplay;
+  const targetSetter =
+    activeStage === 'spot'
+      ? spots.setTreasureDisplay
+      : activeStage === 'facility'
+        ? facilities.setTreasureDisplay
+        : activeStage === 'cosmos'
+          ? cosmos.setTreasureDisplay
+          : activeStage === 'dimension'
+            ? dimensions.setTreasureDisplay
+            : activeStage === 'interior'
+              ? interiors.setTreasureDisplay
+              : setBuildingTreasureDisplay;
+  const propScale = activeStage === 'interior' ? 0.78 : 1.0;
 
-  // Tahap 1: Gulungan Peta 3D Fisik muncul jika stage === 0 & lokasi cocok target Tahap 1
-  if (stage === 0 && currentHuntPlan.stage1?.locationKey === locKey && currentHuntPlan.stage1?.anchor) {
+  // Benda 1/3: Gulungan Peta Misterius 3D
+  if (
+    stage === 0 &&
+    currentHuntPlan.stage1?.anchor &&
+    matchesTreasureLocationKey(currentHuntPlan.stage1.locationKey, locCtx)
+  ) {
     const s1 = currentHuntPlan.stage1;
     active27hTreasurePosition = s1.anchor.position;
     targetSetter({
       mode: 'map',
       mountStyle: s1.anchor.mountStyle || 'ground',
       position: s1.anchor.position,
-      label: '🗺️ Gulungan Peta Misterius (Tahap 1)',
+      scale: propScale,
+      label: '🗺️ Gulungan Peta Misterius (Harta Karun 1/3)',
     });
     syncAnomalyHuntVisuals();
     return;
   }
 
-  // Tahap 2: Benda Anomali 3D hanya muncul jika stage === 1 & lokasi cocok target Tahap 2
-  if (stage === 1 && currentHuntPlan.stage2?.locationKey === locKey) {
+  // Benda 2/3: Relik Harta Tersamar 3D
+  if (
+    stage === 1 &&
+    currentHuntPlan.stage2?.anchor &&
+    matchesTreasureLocationKey(currentHuntPlan.stage2.locationKey, locCtx)
+  ) {
     const s2 = currentHuntPlan.stage2;
     active27hTreasurePosition = s2.anchor.position;
     targetSetter({
@@ -2608,21 +2742,27 @@ function syncTreasureHUDAndProps() {
       anomalyId: s2.item.id,
       mountStyle: s2.anchor.mountStyle || 'ground',
       position: s2.anchor.position,
-      label: `${s2.item.emoji} ${s2.item.name} (Benda Anomali)`,
+      scale: propScale,
+      label: `${s2.item.emoji} ${s2.item.name} (Harta Karun 2/3)`,
     });
     syncAnomalyHuntVisuals();
     return;
   }
 
-  // Tahap 3: Harta Karun 3D hanya muncul jika stage === 2 & lokasi cocok target Tahap 3
-  if (stage === 2 && currentHuntPlan.stage3?.locationKey === locKey) {
+  // Benda 3/3: Peti Harta Karun Siklus → Membuka & Memasuki Babak 3 Void Hunter!
+  if (
+    stage === 2 &&
+    currentHuntPlan.stage3?.anchor &&
+    matchesTreasureLocationKey(currentHuntPlan.stage3.locationKey, locCtx)
+  ) {
     const s3 = currentHuntPlan.stage3;
     active27hTreasurePosition = s3.anchor.position;
     targetSetter({
       mode: 'chest',
       mountStyle: s3.anchor.mountStyle || 'ground',
       position: s3.anchor.position,
-      label: '💎 Harta Karun Siklus',
+      scale: propScale,
+      label: '💎 Peti Harta Karun Siklus (3/3 — Menuju Void Hunter)',
     });
   }
   syncAnomalyHuntVisuals();
@@ -2638,8 +2778,8 @@ function syncTreasureState() {
 }
 
 function buildStage1MapCardIfMatch(slotId, { spotId = '' } = {}) {
-  const gameSnap = anomalyHunt.getSnapshot();
-  if (!gameSnap.dismissed && !gameSnap.isStage2Treasure) return null;
+  // 100% tersembunyi di mode normal (Game OFF), Tahap 1, maupun Tahap 3
+  if (!isStage2TreasureActive()) return null;
   syncTreasureState();
   if (treasureProgress.stage !== 0) return null;
 
@@ -2679,19 +2819,21 @@ async function openTreasureJournalModal() {
 }
 
 async function handleSelectTreasureObject(interactiveType) {
+  if (!isStage2TreasureActive()) return;
   syncTreasureState();
 
   if (interactiveType === 'treasure-stage1' && treasureProgress.stage === 0) {
     treasureProgress = saveTreasureProgress(1);
+    ambientAudio.playAnomalyChime({ isFinal: false });
     await ensurePublicHousesCachedOnce();
     syncTreasureState();
-    showToast('🗺️ Gulungan Peta 3D ditemukan! Petunjuk Tahap 2 kini terbuka.', 'success');
+    showToast('🗺️ Benda Harta Karun 1/3 (Gulungan Peta) ditemukan! Lanjut cari Benda 2/3.', 'success');
     openModalTreasureJournal({
       progress: treasureProgress,
       huntPlan: currentHuntPlan,
       featuredConfig,
       discoveryBanner:
-        '🗺️ Gulungan Peta 3D berhasil diambil! Ikuti petunjuk spasial & ilustrasi wujud benda di bawah untuk menemukan Benda Anomali Tahap 2.',
+        '🗺️ Benda Harta Karun 1/3 ditemukan! Ikuti petunjuk spasial di bawah untuk menemukan Benda 2/3.',
       onVisitWinner(slug) {
         navigateToHouseSlug(slug, { pushReturnHistory: true });
       },
@@ -2702,16 +2844,17 @@ async function handleSelectTreasureObject(interactiveType) {
   if (interactiveType === 'treasure-stage2' && treasureProgress.stage === 1) {
     const foundItem = currentHuntPlan?.stage2?.item;
     treasureProgress = saveTreasureProgress(2);
+    ambientAudio.playAnomalyChime({ isFinal: false });
     syncTreasureState();
     showToast(
-      `✨ ${foundItem?.emoji || '✨'} ${foundItem?.name || 'Benda Anomali'} ditemukan! Jejak Harta Karun terbuka.`,
+      `✨ Benda Harta Karun 2/3 (${foundItem?.emoji || '✨'} ${foundItem?.name || 'Relik'}) ditemukan! Tinggal 1 Peti Harta Karun terakhir!`,
       'success'
     );
     openModalTreasureJournal({
       progress: treasureProgress,
       huntPlan: currentHuntPlan,
       featuredConfig,
-      discoveryBanner: `✨ Anda menemukan ${foundItem?.emoji || '✨'} ${foundItem?.name || 'Benda Anomali'}! Petunjuk terakhir menuju Harta Karun Siklus kini terbuka.`,
+      discoveryBanner: `✨ Benda Harta Karun 2/3 (${foundItem?.emoji || '✨'} ${foundItem?.name || 'Relik'}) ditemukan! Temukan Peti Harta Karun (3/3) untuk membuka babak Void Hunter!`,
       onVisitWinner(slug) {
         navigateToHouseSlug(slug, { pushReturnHistory: true });
       },
@@ -2720,14 +2863,7 @@ async function handleSelectTreasureObject(interactiveType) {
   }
 
   if (interactiveType === 'treasure-stage3' && treasureProgress.stage === 2) {
-    // Penyesuaian Akhir Tahap 2 (Opsi A — v2.6):
-    // Peti Harta Karun TIDAK langsung membuka tombol Klaim Spotlight 27 Jam;
-    // Peti Harta Karun murni membuka Gerbang Benteng Void Hunter (Tahap 3),
-    // dan hak Klaim Spotlight 27 Jam baru terbuka resmi saat menang Tahap 3 (3/3 Suaka Yantra).
-    const gameSnap = anomalyHunt.getSnapshot();
-    if (gameSnap.dismissed) {
-      anomalyHunt.startHunt();
-    }
+    // Babak 2 selesai (3/3 Benda Harta Karun terkumpul) → bersihkan prop harta karun & otomatis masuk Babak 3 Void Hunter!
     hasClosedVictoryModal = false;
     anomalyHunt.completeTreasureHunt();
     treasureProgress = saveTreasureProgress(3);
@@ -2736,10 +2872,10 @@ async function handleSelectTreasureObject(interactiveType) {
     syncTreasureState();
     wakeRenderer({ forceRender: true });
     showToast(
-      '⚠️ Harta Karun Diambil — Void Hunter Terbangun! Loloslah dari Benteng Void Hunter di Pulau Papua untuk Mengklaim Spotlight 27 Jam!',
+      '💎 3/3 Benda Harta Karun Terkumpul! Void Hunter Terbangun — Memasuki Benteng Void Hunter!',
       'success'
     );
-    anomalyHud.openVoidGateUnlockedModal();
+    startOrEnterVoidFortress({ resetRun: true });
   }
 }
 
@@ -3800,9 +3936,13 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
         ? currentFloorLevel === 2
           ? ' • Lantai 2 (Ruang Kelas)'
           : ' • Ruang Guru (Lt. 1)'
-        : currentFloorLevel === 2
-          ? ' • Lantai 2'
-          : ''
+        : currentFloorLevel === 3 && activeThemeId === 'perahu-laut'
+          ? ' • Upper Deck 360°'
+          : currentFloorLevel === 2
+            ? activeThemeId === 'perahu-laut'
+              ? ' • Lt. 2 & Ruang Kendali Kapal'
+              : ' • Lantai 2'
+            : ''
       : '';
   const locLabel =
     activeStage === 'island'
@@ -5902,11 +6042,19 @@ function syncViewModeUI(mode) {
 }
 
 function syncFloorUI(floor) {
-  currentFloorLevel = floor === 2 ? 2 : 1;
+  currentFloorLevel = floor === 3 ? 3 : floor === 2 ? 2 : 1;
   if (floorDownButton) {
-    const showDown = currentFloorLevel === 2;
+    const showDown = currentFloorLevel === 2 || currentFloorLevel === 3;
     floorDownButton.classList.toggle('hidden', !showDown);
     floorDownButton.classList.toggle('flex', showDown);
+    if (showDown) {
+      floorDownButton.textContent =
+        currentFloorLevel === 3 ? '⬇️ Turun ke Lt. 2' : '⬇️ Turun ke Lt. 1';
+      floorDownButton.title =
+        currentFloorLevel === 3
+          ? 'Turun kembali ke Lantai 2 & Ruang Kendali Kapal'
+          : 'Turun kembali ke Lantai 1';
+    }
   }
   syncGameHudModeUI();
 }
@@ -6377,10 +6525,21 @@ const buildingRaycaster = setupRaycaster({
   onSelectVertical(actionId) {
     if (actionId === 'naik-lantai2') {
       controls.goToFloor(2);
-      showToast('⬆️ Meluncur naik ke Lantai 2 (Loteng)...', 'info');
+      showToast(
+        getActiveThemeId() === 'perahu-laut'
+          ? '⬆️ Naik ke Lantai 2 — jelajahi Lorong & Ruang Kendali Kapal (Bridge) atau Tangga ke Upper Deck!'
+          : '⬆️ Meluncur naik ke Lantai 2 (Loteng)...',
+        'info'
+      );
     } else if (actionId === 'turun-lantai1') {
       controls.goToFloor(1);
       showToast('⬇️ Turun kembali ke Lantai 1.', 'info');
+    } else if (actionId === 'naik-upper-deck') {
+      controls.goToFloor(3);
+      showToast('⛵ Naik ke Upper Deck (Geladak Atas Terbuka 360°) — nikmati cakrawala laut & Megastruktur Utara!', 'success');
+    } else if (actionId === 'turun-lantai2') {
+      controls.goToFloor(2);
+      showToast('⬇️ Turun kembali ke Lantai 2 & Ruang Kendali Kapal (Bridge).', 'info');
     }
   },
   onSelectRoom(roomId) {
@@ -6521,6 +6680,9 @@ const interiorRaycaster = setupRaycaster({
   },
   onSelectSecretTunnel(targetId, data) {
     navigateViaSecretTunnel(targetId, data);
+  },
+  onSelectTreasure(interactiveType) {
+    handleSelectTreasureObject(interactiveType);
   },
   onSelectGameAnomaly() {
     handleSelectGameAnomaly();
@@ -6932,27 +7094,40 @@ async function openAdminPanelModal() {
     },
     gameDebug: {
       getSnapshot: () => anomalyHunt.getSnapshot(),
-      getTreasureHint: () => currentHuntPlan?.stage3 || null,
+      getTreasureHint: () => getActiveTreasureStageTarget(),
+      getTreasureStageInfo: () => ({
+        stage: Math.max(0, Math.min(3, Number(treasureProgress?.stage) || 0)),
+        isActive: isStage2TreasureActive(),
+        plan: currentHuntPlan,
+      }),
       onApplyPreset(preset) {
         hasClosedVictoryModal = false;
-        if (preset === 'reset') {
-          if (voidChase.getSnapshot().active) {
-            escapeAtmosphere.restoreAll();
-            voidChase.surrenderAndStop();
-            voidChaseAudio.stopAll();
-            voidChaseHud.clearAllVisuals();
-            voidChaseScenes.hideAll();
-          }
+        if (preset === 'reset' || preset === 'exit-normal') {
+          exitToDefaultNormalMode({ returnToPapuaIfInArena: true });
+          return anomalyHunt.getSnapshot();
+        }
+        if (voidChase.getSnapshot().active) {
+          escapeAtmosphere.restoreAll();
+          voidChase.surrenderAndStop();
+          voidChaseAudio.stopAll();
+          voidChaseHud.clearAllVisuals();
+          voidChaseScenes.hideAll();
+        }
+        if (preset === 'treasure_hunt' || preset === 'treasure_hunt_s1' || preset === 'treasure_hunt_s2') {
+          const next = anomalyHunt.setAdminTestPreset('treasure_hunt');
+          const targetTStage = preset === 'treasure_hunt_s1' ? 1 : preset === 'treasure_hunt_s2' ? 2 : 0;
+          treasureProgress = saveTreasureProgress(targetTStage);
+          setGameHudMode(true);
+          syncTreasureState();
+          wakeRenderer({ forceRender: true });
+          return next;
         }
         const next = anomalyHunt.setAdminTestPreset(preset);
-        if (preset === 'treasure_hunt') {
-          treasureProgress = saveTreasureProgress(2);
-        } else if (preset === 'void_gate_unlocked') {
+        if (preset === 'void_gate_unlocked') {
           treasureProgress = saveTreasureProgress(3);
         } else {
           treasureProgress = resetTreasureProgress();
         }
-        // Preset aktif (1/13, 12/13, Tahap 2, Siap Tahap 3) otomatis mengaktifkan Mode Game; reset (0/13) kembali ke Mode Standar
         setGameHudMode(preset !== 'reset');
         syncTreasureState();
         wakeRenderer({ forceRender: true });
@@ -6964,8 +7139,23 @@ async function openAdminPanelModal() {
       onJumpToGuaBasementAnomaly() {
         jumpToGuaBasementAnomalyForAdmin();
       },
-      onJumpToTreasure() {
-        jumpToTreasureChestForAdmin();
+      onJumpToTreasure(itemIndex = null) {
+        if (!isStage2TreasureActive()) {
+          anomalyHunt.setAdminTestPreset('treasure_hunt');
+        }
+        if (itemIndex !== null && itemIndex !== undefined) {
+          treasureProgress = saveTreasureProgress(Math.max(0, Math.min(2, Number(itemIndex) || 0)));
+          setGameHudMode(true);
+          syncTreasureState();
+        }
+        jumpToTreasureChestForAdmin(itemIndex);
+      },
+      onExitAndResetToNormal() {
+        exitToDefaultNormalMode({
+          returnToPapuaIfInArena: true,
+          toastMessage:
+            '🚪 Keluar & Reset Game selesai — 3 Benda Harta Karun disembunyikan 100%, Benda Anomali tetap aktif di mode normal.',
+        });
       },
       onOpenPapuaIsland() {
         navigateToIsland('papua', { pushReturnHistory: activeStage !== 'island' });
@@ -7484,6 +7674,11 @@ gameReturnButton?.addEventListener('click', () => {
 
 gameFloorDownButton?.addEventListener('click', () => {
   if (activeStage !== 'building') return;
+  if (currentFloorLevel === 3) {
+    controls.goToFloor(2);
+    showToast('⬇️ Turun kembali ke Lantai 2 & Ruang Kendali Kapal.', 'info');
+    return;
+  }
   controls.goToFloor(1);
   showToast('⬇️ Turun kembali ke Lantai 1.', 'info');
 });
@@ -7612,6 +7807,11 @@ toggleViewButton?.addEventListener('click', () => {
 
 floorDownButton?.addEventListener('click', () => {
   if (activeStage !== 'building') return;
+  if (currentFloorLevel === 3) {
+    controls.goToFloor(2);
+    showToast('⬇️ Turun kembali ke Lantai 2 & Ruang Kendali Kapal.', 'info');
+    return;
+  }
   controls.goToFloor(1);
   showToast('⬇️ Turun kembali ke Lantai 1.', 'info');
 });

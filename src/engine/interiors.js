@@ -29,6 +29,7 @@ import {
 } from './secret-tunnels.js';
 import { createAnomalyPropManager } from '../game/anomaly-prop.js';
 import { createYantraSafePropManager } from '../game/yantra-safe-prop.js';
+import { createTreasurePropManager } from './treasure-props.js';
 
 export const THEME_TO_INTERIOR_TEMPLATE = Object.freeze({
   standar: 'interior-kamar',
@@ -7612,6 +7613,13 @@ export function createInteriorsScene() {
   const playerPion = createInteriorPlayerPion();
   scene.add(playerPion);
 
+  // Properti 3D Perburuan 3 Benda Harta Karun Tahap 2 di dalam ruang interior (v2.9.0 — 100% tersembunyi saat Game OFF)
+  const treasureProps = createTreasurePropManager(
+    scene,
+    interactiveObjects,
+    registerInteriorInteractive
+  );
+
   // Properti 3D Portabel Perburuan 13 Benda Anomali di dalam ruang interior (v2.5 — 0 beban saat nonaktif/idle)
   const anomalyProp = createAnomalyPropManager(
     scene,
@@ -7720,6 +7728,7 @@ export function createInteriorsScene() {
       entry.group.visible = false;
     }
     tapMarker.visible = false;
+    treasureProps.setDisplay({ mode: 'none' });
     anomalyProp.setDisplay({ visible: false });
     yantraProp.setDisplay({ visible: false });
   }
@@ -7739,6 +7748,7 @@ export function createInteriorsScene() {
       }
     }
 
+    treasureProps.update(elapsedTime);
     anomalyProp.update(elapsedTime, { isIdle });
     yantraProp.update(elapsedTime, { isIdle });
 
@@ -7775,6 +7785,7 @@ export function createInteriorsScene() {
     tapMarker,
     setPlayerPionPosition,
     setActiveInterior,
+    setTreasureDisplay: treasureProps.setDisplay,
     setAnomalyDisplay: anomalyProp.setDisplay,
     getAnomalyWorldPosition: anomalyProp.getWorldPosition,
     setYantraDisplay: yantraProp.setDisplay,

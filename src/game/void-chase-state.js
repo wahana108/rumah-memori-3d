@@ -89,6 +89,14 @@ function resolveRoofBeaconCoords(parentLocationId, { houseModel = '' } = {}) {
       hintText: '🪨 Masuk lewat pintu Arsip Publik 1 (Ruang Batu Gua)!',
     };
   }
+  if (parentLocationId === 'theme:perahu-laut') {
+    return {
+      // Tepat +4 cm di atas puncak tiang radar/bendera Upper Deck (y = 12.62 + 0.04 = 12.66)
+      // sehingga tidak pernah menembus lantai geladak Upper Deck (y = 8.10) tempat pemain berdiri
+      roofPosition: [4.45, 12.66, -7.85],
+      hintText: '⛵ Masuk ke Lantai 2 kapal lalu buka Kabin Kapal Publik untuk klik Suaka Yantra!',
+    };
+  }
   if (parentLocationId === 'showcase:sawah-kebun') {
     return {
       roofPosition: [0, HOUSE_MODEL_ROOF_BASE_Y['sawah-kebun'], -4.75],

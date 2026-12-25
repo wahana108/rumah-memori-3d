@@ -28,6 +28,7 @@ function createTapHitSphere(radius = 1.12) {
       transparent: true,
       opacity: 0,
       depthWrite: false,
+      side: THREE.DoubleSide,
     })
   );
   hitMesh.userData.isTreasureHitbox = true;
@@ -717,11 +718,13 @@ export function createTreasurePropManager(scene, interactiveObjects, registerInt
     mountStyle = 'ground',
     position = null,
     label = '',
+    scale = 1.0,
   } = {}) {
     mapInteractive.visible = false;
     anomalyInteractive.visible = false;
     chestInteractive.visible = false;
     activeMountStyle = mountStyle || 'ground';
+    const propScale = Number.isFinite(scale) && scale > 0 ? scale : 1.0;
 
     if (!Array.isArray(position) || position.length !== 3) {
       return;
@@ -732,8 +735,9 @@ export function createTreasurePropManager(scene, interactiveObjects, registerInt
     if (mode === 'map') {
       mapMountRig.setStyle(activeMountStyle);
       applyHitboxScale(mapHitSphere, activeMountStyle);
+      mapInteractive.scale.setScalar(propScale);
       mapInteractive.position.copy(activeBasePosition);
-      mapInteractive.userData.label = label || '🗺️ Gulungan Peta Misterius (Tahap 1)';
+      mapInteractive.userData.label = label || '🗺️ Gulungan Peta Misterius (Benda 1/3)';
       mapInteractive.visible = true;
       return;
     }
@@ -744,8 +748,9 @@ export function createTreasurePropManager(scene, interactiveObjects, registerInt
       }
       anomalyMountRig.setStyle(activeMountStyle);
       applyHitboxScale(anomalyHitSphere, activeMountStyle);
+      anomalyInteractive.scale.setScalar(propScale);
       anomalyInteractive.position.copy(activeBasePosition);
-      anomalyInteractive.userData.label = label || '✨ Benda Anomali Misterius';
+      anomalyInteractive.userData.label = label || '✨ Relik Harta Karun (Benda 2/3)';
       anomalyInteractive.userData.anomalyId = anomalyId;
       anomalyInteractive.visible = true;
       return;
@@ -754,8 +759,9 @@ export function createTreasurePropManager(scene, interactiveObjects, registerInt
     if (mode === 'chest') {
       chestMountRig.setStyle(activeMountStyle);
       applyHitboxScale(chestHitSphere, activeMountStyle);
+      chestInteractive.scale.setScalar(propScale);
       chestInteractive.position.copy(activeBasePosition);
-      chestInteractive.userData.label = label || '💎 Harta Karun Siklus';
+      chestInteractive.userData.label = label || '💎 Peti Harta Karun Siklus (Benda 3/3)';
       chestInteractive.visible = true;
     }
   }

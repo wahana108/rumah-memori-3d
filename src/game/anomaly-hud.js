@@ -131,7 +131,7 @@ export function createAnomalyHud({
   function updateHud(
     snapshot,
     localSignal = null,
-    { treasureClueTitle = '', hiddenByStage3 = false } = {}
+    { treasureClueTitle = '', treasureFoundCount = 0, hiddenByStage3 = false } = {}
   ) {
     if (!snapshot) return;
 
@@ -166,16 +166,19 @@ export function createAnomalyHud({
       hintToneClass = 'border-rose-400/45 bg-rose-950/78 text-amber-100';
       sig = 'void_gate_unlocked';
     } else if (snapshot.stage === 'treasure_hunt') {
+      const clampedTreasure = Math.max(0, Math.min(3, Number(treasureFoundCount) || 0));
+      const nextStepEmoji = clampedTreasure === 0 ? '🗺️' : clampedTreasure === 1 ? '✨' : '💎';
       badgeToneClass = 'border-amber-300/80 bg-amber-950/82 text-amber-100';
       detailHtml = `
-        <span class="truncate font-bold text-amber-100">🗺️ Tahap 2: Harta Karun</span>
+        <span class="shrink-0 rounded-full bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-200">${clampedTreasure}/3</span>
+        <span class="truncate font-bold text-amber-100">🗺️ Tahap 2: 3 Benda Harta Karun</span>
       `;
       quickMode = 'treasure';
       quickLabel = '📜 Petunjuk';
-      quickTitle = 'Buka Jurnal Petunjuk Harta Karun';
-      hintText = treasureClueTitle ? `💎 Target Peti: ${treasureClueTitle}` : '';
+      quickTitle = 'Buka Jurnal Petunjuk 3 Benda Harta Karun';
+      hintText = treasureClueTitle ? `${nextStepEmoji} Benda ${clampedTreasure + 1}/3: ${treasureClueTitle}` : '';
       hintToneClass = 'border-amber-300/50 bg-amber-950/78 text-amber-100';
-      sig = `treasure_hunt:${treasureClueTitle}`;
+      sig = `treasure_hunt:${clampedTreasure}:${treasureClueTitle}`;
     } else {
       // Tahap 1: Sebaran Serentak 25 Benda -> Kumpulkan 13 + Detektor Sinyal Lokal 5 Tingkat
       const r = localSignal || LOCAL_SIGNAL_META.cold;
@@ -285,30 +288,31 @@ export function createAnomalyHud({
           </button>
         </div>`;
     } else if (stage === 'treasure_hunt') {
-      const targetTitle = treasureHint?.title || 'Lihat Jurnal Petunjuk Harta Karun';
-      const targetArea = treasureHint?.areaLabel ? ` (${treasureHint.areaLabel})` : '';
+      const targetTitle = treasureHint?.title || 'Lihat Jurnal Petunjuk 3 Benda Harta Karun';
+      const targetArea = treasureHint?.anchor?.areaLabel || treasureHint?.areaLabel || '';
+      const areaSuffix = targetArea ? ` (${targetArea})` : '';
       stageCardHtml = `
         <div class="space-y-2.5 rounded-xl border border-amber-300/65 bg-amber-950/45 p-3.5 text-xs">
           <div class="flex items-center justify-between gap-2">
             <span class="text-[10px] font-bold uppercase tracking-wider text-amber-300">
-              🗺️ Tahap 2 Aktif • Peta Harta Karun Terbuka
+              🗺️ Tahap 2 Aktif • Perburuan 3 Benda Harta Karun
             </span>
             <span class="rounded-full border border-emerald-400/40 bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-200">
               13/13 Pilar ✓
             </span>
           </div>
           <div class="text-sm font-bold text-white">
-            💎 Buru Peti Harta Karun di ${escapeHtml(targetTitle)}${escapeHtml(targetArea)}
+            🗺️ Target Aktif: ${escapeHtml(targetTitle)}${escapeHtml(areaSuffix)}
           </div>
           <p class="text-[11px] leading-relaxed text-slate-200">
-            Temukan &amp; klik <strong>Peti Harta Karun</strong> untuk membangunkan Void Hunter sekaligus membuka Gerbang Benteng di Pulau Papua!
+            Kumpulkan <strong>3 Benda Harta Karun (0/3 → 3/3)</strong> lintas dunia &amp; ruang interior untuk membangunkan <strong>Void Hunter</strong> dan masuk ke babak pelarian!
           </p>
           <button
             type="button"
             data-anomaly-open-treasure
             class="w-full cursor-pointer rounded-xl bg-amber-400 px-3.5 py-2 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-amber-300 active:scale-95"
           >
-            🗺️ Buka Jurnal Petunjuk Harta Karun
+            🗺️ Buka Jurnal Petunjuk 3 Benda Harta Karun
           </button>
         </div>`;
     } else {
@@ -528,23 +532,23 @@ export function createAnomalyHud({
   }
 
   /**
-   * Kartu Notifikasi Tahap 2 saat Benda ke-13 diklik: menganugerahkan "🗺 Peta Petunjuk Harta Karun"!
+   * Kartu Notifikasi Transisi Tahap 2 saat Benda ke-13 diklik: membuka perburuan 3 Benda Harta Karun (0/3 → 3/3)!
    */
   function openStage2TreasureCard({ treasureHint = null } = {}) {
     const dialog = ensureDialog();
-    const locTitle = treasureHint?.title || 'Lokasi Harta Karun Siklus';
-    const locArea = treasureHint?.areaLabel || 'area tersembunyi sesuai petunjuk jurnal';
-    const routeHint = treasureHint?.routeHint || 'Buka Jurnal Petunjuk untuk detail lokasi Peti Harta Karun.';
+    const locTitle = treasureHint?.title || 'Lokasi Benda 1/3 Harta Karun';
+    const locArea = treasureHint?.anchor?.areaLabel || treasureHint?.areaLabel || 'area tersembunyi sesuai petunjuk jurnal';
+    const routeHint = treasureHint?.routeHint || 'Buka Jurnal Petunjuk untuk detail lokasi 3 Benda Harta Karun.';
 
     dialog.innerHTML = `
       <div class="modal-landscape-shell flex max-h-[90dvh] flex-col bg-gradient-to-b from-amber-950/85 via-slate-950/92 to-slate-950/95">
         <header class="flex items-start justify-between gap-3 border-b border-amber-300/35 px-5 py-4">
           <div class="space-y-1">
             <span class="rounded-full border border-amber-300/60 bg-amber-400/20 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-200">
-              13/13 Benda Anomali Terkumpul • Tahap 2 Aktif
+              13/13 Benda Anomali Terkumpul • Babak 2 Terbuka
             </span>
             <h2 id="modal-anomaly-title" class="text-lg font-extrabold tracking-tight text-amber-200">
-              🗺️ Peta Petunjuk Harta Karun Diperoleh!
+              🗺️ Perburuan 3 Benda Harta Karun Dimulai!
             </h2>
           </div>
           <button
@@ -562,18 +566,18 @@ export function createAnomalyHud({
             🗺️
           </div>
           <p class="text-sm font-bold leading-snug text-white">
-            Tahap 2: Perburuan Harta Karun Kini Terbuka (Langsung Siap Diburu)!
+            Temukan 3 Benda Harta Karun (0/3 → 3/3) sebelum menghadapi Void Hunter!
           </p>
           <div class="rounded-xl border border-amber-300/40 bg-slate-950/75 p-3 text-left text-xs text-slate-200">
             <div class="text-[10px] font-bold uppercase tracking-wider text-amber-300">
-              💎 Petunjuk Peti Harta Karun
+              🗺️ Benda 1/3 — Gulungan Peta Misterius
             </div>
             <div class="mt-1 text-sm font-bold text-white">${escapeHtml(locTitle)}</div>
             <p class="mt-0.5 text-[11px] text-amber-100/90">Titik area: ${escapeHtml(locArea)}</p>
             <p class="mt-1 text-[11px] text-slate-300">${escapeHtml(routeHint)}</p>
           </div>
           <p class="text-[11px] leading-relaxed text-slate-300">
-            Temukan &amp; klaim <strong>Peti Harta Karun</strong> untuk membangunkan Void Hunter dan membuka <strong>Gerbang Benteng di Pulau Papua</strong>!
+            Kumpulkan <strong>Gulungan Peta (1/3)</strong> → <strong>Relik Harta (2/3)</strong> → <strong>Peti Harta Karun (3/3)</strong> untuk langsung membuka dan memasuki babak <strong>Void Hunter &amp; Pelarian</strong>!
           </p>
 
           <div class="flex flex-wrap items-center justify-center gap-2 pt-1">

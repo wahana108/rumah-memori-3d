@@ -369,23 +369,38 @@ export function openModalTreasureJournal({
         <section class="space-y-3 rounded-2xl border border-amber-400/35 bg-amber-500/10 p-3.5">
           <div class="flex items-center gap-2 ${scale.headingClass} text-amber-200">
             <span>🗺️</span>
-            <span>Tahap 1 — Temukan Gulungan Peta 3D</span>
+            <span>Benda 1/3 — Temukan Gulungan Peta Misterius</span>
           </div>
 
           ${buildObjectPreviewCard({
             objectKey: 'map-scroll',
-            badgeText: 'Wujud Benda Tahap 1',
-            title: 'Gulungan Peta Misterius',
+            badgeText: 'Benda Harta Karun 1/3',
+            title: '🗺️ Gulungan Peta Misterius',
             subtitle: 'Gulungan kertas perkamen berujung kayu emas dengan pita merah bercahaya tipis.',
             mountStyle: s1?.anchor?.mountStyle || 'ground',
             scale,
           })}
 
-          <p class="${scale.bodyClass} text-slate-200">
-            Sebuah <strong>Gulungan Peta 3D fisik</strong> untuk siklus ini tersembunyi di sekitar <strong>Rumah Demo</strong> atau salah satu dari <strong>3 Spot Persinggahan</strong> (Spot Dermaga, Spot Kapal Selam, atau Spot Airship).
-          </p>
+          ${
+            s1
+              ? `<div class="space-y-1.5 rounded-xl border border-white/10 bg-slate-950/65 p-3">
+                  <div class="text-[11px] font-semibold text-amber-200">Petunjuk Lokasi Spasial:</div>
+                  <div class="${scale.titleClass} text-white">
+                    ${escapeHtml(s1.emoji || '🗺️')} ${escapeHtml(s1.title || s1.locationTitle || 'Lokasi Nusantara')}
+                  </div>
+                  <p class="${scale.bodyClass} text-slate-300">
+                    ${escapeHtml(s1.routeHint || 'Jelajahi lewat Peta Nusantara atau portal 3D.')}
+                  </p>
+                  <p class="${scale.bodyClass} text-emerald-200">
+                    🧭 Periksa sekitar <strong>${escapeHtml(s1.anchor?.areaLabel || 'area utama lokasi')}</strong>.
+                  </p>
+                </div>`
+              : `<p class="${scale.bodyClass} text-slate-200">
+                  Gulungan Peta 3D fisik sedang tersembunyi di salah satu lokasi Nusantara atau ruang interior.
+                </p>`
+          }
           <p class="${scale.subClass} text-amber-100/90">
-            💡 <strong>Tips Cepat:</strong> Anda bisa langsung menemukan &amp; mengklik Gulungan Peta 3D saat menjelajah, atau buka <strong>Papan Pengumuman Rumah Demo / Papan Spot</strong> untuk membaca petunjuk lokasi pastinya!
+            💡 Kumpulkan seluruh <strong>3 Benda Harta Karun (0/3 → 3/3)</strong> untuk langsung membuka dan memasuki babak <strong>Void Hunter &amp; Pelarian</strong>!
           </p>
         </section>`;
     } else if (stage === 1 && huntPlan?.stage2) {

@@ -710,26 +710,64 @@ export function openModalAdmin({
                     typeof currentGameDebug.getTreasureHint === 'function'
                       ? currentGameDebug.getTreasureHint()
                       : null;
+                  const treasureStageInfo =
+                    typeof currentGameDebug.getTreasureStageInfo === 'function'
+                      ? currentGameDebug.getTreasureStageInfo()
+                      : { stage: 0, isActive: false, plan: currentTreasureDebug?.huntPlan || null };
+                  const tStage = Math.max(0, Math.min(3, Number(treasureStageInfo?.stage) || 0));
+                  const tPlan = treasureStageInfo?.plan || currentTreasureDebug?.huntPlan || null;
 
                   const stageSummaryBadge = snap.dismissed
                     ? 'Nonaktif (Keluar)'
                     : snap.isVoidGateUnlocked
-                      ? '🎭 Siap Tahap 3: Gerbang Void Hunter Terbuka'
+                      ? '🎭 Siap Tahap 3: Void Hunter'
                       : snap.isStage2Treasure
-                        ? '🗺️ Tahap 2: Perburuan Harta Karun'
+                        ? `🗺️ Tahap 2: 3 Benda Harta Karun (${tStage}/3)`
                         : `🔮 Tahap 1: ${snap.foundCount}/${snap.total}`;
 
                   const stageDetailText = snap.dismissed
-                    ? 'Permainan sedang dinonaktifkan (klik ↺ Reset Siklus untuk mengaktifkan kembali 25 sebaran).'
+                    ? 'Permainan sedang dinonaktifkan.'
                     : snap.isVoidGateUnlocked
-                      ? '⚠️ Tahap 1 & Tahap 2 selesai — Gerbang Benteng Void Hunter di Pulau Papua & Monumen Papua kini TERBUKA penuh (siap Tahap 3 v2.6).'
+                      ? '⚠️ Tahap 1 (13 Anomali) & Tahap 2 (3/3 Benda Harta Karun) selesai — siap menghadapi Void Hunter & Pelarian!'
                       : snap.isStage2Treasure
-                        ? `💎 Peti Harta Karun siap diburu di <strong>${escapeHtml(treasureHint?.title || 'Rumah Demo / Spot')}</strong>${
+                        ? `🗺️ Babak 2 aktif (<strong>${tStage}/3</strong> terkumpul) — target saat ini di <strong>${escapeHtml(treasureHint?.title || 'Lokasi Nusantara')}</strong>${
                             treasureHint?.anchor?.areaLabel
                               ? ` <span class="text-slate-400">(${escapeHtml(treasureHint.anchor.areaLabel)})</span>`
                               : ''
                           }.`
-                        : `Sebaran serentak: <strong>${snap.remainingCount}</strong> titik tersisa (<strong>${snap.remainingOutdoorCount}</strong> [Luar] • <strong>${snap.remainingInteriorCount}</strong> [Interior]).`;
+                        : `Mode Normal / Tahap 1: <strong>${snap.remainingCount}</strong> anomali aktif (<strong>${snap.remainingOutdoorCount}</strong> [Luar] • <strong>${snap.remainingInteriorCount}</strong> [Interior]). <span class="text-emerald-300">3 Benda Harta Karun 100% tersembunyi.</span>`;
+
+                  const stage2ThreeItemsHtml = tPlan
+                    ? `<div class="mt-2 space-y-1.5 rounded-lg border border-amber-400/35 bg-amber-950/25 p-2.5 text-[10.5px] leading-relaxed text-slate-200">
+                        <div class="flex flex-wrap items-center justify-between gap-1.5">
+                          <span class="font-bold uppercase tracking-wider text-amber-200">
+                            🗺️ 3 Lokasi Aktif Benda Harta Karun (Tahap 2: ${tStage}/3)
+                          </span>
+                          <span class="rounded-full border px-1.5 py-0.5 text-[9.5px] font-bold ${
+                            treasureStageInfo?.isActive
+                              ? 'border-amber-300/60 bg-amber-500/20 text-amber-100'
+                              : 'border-slate-500/50 bg-slate-800/80 text-slate-300'
+                          }">
+                            ${treasureStageInfo?.isActive ? 'AKTIF DI DUNIA' : '100% TERSEMBUNYI (Game OFF / Bukan Tahap 2)'}
+                          </span>
+                        </div>
+                        <div>
+                          <strong class="text-amber-200">1/3 🗺️ Gulungan Peta:</strong>
+                          ${escapeHtml(tPlan.stage1?.emoji || '')} <strong>${escapeHtml(tPlan.stage1?.title || '-')}</strong>
+                          <span class="text-slate-400">(${escapeHtml(tPlan.stage1?.anchor?.areaLabel || '-')})</span>
+                        </div>
+                        <div>
+                          <strong class="text-sky-200">2/3 ${escapeHtml(tPlan.stage2?.item?.emoji || '✨')} ${escapeHtml(tPlan.stage2?.item?.name || 'Relik')}:</strong>
+                          ${escapeHtml(tPlan.stage2?.emoji || '')} <strong>${escapeHtml(tPlan.stage2?.title || '-')}</strong>
+                          <span class="text-slate-400">(${escapeHtml(tPlan.stage2?.anchor?.areaLabel || '-')})</span>
+                        </div>
+                        <div>
+                          <strong class="text-emerald-200">3/3 💎 Peti Harta Karun:</strong>
+                          ${escapeHtml(tPlan.stage3?.emoji || '')} <strong>${escapeHtml(tPlan.stage3?.title || '-')}</strong>
+                          <span class="text-slate-400">(${escapeHtml(tPlan.stage3?.anchor?.areaLabel || '-')})</span>
+                        </div>
+                      </div>`
+                    : '';
 
                   const remainingListHtml =
                     !snap.dismissed && snap.isStage1Anomalies && snap.remainingSpawns?.length
@@ -761,7 +799,6 @@ export function openModalAdmin({
                     !snap.dismissed && snap.isStage1Anomalies && snap.remainingOutdoorCount > 0;
                   const canJumpInterior =
                     !snap.dismissed && snap.isStage1Anomalies && snap.remainingInteriorCount > 0;
-                  const canJumpTreasure = !snap.dismissed && snap.isStage2Treasure && Boolean(treasureHint);
 
                   const voidSnap =
                     typeof currentGameDebug.getVoidSnapshot === 'function'
@@ -816,48 +853,56 @@ export function openModalAdmin({
                   </span>
                 </div>
                 <div>${stageDetailText}</div>
+                ${stage2ThreeItemsHtml}
                 ${remainingListHtml}
               </div>
 
               <div class="space-y-1.5">
                 <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Lompat Tahap Uji Cepat (0 Biaya DB • sessionStorage)
+                  Uji Langsung Tiap Babak Game Panjang (0 Biaya DB • 13 Anomali → 3 Benda Harta Karun → Void Hunter)
                 </div>
                 <div class="flex flex-wrap gap-1.5">
                   <button
+                    id="btn-admin-game-exit-normal"
                     type="button"
-                    data-admin-game-preset="reset"
-                    class="cursor-pointer rounded-lg border border-white/15 bg-slate-900/80 px-2.5 py-1.5 text-[11px] font-semibold text-slate-100 transition hover:border-white/35 hover:bg-slate-800 active:scale-95"
+                    class="cursor-pointer rounded-lg border border-rose-400/55 bg-rose-500/20 px-2.5 py-1.5 text-[11px] font-bold text-rose-100 transition hover:bg-rose-500/30 active:scale-95"
                   >
-                    ↺ Reset Siklus (0/13)
+                    🚪 Keluar / Reset ke Mode Normal (3 Benda Hilang Total)
                   </button>
                   <button
                     type="button"
                     data-admin-game-preset="first-stage1"
                     class="cursor-pointer rounded-lg border border-teal-400/50 bg-teal-500/15 px-2.5 py-1.5 text-[11px] font-bold text-teal-100 transition hover:bg-teal-500/25 active:scale-95"
                   >
-                    🔮 Tahap 1 (1/13)
+                    🔮 Uji Tahap 1 (1/13)
                   </button>
                   <button
                     type="button"
                     data-admin-game-preset="almost-stage1"
                     class="cursor-pointer rounded-lg border border-orange-400/50 bg-orange-500/15 px-2.5 py-1.5 text-[11px] font-bold text-orange-100 transition hover:bg-orange-500/25 active:scale-95"
                   >
-                    🔥 Tahap 1 (12/13)
+                    🔥 Uji Tahap 1 (12/13 → Transisi)
                   </button>
                   <button
                     type="button"
                     data-admin-game-preset="treasure_hunt"
-                    class="cursor-pointer rounded-lg border border-amber-300/60 bg-amber-500/20 px-2.5 py-1.5 text-[11px] font-bold text-amber-100 transition hover:bg-amber-500/30 active:scale-95"
+                    class="cursor-pointer rounded-lg border border-amber-300/65 bg-amber-500/20 px-2.5 py-1.5 text-[11px] font-bold text-amber-100 transition hover:bg-amber-500/30 active:scale-95"
                   >
-                    🗺 Langsung Tahap 2 (Buka Harta Karun)
+                    🗺️ Uji Tahap 2: 3 Benda Harta Karun (0/3)
                   </button>
                   <button
                     type="button"
-                    data-admin-game-preset="void_gate_unlocked"
-                    class="cursor-pointer rounded-lg border border-rose-400/60 bg-rose-500/20 px-2.5 py-1.5 text-[11px] font-bold text-rose-100 transition hover:bg-rose-500/30 active:scale-95"
+                    data-admin-game-preset="treasure_hunt_s1"
+                    class="cursor-pointer rounded-lg border border-sky-300/55 bg-sky-500/20 px-2.5 py-1.5 text-[11px] font-bold text-sky-100 transition hover:bg-sky-500/30 active:scale-95"
                   >
-                    🎭 Langsung Siap Tahap 3 (Gerbang Void Hunter Terbuka)
+                    ✨ Uji Benda 2/3
+                  </button>
+                  <button
+                    type="button"
+                    data-admin-game-preset="treasure_hunt_s2"
+                    class="cursor-pointer rounded-lg border border-emerald-300/55 bg-emerald-500/20 px-2.5 py-1.5 text-[11px] font-bold text-emerald-100 transition hover:bg-emerald-500/30 active:scale-95"
+                  >
+                    💎 Uji Benda 3/3 (→ Void Hunter)
                   </button>
                 </div>
               </div>
@@ -867,36 +912,46 @@ export function openModalAdmin({
                   id="btn-admin-game-jump-outdoor"
                   type="button"
                   ${canJumpOutdoor ? '' : 'disabled'}
-                  class="cursor-pointer rounded-xl bg-teal-400 px-3.5 py-2 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-teal-300 active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
+                  class="cursor-pointer rounded-xl bg-teal-400 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-teal-300 active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
                 >
-                  ⚡ Lompat ke Anomali [Luar]
+                  ⚡ Lompat Anomali [Luar]
                 </button>
                 <button
                   id="btn-admin-game-jump-interior"
                   type="button"
                   ${canJumpInterior ? '' : 'disabled'}
-                  class="cursor-pointer rounded-xl bg-fuchsia-400 px-3.5 py-2 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-fuchsia-300 active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
+                  class="cursor-pointer rounded-xl bg-fuchsia-400 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-fuchsia-300 active:scale-95 disabled:cursor-not-allowed disabled:opacity-45"
                 >
-                  🚪 Lompat ke Anomali [Interior]
+                  🚪 Lompat Anomali [Interior]
                 </button>
                 <button
                   id="btn-admin-game-jump-gua"
                   type="button"
-                  class="cursor-pointer rounded-xl border border-amber-400/60 bg-amber-500/20 px-3 py-2 text-xs font-bold text-amber-100 shadow-sm transition hover:bg-amber-500/30 active:scale-95"
+                  class="cursor-pointer rounded-xl border border-amber-400/60 bg-amber-500/20 px-3 py-1.5 text-xs font-bold text-amber-100 shadow-sm transition hover:bg-amber-500/30 active:scale-95"
                 >
                   🕳 Lompat Anomali Gua/Basement
                 </button>
-                ${
-                  canJumpTreasure
-                    ? `<button
-                  id="btn-admin-game-jump-treasure"
+                <button
                   type="button"
-                  class="cursor-pointer rounded-xl bg-amber-400 px-3.5 py-2 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-amber-300 active:scale-95"
+                  data-admin-jump-treasure="0"
+                  class="cursor-pointer rounded-xl bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-amber-300 active:scale-95"
                 >
-                  💎 Lompat ke Peti Harta Karun
-                </button>`
-                    : ''
-                }
+                  🗺️ Lompat Benda 1/3
+                </button>
+                <button
+                  type="button"
+                  data-admin-jump-treasure="1"
+                  class="cursor-pointer rounded-xl bg-sky-400 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-sky-300 active:scale-95"
+                >
+                  ✨ Lompat Benda 2/3
+                </button>
+                <button
+                  type="button"
+                  data-admin-jump-treasure="2"
+                  class="cursor-pointer rounded-xl bg-emerald-400 px-3 py-1.5 text-xs font-bold text-slate-950 shadow-sm transition hover:bg-emerald-300 active:scale-95"
+                >
+                  💎 Lompat Benda 3/3
+                </button>
                 <button
                   id="btn-admin-game-open-papua"
                   type="button"
@@ -2361,16 +2416,37 @@ export function openModalAdmin({
           isGameTestExpanded = true;
           currentGameDebug.onApplyPreset(preset);
           const labels = {
-            reset: '↺ Siklus 3 Tahap direset ke 0/13 (25 titik baru diacak).',
+            reset: '↺ Siklus direset ke Mode Normal (0/13) — 3 Benda Harta Karun disembunyikan 100%.',
             'first-stage1': '🔮 Tahap 1 diatur ke 1/13 — Mode Game Otomatis langsung aktif!',
-            'almost-stage1': '🔥 Tahap 1 diatur ke 12/13 — ambil 1 anomali lagi untuk menguji pemicu Tahap 2!',
-            treasure_hunt: '🗺️ Langsung masuk Tahap 2: Perburuan Peti Harta Karun aktif tanpa cooldown!',
-            void_gate_unlocked: '🎭 Langsung Siap Tahap 3: Gerbang Benteng Void Hunter di Papua kini TERBUKA!',
+            'almost-stage1': '🔥 Tahap 1 diatur ke 12/13 — ambil 1 anomali lagi untuk menguji transisi otomatis ke Tahap 2 (3 Benda Harta Karun)!',
+            treasure_hunt: '🗺️ Uji Tahap 2 aktif (0/3): 3 Benda Harta Karun kini muncul di dunia!',
+            treasure_hunt_s1: '✨ Uji Tahap 2 aktif (1/3): Benda 2/3 siap dikumpulkan!',
+            treasure_hunt_s2: '💎 Uji Tahap 2 aktif (2/3): klik Peti Harta Karun (3/3) untuk otomatis masuk Void Hunter!',
+            void_gate_unlocked: '🎭 Langsung Siap Tahap 3: Gerbang Benteng Void Hunter terbuka!',
           };
           feedbackMsg = labels[preset] || `🧪 Preset game "${preset}" diterapkan.`;
           feedbackTone = 'success';
           onToast(feedbackMsg, 'success');
           render();
+        });
+      });
+
+      dialog.querySelector('#btn-admin-game-exit-normal')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onExitAndResetToNormal !== 'function') return;
+        isGameTestExpanded = true;
+        currentGameDebug.onExitAndResetToNormal();
+        feedbackMsg =
+          '🚪 Keluar & Reset ke Mode Normal selesai — 3 Benda Harta Karun 100% tersembunyi, Benda Anomali tetap tampil.';
+        feedbackTone = 'success';
+        render();
+      });
+
+      dialog.querySelectorAll('[data-admin-jump-treasure]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (typeof currentGameDebug?.onJumpToTreasure !== 'function') return;
+          const idx = Number.parseInt(btn.getAttribute('data-admin-jump-treasure') || '0', 10) || 0;
+          dialog.close();
+          currentGameDebug.onJumpToTreasure(idx);
         });
       });
 
@@ -2390,12 +2466,6 @@ export function openModalAdmin({
         if (typeof currentGameDebug?.onJumpToGuaBasementAnomaly !== 'function') return;
         dialog.close();
         currentGameDebug.onJumpToGuaBasementAnomaly();
-      });
-
-      dialog.querySelector('#btn-admin-game-jump-treasure')?.addEventListener('click', () => {
-        if (typeof currentGameDebug?.onJumpToTreasure !== 'function') return;
-        dialog.close();
-        currentGameDebug.onJumpToTreasure();
       });
 
       dialog.querySelector('#btn-admin-game-open-papua')?.addEventListener('click', () => {

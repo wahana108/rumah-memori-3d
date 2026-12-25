@@ -68,6 +68,10 @@ export const WORLD_CONFIG = Object.freeze({
   floor2EyeHeight: 5.85,
   floor2Position: new THREE.Vector3(0, 5.85, -2.2),
   floor1ReturnPosition: new THREE.Vector3(0, 1.65, -2.2),
+  upperDeckSurfaceY: 8.1,
+  upperDeckEyeHeight: 9.75,
+  upperDeckPosition: new THREE.Vector3(1.85, 9.75, -1.75),
+  shipFloor2ReturnPosition: new THREE.Vector3(1.65, 5.85, -1.75),
   dronePosition: new THREE.Vector3(0, 15.8, 19.5),
   droneYaw: 0,
   dronePitch: -0.66,
@@ -89,6 +93,18 @@ export const WORLD_CONFIG = Object.freeze({
     maxX: 5.0,
     minZ: -8.6,
     maxZ: -0.9,
+  },
+  shipFloor2Bounds: {
+    minX: -5.0,
+    maxX: 5.0,
+    minZ: -8.6,
+    maxZ: 4.15,
+  },
+  shipUpperDeckBounds: {
+    minX: -5.45,
+    maxX: 5.45,
+    minZ: -8.9,
+    maxZ: 4.95,
   },
   basementBounds: {
     minX: -3.9,
@@ -113,7 +129,14 @@ export const WORLD_CONFIG = Object.freeze({
 export function isCameraInsideHouse(camera) {
   const { x, y, z } = camera.position;
   const b = WORLD_CONFIG.houseInterior;
-  return x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ && y < b.maxY;
+  if (x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ && y < b.maxY) {
+    return true;
+  }
+  // Lorong & Ruang Kendali Kapal (Ship's Bridge) Lantai 2 pada `perahu-laut` (z: 0..5.6, y: 4.0..8.1)
+  if (y >= 4.0 && y < b.maxY && x > -4.6 && x < 4.6 && z >= 0.0 && z <= 5.65) {
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -4300,23 +4323,937 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
   walkableObjects.push(floor2Rug);
 
   // Dinding Lantai 2 / Loteng (menyambung rapat dari y=4.00..7.82 tanpa celah vertikal maupun tumpang tindih sudut)
-  addWall(12.35, 3.82, 0.35, 0, 5.91, 0);
+  const floor2FrontSolidWall = new THREE.Mesh(new THREE.BoxGeometry(12.35, 3.82, 0.35), wallMat);
+  floor2FrontSolidWall.position.set(0, 5.91, 0);
+  house.add(floor2FrontSolidWall);
+  obstacleObjects.push(floor2FrontSolidWall);
+
   addWall(0.35, 3.82, 9.15, -6.0, 5.91, -4.75);
   addWall(0.35, 3.82, 9.15, 6.0, 5.91, -4.75);
   addWall(12.35, 3.82, 0.35, 0, 5.91, -9.5);
 
-  // Jendela panorama Lantai 2 (depan & belakang)
-  [0, -9.5].forEach((wz) => {
-    const loftWinFrame = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.25, 0.42), trimMat);
-    loftWinFrame.position.set(0, 6.05, wz);
-    house.add(loftWinFrame);
-    obstacleObjects.push(loftWinFrame);
+  // Jendela panorama Lantai 2 (depan & belakang; jendela depan disembunyikan di `perahu-laut` karena menjadi gerbang Lorong Bridge)
+  const floor2FrontWindowGroup = new THREE.Group();
+  const loftFrontWinFrame = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.25, 0.42), trimMat);
+  loftFrontWinFrame.position.set(0, 6.05, 0);
+  floor2FrontWindowGroup.add(loftFrontWinFrame);
+  obstacleObjects.push(loftFrontWinFrame);
 
-    const loftWinGlass = new THREE.Mesh(new THREE.BoxGeometry(2.55, 1.0, 0.45), glassMat);
-    loftWinGlass.position.set(0, 6.05, wz);
-    house.add(loftWinGlass);
-    obstacleObjects.push(loftWinGlass);
+  const loftFrontWinGlass = new THREE.Mesh(new THREE.BoxGeometry(2.55, 1.0, 0.45), glassMat);
+  loftFrontWinGlass.position.set(0, 6.05, 0);
+  floor2FrontWindowGroup.add(loftFrontWinGlass);
+  obstacleObjects.push(loftFrontWinGlass);
+  house.add(floor2FrontWindowGroup);
+
+  const loftBackWinFrame = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.25, 0.42), trimMat);
+  loftBackWinFrame.position.set(0, 6.05, -9.5);
+  house.add(loftBackWinFrame);
+  obstacleObjects.push(loftBackWinFrame);
+
+  const loftBackWinGlass = new THREE.Mesh(new THREE.BoxGeometry(2.55, 1.0, 0.45), glassMat);
+  loftBackWinGlass.position.set(0, 6.05, -9.5);
+  house.add(loftBackWinGlass);
+  obstacleObjects.push(loftBackWinGlass);
+
+  // =========================================================================
+  // SUPERSTRUKTUR KAPAL BERLAPIS TERBUKA (`perahu-laut` — Fase v2.9.0):
+  // - Melepas atap tertutup → diganti Upper Deck 360° berlantai papan kayu jati laut
+  // - Lorong Lantai 2 → Ruang Kendali Kapal (Ship's Bridge) berjendela kaca panoramik
+  // - Roda kemudi kayu, konsol kompas & peta laut bercahaya, & tuas telegraf mesin
+  // - Tangga kapal (companionway stairs) dua arah Lantai 2 ↔ Upper Deck
+  // - Pagar bahari keliling 360°, tiang radar/bendera (puncak y=12.62), teropong dek,
+  //   kursi santai/bangku geladak, & lentera navigasi port/starboard (merah-hijau)
+  // =========================================================================
+  const shipSuperstructureGroup = new THREE.Group();
+  shipSuperstructureGroup.name = 'perahu-laut-superstructure';
+  shipSuperstructureGroup.visible = false;
+
+  const trackShipDisp = (item) => {
+    if (item && typeof item.dispose === 'function') houseDisposables.push(item);
+    return item;
+  };
+
+  // Tekstur papan kayu jati laut prosedural (Zero-Upload) untuk Upper Deck & Bridge
+  const shipTeakCanvas = document.createElement('canvas');
+  shipTeakCanvas.width = 256;
+  shipTeakCanvas.height = 256;
+  const teakCtx = shipTeakCanvas.getContext('2d');
+  teakCtx.fillStyle = '#b47b47';
+  teakCtx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 10; i += 1) {
+    const px = i * 25.6;
+    teakCtx.fillStyle = i % 2 === 0 ? 'rgba(255,244,224,0.08)' : 'rgba(69,26,3,0.08)';
+    teakCtx.fillRect(px, 0, 25.6, 256);
+    teakCtx.fillStyle = '#4a2c14';
+    teakCtx.fillRect(px, 0, 2, 256);
+    // Sambungan papan melintang tipis bergantian
+    const buttY = ((i * 73) % 210) + 22;
+    teakCtx.fillRect(px, buttY, 25.6, 2);
+  }
+  const shipTeakTex = trackShipDisp(new THREE.CanvasTexture(shipTeakCanvas));
+  shipTeakTex.colorSpace = THREE.SRGBColorSpace;
+  shipTeakTex.wrapS = THREE.RepeatWrapping;
+  shipTeakTex.wrapT = THREE.RepeatWrapping;
+  shipTeakTex.repeat.set(4, 3);
+
+  const shipTeakDeckMat = trackShipDisp(
+    new THREE.MeshStandardMaterial({ map: shipTeakTex, roughness: 0.72, metalness: 0.04 })
+  );
+  const shipMahoganyMat = trackShipDisp(
+    new THREE.MeshStandardMaterial({ color: 0x6b3818, roughness: 0.65 })
+  );
+  const shipWhiteBulkheadMat = trackShipDisp(
+    new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.58 })
+  );
+  const shipNavalTrimMat = trackShipDisp(
+    new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.55 })
+  );
+  const shipBrassMat = trackShipDisp(
+    new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.28, metalness: 0.62 })
+  );
+  const shipRailMetalMat = trackShipDisp(
+    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.34, metalness: 0.48 })
+  );
+  const shipCanvasSeatMat = trackShipDisp(
+    new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.78 })
+  );
+  const shipPanoramicGlassMat = trackShipDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0xbae6fd,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.14,
+      transparent: true,
+      opacity: 0.36,
+      roughness: 0.12,
+      metalness: 0.1,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  const shipPortRedLanternMat = trackShipDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0xfca5a5,
+      emissive: 0xef4444,
+      emissiveIntensity: 0.72,
+      roughness: 0.22,
+    })
+  );
+  const shipStarboardGreenLanternMat = trackShipDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0x86efac,
+      emissive: 0x22c55e,
+      emissiveIntensity: 0.72,
+      roughness: 0.22,
+    })
+  );
+  const shipMastBeaconMat = trackShipDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0xfef9c3,
+      emissive: 0xfbbf24,
+      emissiveIntensity: 0.82,
+      roughness: 0.2,
+    })
+  );
+  const shipConsoleGlowMat = trackShipDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0x67e8f9,
+      emissive: 0x06b6d4,
+      emissiveIntensity: 0.65,
+      roughness: 0.22,
+    })
+  );
+
+  // 1) Dinding depan Lantai 2 terbelah dengan bukaan gerbang lega (x: -2.1..+2.1) menuju Lorong Bridge
+  const splitWallLeft = new THREE.Mesh(
+    trackShipDisp(new THREE.BoxGeometry(4.08, 3.82, 0.35)),
+    wallMat
+  );
+  splitWallLeft.position.set(-4.14, 5.91, 0);
+  shipSuperstructureGroup.add(splitWallLeft);
+  obstacleObjects.push(splitWallLeft);
+
+  const splitWallRight = new THREE.Mesh(
+    trackShipDisp(new THREE.BoxGeometry(4.08, 3.82, 0.35)),
+    wallMat
+  );
+  splitWallRight.position.set(4.14, 5.91, 0);
+  shipSuperstructureGroup.add(splitWallRight);
+  obstacleObjects.push(splitWallRight);
+
+  const splitWallLintel = new THREE.Mesh(
+    trackShipDisp(new THREE.BoxGeometry(4.2, 0.62, 0.35)),
+    wallMat
+  );
+  splitWallLintel.position.set(0, 7.51, 0);
+  shipSuperstructureGroup.add(splitWallLintel);
+  obstacleObjects.push(splitWallLintel);
+
+  // Bingkai kayu & kuningan gerbang Lorong Bridge
+  [-2.08, 2.08].forEach((ax) => {
+    const archPost = new THREE.Mesh(
+      trackShipDisp(new THREE.BoxGeometry(0.16, 3.06, 0.42)),
+      shipMahoganyMat
+    );
+    archPost.position.set(ax, 5.73, 0);
+    shipSuperstructureGroup.add(archPost);
   });
+  const archBeam = new THREE.Mesh(
+    trackShipDisp(new THREE.BoxGeometry(4.36, 0.18, 0.44)),
+    shipMahoganyMat
+  );
+  archBeam.position.set(0, 7.22, 0);
+  shipSuperstructureGroup.add(archBeam);
+
+  const bridgeArchSign = createFloatingLabel('🧭 Lorong ke Ruang Kendali Kapal', '#38bdf8');
+  bridgeArchSign.position.set(0, 7.02, 0.28);
+  bridgeArchSign.scale.set(2.8, 0.56, 1);
+  shipSuperstructureGroup.add(bridgeArchSign);
+
+  // 2) Lorong Lantai 2 (z: 0..2.4, x: ±2.3) & Ruang Kendali Kapal / Ship's Bridge (z: 2.4..5.6, x: ±4.4)
+  const bridgeCorridorFloor = new THREE.Mesh(
+    trackShipDisp(new THREE.BoxGeometry(4.6, 0.12, 2.5)),
+    shipTeakDeckMat
+  );
+  bridgeCorridorFloor.position.set(0, 4.14, 1.2);
+  bridgeCorridorFloor.userData.walkable = true;
+  shipSuperstructureGroup.add(bridgeCorridorFloor);
+  walkableObjects.push(bridgeCorridorFloor);
+
+  const bridgeMainFloor = new THREE.Mesh(
+    trackShipDisp(new THREE.BoxGeometry(8.8, 0.12, 3.35)),
+    shipTeakDeckMat
+  );
+  bridgeMainFloor.position.set(0, 4.14, 4.02);
+  bridgeMainFloor.userData.walkable = true;
+  shipSuperstructureGroup.add(bridgeMainFloor);
+  walkableObjects.push(bridgeMainFloor);
+
+  // Pelat soffit bawah dek Bridge + 2 konsol penyangga miring bersih di atas teras Dek 1 (bebas papanTaman/returnPortal)
+  const bridgeUnderDeck = new THREE.Mesh(
+    trackShipDisp(new THREE.BoxGeometry(9.05, 0.18, 5.75)),
+    shipWhiteBulkheadMat
+  );
+  bridgeUnderDeck.position.set(0, 3.98, 2.86);
+  shipSuperstructureGroup.add(bridgeUnderDeck);
+
+  const bridgeOuterBand = new THREE.Mesh(
+    trackShipDisp(new THREE.BoxGeometry(9.2, 0.18, 5.88)),
+    shipNavalTrimMat
+  );
+  bridgeOuterBand.position.set(0, 4.04, 2.86);
+  shipSuperstructureGroup.add(bridgeOuterBand);
+
+  [-3.85, 3.85].forEach((bx) => {
+    const brace = new THREE.Mesh(
+      trackShipDisp(new THREE.BoxGeometry(0.28, 0.24, 2.65)),
+      shipMahoganyMat
+    );
+    brace.position.set(bx, 3.45, 1.2);
+    brace.rotation.x = -0.44;
+    shipSuperstructureGroup.add(brace);
+  });
+
+  // Dinding bawah mahogany & jendela kaca panoramik di Lorong & Ruang Kendali Kapal
+  const addBridgeWallPanel = (w, h, d, x, y, z, mat) => {
+    const m = new THREE.Mesh(trackShipDisp(new THREE.BoxGeometry(w, h, d)), mat);
+    m.position.set(x, y, z);
+    shipSuperstructureGroup.add(m);
+    obstacleObjects.push(m);
+    return m;
+  };
+
+  // Dinding samping koridor (x = ±2.26, z: 0..2.35)
+  [-2.26, 2.26].forEach((cx) => {
+    addBridgeWallPanel(0.18, 1.08, 2.35, cx, 4.74, 1.18, shipWhiteBulkheadMat);
+    addBridgeWallPanel(0.08, 2.02, 2.15, cx, 6.26, 1.18, shipPanoramicGlassMat);
+    addBridgeWallPanel(0.2, 0.56, 2.35, cx, 7.52, 1.18, shipWhiteBulkheadMat);
+  });
+  // Dinding transisi bahu Bridge (z = 2.38, x: -4.4..-2.2 & +2.2..+4.4)
+  [-3.32, 3.32].forEach((sx) => {
+    addBridgeWallPanel(2.16, 1.08, 0.18, sx, 4.74, 2.38, shipWhiteBulkheadMat);
+    addBridgeWallPanel(2.0, 2.02, 0.08, sx, 6.26, 2.38, shipPanoramicGlassMat);
+    addBridgeWallPanel(2.16, 0.56, 0.2, sx, 7.52, 2.38, shipWhiteBulkheadMat);
+  });
+  // Dinding samping sayap Bridge (x = ±4.38, z: 2.38..5.62)
+  [-4.38, 4.38].forEach((wx) => {
+    addBridgeWallPanel(0.2, 1.08, 3.28, wx, 4.74, 4.0, shipWhiteBulkheadMat);
+    addBridgeWallPanel(0.08, 2.02, 3.04, wx, 6.26, 4.0, shipPanoramicGlassMat);
+    addBridgeWallPanel(0.22, 0.56, 3.28, wx, 7.52, 4.0, shipWhiteBulkheadMat);
+  });
+  // Dinding depan panoramik haluan Bridge (z = 5.62, x: -4.45..+4.45) menghadap cakrawala laut
+  addBridgeWallPanel(8.92, 1.08, 0.22, 0, 4.74, 5.62, shipWhiteBulkheadMat);
+  addBridgeWallPanel(8.56, 2.04, 0.08, 0, 6.26, 5.62, shipPanoramicGlassMat);
+  addBridgeWallPanel(8.92, 0.56, 0.24, 0, 7.52, 5.62, shipWhiteBulkheadMat);
+
+  // Tiang bingkai kaca vertikal (mullions) di jendela panoramik haluan & sudut Bridge
+  [-4.36, -2.18, 0, 2.18, 4.36].forEach((mx) => {
+    const mullion = new THREE.Mesh(
+      trackShipDisp(new THREE.BoxGeometry(0.14, 2.16, 0.18)),
+      shipNavalTrimMat
+    );
+    mullion.position.set(mx, 6.26, 5.62);
+    shipSuperstructureGroup.add(mullion);
+  });
+  [-4.36, 4.36].forEach((mx) => {
+    const sideMullion = new THREE.Mesh(
+      trackShipDisp(new THREE.BoxGeometry(0.18, 2.16, 0.14)),
+      shipNavalTrimMat
+    );
+    sideMullion.position.set(mx, 6.26, 3.95);
+    shipSuperstructureGroup.add(sideMullion);
+  });
+
+  // Plafon Ruang Kendali Kapal (menyambung rata dengan loftCeiling di y = 7.86)
+  const bridgeCeiling = new THREE.Mesh(
+    trackShipDisp(new THREE.BoxGeometry(9.0, 0.16, 5.75)),
+    shipWhiteBulkheadMat
+  );
+  bridgeCeiling.position.set(0, 7.86, 2.86);
+  shipSuperstructureGroup.add(bridgeCeiling);
+  obstacleObjects.push(bridgeCeiling);
+
+  // Lampu plafon Ruang Kendali Kapal
+  const bridgeLamp = new THREE.Mesh(
+    trackShipDisp(new THREE.CylinderGeometry(0.32, 0.36, 0.12, 12)),
+    shipMastBeaconMat
+  );
+  bridgeLamp.position.set(0, 7.72, 3.65);
+  shipSuperstructureGroup.add(bridgeLamp);
+
+  // 2a) Roda Kemudi Kayu Kapal (Ship Wheel) di pusat Ruang Kendali (z = 4.82)
+  const wheelStandGroup = new THREE.Group();
+  wheelStandGroup.position.set(0, 4.2, 4.82);
+
+  const helmColumn = new THREE.Mesh(
+    trackShipDisp(new THREE.BoxGeometry(0.56, 1.08, 0.42)),
+    shipMahoganyMat
+  );
+  helmColumn.position.y = 0.54;
+  wheelStandGroup.add(helmColumn);
+
+  const helmCap = new THREE.Mesh(
+    trackShipDisp(new THREE.BoxGeometry(0.66, 0.1, 0.5)),
+    shipBrassMat
+  );
+  helmCap.position.y = 1.1;
+  wheelStandGroup.add(helmCap);
+
+  const shipWheelPivot = new THREE.Group();
+  shipWheelPivot.position.set(0, 1.12, -0.26);
+  shipWheelPivot.rotation.x = 0.18;
+
+  const wheelOuterRim = new THREE.Mesh(
+    trackShipDisp(new THREE.TorusGeometry(0.46, 0.055, 8, 20)),
+    shipMahoganyMat
+  );
+  shipWheelPivot.add(wheelOuterRim);
+
+  const wheelInnerRim = new THREE.Mesh(
+    trackShipDisp(new THREE.TorusGeometry(0.28, 0.03, 6, 16)),
+    shipBrassMat
+  );
+  shipWheelPivot.add(wheelInnerRim);
+
+  const wheelHub = new THREE.Mesh(
+    trackShipDisp(new THREE.CylinderGeometry(0.11, 0.11, 0.14, 12)),
+    shipBrassMat
+  );
+  wheelHub.rotation.x = Math.PI / 2;
+  shipWheelPivot.add(wheelHub);
+
+  const spokeGeo = trackShipDisp(new THREE.CylinderGeometry(0.025, 0.028, 1.18, 6));
+  for (let s = 0; s < 4; s += 1) {
+    const spoke = new THREE.Mesh(spokeGeo, shipMahoganyMat);
+    spoke.rotation.z = (s * Math.PI) / 4;
+    shipWheelPivot.add(spoke);
+  }
+  wheelStandGroup.add(shipWheelPivot);
+  shipSuperstructureGroup.add(wheelStandGroup);
+
+  // 2b) Konsol Kompas & Peta Laut Bercahaya Lembut (kiri kemudi, x = -2.35, z = 4.72)
+  const chartConsoleGroup = new THREE.Group();
+  chartConsoleGroup.position.set(-2.35, 4.2, 4.72);
+
+  const chartCabinet = new THREE.Mesh(
+    trackShipDisp(new THREE.BoxGeometry(2.15, 0.96, 0.96)),
+    shipMahoganyMat
+  );
+  chartCabinet.position.y = 0.48;
+  chartConsoleGroup.add(chartCabinet);
+
+  // Tekstur Peta Laut Nusantara & Kompas prosedural bercahaya lembut
+  const chartCanvas = document.createElement('canvas');
+  chartCanvas.width = 256;
+  chartCanvas.height = 160;
+  const cCtx = chartCanvas.getContext('2d');
+  cCtx.fillStyle = '#0c2740';
+  cCtx.fillRect(0, 0, 256, 160);
+  cCtx.strokeStyle = 'rgba(103, 232, 249, 0.28)';
+  cCtx.lineWidth = 1.5;
+  for (let gx = 32; gx < 256; gx += 32) {
+    cCtx.beginPath();
+    cCtx.moveTo(gx, 0);
+    cCtx.lineTo(gx, 160);
+    cCtx.stroke();
+  }
+  for (let gy = 32; gy < 160; gy += 32) {
+    cCtx.beginPath();
+    cCtx.moveTo(0, gy);
+    cCtx.lineTo(256, gy);
+    cCtx.stroke();
+  }
+  // Gugusan pulau Nusantara halus & garis rute layar
+  cCtx.fillStyle = 'rgba(52, 211, 153, 0.48)';
+  [
+    [42, 74, 24, 12],
+    [82, 92, 30, 10],
+    [118, 62, 24, 18],
+    [152, 78, 16, 16],
+    [196, 86, 32, 14],
+  ].forEach(([ix, iy, iw, ih]) => {
+    cCtx.beginPath();
+    cCtx.ellipse(ix, iy, iw * 0.5, ih * 0.5, 0.15, 0, Math.PI * 2);
+    cCtx.fill();
+  });
+  cCtx.strokeStyle = '#fbbf24';
+  cCtx.lineWidth = 2;
+  cCtx.setLineDash([5, 4]);
+  cCtx.beginPath();
+  cCtx.moveTo(42, 74);
+  cCtx.quadraticCurveTo(118, 118, 196, 86);
+  cCtx.stroke();
+  cCtx.setLineDash([]);
+  // Mawar kompas kanan atas peta
+  cCtx.strokeStyle = '#67e8f9';
+  cCtx.beginPath();
+  cCtx.arc(216, 36, 18, 0, Math.PI * 2);
+  cCtx.stroke();
+  cCtx.fillStyle = '#fde047';
+  cCtx.font = 'bold 12px sans-serif';
+  cCtx.textAlign = 'center';
+  cCtx.fillText('U', 216, 16);
+  const seaChartTex = trackShipDisp(new THREE.CanvasTexture(chartCanvas));
+  seaChartTex.colorSpace = THREE.SRGBColorSpace;
+  const seaChartMat = trackShipDisp(
+    new THREE.MeshStandardMaterial({
+      map: seaChartTex,
+      emissive: 0x0e7490,
+      emissiveIntensity: 0.45,
+      roughness: 0.35,
+    })
+  );
+
+  const chartScreen = new THREE.Mesh(
+    trackShipDisp(new THREE.BoxGeometry(1.72, 0.05, 0.78)),
+    seaChartMat
+  );
+  chartScreen.position.set(-0.1, 0.99, -0.02);
+  chartScreen.rotation.x = 0.14;
+  chartConsoleGroup.add(chartScreen);
+
+  // Binnacle kompas kuningan bercahaya lembut di sudut kanan meja peta
+  const binnacleBase = new THREE.Mesh(
+    trackShipDisp(new THREE.CylinderGeometry(0.16, 0.2, 0.24, 12)),
+    shipBrassMat
+  );
+  binnacleBase.position.set(0.84, 1.08, 0.08);
+  chartConsoleGroup.add(binnacleBase);
+
+  const compassGlowGlobe = new THREE.Mesh(
+    trackShipDisp(new THREE.SphereGeometry(0.13, 10, 8)),
+    shipConsoleGlowMat
+  );
+  compassGlowGlobe.position.set(0.84, 1.24, 0.08);
+  chartConsoleGroup.add(compassGlowGlobe);
+  shipSuperstructureGroup.add(chartConsoleGroup);
+
+  // 2c) Tuas Telegraf Mesin Kapal (kanan kemudi, x = 1.75, z = 4.78)
+  const telegraphGroup = new THREE.Group();
+  telegraphGroup.position.set(1.75, 4.2, 4.78);
+
+  const teleBase = new THREE.Mesh(
+    trackShipDisp(new THREE.CylinderGeometry(0.22, 0.28, 0.14, 12)),
+    shipBrassMat
+  );
+  teleBase.position.y = 0.07;
+  telegraphGroup.add(teleBase);
+
+  const teleColumn = new THREE.Mesh(
+    trackShipDisp(new THREE.CylinderGeometry(0.08, 0.11, 0.88, 10)),
+    shipBrassMat
+  );
+  teleColumn.position.y = 0.56;
+  telegraphGroup.add(teleColumn);
+
+  const teleDial = new THREE.Mesh(
+    trackShipDisp(new THREE.CylinderGeometry(0.24, 0.24, 0.14, 16)),
+    shipBrassMat
+  );
+  teleDial.rotation.z = Math.PI / 2;
+  teleDial.position.y = 1.08;
+  telegraphGroup.add(teleDial);
+
+  const teleFace = new THREE.Mesh(
+    trackShipDisp(new THREE.CylinderGeometry(0.19, 0.19, 0.155, 16)),
+    shipConsoleGlowMat
+  );
+  teleFace.rotation.z = Math.PI / 2;
+  teleFace.position.y = 1.08;
+  telegraphGroup.add(teleFace);
+
+  [-0.14, 0.14].forEach((lx, idx) => {
+    const leverArm = new THREE.Mesh(
+      trackShipDisp(new THREE.CylinderGeometry(0.022, 0.022, 0.42, 6)),
+      shipRailMetalMat
+    );
+    leverArm.position.set(lx, 1.24, idx === 0 ? -0.08 : 0.06);
+    leverArm.rotation.x = idx === 0 ? -0.35 : 0.22;
+    telegraphGroup.add(leverArm);
+
+    const leverKnob = new THREE.Mesh(
+      trackShipDisp(new THREE.SphereGeometry(0.055, 8, 8)),
+      shipMahoganyMat
+    );
+    leverKnob.position.set(lx, 1.42, idx === 0 ? -0.15 : 0.1);
+    telegraphGroup.add(leverKnob);
+  });
+  shipSuperstructureGroup.add(telegraphGroup);
+
+  // 3) Tangga Kapal (Companionway Stairs) Lantai 2 -> Upper Deck di sisi kanan depan Lt. 2 (x = 3.65, z = -1.75)
+  const stairUpGroup = new THREE.Group();
+  stairUpGroup.position.set(3.65, 4.2, -1.75);
+
+  // 9 anak tangga kayu landai & jelas menuju palka geladak atas
+  const stairStepGeo = trackShipDisp(new THREE.BoxGeometry(1.38, 0.12, 0.34));
+  const stairGlowStripGeo = trackShipDisp(new THREE.BoxGeometry(1.24, 0.03, 0.05));
+  for (let step = 0; step < 9; step += 1) {
+    const sy = 0.2 + step * 0.38;
+    const sz = 0.72 - step * 0.18;
+    const tread = new THREE.Mesh(stairStepGeo, shipTeakDeckMat);
+    tread.position.set(0, sy, sz);
+    stairUpGroup.add(tread);
+
+    const glowEdge = new THREE.Mesh(stairGlowStripGeo, shipMastBeaconMat);
+    glowEdge.position.set(0, sy + 0.065, sz + 0.14);
+    stairUpGroup.add(glowEdge);
+  }
+  // 2 balok stringer & pegangan tangga kuningan landai
+  [-0.74, 0.74].forEach((sx) => {
+    const stringer = new THREE.Mesh(
+      trackShipDisp(new THREE.BoxGeometry(0.1, 0.22, 3.6)),
+      shipMahoganyMat
+    );
+    stringer.position.set(sx, 1.85, 0.0);
+    stringer.rotation.x = 1.08;
+    stairUpGroup.add(stringer);
+
+    const handrail = new THREE.Mesh(
+      trackShipDisp(new THREE.CylinderGeometry(0.035, 0.035, 3.55, 8)),
+      shipBrassMat
+    );
+    handrail.position.set(sx, 2.65, 0.16);
+    handrail.rotation.x = 1.08;
+    stairUpGroup.add(handrail);
+  });
+
+  // Hitbox luas DoubleSide ramah klik PC & Tap-to-Go HP
+  const stairUpHitbox = new THREE.Mesh(
+    trackShipDisp(new THREE.BoxGeometry(1.75, 3.5, 2.0)),
+    trackShipDisp(
+      new THREE.MeshBasicMaterial({
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+    )
+  );
+  stairUpHitbox.position.set(0, 1.75, 0.05);
+  stairUpGroup.add(stairUpHitbox);
+
+  const stairUpLabel = createFloatingLabel('⬆️ Tangga ke Upper Deck (360°)', '#fbbf24');
+  stairUpLabel.position.set(0, 3.12, 0.55);
+  stairUpLabel.userData.baseY = 3.12;
+  stairUpLabel.userData.phase = 1.6;
+  stairUpGroup.add(stairUpLabel);
+  floatingSprites.push(stairUpLabel);
+
+  const naikUpperDeckPortal = registerInteractiveGroup(stairUpGroup, {
+    id: 'naik-upper-deck',
+    type: 'vertical',
+    label: '⬆️ Tangga Kapal ke Upper Deck (Geladak Atas 360°)',
+    highlightColor: 0xf59e0b,
+    isInterior: true,
+  });
+  shipSuperstructureGroup.add(naikUpperDeckPortal);
+  interactiveObjects.push(naikUpperDeckPortal);
+
+  // 4) UPPER DECK (Geladak Paling Atas Terbuka 360°, y permukaan = 8.10)
+  const upperDeckMainFloor = new THREE.Mesh(
+    trackShipDisp(new THREE.BoxGeometry(12.5, 0.14, 9.9)),
+    shipTeakDeckMat
+  );
+  upperDeckMainFloor.position.set(0, 8.03, -4.7);
+  upperDeckMainFloor.userData.walkable = true;
+  shipSuperstructureGroup.add(upperDeckMainFloor);
+  walkableObjects.push(upperDeckMainFloor);
+
+  const upperDeckBowFloor = new THREE.Mesh(
+    trackShipDisp(new THREE.BoxGeometry(9.2, 0.14, 5.5)),
+    shipTeakDeckMat
+  );
+  upperDeckBowFloor.position.set(0, 8.03, 3.0);
+  upperDeckBowFloor.userData.walkable = true;
+  shipSuperstructureGroup.add(upperDeckBowFloor);
+  walkableObjects.push(upperDeckBowFloor);
+
+  // Lis pinggiran geladak atas putih-biru laut agar tampak berlapis rapi dari bawah & Mode Atas
+  const upperDeckTrimMain = new THREE.Mesh(
+    trackShipDisp(new THREE.BoxGeometry(12.68, 0.22, 10.08)),
+    shipWhiteBulkheadMat
+  );
+  upperDeckTrimMain.position.set(0, 7.98, -4.7);
+  shipSuperstructureGroup.add(upperDeckTrimMain);
+
+  const upperDeckTrimBow = new THREE.Mesh(
+    trackShipDisp(new THREE.BoxGeometry(9.38, 0.22, 5.66)),
+    shipWhiteBulkheadMat
+  );
+  upperDeckTrimBow.position.set(0, 7.98, 3.0);
+  shipSuperstructureGroup.add(upperDeckTrimBow);
+
+  // Pagar Pembatas Dek (Maritime Railing) mengelilingi seluruh tepi Upper Deck (bentuk T tanpa celah jatuh!)
+  const addDeckRailSegment = (x1, z1, x2, z2) => {
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.05) return;
+    const midX = (x1 + x2) / 2;
+    const midZ = (z1 + z2) / 2;
+    const angle = Math.atan2(dx, dz);
+
+    const seg = new THREE.Group();
+    seg.position.set(midX, 8.1, midZ);
+    seg.rotation.y = angle;
+
+    // Pegangan atas kayu jati + 2 rel pengaman horizontal stainless
+    const topRail = new THREE.Mesh(
+      trackShipDisp(new THREE.BoxGeometry(0.11, 0.09, len + 0.08)),
+      shipMahoganyMat
+    );
+    topRail.position.y = 1.08;
+    seg.add(topRail);
+
+    [0.42, 0.74].forEach((ry) => {
+      const midRail = new THREE.Mesh(
+        trackShipDisp(new THREE.CylinderGeometry(0.025, 0.025, len, 6)),
+        shipRailMetalMat
+      );
+      midRail.rotation.x = Math.PI / 2;
+      midRail.position.y = ry;
+      seg.add(midRail);
+    });
+
+    // Tiang stanchion putih tiap ~1.6m
+    const posts = Math.max(2, Math.round(len / 1.65) + 1);
+    const postGeo = trackShipDisp(new THREE.CylinderGeometry(0.038, 0.044, 1.08, 6));
+    for (let p = 0; p < posts; p += 1) {
+      const t = posts === 1 ? 0.5 : p / (posts - 1);
+      const post = new THREE.Mesh(postGeo, shipWhiteBulkheadMat);
+      post.position.set(0, 0.54, -len / 2 + t * len);
+      seg.add(post);
+    }
+    shipSuperstructureGroup.add(seg);
+  };
+
+  // Keliling penuh Upper Deck: Buritan Utara (-Z) -> Sisi Barat -> Bahu Depan -> Haluan (+Z) -> Sisi Timur -> kembali
+  const deckPerimeter = [
+    [-6.12, -9.52],
+    [6.12, -9.52],
+    [6.12, 0.18],
+    [4.48, 0.18],
+    [4.48, 5.62],
+    [-4.48, 5.62],
+    [-4.48, 0.18],
+    [-6.12, 0.18],
+  ];
+  for (let i = 0; i < deckPerimeter.length; i += 1) {
+    const [x1, z1] = deckPerimeter[i];
+    const [x2, z2] = deckPerimeter[(i + 1) % deckPerimeter.length];
+    addDeckRailSegment(x1, z1, x2, z2);
+  }
+
+  // 4a) Palka & Tangga Turun dari Upper Deck -> Lantai 2 & Bridge (`turun-lantai2`, x = 3.65, z = -1.75)
+  const stairDownGroup = new THREE.Group();
+  stairDownGroup.position.set(3.65, 8.1, -1.75);
+
+  // Bingkai palka kayu + anak tangga turun yang terlihat jelas dari atas
+  const hatchRim = new THREE.Mesh(
+    trackShipDisp(new THREE.BoxGeometry(1.66, 0.24, 1.72)),
+    shipMahoganyMat
+  );
+  hatchRim.position.y = 0.12;
+  stairDownGroup.add(hatchRim);
+
+  const hatchWell = new THREE.Mesh(
+    trackShipDisp(new THREE.BoxGeometry(1.38, 0.26, 1.42)),
+    trackShipDisp(new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 }))
+  );
+  hatchWell.position.y = 0.12;
+  stairDownGroup.add(hatchWell);
+
+  for (let d = 0; d < 3; d += 1) {
+    const downStep = new THREE.Mesh(
+      trackShipDisp(new THREE.BoxGeometry(1.24, 0.06, 0.26)),
+      shipTeakDeckMat
+    );
+    downStep.position.set(0, 0.18 - d * 0.05, 0.42 - d * 0.34);
+    stairDownGroup.add(downStep);
+  }
+
+  // Pagar pengaman kuningan mengelilingi 3 sisi palka (sisi depan terbuka sebagai akses masuk turun)
+  [
+    [-0.82, 0, 0.06, 1.66],
+    [0.82, 0, 0.06, 1.66],
+    [0, -0.82, 1.66, 0.06],
+  ].forEach(([rx, rz, rw, rd]) => {
+    const railBar = new THREE.Mesh(
+      trackShipDisp(new THREE.BoxGeometry(rw, 0.08, rd)),
+      shipBrassMat
+    );
+    railBar.position.set(rx, 0.96, rz);
+    stairDownGroup.add(railBar);
+  });
+  [
+    [-0.8, -0.8],
+    [0.8, -0.8],
+    [-0.8, 0.8],
+    [0.8, 0.8],
+  ].forEach(([px, pz]) => {
+    const post = new THREE.Mesh(
+      trackShipDisp(new THREE.CylinderGeometry(0.04, 0.04, 0.96, 6)),
+      shipBrassMat
+    );
+    post.position.set(px, 0.48, pz);
+    stairDownGroup.add(post);
+  });
+
+  const stairDownHitbox = new THREE.Mesh(
+    trackShipDisp(new THREE.BoxGeometry(1.9, 1.6, 1.95)),
+    trackShipDisp(
+      new THREE.MeshBasicMaterial({
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+    )
+  );
+  stairDownHitbox.position.y = 0.78;
+  stairDownGroup.add(stairDownHitbox);
+
+  const stairDownLabel = createFloatingLabel('⬇️ Turun ke Lt. 2 & Bridge', '#38bdf8');
+  stairDownLabel.position.set(0, 1.72, 0);
+  stairDownLabel.userData.baseY = 1.72;
+  stairDownLabel.userData.phase = 3.1;
+  stairDownGroup.add(stairDownLabel);
+  floatingSprites.push(stairDownLabel);
+
+  const turunLantai2Portal = registerInteractiveGroup(stairDownGroup, {
+    id: 'turun-lantai2',
+    type: 'vertical',
+    label: '⬇️ Tangga Turun ke Lantai 2 & Ruang Kendali Kapal',
+    highlightColor: 0x38bdf8,
+    isInterior: false,
+  });
+  shipSuperstructureGroup.add(turunLantai2Portal);
+  interactiveObjects.push(turunLantai2Portal);
+
+  // 4b) Tiang Bendera & Radar Kapal di sudut belakang kanan Upper Deck (x = 4.45, z = -7.85)
+  // Koridor tengah Utara (-Z) tetap 100% terbuka lega menghadap Megastruktur Utara!
+  // Tinggi puncak finial = 8.10 + 4.52 = 12.62 (roof-beacon baseY = 12.66 tepat +4 cm di atasnya)
+  const upperMastGroup = new THREE.Group();
+  upperMastGroup.position.set(4.45, 8.1, -7.85);
+
+  const upperMastBase = new THREE.Mesh(
+    trackShipDisp(new THREE.CylinderGeometry(0.32, 0.42, 0.28, 10)),
+    shipWhiteBulkheadMat
+  );
+  upperMastBase.position.y = 0.14;
+  upperMastGroup.add(upperMastBase);
+
+  const upperMastPole = new THREE.Mesh(
+    trackShipDisp(new THREE.CylinderGeometry(0.08, 0.14, 4.12, 10)),
+    shipWhiteBulkheadMat
+  );
+  upperMastPole.position.y = 2.32;
+  upperMastGroup.add(upperMastPole);
+
+  const upperMastCross = new THREE.Mesh(
+    trackShipDisp(new THREE.CylinderGeometry(0.04, 0.04, 1.7, 6)),
+    shipRailMetalMat
+  );
+  upperMastCross.rotation.z = Math.PI / 2;
+  upperMastCross.position.y = 2.92;
+  upperMastGroup.add(upperMastCross);
+
+  // Scanner radar berputar pelan (patuh Smart Eco Mode)
+  const shipRadarSpinner = new THREE.Group();
+  shipRadarSpinner.position.y = 3.36;
+  const radarBar = new THREE.Mesh(
+    trackShipDisp(new THREE.BoxGeometry(1.36, 0.12, 0.18)),
+    shipNavalTrimMat
+  );
+  shipRadarSpinner.add(radarBar);
+  const radarTip = new THREE.Mesh(
+    trackShipDisp(new THREE.BoxGeometry(1.42, 0.05, 0.08)),
+    shipBrassMat
+  );
+  shipRadarSpinner.add(radarTip);
+  upperMastGroup.add(shipRadarSpinner);
+
+  // Bendera bahari berkibar lembut di puncak tiang
+  const shipUpperFlag = new THREE.Mesh(
+    trackShipDisp(new THREE.BoxGeometry(1.25, 0.42, 0.05)),
+    trackShipDisp(new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.55 }))
+  );
+  shipUpperFlag.position.set(-0.66, 3.92, 0);
+  upperMastGroup.add(shipUpperFlag);
+
+  // Lentera puncak tiang (finial top = 8.10 + 4.44 + 0.08 = 12.62)
+  const mastTopFinial = new THREE.Mesh(
+    trackShipDisp(new THREE.SphereGeometry(0.11, 10, 8)),
+    shipMastBeaconMat
+  );
+  mastTopFinial.position.y = 4.41;
+  upperMastGroup.add(mastTopFinial);
+  shipSuperstructureGroup.add(upperMastGroup);
+
+  // 4c) Teropong Dek Kuningan di haluan Upper Deck (0, 8.10, 4.92) menghadap laut lepas (+Z)
+  const telescopeGroup = new THREE.Group();
+  telescopeGroup.position.set(0, 8.1, 4.92);
+
+  const scopeStand = new THREE.Mesh(
+    trackShipDisp(new THREE.CylinderGeometry(0.06, 0.14, 1.18, 8)),
+    shipBrassMat
+  );
+  scopeStand.position.y = 0.59;
+  telescopeGroup.add(scopeStand);
+
+  const scopeTube = new THREE.Mesh(
+    trackShipDisp(new THREE.CylinderGeometry(0.085, 0.055, 0.72, 10)),
+    shipBrassMat
+  );
+  scopeTube.rotation.x = Math.PI / 2 - 0.12;
+  scopeTube.position.set(0, 1.24, 0.1);
+  telescopeGroup.add(scopeTube);
+
+  const scopeLens = new THREE.Mesh(
+    trackShipDisp(new THREE.CircleGeometry(0.078, 10)),
+    shipConsoleGlowMat
+  );
+  scopeLens.position.set(0, 1.28, 0.46);
+  telescopeGroup.add(scopeLens);
+  shipSuperstructureGroup.add(telescopeGroup);
+
+  // 4d) 2 Kursi Santai Geladak (port side) & 1 Bangku Rendah Utara (tidak menghalangi Megastruktur Utara)
+  [-3.2, -5.8].forEach((lz) => {
+    const lounger = new THREE.Group();
+    lounger.position.set(-4.45, 8.1, lz);
+    lounger.rotation.y = Math.PI / 2;
+
+    const frame = new THREE.Mesh(
+      trackShipDisp(new THREE.BoxGeometry(0.76, 0.14, 1.65)),
+      shipMahoganyMat
+    );
+    frame.position.y = 0.34;
+    lounger.add(frame);
+
+    const cushion = new THREE.Mesh(
+      trackShipDisp(new THREE.BoxGeometry(0.68, 0.08, 1.15)),
+      shipCanvasSeatMat
+    );
+    cushion.position.set(0, 0.44, 0.2);
+    lounger.add(cushion);
+
+    const backrest = new THREE.Mesh(
+      trackShipDisp(new THREE.BoxGeometry(0.68, 0.09, 0.68)),
+      shipCanvasSeatMat
+    );
+    backrest.position.set(0, 0.66, -0.56);
+    backrest.rotation.x = 0.62;
+    lounger.add(backrest);
+
+    [-0.32, 0.32].forEach((lx) => {
+      [-0.65, 0.65].forEach((lzz) => {
+        const leg = new THREE.Mesh(
+          trackShipDisp(new THREE.BoxGeometry(0.07, 0.32, 0.07)),
+          shipMahoganyMat
+        );
+        leg.position.set(lx, 0.16, lzz);
+        lounger.add(leg);
+      });
+    });
+    shipSuperstructureGroup.add(lounger);
+  });
+
+  // Bangku dek rendah di sisi belakang tengah (y = 8.10..8.82, profil sangat rendah menjaga vista Utara -Z!)
+  const northBench = new THREE.Group();
+  northBench.position.set(0, 8.1, -8.35);
+  const benchSeat = new THREE.Mesh(
+    trackShipDisp(new THREE.BoxGeometry(2.5, 0.1, 0.56)),
+    shipTeakDeckMat
+  );
+  benchSeat.position.y = 0.46;
+  northBench.add(benchSeat);
+  const benchBack = new THREE.Mesh(
+    trackShipDisp(new THREE.BoxGeometry(2.5, 0.3, 0.08)),
+    shipMahoganyMat
+  );
+  benchBack.position.set(0, 0.68, 0.24);
+  northBench.add(benchBack);
+  [-1.0, 1.0].forEach((bx) => {
+    const leg = new THREE.Mesh(
+      trackShipDisp(new THREE.BoxGeometry(0.12, 0.46, 0.48)),
+      shipMahoganyMat
+    );
+    leg.position.set(bx, 0.23, 0);
+    northBench.add(leg);
+  });
+  shipSuperstructureGroup.add(northBench);
+
+  // 4e) Lentera Navigasi Port (Merah Kiri) & Starboard (Hijau Kanan) — berpendar indah saat Sore & Malam
+  const addNavLantern = (x, z, bulbMat) => {
+    const lan = new THREE.Group();
+    lan.position.set(x, 8.1, z);
+    const housing = new THREE.Mesh(
+      trackShipDisp(new THREE.CylinderGeometry(0.13, 0.16, 0.24, 8)),
+      shipBrassMat
+    );
+    housing.position.y = 1.18;
+    lan.add(housing);
+    const bulb = new THREE.Mesh(
+      trackShipDisp(new THREE.OctahedronGeometry(0.15, 0)),
+      bulbMat
+    );
+    bulb.position.y = 1.38;
+    lan.add(bulb);
+    const cap = new THREE.Mesh(
+      trackShipDisp(new THREE.ConeGeometry(0.16, 0.14, 8)),
+      shipBrassMat
+    );
+    cap.position.y = 1.56;
+    lan.add(cap);
+    shipSuperstructureGroup.add(lan);
+  };
+  // Port (Merah - Kiri kapal)
+  addNavLantern(-4.48, 5.62, shipPortRedLanternMat);
+  addNavLantern(-6.12, 0.18, shipPortRedLanternMat);
+  // Starboard (Hijau - Kanan kapal)
+  addNavLantern(4.48, 5.62, shipStarboardGreenLanternMat);
+  addNavLantern(6.12, 0.18, shipStarboardGreenLanternMat);
+
+  house.add(shipSuperstructureGroup);
 
   // Plafon Lantai 2 & Atap solid utuh di atas Lantai 2 (y: 7.78..7.94, bebas tumpang tindih dengan lis eksterior)
   const loftCeiling = new THREE.Mesh(
@@ -4642,6 +5579,16 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
     wallMat,
     roofMat,
     baseRoof: roof,
+    houseSignBoard,
+    floor2FrontSolidWall,
+    floor2FrontWindowGroup,
+    shipSuperstructureGroup,
+    shipRadarSpinner,
+    shipUpperFlag,
+    shipPortRedLanternMat,
+    shipStarboardGreenLanternMat,
+    shipMastBeaconMat,
+    shipConsoleGlowMat,
     emblemSignMat,
     glassMat,
     studioGlassMat,
@@ -7056,6 +8003,16 @@ export function createHouseScene(container) {
     wallMat,
     roofMat,
     baseRoof,
+    houseSignBoard,
+    floor2FrontSolidWall,
+    floor2FrontWindowGroup,
+    shipSuperstructureGroup,
+    shipRadarSpinner,
+    shipUpperFlag,
+    shipPortRedLanternMat,
+    shipStarboardGreenLanternMat,
+    shipMastBeaconMat,
+    shipConsoleGlowMat,
     emblemSignMat,
     glassMat,
     studioGlassMat,
@@ -7316,6 +8273,12 @@ export function createHouseScene(container) {
       }
     }
 
+    // Animasi Radar & Bendera Upper Deck pada `perahu-laut` (patuh Smart Eco Mode: berhenti saat idle)
+    if (shipSuperstructureGroup.visible && !isIdle) {
+      shipRadarSpinner.rotation.y = elapsedTime * 1.35;
+      shipUpperFlag.rotation.y = Math.sin(elapsedTime * 3.1) * 0.24;
+    }
+
     // Animasi Portal Kembali pada rumah bertema khusus
     if (returnPortal.visible && returnPortal.userData.coreMesh) {
       returnPortal.userData.coreMesh.rotation.y = elapsedTime * 1.8;
@@ -7440,6 +8403,10 @@ export function createHouseScene(container) {
       }
       if (oasisDomeGlowMat) oasisDomeGlowMat.emissiveIntensity = 0.45;
       if (oasisAirlockGlowMat) oasisAirlockGlowMat.emissiveIntensity = 0.56;
+      if (shipPortRedLanternMat) shipPortRedLanternMat.emissiveIntensity = 0.72;
+      if (shipStarboardGreenLanternMat) shipStarboardGreenLanternMat.emissiveIntensity = 0.72;
+      if (shipMastBeaconMat) shipMastBeaconMat.emissiveIntensity = 0.82;
+      if (shipConsoleGlowMat) shipConsoleGlowMat.emissiveIntensity = 0.65;
       yardTechGlowMat.emissiveIntensity = 0.7;
       neighborWarmGlowMat.emissiveIntensity = 0.14;
       neighborCyanGlowMat.emissiveIntensity = 0.42;
@@ -7488,6 +8455,10 @@ export function createHouseScene(container) {
     }
     if (oasisDomeGlowMat) oasisDomeGlowMat.emissiveIntensity = 0.72 + f * 0.76;
     if (oasisAirlockGlowMat) oasisAirlockGlowMat.emissiveIntensity = 0.78 + f * 0.74;
+    if (shipPortRedLanternMat) shipPortRedLanternMat.emissiveIntensity = 1.05 + f * 1.15;
+    if (shipStarboardGreenLanternMat) shipStarboardGreenLanternMat.emissiveIntensity = 1.05 + f * 1.15;
+    if (shipMastBeaconMat) shipMastBeaconMat.emissiveIntensity = 1.0 + f * 0.95;
+    if (shipConsoleGlowMat) shipConsoleGlowMat.emissiveIntensity = 0.85 + f * 0.65;
     yardTechGlowMat.emissiveIntensity = 0.82 + f * 0.55;
     neighborWarmGlowMat.emissiveIntensity = 0.48 + f * 0.92;
     neighborCyanGlowMat.emissiveIntensity = 0.78 + f * 0.72;
@@ -8037,8 +9008,15 @@ export function createHouseScene(container) {
     pendopoOpenWoodFenceGroup.visible = isPendopoStandard;
     castleFenceMerlonsGroup.visible = isCastleStandard;
 
-    // Seluruh 7 model Rumah Standar kini memiliki siluet atap khususnya sendiri (baseRoof hanya untuk non-standar/teritori lain)
-    baseRoof.visible = !hideHouse && envTheme.id !== 'luar-angkasa' && !isStandardHome;
+    // Seluruh 7 model Rumah Standar memiliki siluet atap khususnya sendiri; `perahu-laut` melepas atap tertutup menjadi Upper Deck 360° (v2.9.0)
+    const isPerahuLaut = !hideHouse && envTheme.id === 'perahu-laut';
+    baseRoof.visible = !hideHouse && envTheme.id !== 'luar-angkasa' && !isPerahuLaut && !isStandardHome;
+    floor2FrontSolidWall.visible = !isPerahuLaut;
+    floor2FrontWindowGroup.visible = !isPerahuLaut;
+    shipSuperstructureGroup.visible = isPerahuLaut;
+    houseSignBoard.position.set(0, isPerahuLaut ? 3.22 : 3.88, 0.26);
+    houseSignBoard.scale.set(1, isPerahuLaut ? 0.86 : 1, 1);
+    turunLantai1Portal.position.set(isPerahuLaut ? -4.1 : 0, 4.2, isPerahuLaut ? -1.65 : -1.4);
     garageRoofTrim.visible = false;
 
     // Sinkronkan gaya Pintu Dapur Lantai 1 & Label Garasi sesuai model rumah aktif
@@ -8689,6 +9667,12 @@ export function createHouseScene(container) {
       overlayGrp.visible = false;
     }
     baseRoof.visible = true;
+    floor2FrontSolidWall.visible = true;
+    floor2FrontWindowGroup.visible = true;
+    shipSuperstructureGroup.visible = false;
+    houseSignBoard.position.set(0, 3.88, 0.26);
+    houseSignBoard.scale.set(1, 1, 1);
+    turunLantai1Portal.position.set(0, 4.2, -1.4);
     muralPanelGroup.visible = false;
     house.visible = true;
     gerbang.visible = true;
