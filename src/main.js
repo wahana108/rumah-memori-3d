@@ -97,6 +97,20 @@ import {
 import { getTerritoryConfig } from './config/territories.js';
 import { getEffectiveRoomPrivacy, getRoomDefinition } from './config/rooms.js';
 import { openModalRak, isModalRakOpen } from './ui/modal-rak.js';
+import {
+  clearSessionBoardMirrors,
+  getSessionPrivateLinksMirror,
+  getSessionUserPinsMirror,
+  hasCustomLocalWingBoard,
+  loadLocalWingBoardLinks,
+  resetLocalWingBoardLinks,
+  saveHouseSlotLinksBatch,
+  saveLocalWingBoardLinks,
+  savePrivateRoomLinksBatch,
+  saveUserPersonalPinsBatch,
+  setSessionPrivateLinksMirror,
+  setSessionUserPinsMirror,
+} from './config/board-batch-ops.js';
 import { openModalGerbang, isModalGerbangOpen } from './ui/modal-gerbang.js';
 import { openModalTema, isModalTemaOpen } from './ui/modal-tema.js';
 import { openModalLangit, isModalLangitOpen } from './ui/modal-langit.js';
@@ -630,6 +644,34 @@ function openJelajahModal() {
   });
 }
 
+function buildPersonalPinsModalBindings() {
+  const uid = currentUser?.uid;
+  return {
+    currentUser,
+    initialPersonalPins: getSessionUserPinsMirror(uid) ?? getCachedUserPins(uid),
+    loadPersonalPins: async () => {
+      const mirrored = getSessionUserPinsMirror(uid);
+      if (mirrored !== null) return mirrored;
+      const loaded = await loadUserPinsOnce(currentUser);
+      setSessionUserPinsMirror(uid, loaded);
+      return loaded;
+    },
+    async onAddPersonalPin(pinPayload) {
+      const updated = await addUserPersonalPin(currentUser, pinPayload);
+      setSessionUserPinsMirror(uid, updated);
+      return updated;
+    },
+    async onDeletePersonalPin(pinId) {
+      const updated = await deleteUserPersonalPin(currentUser, pinId);
+      setSessionUserPinsMirror(uid, updated);
+      return updated;
+    },
+    async onSavePinsBatch(nextAllPins) {
+      return saveUserPersonalPinsBatch(currentUser, nextAllPins);
+    },
+  };
+}
+
 function buildFacilityBoardAdapter(boardKey, labelName, landmark = null, { entityLabel = 'Fasilitas' } = {}) {
   if (!boardKey) return null;
   return {
@@ -749,15 +791,7 @@ function openDemoHouseBoardModal(demoBoard, { initialTab = 'house' } = {}) {
       accentClass: demoBoard.accentClass,
       description: demoBoard.description,
     },
-    currentUser,
-    initialPersonalPins: getCachedUserPins(currentUser?.uid),
-    loadPersonalPins: () => loadUserPinsOnce(currentUser),
-    async onAddPersonalPin(pinPayload) {
-      return addUserPersonalPin(currentUser, pinPayload);
-    },
-    async onDeletePersonalPin(pinId) {
-      return deleteUserPersonalPin(currentUser, pinId);
-    },
+    ...buildPersonalPinsModalBindings(),
   });
 }
 
@@ -810,15 +844,7 @@ function openIslandCollectionBoardModal(landmark, islandCfg, { initialTab = 'hou
         landmark.boardAccentClass || 'bg-sky-500/15 text-sky-200 border-sky-400/35',
       description: landmark.description || landmark.subtitle,
     },
-    currentUser,
-    initialPersonalPins: getCachedUserPins(currentUser?.uid),
-    loadPersonalPins: () => loadUserPinsOnce(currentUser),
-    async onAddPersonalPin(pinPayload) {
-      return addUserPersonalPin(currentUser, pinPayload);
-    },
-    async onDeletePersonalPin(pinId) {
-      return deleteUserPersonalPin(currentUser, pinId);
-    },
+    ...buildPersonalPinsModalBindings(),
   });
 }
 
@@ -871,15 +897,7 @@ function openCosmosBoardModal(cosmosBoard, { initialTab = 'house' } = {}) {
       accentClass: cosmosBoard.accentClass,
       description: cosmosBoard.description,
     },
-    currentUser,
-    initialPersonalPins: getCachedUserPins(currentUser?.uid),
-    loadPersonalPins: () => loadUserPinsOnce(currentUser),
-    async onAddPersonalPin(pinPayload) {
-      return addUserPersonalPin(currentUser, pinPayload);
-    },
-    async onDeletePersonalPin(pinId) {
-      return deleteUserPersonalPin(currentUser, pinId);
-    },
+    ...buildPersonalPinsModalBindings(),
   });
 }
 
@@ -932,15 +950,7 @@ function openDimensionBoardModal(dimBoard, { initialTab = 'house' } = {}) {
       accentClass: dimBoard.accentClass,
       description: dimBoard.description,
     },
-    currentUser,
-    initialPersonalPins: getCachedUserPins(currentUser?.uid),
-    loadPersonalPins: () => loadUserPinsOnce(currentUser),
-    async onAddPersonalPin(pinPayload) {
-      return addUserPersonalPin(currentUser, pinPayload);
-    },
-    async onDeletePersonalPin(pinId) {
-      return deleteUserPersonalPin(currentUser, pinId);
-    },
+    ...buildPersonalPinsModalBindings(),
   });
 }
 
@@ -994,15 +1004,7 @@ function openSumatraBoardModal(sumatraBoard, { initialTab = 'house' } = {}) {
       accentClass: sumatraBoard.accentClass,
       description: sumatraBoard.description,
     },
-    currentUser,
-    initialPersonalPins: getCachedUserPins(currentUser?.uid),
-    loadPersonalPins: () => loadUserPinsOnce(currentUser),
-    async onAddPersonalPin(pinPayload) {
-      return addUserPersonalPin(currentUser, pinPayload);
-    },
-    async onDeletePersonalPin(pinId) {
-      return deleteUserPersonalPin(currentUser, pinId);
-    },
+    ...buildPersonalPinsModalBindings(),
   });
 }
 
@@ -2793,15 +2795,7 @@ function openSpotPinBoardModal(spotId, { initialTab = 'house' } = {}) {
       accentClass: spotCfg.boardAccentClass,
       description: spotBoardMeta?.description || spotCfg.boardDescription,
     },
-    currentUser,
-    initialPersonalPins: getCachedUserPins(currentUser?.uid),
-    loadPersonalPins: () => loadUserPinsOnce(currentUser),
-    async onAddPersonalPin(pinPayload) {
-      return addUserPersonalPin(currentUser, pinPayload);
-    },
-    async onDeletePersonalPin(pinId) {
-      return deleteUserPersonalPin(currentUser, pinId);
-    },
+    ...buildPersonalPinsModalBindings(),
   });
 }
 
@@ -5190,15 +5184,19 @@ function openRoomRakModal(roomId, { initialTab = 'house' } = {}) {
     onVisitFeaturedHouse(slug) {
       navigateToHouseSlug(slug, { pushReturnHistory: true });
     },
-    currentUser,
-    initialPersonalPins: getCachedUserPins(currentUser?.uid),
-    loadPersonalPins: () => loadUserPinsOnce(currentUser),
+    ...buildPersonalPinsModalBindings(),
     async loadPrivateLinks(targetRoomId) {
-      return fetchPrivateRoomLinks(currentHouse, targetRoomId, currentUser);
+      const mirrored = getSessionPrivateLinksMirror(currentHouse?.id, targetRoomId);
+      if (mirrored !== null) return mirrored;
+      const loaded = await fetchPrivateRoomLinks(currentHouse, targetRoomId, currentUser);
+      setSessionPrivateLinksMirror(currentHouse?.id, targetRoomId, loaded);
+      return loaded;
     },
     async onAddLink(targetSlotId, payload, { isPrivate } = {}) {
       if (isPrivate) {
-        return addLinkToPrivateRoom(currentHouse, targetSlotId, payload, currentUser);
+        const updated = await addLinkToPrivateRoom(currentHouse, targetSlotId, payload, currentUser);
+        setSessionPrivateLinksMirror(currentHouse?.id, targetSlotId, updated);
+        return updated;
       }
       const updated = await addLinkToHouseSlot(currentHouse, targetSlotId, payload);
       currentHouse = updated;
@@ -5206,9 +5204,19 @@ function openRoomRakModal(roomId, { initialTab = 'house' } = {}) {
     },
     async onDeleteLink(targetSlotId, linkKey, { isPrivate } = {}) {
       if (isPrivate) {
-        return deleteLinkFromPrivateRoom(currentHouse, targetSlotId, linkKey, currentUser);
+        const updated = await deleteLinkFromPrivateRoom(currentHouse, targetSlotId, linkKey, currentUser);
+        setSessionPrivateLinksMirror(currentHouse?.id, targetSlotId, updated);
+        return updated;
       }
       const updated = await deleteLinkFromHouseSlot(currentHouse, targetSlotId, linkKey);
+      currentHouse = updated;
+      return updated;
+    },
+    async onSaveLinksBatch(targetSlotId, nextLinks, { isPrivate } = {}) {
+      if (isPrivate) {
+        return savePrivateRoomLinksBatch(currentHouse, targetSlotId, nextLinks, currentUser);
+      }
+      const updated = await saveHouseSlotLinksBatch(currentHouse, targetSlotId, nextLinks, currentUser);
       currentHouse = updated;
       return updated;
     },
@@ -5220,6 +5228,11 @@ function openRoomRakModal(roomId, { initialTab = 'house' } = {}) {
         currentUser
       );
       currentHouse = result.house;
+      if (nextPrivacy === 'private') {
+        setSessionPrivateLinksMirror(currentHouse?.id, targetRoomId, result.links || []);
+      } else {
+        setSessionPrivateLinksMirror(currentHouse?.id, targetRoomId, null);
+      }
       updateRoomDoors(
         currentHouse.roomPrivacy,
         isCurrentUserOwner(),
@@ -5236,12 +5249,6 @@ function openRoomRakModal(roomId, { initialTab = 'house' } = {}) {
         'success'
       );
       return result;
-    },
-    async onAddPersonalPin(pinPayload) {
-      return addUserPersonalPin(currentUser, pinPayload);
-    },
-    async onDeletePersonalPin(pinId) {
-      return deleteUserPersonalPin(currentUser, pinId);
     },
   });
 }
@@ -5285,15 +5292,7 @@ function openSchoolLockerPinModal() {
     onVisitFeaturedHouse(slug) {
       navigateToHouseSlug(slug, { pushReturnHistory: true });
     },
-    currentUser,
-    initialPersonalPins: getCachedUserPins(currentUser?.uid),
-    loadPersonalPins: () => loadUserPinsOnce(currentUser),
-    async onAddPersonalPin(pinPayload) {
-      return addUserPersonalPin(currentUser, pinPayload);
-    },
-    async onDeletePersonalPin(pinId) {
-      return deleteUserPersonalPin(currentUser, pinId);
-    },
+    ...buildPersonalPinsModalBindings(),
   });
 }
 
@@ -5497,12 +5496,13 @@ function openHouseWingBoardModal(wingType = 'dapur', { initialTab = 'house' } = 
         { ...ECOSYSTEM_LINKS.motherEarthMarket, id: 'demo-dapur-market' },
       ];
 
+  const localWingLinks = isDemoHouse ? loadLocalWingBoardLinks(slotId, demoFallbackLinks) : null;
   const effectiveHouse = isDemoHouse
     ? {
         ...(currentHouse || { id: 'demo', slug: 'demo', nama: 'Rumah Demo' }),
         slots: {
           ...(currentHouse?.slots || {}),
-          [slotId]: demoFallbackLinks,
+          [slotId]: localWingLinks,
         },
       }
     : currentHouse;
@@ -5527,36 +5527,60 @@ function openHouseWingBoardModal(wingType = 'dapur', { initialTab = 'house' } = 
     slotId,
     house: effectiveHouse,
     isOwner: isDemoHouse ? false : ownerMode,
-    isCollectionBoard: isDemoHouse,
+    isLocalEditable: isDemoHouse,
+    hasLocalCustomLinks: isDemoHouse ? hasCustomLocalWingBoard(slotId) : false,
+    onResetLocalLinks: isDemoHouse
+      ? (targetSlotId) => resetLocalWingBoardLinks(targetSlotId, demoFallbackLinks)
+      : null,
+    isCollectionBoard: false,
     initialTab,
     slotMetaOverride,
     footerNoteOverride: isDemoHouse
-      ? 'Papan Ruang Modular (Mode Demo Lokal • 0 Biaya DB) — gunakan tab 📌 Pin Saya untuk catatan pribadi Anda'
+      ? 'Papan Lokal Browser (Dapur/Garasi • localStorage • 0 Biaya DB) — edit & urutan bertahan setelah reload'
       : ownerMode
-        ? 'Pemilik rumah dapat menambah atau menghapus tautan ruang ini langsung di dokumen rumah Anda'
+        ? 'Pemilik rumah dapat menambah, mengedit, & menyusun urutan tautan ruang ini langsung di dokumen rumah Anda'
         : 'Tautan ruang modular rumah ini • gunakan tab 📌 Pin Saya untuk menyimpan catatan pribadi Anda',
     featuredConfig,
     onVisitFeaturedHouse(slug) {
       navigateToHouseSlug(slug, { pushReturnHistory: true });
     },
-    currentUser,
-    initialPersonalPins: getCachedUserPins(currentUser?.uid),
-    loadPersonalPins: () => loadUserPinsOnce(currentUser),
+    ...buildPersonalPinsModalBindings(),
     async onAddLink(targetSlotId, payload) {
+      if (isDemoHouse) {
+        const prev = loadLocalWingBoardLinks(targetSlotId, demoFallbackLinks);
+        const nextItem = {
+          id: `loc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          title: payload.title,
+          url: payload.url,
+          imageUrl: payload.imageUrl || '',
+          category: 'Lokal',
+          createdAt: Date.now(),
+        };
+        return saveLocalWingBoardLinks(targetSlotId, [...prev, nextItem]);
+      }
       const updated = await addLinkToHouseSlot(currentHouse, targetSlotId, payload);
       currentHouse = updated;
       return updated;
     },
     async onDeleteLink(targetSlotId, linkKey) {
+      if (isDemoHouse) {
+        const prev = loadLocalWingBoardLinks(targetSlotId, demoFallbackLinks);
+        const next = prev.filter((item, idx) =>
+          typeof linkKey === 'number' ? idx !== linkKey : item.id !== linkKey
+        );
+        return saveLocalWingBoardLinks(targetSlotId, next);
+      }
       const updated = await deleteLinkFromHouseSlot(currentHouse, targetSlotId, linkKey);
       currentHouse = updated;
       return updated;
     },
-    async onAddPersonalPin(pinPayload) {
-      return addUserPersonalPin(currentUser, pinPayload);
-    },
-    async onDeletePersonalPin(pinId) {
-      return deleteUserPersonalPin(currentUser, pinId);
+    async onSaveLinksBatch(targetSlotId, nextLinks) {
+      if (isDemoHouse) {
+        return saveLocalWingBoardLinks(targetSlotId, nextLinks);
+      }
+      const updated = await saveHouseSlotLinksBatch(currentHouse, targetSlotId, nextLinks, currentUser);
+      currentHouse = updated;
+      return updated;
     },
   });
 }
@@ -6246,9 +6270,7 @@ const buildingRaycaster = setupRaycaster({
       onVisitFeaturedHouse(slug) {
         navigateToHouseSlug(slug, { pushReturnHistory: true });
       },
-      currentUser,
-      initialPersonalPins: getCachedUserPins(currentUser?.uid),
-      loadPersonalPins: () => loadUserPinsOnce(currentUser),
+      ...buildPersonalPinsModalBindings(),
       async onAddLink(targetSlotId, payload) {
         const updated = await addLinkToHouseSlot(currentHouse, targetSlotId, payload);
         currentHouse = updated;
@@ -6259,11 +6281,10 @@ const buildingRaycaster = setupRaycaster({
         currentHouse = updated;
         return updated;
       },
-      async onAddPersonalPin(pinPayload) {
-        return addUserPersonalPin(currentUser, pinPayload);
-      },
-      async onDeletePersonalPin(pinId) {
-        return deleteUserPersonalPin(currentUser, pinId);
+      async onSaveLinksBatch(targetSlotId, nextLinks) {
+        const updated = await saveHouseSlotLinksBatch(currentHouse, targetSlotId, nextLinks, currentUser);
+        currentHouse = updated;
+        return updated;
       },
     });
   },
@@ -7135,6 +7156,7 @@ const authBar = initAuthBar({
     if (!user || user.uid !== currentUser?.uid) {
       clearPrivateRoomsCache();
       clearUserPinsCache();
+      clearSessionBoardMirrors();
     }
     currentUser = user;
     setActiveAuthUser(user);

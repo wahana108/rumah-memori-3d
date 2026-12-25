@@ -307,19 +307,26 @@ export function createSecretTunnelDoorProp({
     haloDisc.position.set(0, 1.38, 0.2);
     group.add(haloDisc);
   } else if (style === 'cave-branch') {
-    // Gerbang terowongan batu cabang dengan bingkai lengkung & lentera aksen
+    // Gerbang terowongan batu cabang dengan ambang datar rapi (v2.8.1: bebas busur setengah lingkaran agar 0% memotong papan teks di y=2.67..3.57)
     [-1.02, 1.02].forEach((px) => {
       const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.34, 2.5, 0.52), frameMat);
       jamb.position.set(px, 1.25, 0);
       group.add(jamb);
     });
-    const archTop = new THREE.Mesh(new THREE.TorusGeometry(1.04, 0.22, 7, 18, Math.PI), frameMat);
-    archTop.position.set(0, 2.25, 0);
-    group.add(archTop);
+    const lintelStone = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.26, 0.54), frameMat);
+    lintelStone.position.set(0, 2.5, 0);
+    group.add(lintelStone);
 
-    const archGlow = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.055, 6, 18, Math.PI), glowMat);
-    archGlow.position.set(0, 2.22, 0.14);
-    group.add(archGlow);
+    // Pita pendar datar di bawah ambang batu & sepanjang sisi dalam kusen (100% di bawah y = 2.40)
+    const topGlowBar = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.065, 0.06), glowMat);
+    topGlowBar.position.set(0, 2.36, 0.14);
+    group.add(topGlowBar);
+
+    [-0.84, 0.84].forEach((gx) => {
+      const jambGlow = new THREE.Mesh(new THREE.BoxGeometry(0.055, 2.32, 0.055), glowMat);
+      jambGlow.position.set(gx, 1.2, 0.14);
+      group.add(jambGlow);
+    });
 
     const tunnelDoor = new THREE.Mesh(new THREE.BoxGeometry(1.72, 2.38, 0.2), leafMat);
     tunnelDoor.position.set(0, 1.19, -0.02);

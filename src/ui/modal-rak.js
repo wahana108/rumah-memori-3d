@@ -1,12 +1,15 @@
 /**
- * Modal UI Pop-up untuk menampilkan & mengelola isi slot/rak/kamar 3D (Fase v1.4.5).
+ * Modal UI Pop-up untuk menampilkan & mengelola isi slot/rak/kamar 3D (Fase v1.4.5 — v2.8.1).
  *
- * Dilengkapi 2 Tab rapi:
- * 1. "Tautan Rumah" (Default) — daftar tautan milik pemilik rumah (atau brankas
- *    privat di sub-koleksi `private_rooms` bila dibuka oleh pemilik), lengkap dengan
- *    form edit pemilik & switch privasi kamar.
- * 2. "📌 Pin Pribadi Saya" — jangkar memori personal lintas-rumah yang tersimpan
- *    di 1 dokumen tunggal `user_pins/{uid}` (maks. 1x baca per sesi, patuh kuota Tier).
+ * Dilengkapi hingga 3 Tab rapi:
+ * 1. "📚 Tautan" (Default) — daftar tautan milik pemilik rumah / papan publik Admin / papan lokal
+ *    Dapur & Garasi / brankas privat `private_rooms`, lengkap dengan:
+ *    - Pemilih Impor Cepat Katalog Produksi CCL (56 tautan, 9 kategori, multi-centang, 1× batch simpan)
+ *    - Formulir tambah manual & edit penuh (judul, deskripsi, URL, gambar/thumbnail)
+ *    - Fitur Ubah Urutan Tampilan (`▲` / `▼`) hemat Write DB (0 Write saat menyusun, 1× Write saat Simpan Urutan)
+ * 2. "📌 Pin Saya" — jangkar memori personal lintas-rumah di 1 dokumen `user_pins/{uid}` (lengkap dengan
+ *    impor Katalog CCL, edit, hapus, dan ubah urutan `▲` / `▼`).
+ * 3. "👣 Jejak Publik" — papan sapaan pengunjung FIFO (*lazy-load* hemat kuota).
  *
  * Mempertahankan proteksi jeda anti click-through (350ms) untuk layar sentuh HP.
  */
@@ -18,6 +21,11 @@ import {
   resolveUserTier,
 } from '../config/limits.js';
 import { PLATFORM_HELP_SLOT } from '../config/demo-data.js';
+import {
+  PRODUCTION_CCL_CATALOG,
+  PRODUCTION_CCL_CATEGORIES,
+  normalizeCatalogUrlKey,
+} from '../config/ccl-catalog.js';
 import {
   MAX_PUBLIC_BOARD_LINKS,
   MAX_PUBLIC_BOARD_NOTE_LENGTH,
@@ -140,6 +148,67 @@ function ensureDialog() {
 }
 
 /**
+ * Menggabungkan 56 tautan produksi CCL (`src/config/ccl-catalog.js`) dengan item kustom
+ * tambahan dari `system_config/ccl_catalog` (jika Admin menambah tautan ekstra di Firestore),
+ * tanpa duplikasi URL.
+ */
+function buildUnifiedCclCatalog() {
+  const seenUrlKeys = new Set();
+  const items = [];
+
+  for (const prod of PRODUCTION_CCL_CATALOG) {
+    const key = normalizeCatalogUrlKey(prod.url);
+    seenUrlKeys.add(key);
+    items.push({
+      ...prod,
+      urlKey: key,
+      isProduction: true,
+    });
+  }
+
+  const firestoreItems = getCachedCclCatalog()?.items || [];
+  let extraCustomCount = 0;
+  for (const fsItem of firestoreItems) {
+    const key = normalizeCatalogUrlKey(fsItem?.url);
+    if (!key || seenUrlKeys.has(key)) continue;
+    seenUrlKeys.add(key);
+    extraCustomCount += 1;
+    items.push({
+      id: `fs-${fsItem.id || extraCustomCount}`,
+      categoryId: 'custom-admin',
+      categoryLabel: fsItem.category ? `Kustom Admin • ${fsItem.category}` : 'Kustom Admin',
+      title: String(fsItem.title || 'Tautan CCL').trim(),
+      url: String(fsItem.url || '').trim(),
+      description: String(fsItem.note || '').trim(),
+      urlKey: key,
+      isProduction: false,
+    });
+  }
+
+  const categories = PRODUCTION_CCL_CATEGORIES.map((cat) => ({
+    ...cat,
+    count: items.filter((item) => item.categoryId === cat.id).length,
+  }));
+
+  if (extraCustomCount > 0) {
+    categories.push({
+      id: 'custom-admin',
+      label: 'Kustom Admin',
+      shortLabel: 'Kustom',
+      emoji: '✨',
+      count: extraCustomCount,
+    });
+  }
+
+  return {
+    items,
+    categories,
+    productionCount: PRODUCTION_CCL_CATALOG.length,
+    extraCustomCount,
+  };
+}
+
+/**
  * Membuka modal daftar tautan & Pin Memori Pribadi untuk ID slot/kamar tertentu.
  */
 export function openModalRak({
@@ -152,6 +221,9 @@ export function openModalRak({
   slotMetaOverride = null,
   isSpotBoard = false,
   isCollectionBoard = false,
+  isLocalEditable = false,
+  hasLocalCustomLinks = false,
+  onResetLocalLinks = null,
   footerNoteOverride = '',
   featuredConfig = null,
   isHybridDemoBoard = false,
@@ -168,9 +240,11 @@ export function openModalRak({
   loadPersonalPins = null,
   onAddLink = null,
   onDeleteLink = null,
+  onSaveLinksBatch = null,
   onTogglePrivacy = null,
   onAddPersonalPin = null,
   onDeletePersonalPin = null,
+  onSavePinsBatch = null,
 }) {
   const dialog = ensureDialog();
   const showFootprintsTab = Boolean(footprintBoardId && loadFootprints);
@@ -179,14 +253,47 @@ export function openModalRak({
       facilityBoard?.boardKey &&
       typeof facilityBoard?.onSaveLinks === 'function'
   );
+  const canEditOwnerLinks = Boolean((isOwner || isLocalEditable) && !canAdminEditFacility);
+  const canReorderHouseLinks = Boolean(
+    canAdminEditFacility || (canEditOwnerLinks && typeof onSaveLinksBatch === 'function')
+  );
+  const canReorderPins = Boolean(currentUser && typeof onSavePinsBatch === 'function');
+
   let activeHouse = house;
   let facilityCustomized = Boolean(facilityBoard?.isCustomized);
+  let localCustomized = Boolean(hasLocalCustomLinks);
   let isAdminFacilityFormOpen = false;
   let editingFacilityIdx = -1;
   let facilityDraftTitle = '';
   let facilityDraftUrl = '';
   let facilityDraftNote = '';
   let isSavingFacility = false;
+
+  // State Edit inline untuk Pemilik / Papan Lokal & Pin Saya (v2.8.1)
+  let editingOwnerIdx = -1;
+  let ownerEditDraft = null;
+  let isSavingOwnerBatch = false;
+  let editingPinId = '';
+  let pinEditDraft = null;
+  let isSavingPinsBatch = false;
+
+  // State Ubah Urutan (▲ / ▼) in-memory (0 Write Firestore sampai klik "Simpan Urutan")
+  let linkOrderDraft = null; // Array link sementara saat urutan diubah
+  let isLinkOrderDirty = false;
+  let isSavingLinkOrder = false;
+
+  let pinOrderDraft = null; // Array pin slot sementara saat urutan diubah
+  let isPinOrderDirty = false;
+  let isSavingPinOrder = false;
+
+  // State Pemilih Katalog Produksi CCL (56 item, 9 kategori, multi-centang)
+  const catalogPickerState = {
+    facility: { open: false, categoryId: '', search: '', selectedIds: new Set() },
+    link: { open: false, categoryId: '', search: '', selectedIds: new Set() },
+    pin: { open: false, categoryId: '', search: '', selectedIds: new Set() },
+  };
+  let isImportingCatalog = false;
+
   let activeTab =
     initialTab === 'pins'
       ? 'pins'
@@ -207,6 +314,16 @@ export function openModalRak({
   let isHelpExpanded = false;
   let feedbackMsg = '';
   let feedbackTone = 'info';
+
+  function resetLinkOrderDraft() {
+    linkOrderDraft = null;
+    isLinkOrderDirty = false;
+  }
+
+  function resetPinOrderDraft() {
+    pinOrderDraft = null;
+    isPinOrderDirty = false;
+  }
 
   function formatFootprintTime(ts) {
     if (!ts || !Number.isFinite(ts)) return '';
@@ -254,17 +371,89 @@ export function openModalRak({
   const houseSlugKey = sanitizeSlug(house?.slug || '') || 'demo';
   const userTier = resolveUserTier(currentUser);
 
-  function getActiveLinks() {
+  function getSavedActiveLinks() {
     if (isRoom && activePrivacy === 'private') {
       return Array.isArray(privateLinks) ? privateLinks : [];
     }
     return Array.isArray(activeHouse?.slots?.[slotId]) ? activeHouse.slots[slotId] : [];
   }
 
-  function getSlotPersonalPins() {
-    return allPersonalPins.filter(
-      (pin) => (sanitizeSlug(pin.houseSlug || '') || 'demo') === houseSlugKey && pin.slotId === slotId
+  function getDisplayedActiveLinks() {
+    if (isLinkOrderDirty && Array.isArray(linkOrderDraft)) {
+      return linkOrderDraft;
+    }
+    return getSavedActiveLinks();
+  }
+
+  function isPinInCurrentSlot(pin) {
+    return (
+      (sanitizeSlug(pin.houseSlug || '') || 'demo') === houseSlugKey && pin.slotId === slotId
     );
+  }
+
+  function getSavedSlotPersonalPins() {
+    return allPersonalPins.filter(isPinInCurrentSlot);
+  }
+
+  function getDisplayedSlotPersonalPins() {
+    if (isPinOrderDirty && Array.isArray(pinOrderDraft)) {
+      return pinOrderDraft;
+    }
+    return getSavedSlotPersonalPins();
+  }
+
+  function mergeReorderedSlotPinsIntoAll(reorderedSlotPins) {
+    const others = allPersonalPins.filter((p) => !isPinInCurrentSlot(p));
+    return [...others, ...reorderedSlotPins];
+  }
+
+  function refreshFacilitySlotFromResolver() {
+    if (typeof facilityBoard?.resolveLinks === 'function') {
+      const fresh = facilityBoard.resolveLinks();
+      activeHouse = {
+        ...activeHouse,
+        slots: {
+          ...(activeHouse?.slots || {}),
+          [slotId]: Array.isArray(fresh) ? fresh : [],
+        },
+      };
+    }
+  }
+
+  async function persistHouseLinksBatch(nextList) {
+    if (canAdminEditFacility) {
+      const payload = nextList.slice(0, MAX_PUBLIC_BOARD_LINKS).map((item, idx) => ({
+        id: item.id || `pb-${Date.now()}-${idx}`,
+        title: String(item.title || '').slice(0, MAX_PUBLIC_BOARD_TITLE_LENGTH),
+        url: item.url,
+        note: String(item.note ?? item.description ?? '').slice(0, MAX_PUBLIC_BOARD_NOTE_LENGTH),
+      }));
+      await facilityBoard.onSaveLinks(facilityBoard.boardKey, payload);
+      facilityCustomized = true;
+      refreshFacilitySlotFromResolver();
+      return;
+    }
+
+    if (typeof onSaveLinksBatch === 'function') {
+      const isPrivate = Boolean(isRoom && activePrivacy === 'private');
+      const result = await onSaveLinksBatch(slotId, nextList, { isPrivate });
+      if (isPrivate) {
+        privateLinks = Array.isArray(result) ? result : nextList;
+      } else if (result?.slots) {
+        activeHouse = result;
+      } else if (Array.isArray(result)) {
+        activeHouse = {
+          ...activeHouse,
+          slots: {
+            ...(activeHouse?.slots || {}),
+            [slotId]: result,
+          },
+        };
+      }
+      if (isLocalEditable) {
+        localCustomized = true;
+      }
+    }
   }
 
   function render() {
@@ -272,7 +461,7 @@ export function openModalRak({
     const meta = slotMetaOverride ? { ...baseMeta, ...slotMetaOverride } : baseMeta;
     const isPrivateMode = isRoom && activePrivacy === 'private';
 
-    const rawLinks = getActiveLinks();
+    const rawLinks = getDisplayedActiveLinks();
     const maxVisibleLinks =
       isCollectionBoard || isSpotBoard || canAdminEditFacility
         ? MAX_PUBLIC_BOARD_LINKS
@@ -281,7 +470,7 @@ export function openModalRak({
     const isQuotaFull = visibleLinks.length >= LIMITS.maxLinksPerSlot;
     const isFacilityQuotaFull = visibleLinks.length >= MAX_PUBLIC_BOARD_LINKS;
 
-    const slotPins = getSlotPersonalPins();
+    const slotPins = getDisplayedSlotPersonalPins();
     const totalPinsCount = allPersonalPins.length;
     const isPinQuotaFull = totalPinsCount >= userTier.maxPersonalPins;
     const breakerStatus = getCircuitBreakerStatus(currentUser);
@@ -304,7 +493,12 @@ export function openModalRak({
           : 'border-slate-700 bg-slate-800/80 text-slate-200';
 
     const effectiveFeatured = featuredConfig || getCachedFeaturedConfig();
-    const cclCatalogItems = getCachedCclCatalog()?.items || [];
+    const unifiedCatalog = buildUnifiedCclCatalog();
+    const catalogBtnCountLabel =
+      unifiedCatalog.extraCustomCount > 0
+        ? `${unifiedCatalog.productionCount}+${unifiedCatalog.extraCustomCount}`
+        : String(unifiedCatalog.productionCount);
+
     const showGlobalWinnerStrip =
       isActiveFeaturedWinner(effectiveFeatured) && !(isHybridDemoBoard && !isSpotBoard);
     const globalWinnerStripMarkup = showGlobalWinnerStrip
@@ -325,47 +519,288 @@ export function openModalRak({
         </div>`
       : '';
 
-    const buildCatalogPickerMarkup = (prefix) => {
-      if (!cclCatalogItems.length) return '';
-      const categories = Array.from(new Set(cclCatalogItems.map((c) => c.category).filter(Boolean)));
+    const buildCatalogPickerMarkup = (prefix, { existingUrls, maxAllowed, currentCount, targetLabel }) => {
+      const st = catalogPickerState[prefix];
+      const remainingSlots = Math.max(0, maxAllowed - currentCount);
+      const selectedCount = st.selectedIds.size;
+      const exceedsQuota = selectedCount > remainingSlots;
+      const isBusy = isImportingCatalog || isSavingFacility || isSavingOwnerBatch || isSavingPinsBatch;
+
       const catOpts = [
-        '<option value="">Semua Kategori</option>',
-        ...categories.map((cat) => `<option value="${escapeHtml(cat)}">${escapeHtml(cat)}</option>`),
+        `<option value="">Semua Kategori (${unifiedCatalog.items.length})</option>`,
+        ...unifiedCatalog.categories.map(
+          (cat) =>
+            `<option value="${escapeHtml(cat.id)}" ${st.categoryId === cat.id ? 'selected' : ''}>${escapeHtml(cat.emoji)} ${escapeHtml(cat.label)} (${cat.count})</option>`
+        ),
       ].join('');
+
+      const catPills = [
+        `<button
+          type="button"
+          data-ccl-pill-cat="${prefix}"
+          data-cat-id=""
+          class="shrink-0 cursor-pointer rounded-full border px-2 py-0.5 text-[10px] font-semibold transition ${
+            !st.categoryId
+              ? 'border-sky-400 bg-sky-500/25 text-white'
+              : 'border-white/10 bg-slate-950/70 text-slate-300 hover:border-sky-400/50 hover:text-white'
+          }"
+        >Semua (${unifiedCatalog.items.length})</button>`,
+        ...unifiedCatalog.categories.map(
+          (cat) =>
+            `<button
+              type="button"
+              data-ccl-pill-cat="${prefix}"
+              data-cat-id="${escapeHtml(cat.id)}"
+              class="shrink-0 cursor-pointer rounded-full border px-2 py-0.5 text-[10px] font-semibold transition ${
+                st.categoryId === cat.id
+                  ? 'border-sky-400 bg-sky-500/25 text-white'
+                  : 'border-white/10 bg-slate-950/70 text-slate-300 hover:border-sky-400/50 hover:text-white'
+              }"
+            >${escapeHtml(cat.emoji)} ${escapeHtml(cat.shortLabel)} (${cat.count})</button>`
+        ),
+      ].join('');
+
       return `
-        <div class="rounded-xl border border-sky-400/30 bg-slate-900/75" data-ccl-picker="${prefix}">
+        <div class="rounded-xl border border-sky-400/35 bg-slate-900/80" data-ccl-picker="${prefix}">
           <button
             type="button"
             data-ccl-picker-toggle="${prefix}"
-            aria-expanded="false"
-            class="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-1.5 text-left text-[11px] font-semibold text-sky-200 transition hover:bg-sky-500/10"
+            aria-expanded="${st.open}"
+            class="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-xs font-bold text-sky-100 transition hover:bg-sky-500/15"
           >
-            <span>📚 Ambil dari Katalog CCL <span class="font-normal text-sky-300/80">(${cclCatalogItems.length})</span></span>
-            <span data-ccl-picker-chevron="${prefix}" aria-hidden="true">▾</span>
+            <span class="flex items-center gap-1.5">
+              <span>📚 Pilih dari Katalog CCL (${escapeHtml(catalogBtnCountLabel)})</span>
+              ${
+                selectedCount > 0
+                  ? `<span class="rounded-full bg-sky-400 px-1.5 py-0.5 text-[10px] font-extrabold text-slate-950">${selectedCount} dipilih</span>`
+                  : ''
+              }
+            </span>
+            <span data-ccl-picker-chevron="${prefix}" aria-hidden="true">${st.open ? '▴' : '▾'}</span>
           </button>
-          <div data-ccl-picker-panel="${prefix}" class="hidden space-y-2 border-t border-white/10 p-2.5">
+          <div data-ccl-picker-panel="${prefix}" class="${st.open ? '' : 'hidden '}space-y-2 border-t border-white/10 p-2.5">
+            <div class="flex gap-1 overflow-x-auto pb-1">${catPills}</div>
             <div class="grid gap-1.5 sm:grid-cols-2">
               <select
                 data-ccl-picker-cat="${prefix}"
                 aria-label="Filter kategori Katalog CCL"
-                class="w-full cursor-pointer rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-slate-100 focus:border-sky-400 focus:outline-none"
+                class="w-full cursor-pointer rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-[11px] text-slate-100 focus:border-sky-400 focus:outline-none"
               >
                 ${catOpts}
               </select>
               <input
                 type="search"
                 data-ccl-picker-search="${prefix}"
-                placeholder="Cari judul di katalog..."
-                class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none"
+                value="${escapeHtml(st.search)}"
+                placeholder="Cari judul, paket, atau topik..."
+                class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-[11px] text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none"
               />
             </div>
-            <ul data-ccl-picker-list="${prefix}" class="max-h-32 space-y-1 overflow-y-auto pr-0.5"></ul>
+            <ul
+              data-ccl-picker-list="${prefix}"
+              data-existing-count="${existingUrls.size}"
+              class="max-h-52 space-y-1 overflow-y-auto pr-0.5"
+            ></ul>
+            <div class="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2">
+              <span class="text-[10px] ${exceedsQuota ? 'font-semibold text-amber-300' : 'text-slate-300'}" data-ccl-picker-status="${prefix}">
+                ${
+                  remainingSlots <= 0
+                    ? `Kuota ${escapeHtml(targetLabel)} penuh (${currentCount}/${maxAllowed}).`
+                    : exceedsQuota
+                      ? `Terpilih ${selectedCount}, sisa kuota ${remainingSlots} slot (kurangi ${selectedCount - remainingSlots}).`
+                      : `Sisa kuota: <strong class="text-sky-200">${remainingSlots}</strong> slot • 1× simpan batch`
+                }
+              </span>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  data-ccl-picker-clear="${prefix}"
+                  ${selectedCount === 0 || isBusy ? 'disabled' : ''}
+                  class="cursor-pointer rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] font-semibold text-slate-300 transition hover:bg-slate-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  Reset Pilih
+                </button>
+                <button
+                  type="button"
+                  data-ccl-picker-import="${prefix}"
+                  ${selectedCount === 0 || remainingSlots <= 0 || exceedsQuota || isBusy ? 'disabled' : ''}
+                  class="cursor-pointer rounded-lg bg-sky-400 px-3 py-1.5 text-[11px] font-bold text-slate-950 shadow-sm transition hover:bg-sky-300 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  ${
+                    isImportingCatalog
+                      ? 'Menyimpan...'
+                      : `➕ Masukkan Terpilih ke ${escapeHtml(targetLabel)}${selectedCount > 0 ? ` (${selectedCount})` : ''}`
+                  }
+                </button>
+              </div>
+            </div>
           </div>
         </div>`;
     };
 
+    const existingHouseUrlSet = new Set(
+      visibleLinks.map((item) => normalizeCatalogUrlKey(item?.url)).filter(Boolean)
+    );
+    const existingPinUrlSet = new Set(
+      slotPins.map((pin) => normalizeCatalogUrlKey(pin?.url)).filter(Boolean)
+    );
+
+    const buildReorderButtonsMarkup = (idx, total, dataPrefix, disabledAll) => {
+      if (total <= 1) return '';
+      return `
+        <div class="flex items-center gap-1">
+          <button
+            type="button"
+            data-${dataPrefix}-move-up="${idx}"
+            ${idx === 0 || disabledAll ? 'disabled' : ''}
+            title="Geser naik (urutan lebih atas)"
+            aria-label="Geser item ke atas"
+            class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-slate-600/80 bg-slate-900/90 text-[11px] font-bold text-slate-200 transition hover:border-sky-400/70 hover:bg-sky-500/20 hover:text-white active:scale-95 disabled:cursor-not-allowed disabled:opacity-35"
+          >
+            ▲
+          </button>
+          <button
+            type="button"
+            data-${dataPrefix}-move-down="${idx}"
+            ${idx === total - 1 || disabledAll ? 'disabled' : ''}
+            title="Geser turun (urutan lebih bawah)"
+            aria-label="Geser item ke bawah"
+            class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border border-slate-600/80 bg-slate-900/90 text-[11px] font-bold text-slate-200 transition hover:border-sky-400/70 hover:bg-sky-500/20 hover:text-white active:scale-95 disabled:cursor-not-allowed disabled:opacity-35"
+          >
+            ▼
+          </button>
+        </div>`;
+    };
+
+    const linkOrderDirtyBarMarkup =
+      activeTab === 'house' && isLinkOrderDirty && canReorderHouseLinks
+        ? `<div class="sticky top-0 z-10 mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/60 bg-slate-950/95 px-3 py-2 shadow-lg backdrop-blur-sm">
+            <div class="text-[11px] font-semibold text-amber-200">
+              ↕ Urutan diubah <span class="font-normal text-slate-300">(belum disimpan • 1× tulis DB)</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button
+                id="btn-cancel-link-order"
+                type="button"
+                ${isSavingLinkOrder ? 'disabled' : ''}
+                class="cursor-pointer rounded-lg border border-slate-600 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-200 transition hover:bg-slate-700 disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                id="btn-save-link-order"
+                type="button"
+                ${isSavingLinkOrder ? 'disabled' : ''}
+                class="cursor-pointer rounded-lg bg-emerald-400 px-3 py-1 text-[11px] font-bold text-slate-950 shadow-sm transition hover:bg-emerald-300 active:scale-95 disabled:opacity-55"
+              >
+                ${isSavingLinkOrder ? 'Menyimpan...' : '💾 Simpan Urutan'}
+              </button>
+            </div>
+          </div>`
+        : '';
+
+    const pinOrderDirtyBarMarkup =
+      activeTab === 'pins' && isPinOrderDirty && canReorderPins
+        ? `<div class="sticky top-0 z-10 mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-violet-400/60 bg-slate-950/95 px-3 py-2 shadow-lg backdrop-blur-sm">
+            <div class="text-[11px] font-semibold text-violet-200">
+              ↕ Urutan Pin diubah <span class="font-normal text-slate-300">(belum disimpan • 1× tulis DB)</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button
+                id="btn-cancel-pin-order"
+                type="button"
+                ${isSavingPinOrder ? 'disabled' : ''}
+                class="cursor-pointer rounded-lg border border-slate-600 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-200 transition hover:bg-slate-700 disabled:opacity-50"
+              >
+                Batal
+              </button>
+              <button
+                id="btn-save-pin-order"
+                type="button"
+                ${isSavingPinOrder ? 'disabled' : ''}
+                class="cursor-pointer rounded-lg bg-violet-400 px-3 py-1 text-[11px] font-bold text-slate-950 shadow-sm transition hover:bg-violet-300 active:scale-95 disabled:opacity-55"
+              >
+                ${isSavingPinOrder ? 'Menyimpan...' : '💾 Simpan Urutan'}
+              </button>
+            </div>
+          </div>`
+        : '';
+
     const linksMarkup = visibleLinks
       .map((item, idx) => {
+        // Inline form Edit untuk Pemilik Rumah / Papan Lokal
+        if (canEditOwnerLinks && editingOwnerIdx === idx && ownerEditDraft) {
+          return `
+            <li class="rounded-xl border border-emerald-400/55 bg-emerald-950/30 p-3">
+              <form id="form-edit-owner-link" class="space-y-2" novalidate>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[11px] font-bold uppercase tracking-wider text-emerald-200">
+                    ✏ Edit Tautan #${idx + 1}
+                  </span>
+                  <span class="text-[10px] text-slate-400">Wajib https://</span>
+                </div>
+                <div class="grid gap-2 sm:grid-cols-2">
+                  <input
+                    id="input-edit-owner-title"
+                    name="title"
+                    type="text"
+                    required
+                    maxlength="${LIMITS.maxTitleLength}"
+                    value="${escapeHtml(ownerEditDraft.title)}"
+                    placeholder="Judul tautan"
+                    class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white focus:border-emerald-400 focus:outline-none"
+                  />
+                  <input
+                    id="input-edit-owner-url"
+                    name="url"
+                    type="url"
+                    required
+                    maxlength="${LIMITS.maxUrlLength}"
+                    value="${escapeHtml(ownerEditDraft.url)}"
+                    placeholder="https://..."
+                    class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-sky-200 focus:border-emerald-400 focus:outline-none"
+                  />
+                </div>
+                <input
+                  id="input-edit-owner-desc"
+                  name="description"
+                  type="text"
+                  maxlength="${LIMITS.maxDescriptionLength}"
+                  value="${escapeHtml(ownerEditDraft.description)}"
+                  placeholder="Deskripsi singkat (opsional, maks. ${LIMITS.maxDescriptionLength} kar)"
+                  class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 focus:border-emerald-400 focus:outline-none"
+                />
+                <input
+                  id="input-edit-owner-image"
+                  name="imageUrl"
+                  type="url"
+                  maxlength="${LIMITS.maxImageUrlLength}"
+                  value="${escapeHtml(ownerEditDraft.imageUrl)}"
+                  placeholder="Link Gambar / Thumbnail (Opsional — https://...)"
+                  class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 focus:border-sky-400 focus:outline-none"
+                />
+                <div class="flex items-center justify-end gap-1.5 pt-0.5">
+                  <button
+                    id="btn-cancel-owner-edit"
+                    type="button"
+                    ${isSavingOwnerBatch ? 'disabled' : ''}
+                    class="cursor-pointer rounded-lg border border-slate-600 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    id="btn-save-owner-edit"
+                    type="submit"
+                    ${isSavingOwnerBatch ? 'disabled' : ''}
+                    class="cursor-pointer rounded-lg bg-emerald-400 px-3.5 py-1.5 text-xs font-bold text-slate-950 hover:bg-emerald-300 disabled:opacity-55"
+                  >
+                    ${isSavingOwnerBatch ? 'Menyimpan...' : '💾 Simpan'}
+                  </button>
+                </div>
+              </form>
+            </li>`;
+        }
+
         const safeHref = getSafeHref(item.url) || '#';
         const safeThumb = getSafeImageUrl(item.imageUrl);
         const ytVideoId = safeHref !== '#' ? extractYouTubeVideoId(safeHref) : null;
@@ -401,37 +836,68 @@ export function openModalRak({
             </div>`
           : '';
 
+        const reorderControls = canReorderHouseLinks
+          ? buildReorderButtonsMarkup(
+              idx,
+              visibleLinks.length,
+              'link',
+              isSavingFacility || isSavingOwnerBatch || isSavingLinkOrder || isImportingCatalog
+            )
+          : '';
+
         const itemActionsMarkup = canAdminEditFacility
-          ? `<div class="flex shrink-0 flex-col gap-1.5">
-              <button
-                type="button"
-                data-facility-edit-index="${idx}"
-                ${isSavingFacility ? 'disabled' : ''}
-                title="Edit / ganti tautan fasilitas ini"
-                class="flex-1 cursor-pointer rounded-xl border border-amber-400/40 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/25 hover:text-white disabled:opacity-50"
-              >
-                ✏ Edit
-              </button>
-              <button
-                type="button"
-                data-facility-delete-index="${idx}"
-                ${isSavingFacility ? 'disabled' : ''}
-                title="Hapus tautan fasilitas ini"
-                class="flex-1 cursor-pointer rounded-xl border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-rose-300 transition hover:bg-rose-500/25 hover:text-rose-100 disabled:opacity-50"
-              >
-                🗑 Hapus
-              </button>
+          ? `<div class="flex shrink-0 flex-col items-end justify-between gap-1.5">
+              ${reorderControls}
+              <div class="flex items-center gap-1">
+                <button
+                  type="button"
+                  data-facility-edit-index="${idx}"
+                  ${isSavingFacility || isSavingLinkOrder ? 'disabled' : ''}
+                  title="Edit / ganti tautan fasilitas ini"
+                  class="cursor-pointer rounded-lg border border-amber-400/40 bg-amber-500/15 px-2 py-1 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/25 hover:text-white disabled:opacity-50"
+                >
+                  ✏
+                </button>
+                <button
+                  type="button"
+                  data-facility-delete-index="${idx}"
+                  ${isSavingFacility || isSavingLinkOrder ? 'disabled' : ''}
+                  title="Hapus tautan fasilitas ini"
+                  class="cursor-pointer rounded-lg border border-rose-500/40 bg-rose-500/10 px-2 py-1 text-[11px] font-semibold text-rose-300 transition hover:bg-rose-500/25 hover:text-rose-100 disabled:opacity-50"
+                >
+                  🗑
+                </button>
+              </div>
             </div>`
-          : isOwner
-            ? `<button
-                type="button"
-                data-delete-link="${escapeHtml(item.id || String(idx))}"
-                data-delete-index="${idx}"
-                title="Hapus tautan ini"
-                class="shrink-0 cursor-pointer rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/25 hover:text-rose-100 disabled:opacity-50"
-              >
-                Hapus
-              </button>`
+          : canEditOwnerLinks
+            ? `<div class="flex shrink-0 flex-col items-end justify-between gap-1.5">
+                ${reorderControls}
+                <div class="flex items-center gap-1">
+                  ${
+                    typeof onSaveLinksBatch === 'function'
+                      ? `<button
+                          type="button"
+                          data-owner-edit-index="${idx}"
+                          ${isSavingOwnerBatch || isSavingLinkOrder ? 'disabled' : ''}
+                          title="Edit judul, deskripsi, URL, atau gambar"
+                          class="cursor-pointer rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-2 py-1 text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-500/25 hover:text-white disabled:opacity-50"
+                        >
+                          ✏
+                        </button>`
+                      : ''
+                  }
+                  <button
+                    type="button"
+                    data-delete-link="${escapeHtml(item.id || String(idx))}"
+                    data-delete-index="${idx}"
+                    ${isSavingOwnerBatch || isSavingLinkOrder ? 'disabled' : ''}
+                    title="Hapus tautan ini"
+                    class="cursor-pointer rounded-lg border border-rose-500/40 bg-rose-500/10 px-2 py-1 text-[11px] font-semibold text-rose-300 transition hover:bg-rose-500/25 hover:text-rose-100 disabled:opacity-50"
+                  >
+                    🗑
+                  </button>
+                </div>
+              </div>`
             : '';
 
         if (ytVideoId) {
@@ -585,13 +1051,82 @@ export function openModalRak({
       .join('');
 
     const pinsMarkup = slotPins
-      .map((pin) => {
+      .map((pin, idx) => {
+        if (editingPinId === pin.id && pinEditDraft) {
+          return `
+            <li class="rounded-xl border border-violet-400/55 bg-violet-950/35 p-3">
+              <form id="form-edit-pin" class="space-y-2" novalidate>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[11px] font-bold uppercase tracking-wider text-violet-200">
+                    ✏ Edit Pin Pribadi
+                  </span>
+                </div>
+                <div class="grid gap-2 sm:grid-cols-2">
+                  <input
+                    id="input-edit-pin-title"
+                    name="title"
+                    type="text"
+                    required
+                    maxlength="${LIMITS.maxTitleLength}"
+                    value="${escapeHtml(pinEditDraft.title)}"
+                    placeholder="Judul pin"
+                    class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white focus:border-violet-400 focus:outline-none"
+                  />
+                  <input
+                    id="input-edit-pin-url"
+                    name="url"
+                    type="url"
+                    maxlength="${LIMITS.maxUrlLength}"
+                    value="${escapeHtml(pinEditDraft.url)}"
+                    placeholder="URL opsional (https://...)"
+                    class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-sky-200 focus:border-violet-400 focus:outline-none"
+                  />
+                </div>
+                <input
+                  id="input-edit-pin-note"
+                  name="note"
+                  type="text"
+                  maxlength="${LIMITS.maxPinNoteLength}"
+                  value="${escapeHtml(pinEditDraft.note)}"
+                  placeholder="Catatan singkat (opsional)"
+                  class="w-full rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200 focus:border-violet-400 focus:outline-none"
+                />
+                <div class="flex items-center justify-end gap-1.5">
+                  <button
+                    id="btn-cancel-pin-edit"
+                    type="button"
+                    ${isSavingPinsBatch ? 'disabled' : ''}
+                    class="cursor-pointer rounded-lg border border-slate-600 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-slate-700"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    id="btn-save-pin-edit"
+                    type="submit"
+                    ${isSavingPinsBatch ? 'disabled' : ''}
+                    class="cursor-pointer rounded-lg bg-violet-400 px-3.5 py-1.5 text-xs font-bold text-slate-950 hover:bg-violet-300 disabled:opacity-55"
+                  >
+                    ${isSavingPinsBatch ? 'Menyimpan...' : '💾 Simpan'}
+                  </button>
+                </div>
+              </form>
+            </li>`;
+        }
+
         const safeHref = getSafeHref(pin.url);
         const ytVideoId = safeHref ? extractYouTubeVideoId(safeHref) : null;
         const isYtChannel = Boolean(safeHref && !ytVideoId && isYouTubeChannelUrl(safeHref));
         const isCclPin = Boolean(
           safeHref && !ytVideoId && !isYtChannel && isAllowedCclEmbedUrl(safeHref)
         );
+        const pinReorderBtns = canReorderPins
+          ? buildReorderButtonsMarkup(
+              idx,
+              slotPins.length,
+              'pin',
+              isSavingPinsBatch || isSavingPinOrder || isImportingCatalog
+            )
+          : '';
         return `
         <li class="flex items-stretch gap-2">
           <div class="flex min-w-0 flex-1 flex-col gap-2.5 rounded-xl border border-violet-400/35 bg-violet-500/10 p-3">
@@ -699,14 +1234,33 @@ export function openModalRak({
                     : ''
             }
           </div>
-          <button
-            type="button"
-            data-delete-pin="${escapeHtml(pin.id)}"
-            title="Hapus pin pribadi ini"
-            class="shrink-0 cursor-pointer rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/25 hover:text-rose-100 disabled:opacity-50"
-          >
-            Hapus
-          </button>
+          <div class="flex shrink-0 flex-col items-end justify-between gap-1.5">
+            ${pinReorderBtns}
+            <div class="flex items-center gap-1">
+              ${
+                typeof onSavePinsBatch === 'function'
+                  ? `<button
+                      type="button"
+                      data-edit-pin="${escapeHtml(pin.id)}"
+                      ${isSavingPinsBatch || isSavingPinOrder ? 'disabled' : ''}
+                      title="Edit pin pribadi ini"
+                      class="cursor-pointer rounded-lg border border-violet-400/40 bg-violet-500/15 px-2 py-1 text-[11px] font-semibold text-violet-200 transition hover:bg-violet-500/25 hover:text-white disabled:opacity-50"
+                    >
+                      ✏
+                    </button>`
+                  : ''
+              }
+              <button
+                type="button"
+                data-delete-pin="${escapeHtml(pin.id)}"
+                ${isSavingPinsBatch || isSavingPinOrder ? 'disabled' : ''}
+                title="Hapus pin pribadi ini"
+                class="cursor-pointer rounded-lg border border-rose-500/40 bg-rose-500/10 px-2 py-1 text-[11px] font-semibold text-rose-300 transition hover:bg-rose-500/25 hover:text-rose-100 disabled:opacity-50"
+              >
+                🗑
+              </button>
+            </div>
+          </div>
         </li>`;
       })
       .join('');
@@ -715,7 +1269,7 @@ export function openModalRak({
     const adminFacilityFormMarkup =
       activeTab === 'house' && canAdminEditFacility
         ? `
-      <section class="mt-4 rounded-2xl border border-amber-400/35 bg-amber-950/20 p-3">
+      <section class="mt-4 space-y-2.5 rounded-2xl border border-amber-400/35 bg-amber-950/20 p-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <button
             id="btn-toggle-admin-facility-form"
@@ -728,8 +1282,8 @@ export function openModalRak({
               editingFacilityIdx >= 0
                 ? `Edit Tautan ${escapeHtml(adminBoardEntityLabel)} (Admin)`
                 : isAdminFacilityFormOpen
-                  ? 'Tutup Form Kelola Admin'
-                  : `+ Tambah Tautan ${escapeHtml(adminBoardEntityLabel)} (Admin)`
+                  ? 'Tutup Form Manual'
+                  : `+ Tambah Manual (${escapeHtml(adminBoardEntityLabel)})`
             }</span>
             <span aria-hidden="true">${isAdminFacilityFormOpen ? '▴' : '▾'}</span>
           </button>
@@ -757,16 +1311,22 @@ export function openModalRak({
           </div>
         </div>
 
+        ${buildCatalogPickerMarkup('facility', {
+          existingUrls: existingHouseUrlSet,
+          maxAllowed: MAX_PUBLIC_BOARD_LINKS,
+          currentCount: visibleLinks.length,
+          targetLabel: 'Papan Ini',
+        })}
+
         ${
           isAdminFacilityFormOpen
-            ? `<div class="mt-3 space-y-2.5 border-t border-amber-400/20 pt-3">
+            ? `<div class="space-y-2.5 border-t border-amber-400/20 pt-3">
                 ${
                   editingFacilityIdx < 0 && isFacilityQuotaFull
                     ? `<p class="rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs text-amber-200">
                         Batas maksimal (${MAX_PUBLIC_BOARD_LINKS} tautan) untuk fasilitas ini tercapai. Hapus atau edit tautan lama terlebih dahulu.
                       </p>`
                     : `<form id="form-admin-facility-link" class="space-y-2" novalidate>
-                        ${buildCatalogPickerMarkup('facility')}
                         <div class="grid gap-2 sm:grid-cols-2">
                           <input
                             id="input-facility-title"
@@ -842,25 +1402,48 @@ export function openModalRak({
         : '';
 
     const ownerFormMarkup =
-      activeTab === 'house' && isOwner
+      activeTab === 'house' && canEditOwnerLinks
         ? `
-      <section class="mt-4 rounded-2xl border border-slate-800 bg-slate-950/60 p-3.5">
-        <div class="mb-2.5 flex items-center justify-between gap-2">
+      <section class="mt-4 space-y-2.5 rounded-2xl border border-slate-800 bg-slate-950/60 p-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <h3 class="text-xs font-bold uppercase tracking-wider text-emerald-300">
-            Tambah Tautan Baru
+            ${isLocalEditable ? 'Kelola Tautan Lokal (0 DB)' : 'Tambah Tautan Baru'}
           </h3>
-          <span class="text-[11px] text-slate-400">
-            Wajib <code class="text-sky-300">https://</code>
-          </span>
+          <div class="flex flex-wrap items-center gap-1.5">
+            ${
+              isLocalEditable && localCustomized && typeof onResetLocalLinks === 'function'
+                ? `<button
+                    id="btn-reset-local-board"
+                    type="button"
+                    class="cursor-pointer rounded-lg border border-slate-600/80 bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-slate-200 hover:border-amber-300/60 hover:text-white"
+                  >
+                    ↺ Reset Bawaan
+                  </button>`
+                : ''
+            }
+            <span class="text-[11px] text-slate-400">
+              Wajib <code class="text-sky-300">https://</code>
+            </span>
+          </div>
         </div>
+
+        ${
+          typeof onSaveLinksBatch === 'function'
+            ? buildCatalogPickerMarkup('link', {
+                existingUrls: existingHouseUrlSet,
+                maxAllowed: LIMITS.maxLinksPerSlot,
+                currentCount: visibleLinks.length,
+                targetLabel: 'Papan Ini',
+              })
+            : ''
+        }
 
         ${
           isQuotaFull
             ? `<p class="rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs text-amber-200">
                 Kuota rak ini sudah mencapai batas maksimal (${LIMITS.maxLinksPerSlot} tautan). Hapus tautan lama untuk menambah yang baru.
               </p>`
-            : `<form id="form-add-link" class="space-y-2.5" novalidate>
-                ${buildCatalogPickerMarkup('link')}
+            : `<form id="form-add-link" class="space-y-2" novalidate>
                 <div class="grid gap-2 sm:grid-cols-2">
                   <input
                     id="input-link-title"
@@ -868,7 +1451,7 @@ export function openModalRak({
                     type="text"
                     required
                     maxlength="${LIMITS.maxTitleLength}"
-                    placeholder="Judul tautan (maks. ${LIMITS.maxTitleLength} karakter)"
+                    placeholder="Judul tautan manual (maks. ${LIMITS.maxTitleLength} kar)"
                     class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/30"
                   />
                   <input
@@ -881,13 +1464,21 @@ export function openModalRak({
                     class="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/30"
                   />
                 </div>
-                <div>
+                <div class="grid gap-2 sm:grid-cols-2">
+                  <input
+                    id="input-link-description"
+                    name="description"
+                    type="text"
+                    maxlength="${LIMITS.maxDescriptionLength}"
+                    placeholder="Deskripsi singkat (opsional)"
+                    class="w-full rounded-xl border border-slate-700/80 bg-slate-900 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-400/30"
+                  />
                   <input
                     id="input-link-image-url"
                     name="imageUrl"
                     type="url"
                     maxlength="${LIMITS.maxImageUrlLength}"
-                    placeholder="Link Gambar / Thumbnail (Opsional — https://..., Zero-Upload)"
+                    placeholder="Link Gambar / Thumbnail (Opsional — https://...)"
                     class="w-full rounded-xl border border-slate-700/80 bg-slate-900 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-sky-400 focus:outline-none focus:ring-2 focus:ring-sky-400/30"
                   />
                 </div>
@@ -897,7 +1488,7 @@ export function openModalRak({
                     type="submit"
                     class="cursor-pointer rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950 transition hover:bg-emerald-400 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    + Tambah Tautan
+                    + Tambah Tautan Manual
                   </button>
                 </div>
               </form>`
@@ -908,8 +1499,8 @@ export function openModalRak({
     const pinFormMarkup =
       activeTab === 'pins' && currentUser
         ? `
-      <section class="mt-4 rounded-2xl border border-slate-800 bg-slate-950/60 p-3.5">
-        <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+      <section class="mt-4 space-y-2.5 rounded-2xl border border-slate-800 bg-slate-950/60 p-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <h3 class="text-xs font-bold uppercase tracking-wider text-violet-300">
             📌 Tambah Pin Memori Pribadi
           </h3>
@@ -919,12 +1510,22 @@ export function openModalRak({
         </div>
 
         ${
+          typeof onSavePinsBatch === 'function'
+            ? buildCatalogPickerMarkup('pin', {
+                existingUrls: existingPinUrlSet,
+                maxAllowed: userTier.maxPersonalPins,
+                currentCount: totalPinsCount,
+                targetLabel: 'Pin Saya',
+              })
+            : ''
+        }
+
+        ${
           isPinQuotaFull
             ? `<p class="rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs text-amber-200">
                 Kuota Pin Pribadi Tier ${escapeHtml(userTier.label)} (${userTier.maxPersonalPins} pin) sudah penuh. Hapus pin lama untuk menambah yang baru.
               </p>`
             : `<form id="form-add-pin" class="space-y-2" novalidate>
-                ${buildCatalogPickerMarkup('pin')}
                 <div class="grid gap-2 sm:grid-cols-2">
                   <input
                     id="input-pin-title"
@@ -1037,6 +1638,8 @@ export function openModalRak({
           : 'Login Google di pojok kanan atas untuk menyimpan Pin Pribadi lintas-rumah'
         : footerNoteOverride
           ? footerNoteOverride
+        : isLocalEditable
+          ? 'Papan Lokal Browser (localStorage • 0 Biaya DB) • Bertahan setelah reload'
         : isSpotBoard
           ? 'Spot Persinggahan Publik (0 Biaya DB) • Gunakan tab Pin Pribadi untuk catatan Anda'
           : activeHouse?.isDemo
@@ -1087,7 +1690,6 @@ export function openModalRak({
 
     let mainBodyMarkup = '';
     if (activeTab === 'house') {
-      // Papan Hybrid Rumah Demo (v1.5a): Slot #1 Permanen Panduan & Slot #2 Dinamis Juara Siklus
       let hybridPinnedMarkup = '';
       if (isHybridDemoBoard && !isSpotBoard) {
         const safeHelpHref =
@@ -1254,7 +1856,6 @@ export function openModalRak({
         hybridPinnedMarkup = `${slot1HelpCard}${slot2WinnerCard}`;
       }
 
-      // Pintasan ekosistem otomatis untuk wilayah Sekolah (InsightTest) & Pasar (Mother Earth Project)
       let territoryEcoMarkup = '';
       if (!isSpotBoard && meta.territoryId) {
         const territoryCfg = getTerritoryConfig(meta.territoryId);
@@ -1298,7 +1899,7 @@ export function openModalRak({
             <span class="h-5 w-5 animate-spin rounded-full border-2 border-amber-400 border-t-transparent"></span>
             <span>Memuat brankas tautan privat khusus pemilik...</span>
           </div>`
-        : `<ul class="space-y-2.5">
+        : `${linkOrderDirtyBarMarkup}<ul class="space-y-2.5">
             ${hybridPinnedMarkup}
             ${territoryEcoMarkup}
             ${
@@ -1306,18 +1907,18 @@ export function openModalRak({
               (!hybridPinnedMarkup && !territoryEcoMarkup
                 ? `<li class="rounded-xl border border-dashed border-slate-700 p-4 text-center text-xs text-slate-400">
                     ${
-                      isOwner
+                      canEditOwnerLinks
                         ? isPrivateMode
                           ? 'Kamar privat ini masih kosong. Tautan yang ditambahkan akan tersimpan terpisah khusus untuk Anda.'
-                          : 'Rak/kamar ini masih kosong. Tambahkan tautan pertama Anda lewat formulir di bawah.'
+                          : 'Rak/papan ini masih kosong. Pilih dari Katalog CCL (56) atau tambahkan tautan manual di bawah.'
                         : isSpotBoard
                           ? 'Spot Persinggahan ini bersifat publik (0 biaya DB). Beralih ke tab 📌 Pin Pribadi Saya untuk menyimpan catatan & tautan memori pribadi Anda di lokasi ini.'
                           : 'Belum ada tautan yang disimpan di ruang ini.'
                     }
                   </li>`
-                : isOwner
+                : canEditOwnerLinks
                   ? `<li class="rounded-xl border border-dashed border-slate-700/80 p-3 text-center text-[11px] text-slate-400">
-                      Slot #3 dst. masih kosong. Tambahkan tautan rumah Anda lewat formulir di bawah.
+                      Slot #3 dst. masih kosong. Tambahkan tautan rumah Anda lewat Katalog CCL atau formulir manual di bawah.
                     </li>`
                   : '')
             }
@@ -1405,13 +2006,14 @@ export function openModalRak({
         </div>`;
     } else {
       mainBodyMarkup = `
+        ${pinOrderDirtyBarMarkup}
         <ul class="space-y-2.5">
           ${
             pinsMarkup ||
             `<li class="rounded-xl border border-dashed border-violet-400/35 bg-violet-500/5 p-4 text-center text-xs text-slate-300">
               Belum ada Pin Pribadi Anda di <strong>${escapeHtml(meta.name)}</strong>${
                 isSpotBoard ? ' pada spot persinggahan ini' : ' pada rumah ini'
-              }. Tambahkan catatan/tautan memori pribadi Anda di bawah!
+              }. Pilih dari Katalog CCL atau tambahkan catatan/tautan memori pribadi Anda di bawah!
             </li>`
           }
         </ul>`;
@@ -1436,11 +2038,13 @@ export function openModalRak({
               </span>
               ${privacyBadge}
               ${
-                isOwner
-                  ? '<span class="rounded-full border border-emerald-400/40 bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-200">Mode Edit</span>'
-                  : canAdminEditFacility
-                    ? '<span class="rounded-full border border-amber-400/45 bg-amber-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200">⚙️ Mode Admin</span>'
-                    : ''
+                isLocalEditable
+                  ? '<span class="rounded-full border border-teal-400/45 bg-teal-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-teal-200">💾 Edit Lokal</span>'
+                  : isOwner
+                    ? '<span class="rounded-full border border-emerald-400/40 bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-200">Mode Edit</span>'
+                    : canAdminEditFacility
+                      ? '<span class="rounded-full border border-amber-400/45 bg-amber-500/20 px-2.5 py-0.5 text-[11px] font-semibold text-amber-200">⚙️ Mode Admin</span>'
+                      : ''
               }
             </div>
             <h2 id="modal-rak-title" class="truncate text-lg font-bold tracking-tight text-white">
@@ -1458,7 +2062,7 @@ export function openModalRak({
           </button>
         </header>
 
-        <!-- Tab Switcher: Tautan Rumah vs Pin Pribadi Saya (+ Jejak Publik untuk Papan Spot & Papan Taman) -->
+        <!-- Tab Switcher: Tautan vs Pin Saya (+ Jejak Publik) -->
         <nav
           role="tablist"
           aria-label="Tipe konten slot"
@@ -1635,6 +2239,9 @@ export function openModalRak({
       dialog.querySelector('#btn-toggle-room-privacy')?.addEventListener('click', async () => {
         const nextPrivacy = activePrivacy === 'private' ? 'public' : 'private';
         isTogglingPrivacy = true;
+        resetLinkOrderDraft();
+        editingOwnerIdx = -1;
+        ownerEditDraft = null;
         feedbackMsg = '';
         render();
 
@@ -1660,7 +2267,7 @@ export function openModalRak({
       });
     }
 
-    // Tombol pemutar YouTube dalam frame ("▶ Putar di Sini") pada Slot #1, Tautan Rumah & Pin Pribadi
+    // Tombol pemutar YouTube dalam frame ("▶ Putar di Sini")
     dialog.querySelectorAll('[data-play-yt-id]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const videoId = btn.getAttribute('data-play-yt-id') || '';
@@ -1672,7 +2279,7 @@ export function openModalRak({
       });
     });
 
-    // Tombol pemutar Iframe CCL ("▶ Buka di Sini") pada Slot #1, Tautan Rumah & Pin Pribadi
+    // Tombol pemutar Iframe CCL ("▶ Buka di Sini")
     dialog.querySelectorAll('[data-open-ccl-url]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const url = btn.getAttribute('data-open-ccl-url') || '';
@@ -1683,123 +2290,403 @@ export function openModalRak({
       });
     });
 
-    // Pemilih terlipat "📚 Ambil dari Katalog CCL" pada form Tambah Tautan & Tambah Pin Pribadi
-    const bindCatalogPicker = (prefix, { titleInputId, urlInputId, noteInputId = '' }) => {
+    // =========================================================================
+    // PEMILIH IMPOR CEPAT KATALOG PRODUKSI CCL (56 ITEM • MULTI-CENTANG • 1× BATCH)
+    // =========================================================================
+    const bindMultiCatalogPicker = (
+      prefix,
+      { existingUrls, maxAllowed, currentCount, targetLabel, onBatchImport }
+    ) => {
       const root = dialog.querySelector(`[data-ccl-picker="${prefix}"]`);
-      if (!root || !cclCatalogItems.length) return;
+      if (!root) return;
+      const st = catalogPickerState[prefix];
       const toggleBtn = root.querySelector(`[data-ccl-picker-toggle="${prefix}"]`);
-      const chevron = root.querySelector(`[data-ccl-picker-chevron="${prefix}"]`);
-      const panel = root.querySelector(`[data-ccl-picker-panel="${prefix}"]`);
       const catSelect = root.querySelector(`[data-ccl-picker-cat="${prefix}"]`);
       const searchInput = root.querySelector(`[data-ccl-picker-search="${prefix}"]`);
       const listEl = root.querySelector(`[data-ccl-picker-list="${prefix}"]`);
+      const clearBtn = root.querySelector(`[data-ccl-picker-clear="${prefix}"]`);
+      const importBtn = root.querySelector(`[data-ccl-picker-import="${prefix}"]`);
+      const statusEl = root.querySelector(`[data-ccl-picker-status="${prefix}"]`);
+
+      const syncPickerFooterOnly = () => {
+        const remaining = Math.max(0, maxAllowed - currentCount);
+        const selCount = st.selectedIds.size;
+        const over = selCount > remaining;
+        if (statusEl) {
+          statusEl.className = `text-[10px] ${over ? 'font-semibold text-amber-300' : 'text-slate-300'}`;
+          statusEl.innerHTML =
+            remaining <= 0
+              ? `Kuota ${escapeHtml(targetLabel)} penuh (${currentCount}/${maxAllowed}).`
+              : over
+                ? `Terpilih ${selCount}, sisa kuota ${remaining} slot (kurangi ${selCount - remaining}).`
+                : `Sisa kuota: <strong class="text-sky-200">${remaining}</strong> slot • 1× simpan batch`;
+        }
+        if (clearBtn) clearBtn.disabled = selCount === 0 || isImportingCatalog;
+        if (importBtn) {
+          importBtn.disabled = selCount === 0 || remaining <= 0 || over || isImportingCatalog;
+          importBtn.textContent = isImportingCatalog
+            ? 'Menyimpan...'
+            : `➕ Masukkan Terpilih ke ${targetLabel}${selCount > 0 ? ` (${selCount})` : ''}`;
+        }
+      };
 
       const renderPickerItems = () => {
         if (!listEl) return;
-        const selectedCat = catSelect?.value || '';
-        const q = String(searchInput?.value || '').trim().toLowerCase();
-        const filtered = cclCatalogItems.filter((item) => {
-          if (selectedCat && item.category !== selectedCat) return false;
+        const selectedCat = st.categoryId || '';
+        const q = String(st.search || '').trim().toLowerCase();
+        const filtered = unifiedCatalog.items.filter((item) => {
+          if (selectedCat && item.categoryId !== selectedCat) return false;
           if (!q) return true;
-          return `${item.title} ${item.category} ${item.note || ''} ${item.url}`
+          return `${item.title} ${item.categoryLabel} ${item.description || ''} ${item.url}`
             .toLowerCase()
             .includes(q);
         });
 
         if (!filtered.length) {
           listEl.innerHTML =
-            '<li class="rounded-lg border border-dashed border-slate-700 px-2.5 py-2 text-center text-[11px] text-slate-400">Tidak ada item katalog yang cocok.</li>';
+            '<li class="rounded-lg border border-dashed border-slate-700 px-2.5 py-3 text-center text-[11px] text-slate-400">Tidak ada tautan CCL yang cocok dengan filter / pencarian.</li>';
           return;
         }
 
         listEl.innerHTML = filtered
-          .map(
-            (item) => `
+          .map((item) => {
+            const alreadyInstalled = existingUrls.has(item.urlKey);
+            const isChecked = !alreadyInstalled && st.selectedIds.has(item.id);
+            return `
               <li>
-                <button
-                  type="button"
-                  data-pick-ccl-id="${escapeHtml(item.id)}"
-                  class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-white/10 bg-slate-950/80 px-2.5 py-1.5 text-left transition hover:border-sky-400/55 hover:bg-sky-500/15"
-                >
-                  <div class="min-w-0 flex-1">
-                    <div class="flex items-center gap-1.5">
-                      <span class="shrink-0 rounded bg-sky-500/20 px-1.5 py-0.5 text-[9px] font-bold text-sky-200">${escapeHtml(item.category)}</span>
-                      <span class="truncate text-[11px] font-semibold text-white">${escapeHtml(item.title)}</span>
+                <label class="flex items-start gap-2 rounded-lg border px-2.5 py-2 transition ${
+                  alreadyInstalled
+                    ? 'cursor-not-allowed border-emerald-500/25 bg-emerald-950/20 opacity-75'
+                    : isChecked
+                      ? 'cursor-pointer border-sky-400/70 bg-sky-500/15'
+                      : 'cursor-pointer border-white/10 bg-slate-950/75 hover:border-sky-400/45 hover:bg-sky-500/10'
+                }">
+                  <input
+                    type="checkbox"
+                    data-ccl-check="${escapeHtml(item.id)}"
+                    ${alreadyInstalled ? 'disabled' : ''}
+                    ${isChecked ? 'checked' : ''}
+                    class="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-sky-400 disabled:cursor-not-allowed"
+                  />
+                  <div class="min-w-0 flex-1 space-y-0.5">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span class="shrink-0 rounded bg-sky-500/20 px-1.5 py-0.5 text-[9px] font-bold text-sky-200">${escapeHtml(item.categoryLabel)}</span>
+                      ${
+                        alreadyInstalled
+                          ? '<span class="shrink-0 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300">✓ Sudah ada</span>'
+                          : ''
+                      }
                     </div>
+                    <div class="text-[11px] font-semibold leading-snug text-white">${escapeHtml(item.title)}</div>
                     ${
-                      item.note
-                        ? `<p class="truncate text-[10px] text-slate-400">${escapeHtml(item.note)}</p>`
+                      item.description
+                        ? `<p class="line-clamp-1 text-[10px] text-slate-400">${escapeHtml(item.description)}</p>`
                         : ''
                     }
                   </div>
-                  <span class="shrink-0 text-[10px] font-bold text-sky-300">Pilih</span>
-                </button>
-              </li>`
-          )
+                </label>
+              </li>`;
+          })
           .join('');
 
-        listEl.querySelectorAll('[data-pick-ccl-id]').forEach((pickBtn) => {
-          pickBtn.addEventListener('click', () => {
-            const pickedId = pickBtn.getAttribute('data-pick-ccl-id');
-            const item = cclCatalogItems.find((c) => c.id === pickedId);
-            if (!item) return;
-            const titleEl = dialog.querySelector(`#${titleInputId}`);
-            const urlEl = dialog.querySelector(`#${urlInputId}`);
-            const noteEl = noteInputId ? dialog.querySelector(`#${noteInputId}`) : null;
-            if (titleEl) titleEl.value = String(item.title || '').slice(0, LIMITS.maxTitleLength);
-            if (urlEl) urlEl.value = item.url || '';
-            if (noteEl && item.note && !noteEl.value.trim()) {
-              noteEl.value = String(item.note).slice(0, LIMITS.maxPinNoteLength);
+        listEl.querySelectorAll('input[data-ccl-check]').forEach((cb) => {
+          cb.addEventListener('change', () => {
+            const itemId = cb.getAttribute('data-ccl-check');
+            if (!itemId) return;
+            if (cb.checked) {
+              st.selectedIds.add(itemId);
+            } else {
+              st.selectedIds.delete(itemId);
             }
-            if (panel) panel.classList.add('hidden');
-            if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'false');
-            if (chevron) chevron.textContent = '▾';
-            titleEl?.focus();
+            const labelRow = cb.closest('label');
+            if (labelRow) {
+              labelRow.classList.toggle('border-sky-400/70', cb.checked);
+              labelRow.classList.toggle('bg-sky-500/15', cb.checked);
+              labelRow.classList.toggle('border-white/10', !cb.checked);
+              labelRow.classList.toggle('bg-slate-950/75', !cb.checked);
+            }
+            syncPickerFooterOnly();
           });
         });
       };
 
       toggleBtn?.addEventListener('click', () => {
-        const isHidden = panel?.classList.contains('hidden');
-        panel?.classList.toggle('hidden', !isHidden);
-        toggleBtn.setAttribute('aria-expanded', String(Boolean(isHidden)));
-        if (chevron) chevron.textContent = isHidden ? '▴' : '▾';
-        if (isHidden) renderPickerItems();
+        st.open = !st.open;
+        render();
       });
 
-      catSelect?.addEventListener('change', renderPickerItems);
-      searchInput?.addEventListener('input', renderPickerItems);
+      root.querySelectorAll(`[data-ccl-pill-cat="${prefix}"]`).forEach((pillBtn) => {
+        pillBtn.addEventListener('click', () => {
+          st.categoryId = pillBtn.getAttribute('data-cat-id') || '';
+          render();
+        });
+      });
+
+      catSelect?.addEventListener('change', () => {
+        st.categoryId = catSelect.value || '';
+        render();
+      });
+
+      searchInput?.addEventListener('input', () => {
+        st.search = searchInput.value || '';
+        renderPickerItems();
+      });
+
+      clearBtn?.addEventListener('click', () => {
+        st.selectedIds.clear();
+        render();
+      });
+
+      importBtn?.addEventListener('click', async () => {
+        if (isImportingCatalog || st.selectedIds.size === 0) return;
+        const chosenItems = unifiedCatalog.items.filter(
+          (item) => st.selectedIds.has(item.id) && !existingUrls.has(item.urlKey)
+        );
+        if (!chosenItems.length) {
+          st.selectedIds.clear();
+          feedbackMsg = 'Semua tautan terpilih sudah ada di papan ini.';
+          feedbackTone = 'info';
+          render();
+          return;
+        }
+        const remaining = Math.max(0, maxAllowed - currentCount);
+        if (chosenItems.length > remaining) {
+          feedbackMsg = `Sisa kuota hanya ${remaining} slot. Kurangi pilihan Anda terlebih dahulu.`;
+          feedbackTone = 'error';
+          render();
+          return;
+        }
+
+        isImportingCatalog = true;
+        feedbackMsg = '';
+        render();
+        try {
+          await onBatchImport(chosenItems);
+          st.selectedIds.clear();
+          st.open = false;
+        } catch (err) {
+          feedbackMsg = err?.message || 'Gagal mengimpor tautan dari Katalog CCL.';
+          feedbackTone = 'error';
+        } finally {
+          isImportingCatalog = false;
+          if (dialog.open) render();
+        }
+      });
+
+      if (st.open) {
+        renderPickerItems();
+      }
     };
 
-    bindCatalogPicker('link', {
-      titleInputId: 'input-link-title',
-      urlInputId: 'input-link-url',
-    });
-    bindCatalogPicker('pin', {
-      titleInputId: 'input-pin-title',
-      urlInputId: 'input-pin-url',
-      noteInputId: 'input-pin-note',
-    });
-    bindCatalogPicker('facility', {
-      titleInputId: 'input-facility-title',
-      urlInputId: 'input-facility-url',
-      noteInputId: 'input-facility-note',
-    });
-
     if (activeTab === 'house' && canAdminEditFacility) {
-      const refreshFacilitySlotFromResolver = () => {
-        if (typeof facilityBoard.resolveLinks === 'function') {
-          const fresh = facilityBoard.resolveLinks();
-          activeHouse = {
-            ...activeHouse,
-            slots: {
-              ...(activeHouse?.slots || {}),
-              [slotId]: Array.isArray(fresh) ? fresh : [],
-            },
-          };
-        }
+      bindMultiCatalogPicker('facility', {
+        existingUrls: existingHouseUrlSet,
+        maxAllowed: MAX_PUBLIC_BOARD_LINKS,
+        currentCount: visibleLinks.length,
+        targetLabel: 'Papan Ini',
+        async onBatchImport(chosenItems) {
+          const baseList = visibleLinks.map((item) => ({
+            id: item.id,
+            title: item.title,
+            url: item.url,
+            note: item.note ?? item.description ?? '',
+          }));
+          const now = Date.now();
+          const appended = chosenItems.map((catItem, i) => ({
+            id: `pb-${now}-${i}-${Math.random().toString(36).slice(2, 5)}`,
+            title: String(catItem.title || '').slice(0, MAX_PUBLIC_BOARD_TITLE_LENGTH),
+            url: catItem.url,
+            note: String(catItem.description || catItem.categoryLabel || '').slice(
+              0,
+              MAX_PUBLIC_BOARD_NOTE_LENGTH
+            ),
+          }));
+          await persistHouseLinksBatch([...baseList, ...appended]);
+          resetLinkOrderDraft();
+          feedbackMsg = `✅ ${appended.length} tautan dari Katalog CCL berhasil dimasukkan (1× simpan batch)!`;
+          feedbackTone = 'success';
+        },
+      });
+    }
+
+    if (activeTab === 'house' && canEditOwnerLinks && typeof onSaveLinksBatch === 'function') {
+      bindMultiCatalogPicker('link', {
+        existingUrls: existingHouseUrlSet,
+        maxAllowed: LIMITS.maxLinksPerSlot,
+        currentCount: visibleLinks.length,
+        targetLabel: 'Papan Ini',
+        async onBatchImport(chosenItems) {
+          const now = Date.now();
+          const isPrivate = Boolean(isRoom && activePrivacy === 'private');
+          const appended = chosenItems.map((catItem, i) => ({
+            id: `${isPrivate ? 'prv' : 'lnk'}-${now}-${i}-${Math.random().toString(36).slice(2, 5)}`,
+            title: String(catItem.title || '').slice(0, LIMITS.maxTitleLength),
+            url: catItem.url,
+            description: String(catItem.description || '').slice(0, LIMITS.maxDescriptionLength),
+            category: String(catItem.categoryLabel || (isPrivate ? 'Privat' : 'CCL')).slice(0, 40),
+            createdAt: now + i,
+          }));
+          await persistHouseLinksBatch([...visibleLinks, ...appended]);
+          resetLinkOrderDraft();
+          feedbackMsg = `✅ ${appended.length} tautan dari Katalog CCL berhasil dimasukkan (1× simpan batch)!`;
+          feedbackTone = 'success';
+        },
+      });
+    }
+
+    if (activeTab === 'pins' && currentUser && typeof onSavePinsBatch === 'function') {
+      bindMultiCatalogPicker('pin', {
+        existingUrls: existingPinUrlSet,
+        maxAllowed: userTier.maxPersonalPins,
+        currentCount: totalPinsCount,
+        targetLabel: 'Pin Saya',
+        async onBatchImport(chosenItems) {
+          const now = Date.now();
+          const currentOrderedSlotPins = getDisplayedSlotPersonalPins();
+          const appended = chosenItems.map((catItem, i) => ({
+            id: `pin-${now}-${i}-${Math.random().toString(36).slice(2, 5)}`,
+            houseSlug: houseSlugKey,
+            slotId,
+            title: String(catItem.title || '').slice(0, LIMITS.maxTitleLength),
+            url: catItem.url,
+            note: String(catItem.description || catItem.categoryLabel || '').slice(
+              0,
+              LIMITS.maxPinNoteLength
+            ),
+            createdAt: now + i,
+          }));
+          const nextAll = mergeReorderedSlotPinsIntoAll([...currentOrderedSlotPins, ...appended]);
+          allPersonalPins = await onSavePinsBatch(nextAll);
+          resetPinOrderDraft();
+          feedbackMsg = `✅ ${appended.length} tautan dari Katalog CCL berhasil dimasukkan ke Pin Saya (1× simpan batch)!`;
+          feedbackTone = 'success';
+        },
+      });
+    }
+
+    // =========================================================================
+    // UBAH URUTAN TAMPILAN (`▲` / `▼`) + BAR `💾 SIMPAN URUTAN` / `BATAL`
+    // =========================================================================
+    if (activeTab === 'house' && canReorderHouseLinks) {
+      const swapHouseLinks = (fromIdx, toIdx) => {
+        if (toIdx < 0 || toIdx >= visibleLinks.length) return;
+        const copy = visibleLinks.map((item) => ({ ...item }));
+        const temp = copy[fromIdx];
+        copy[fromIdx] = copy[toIdx];
+        copy[toIdx] = temp;
+        linkOrderDraft = copy;
+        isLinkOrderDirty = true;
+        editingFacilityIdx = -1;
+        editingOwnerIdx = -1;
+        ownerEditDraft = null;
+        feedbackMsg = '';
+        render();
       };
 
+      dialog.querySelectorAll('[data-link-move-up]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-link-move-up'));
+          swapHouseLinks(idx, idx - 1);
+        });
+      });
+
+      dialog.querySelectorAll('[data-link-move-down]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-link-move-down'));
+          swapHouseLinks(idx, idx + 1);
+        });
+      });
+
+      dialog.querySelector('#btn-cancel-link-order')?.addEventListener('click', () => {
+        resetLinkOrderDraft();
+        feedbackMsg = 'Perubahan urutan dibatalkan.';
+        feedbackTone = 'info';
+        render();
+      });
+
+      dialog.querySelector('#btn-save-link-order')?.addEventListener('click', async () => {
+        if (isSavingLinkOrder || !isLinkOrderDirty || !Array.isArray(linkOrderDraft)) return;
+        isSavingLinkOrder = true;
+        feedbackMsg = '';
+        render();
+        try {
+          await persistHouseLinksBatch(linkOrderDraft);
+          resetLinkOrderDraft();
+          feedbackMsg = isLocalEditable
+            ? '✅ Urutan tampilan baru berhasil disimpan ke penyimpanan lokal browser!'
+            : '✅ Urutan tampilan baru berhasil disimpan (1× simpan)!';
+          feedbackTone = 'success';
+        } catch (err) {
+          feedbackMsg = err?.message || 'Gagal menyimpan urutan baru.';
+          feedbackTone = 'error';
+        } finally {
+          isSavingLinkOrder = false;
+          if (dialog.open) render();
+        }
+      });
+    }
+
+    if (activeTab === 'pins' && canReorderPins) {
+      const swapSlotPins = (fromIdx, toIdx) => {
+        if (toIdx < 0 || toIdx >= slotPins.length) return;
+        const copy = slotPins.map((p) => ({ ...p }));
+        const temp = copy[fromIdx];
+        copy[fromIdx] = copy[toIdx];
+        copy[toIdx] = temp;
+        pinOrderDraft = copy;
+        isPinOrderDirty = true;
+        editingPinId = '';
+        pinEditDraft = null;
+        feedbackMsg = '';
+        render();
+      };
+
+      dialog.querySelectorAll('[data-pin-move-up]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-pin-move-up'));
+          swapSlotPins(idx, idx - 1);
+        });
+      });
+
+      dialog.querySelectorAll('[data-pin-move-down]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-pin-move-down'));
+          swapSlotPins(idx, idx + 1);
+        });
+      });
+
+      dialog.querySelector('#btn-cancel-pin-order')?.addEventListener('click', () => {
+        resetPinOrderDraft();
+        feedbackMsg = 'Perubahan urutan Pin dibatalkan.';
+        feedbackTone = 'info';
+        render();
+      });
+
+      dialog.querySelector('#btn-save-pin-order')?.addEventListener('click', async () => {
+        if (isSavingPinOrder || !isPinOrderDirty || !Array.isArray(pinOrderDraft)) return;
+        isSavingPinOrder = true;
+        feedbackMsg = '';
+        render();
+        try {
+          const nextAll = mergeReorderedSlotPinsIntoAll(pinOrderDraft);
+          allPersonalPins = await onSavePinsBatch(nextAll);
+          resetPinOrderDraft();
+          feedbackMsg = '✅ Urutan Pin Pribadi berhasil disimpan (1× simpan)!';
+          feedbackTone = 'success';
+        } catch (err) {
+          feedbackMsg = err?.message || 'Gagal menyimpan urutan Pin Pribadi.';
+          feedbackTone = 'error';
+        } finally {
+          isSavingPinOrder = false;
+          if (dialog.open) render();
+        }
+      });
+    }
+
+    // =========================================================================
+    // ADMIN PAPAN PUBLIK CRUD
+    // =========================================================================
+    if (activeTab === 'house' && canAdminEditFacility) {
       dialog.querySelector('#btn-toggle-admin-facility-form')?.addEventListener('click', () => {
         isAdminFacilityFormOpen = !isAdminFacilityFormOpen;
         if (!isAdminFacilityFormOpen) {
@@ -1854,23 +2741,15 @@ export function openModalRak({
           feedbackMsg = '';
           render();
           try {
-            const nextList = visibleLinks
-              .filter((_, i) => i !== idx)
-              .map((item) => ({
-                id: item.id,
-                title: item.title,
-                url: item.url,
-                note: item.note ?? item.description ?? '',
-              }));
-            await facilityBoard.onSaveLinks(facilityBoard.boardKey, nextList);
-            facilityCustomized = true;
+            const nextList = visibleLinks.filter((_, i) => i !== idx);
+            await persistHouseLinksBatch(nextList);
+            resetLinkOrderDraft();
             if (editingFacilityIdx === idx) {
               editingFacilityIdx = -1;
               facilityDraftTitle = '';
               facilityDraftUrl = '';
               facilityDraftNote = '';
             }
-            refreshFacilitySlotFromResolver();
             feedbackMsg = `Tautan ${adminBoardEntityLabel.toLowerCase()} berhasil dihapus & disimpan.`;
             feedbackTone = 'info';
           } catch (err) {
@@ -1906,6 +2785,7 @@ export function openModalRak({
           facilityDraftTitle = '';
           facilityDraftUrl = '';
           facilityDraftNote = '';
+          resetLinkOrderDraft();
           refreshFacilitySlotFromResolver();
           feedbackMsg = `↺ Tautan ${adminBoardEntityLabel.toLowerCase()} dikembalikan ke daftar bawaan / Katalog CCL.`;
           feedbackTone = 'success';
@@ -1986,13 +2866,12 @@ export function openModalRak({
             ? baseList.map((item, i) => (i === editingFacilityIdx ? entry : item))
             : [...baseList, entry];
 
-          await facilityBoard.onSaveLinks(facilityBoard.boardKey, nextList);
-          facilityCustomized = true;
+          await persistHouseLinksBatch(nextList);
+          resetLinkOrderDraft();
           editingFacilityIdx = -1;
           facilityDraftTitle = '';
           facilityDraftUrl = '';
           facilityDraftNote = '';
-          refreshFacilitySlotFromResolver();
           feedbackMsg = isEdit
             ? `✅ Perubahan tautan ${adminBoardEntityLabel.toLowerCase()} berhasil disimpan!`
             : `✅ Tautan baru berhasil ditambahkan ke ${adminBoardEntityLabel.toLowerCase()}!`;
@@ -2022,7 +2901,153 @@ export function openModalRak({
       );
     });
 
-    if (activeTab === 'house' && isOwner && onAddLink) {
+    // =========================================================================
+    // PEMILIK RUMAH / PAPAN LOKAL: TAMBAH MANUAL, EDIT INLINE, HAPUS, RESET LOKAL
+    // =========================================================================
+    if (activeTab === 'house' && canEditOwnerLinks) {
+      dialog.querySelector('#btn-reset-local-board')?.addEventListener('click', async () => {
+        if (typeof onResetLocalLinks !== 'function') return;
+        const confirmed = await confirmDeleteAction({
+          title: 'Reset Papan Lokal ke Bawaan?',
+          itemLabel: meta.name,
+          message: `Yakin ingin mengembalikan daftar tautan lokal pada "${meta.name}" ke contoh bawaan?`,
+          confirmText: 'Ya, Reset',
+          cancelText: 'Batal',
+          tone: 'warning',
+        });
+        if (!confirmed || !dialog.open) return;
+        const restored = await onResetLocalLinks(slotId);
+        activeHouse = {
+          ...activeHouse,
+          slots: {
+            ...(activeHouse?.slots || {}),
+            [slotId]: Array.isArray(restored) ? restored : [],
+          },
+        };
+        localCustomized = false;
+        resetLinkOrderDraft();
+        editingOwnerIdx = -1;
+        ownerEditDraft = null;
+        feedbackMsg = '↺ Papan lokal dikembalikan ke daftar bawaan.';
+        feedbackTone = 'info';
+        render();
+      });
+
+      dialog.querySelectorAll('[data-owner-edit-index]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.getAttribute('data-owner-edit-index'));
+          const target = visibleLinks[idx];
+          if (!target) return;
+          editingOwnerIdx = idx;
+          ownerEditDraft = {
+            title: String(target.title || ''),
+            url: String(target.url || ''),
+            description: String(target.description ?? target.note ?? ''),
+            imageUrl: String(target.imageUrl || ''),
+          };
+          feedbackMsg = '';
+          render();
+          dialog.querySelector('#input-edit-owner-title')?.focus();
+        });
+      });
+
+      dialog.querySelector('#btn-cancel-owner-edit')?.addEventListener('click', () => {
+        editingOwnerIdx = -1;
+        ownerEditDraft = null;
+        render();
+      });
+
+      const ownerEditForm = dialog.querySelector('#form-edit-owner-link');
+      ownerEditForm?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (isSavingOwnerBatch || editingOwnerIdx < 0 || editingOwnerIdx >= visibleLinks.length) {
+          return;
+        }
+        const formData = new FormData(ownerEditForm);
+        const title = String(formData.get('title') || '').replace(/\s+/g, ' ').trim();
+        const url = String(formData.get('url') || '').trim();
+        const description = String(formData.get('description') || '').replace(/\s+/g, ' ').trim();
+        const imageUrl = String(formData.get('imageUrl') || '').trim();
+
+        ownerEditDraft = { title, url, description, imageUrl };
+
+        const check = validateLinkInput({
+          title,
+          url,
+          imageUrl,
+          currentCount: Math.max(0, visibleLinks.length - 1),
+        });
+        if (!check.ok) {
+          feedbackMsg = check.error;
+          feedbackTone = 'error';
+          render();
+          return;
+        }
+        if (description.length > LIMITS.maxDescriptionLength) {
+          feedbackMsg = `Deskripsi maksimal ${LIMITS.maxDescriptionLength} karakter.`;
+          feedbackTone = 'error';
+          render();
+          return;
+        }
+
+        isSavingOwnerBatch = true;
+        feedbackMsg = '';
+        render();
+
+        try {
+          let verifiedUrl = check.value.url;
+          const prevUrl = visibleLinks[editingOwnerIdx]?.url || '';
+          if (verifiedUrl !== prevUrl && !isLocalEditable) {
+            const serverCheck = await verifyLinkWithServer(verifiedUrl);
+            if (!serverCheck.ok) {
+              feedbackMsg = serverCheck.error || 'Tautan ditolak oleh validasi keamanan.';
+              feedbackTone = 'error';
+              isSavingOwnerBatch = false;
+              render();
+              return;
+            }
+            verifiedUrl = serverCheck.url || verifiedUrl;
+          }
+
+          let verifiedImageUrl = check.value.imageUrl;
+          const prevImageUrl = visibleLinks[editingOwnerIdx]?.imageUrl || '';
+          if (verifiedImageUrl && verifiedImageUrl !== prevImageUrl && !isLocalEditable) {
+            const imgServerCheck = await verifyLinkWithServer(verifiedImageUrl);
+            if (!imgServerCheck.ok) {
+              feedbackMsg = `Link Gambar: ${imgServerCheck.error || 'Ditolak oleh validasi keamanan.'}`;
+              feedbackTone = 'error';
+              isSavingOwnerBatch = false;
+              render();
+              return;
+            }
+            verifiedImageUrl = imgServerCheck.url || verifiedImageUrl;
+          }
+
+          const existing = visibleLinks[editingOwnerIdx];
+          const updatedItem = {
+            ...existing,
+            id: existing.id || `lnk-${Date.now()}`,
+            title: check.value.title,
+            url: verifiedUrl,
+            description,
+            imageUrl: verifiedImageUrl,
+          };
+          const nextList = visibleLinks.map((item, i) => (i === editingOwnerIdx ? updatedItem : item));
+          await persistHouseLinksBatch(nextList);
+          resetLinkOrderDraft();
+          editingOwnerIdx = -1;
+          ownerEditDraft = null;
+          feedbackMsg = '✅ Perubahan tautan berhasil disimpan!';
+          feedbackTone = 'success';
+        } catch (err) {
+          feedbackMsg = err?.message || 'Gagal menyimpan perubahan tautan.';
+          feedbackTone = 'error';
+        } finally {
+          isSavingOwnerBatch = false;
+          if (dialog.open) render();
+        }
+      });
+
       const form = dialog.querySelector('#form-add-link');
       const submitBtn = dialog.querySelector('#btn-submit-link');
 
@@ -2031,6 +3056,7 @@ export function openModalRak({
         const formData = new FormData(form);
         const title = String(formData.get('title') || '');
         const url = String(formData.get('url') || '');
+        const description = String(formData.get('description') || '').replace(/\s+/g, ' ').trim();
         const imageUrl = String(formData.get('imageUrl') || '');
 
         const check = validateLinkInput({
@@ -2046,74 +3072,99 @@ export function openModalRak({
           render();
           return;
         }
+        if (description.length > LIMITS.maxDescriptionLength) {
+          feedbackMsg = `Deskripsi maksimal ${LIMITS.maxDescriptionLength} karakter.`;
+          feedbackTone = 'error';
+          render();
+          return;
+        }
 
         if (submitBtn) {
           submitBtn.disabled = true;
-          submitBtn.textContent = 'Memeriksa keamanan...';
+          submitBtn.textContent = isLocalEditable ? 'Menyimpan...' : 'Memeriksa keamanan...';
         }
 
         try {
-          const serverCheck = await verifyLinkWithServer(check.value.url);
-          if (!serverCheck.ok) {
-            feedbackMsg = serverCheck.error || 'Tautan ditolak oleh validasi keamanan.';
-            feedbackTone = 'error';
-            render();
-            return;
-          }
-
+          let verifiedUrl = check.value.url;
           let verifiedImageUrl = check.value.imageUrl;
-          if (verifiedImageUrl) {
-            const imgServerCheck = await verifyLinkWithServer(verifiedImageUrl);
-            if (!imgServerCheck.ok) {
-              feedbackMsg = `Link Gambar / Thumbnail: ${imgServerCheck.error || 'Ditolak oleh validasi keamanan.'}`;
+
+          if (!isLocalEditable) {
+            const serverCheck = await verifyLinkWithServer(check.value.url);
+            if (!serverCheck.ok) {
+              feedbackMsg = serverCheck.error || 'Tautan ditolak oleh validasi keamanan.';
               feedbackTone = 'error';
               render();
               return;
             }
-            verifiedImageUrl = imgServerCheck.url || verifiedImageUrl;
+            verifiedUrl = serverCheck.url || verifiedUrl;
+
+            if (verifiedImageUrl) {
+              const imgServerCheck = await verifyLinkWithServer(verifiedImageUrl);
+              if (!imgServerCheck.ok) {
+                feedbackMsg = `Link Gambar / Thumbnail: ${imgServerCheck.error || 'Ditolak oleh validasi keamanan.'}`;
+                feedbackTone = 'error';
+                render();
+                return;
+              }
+              verifiedImageUrl = imgServerCheck.url || verifiedImageUrl;
+            }
           }
 
           if (submitBtn) {
             submitBtn.textContent = 'Menyimpan...';
           }
 
-          const saveResult = await onAddLink(
-            slotId,
-            {
+          const isPrivate = Boolean(isRoom && activePrivacy === 'private');
+          if (typeof onSaveLinksBatch === 'function') {
+            const newItem = {
+              id: `${isPrivate ? 'prv' : 'lnk'}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
               title: check.value.title,
-              url: serverCheck.url || check.value.url,
-              imageUrl: verifiedImageUrl,
-            },
-            { isPrivate: isRoom && activePrivacy === 'private' }
-          );
-          if (isRoom && activePrivacy === 'private') {
-            privateLinks = Array.isArray(saveResult) ? saveResult : privateLinks;
-          } else if (saveResult) {
-            activeHouse = saveResult;
+              url: verifiedUrl,
+              category: isPrivate ? 'Privat' : 'Tautan',
+              createdAt: Date.now(),
+              ...(description ? { description } : {}),
+              ...(verifiedImageUrl ? { imageUrl: verifiedImageUrl } : {}),
+            };
+            await persistHouseLinksBatch([...visibleLinks, newItem]);
+            resetLinkOrderDraft();
+          } else if (onAddLink) {
+            const saveResult = await onAddLink(
+              slotId,
+              {
+                title: check.value.title,
+                url: verifiedUrl,
+                imageUrl: verifiedImageUrl,
+              },
+              { isPrivate }
+            );
+            if (isPrivate) {
+              privateLinks = Array.isArray(saveResult) ? saveResult : privateLinks;
+            } else if (saveResult) {
+              activeHouse = saveResult;
+            }
           }
-          feedbackMsg =
-            isRoom && activePrivacy === 'private'
+
+          feedbackMsg = isLocalEditable
+            ? '✅ Tautan manual berhasil disimpan ke penyimpanan lokal browser.'
+            : isPrivate
               ? 'Tautan privat lolos validasi & tersimpan aman di sub-koleksi private_rooms.'
-              : 'Tautan lolos validasi & berhasil disimpan ke rak.';
+              : 'Tautan manual lolos validasi & berhasil disimpan ke rak.';
           feedbackTone = 'success';
           render();
         } catch (err) {
-          feedbackMsg = err?.message || 'Gagal menyimpan tautan ke Firestore.';
+          feedbackMsg = err?.message || 'Gagal menyimpan tautan.';
           feedbackTone = 'error';
           render();
         }
       });
-    }
 
-    if (activeTab === 'house' && isOwner && onDeleteLink) {
       dialog.querySelectorAll('[data-delete-link]').forEach((btn) => {
         btn.addEventListener('click', async () => {
           const linkId = btn.getAttribute('data-delete-link');
           const idx = Number(btn.getAttribute('data-delete-index'));
-          const currentLinks = getActiveLinks();
           const targetItem =
-            currentLinks.find((item) => String(item?.id || '') === String(linkId || '')) ||
-            currentLinks[idx];
+            visibleLinks.find((item) => String(item?.id || '') === String(linkId || '')) ||
+            visibleLinks[idx];
           const targetTitle = targetItem?.title || targetItem?.url || 'tautan ini';
 
           const confirmed = await confirmDeleteAction({
@@ -2129,14 +3180,24 @@ export function openModalRak({
           btn.textContent = '...';
 
           try {
-            const key = linkId && linkId !== String(idx) ? linkId : idx;
-            const deleteResult = await onDeleteLink(slotId, key, {
-              isPrivate: isRoom && activePrivacy === 'private',
-            });
-            if (isRoom && activePrivacy === 'private') {
-              privateLinks = Array.isArray(deleteResult) ? deleteResult : privateLinks;
-            } else if (deleteResult) {
-              activeHouse = deleteResult;
+            if (typeof onSaveLinksBatch === 'function') {
+              const nextList = visibleLinks.filter((_, i) => i !== idx);
+              await persistHouseLinksBatch(nextList);
+              resetLinkOrderDraft();
+            } else if (onDeleteLink) {
+              const key = linkId && linkId !== String(idx) ? linkId : idx;
+              const deleteResult = await onDeleteLink(slotId, key, {
+                isPrivate: isRoom && activePrivacy === 'private',
+              });
+              if (isRoom && activePrivacy === 'private') {
+                privateLinks = Array.isArray(deleteResult) ? deleteResult : privateLinks;
+              } else if (deleteResult) {
+                activeHouse = deleteResult;
+              }
+            }
+            if (editingOwnerIdx === idx) {
+              editingOwnerIdx = -1;
+              ownerEditDraft = null;
             }
             feedbackMsg = 'Tautan berhasil dihapus.';
             feedbackTone = 'info';
@@ -2150,7 +3211,96 @@ export function openModalRak({
       });
     }
 
-    if (activeTab === 'pins' && currentUser && onAddPersonalPin) {
+    // =========================================================================
+    // TAB PIN PRIBADI SAYA: TAMBAH, EDIT INLINE, HAPUS
+    // =========================================================================
+    if (activeTab === 'pins' && currentUser) {
+      dialog.querySelectorAll('[data-edit-pin]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const pinId = btn.getAttribute('data-edit-pin');
+          const target = slotPins.find((p) => String(p?.id || '') === String(pinId));
+          if (!target) return;
+          editingPinId = target.id;
+          pinEditDraft = {
+            title: String(target.title || ''),
+            url: String(target.url || ''),
+            note: String(target.note || ''),
+          };
+          feedbackMsg = '';
+          render();
+          dialog.querySelector('#input-edit-pin-title')?.focus();
+        });
+      });
+
+      dialog.querySelector('#btn-cancel-pin-edit')?.addEventListener('click', () => {
+        editingPinId = '';
+        pinEditDraft = null;
+        render();
+      });
+
+      const editPinForm = dialog.querySelector('#form-edit-pin');
+      editPinForm?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (isSavingPinsBatch || !editingPinId || typeof onSavePinsBatch !== 'function') return;
+        const formData = new FormData(editPinForm);
+        const title = String(formData.get('title') || '');
+        const url = String(formData.get('url') || '');
+        const note = String(formData.get('note') || '');
+        pinEditDraft = { title, url, note };
+
+        const check = validatePersonalPinInput({
+          title,
+          url,
+          note,
+          currentTotalCount: Math.max(0, allPersonalPins.length - 1),
+          maxPersonalPins: userTier.maxPersonalPins,
+        });
+        if (!check.ok) {
+          feedbackMsg = check.error;
+          feedbackTone = 'error';
+          render();
+          return;
+        }
+
+        isSavingPinsBatch = true;
+        feedbackMsg = '';
+        render();
+        try {
+          let verifiedUrl = check.value.url;
+          const prevPin = slotPins.find((p) => p.id === editingPinId);
+          if (verifiedUrl && verifiedUrl !== (prevPin?.url || '')) {
+            const serverCheck = await verifyLinkWithServer(verifiedUrl);
+            if (!serverCheck.ok) {
+              feedbackMsg = serverCheck.error || 'URL pin ditolak pemeriksaan keamanan.';
+              feedbackTone = 'error';
+              isSavingPinsBatch = false;
+              render();
+              return;
+            }
+            verifiedUrl = serverCheck.url || verifiedUrl;
+          }
+
+          const updatedSlotPins = slotPins.map((p) =>
+            p.id === editingPinId
+              ? { ...p, title: check.value.title, url: verifiedUrl, note: check.value.note }
+              : p
+          );
+          const nextAll = mergeReorderedSlotPinsIntoAll(updatedSlotPins);
+          allPersonalPins = await onSavePinsBatch(nextAll);
+          resetPinOrderDraft();
+          editingPinId = '';
+          pinEditDraft = null;
+          feedbackMsg = '✅ Perubahan Pin Pribadi berhasil disimpan!';
+          feedbackTone = 'success';
+        } catch (err) {
+          feedbackMsg = err?.message || 'Gagal menyimpan perubahan Pin Pribadi.';
+          feedbackTone = 'error';
+        } finally {
+          isSavingPinsBatch = false;
+          if (dialog.open) render();
+        }
+      });
+
       const pinForm = dialog.querySelector('#form-add-pin');
       const pinSubmitBtn = dialog.querySelector('#btn-submit-pin');
 
@@ -2198,13 +3348,28 @@ export function openModalRak({
             pinSubmitBtn.textContent = 'Menyimpan...';
           }
 
-          allPersonalPins = await onAddPersonalPin({
-            houseSlug: houseSlugKey,
-            slotId,
-            title: check.value.title,
-            url: verifiedUrl,
-            note: check.value.note,
-          });
+          if (typeof onSavePinsBatch === 'function') {
+            const newPin = {
+              id: `pin-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              houseSlug: houseSlugKey,
+              slotId,
+              title: check.value.title,
+              url: verifiedUrl,
+              note: check.value.note,
+              createdAt: Date.now(),
+            };
+            const nextAll = mergeReorderedSlotPinsIntoAll([...slotPins, newPin]);
+            allPersonalPins = await onSavePinsBatch(nextAll);
+            resetPinOrderDraft();
+          } else if (onAddPersonalPin) {
+            allPersonalPins = await onAddPersonalPin({
+              houseSlug: houseSlugKey,
+              slotId,
+              title: check.value.title,
+              url: verifiedUrl,
+              note: check.value.note,
+            });
+          }
           feedbackMsg = '📌 Pin Pribadi berhasil disimpan ke dokumen pribadi Anda.';
           feedbackTone = 'success';
           render();
@@ -2214,9 +3379,7 @@ export function openModalRak({
           render();
         }
       });
-    }
 
-    if (activeTab === 'pins' && currentUser && onDeletePersonalPin) {
       dialog.querySelectorAll('[data-delete-pin]').forEach((btn) => {
         btn.addEventListener('click', async () => {
           const pinId = btn.getAttribute('data-delete-pin');
@@ -2237,7 +3400,18 @@ export function openModalRak({
           btn.textContent = '...';
 
           try {
-            allPersonalPins = await onDeletePersonalPin(pinId);
+            if (typeof onSavePinsBatch === 'function') {
+              const nextSlotPins = slotPins.filter((p) => String(p.id) !== String(pinId));
+              const nextAll = mergeReorderedSlotPinsIntoAll(nextSlotPins);
+              allPersonalPins = await onSavePinsBatch(nextAll);
+              resetPinOrderDraft();
+            } else if (onDeletePersonalPin) {
+              allPersonalPins = await onDeletePersonalPin(pinId);
+            }
+            if (editingPinId === pinId) {
+              editingPinId = '';
+              pinEditDraft = null;
+            }
             feedbackMsg = 'Pin Pribadi berhasil dihapus.';
             feedbackTone = 'info';
             render();

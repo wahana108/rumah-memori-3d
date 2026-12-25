@@ -5189,7 +5189,7 @@ function buildStandardHorizonScenery() {
   eastSea.position.set(86.5, -0.024, -4);
   group.add(eastSea);
 
-  // Siluet perbukitan low-poly lembut di horizon utara-barat & barat (koridor tengah Utara -Z ±22° disisakan terbuka untuk Megastruktur v2.8.0)
+  // Siluet perbukitan low-poly lembut di horizon utara-barat & barat (v2.8.1: bebas koridor jalan z=12.6 & bebas koridor Utara -Z ±22°)
   const hillMatA = new THREE.MeshLambertMaterial({ color: 0x3f7d4c });
   const hillMatB = new THREE.MeshLambertMaterial({ color: 0x4b8a57 });
   const hillConfigs = [
@@ -5197,7 +5197,7 @@ function buildStandardHorizonScenery() {
     [-28, -60, 19, 12, hillMatB],
     [26, -62, 18, 10.5, hillMatA],
     [-58, -22, 18, 10, hillMatB],
-    [-60, 18, 16, 8.5, hillMatA],
+    [-60, 36, 16, 8.5, hillMatA],
     [-44, 52, 20, 9.5, hillMatB],
   ];
   hillConfigs.forEach(([hx, hz, rad, height, mat]) => {
@@ -5838,9 +5838,9 @@ export function createHouseScene(container) {
   standardEnvGroup.add(grass);
   walkableObjects.push(grass);
 
-  // 2. Jalan aspal depan memanjang ke horizon + marka jalan
+  // 2. Jalan aspal depan memanjang jauh hingga memudar alami ditelan kabut FogExp2 (v2.8.1: 300m, x = -150..+150) + bahu jalan & marka kontinu
   const road = new THREE.Mesh(
-    new THREE.PlaneGeometry(180, 5.2),
+    new THREE.PlaneGeometry(300, 5.4),
     new THREE.MeshLambertMaterial({ color: 0x334155 })
   );
   road.rotation.x = -Math.PI / 2;
@@ -5849,9 +5849,17 @@ export function createHouseScene(container) {
   standardEnvGroup.add(road);
   walkableObjects.push(road);
 
+  const roadShoulderMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+  [9.72, 15.48].forEach((sz) => {
+    const shoulder = new THREE.Mesh(new THREE.PlaneGeometry(300, 0.42), roadShoulderMat);
+    shoulder.rotation.x = -Math.PI / 2;
+    shoulder.position.set(0, -0.006, sz);
+    standardEnvGroup.add(shoulder);
+  });
+
   const stripeMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
-  for (let sx = -42; sx <= 42; sx += 3.5) {
-    const stripe = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.16), stripeMat);
+  for (let sx = -133; sx <= 133; sx += 3.8) {
+    const stripe = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.16), stripeMat);
     stripe.rotation.x = -Math.PI / 2;
     stripe.position.set(sx, 0.015, 12.6);
     standardEnvGroup.add(stripe);
@@ -6183,24 +6191,24 @@ export function createHouseScene(container) {
   innerCanalBack.position.set(0, 0.006, -15.95);
   sawahYardGroup.add(innerCanalBack);
 
-  // Hamparan petak sawah hijau terasering & parit irigasi 360° di luar jalur pagar
+  // Hamparan petak sawah hijau terasering & parit irigasi 360° di luar jalur pagar (v2.8.1: 100% bebas koridor jalan z = 9.5..15.7)
   [
     [-31, -8, 19, 34, 0.05, paddyGreenA],
-    [-46, -10, 14, 42, 0.45, paddyGreenB],
+    [-46, -13, 14, 36, 0.45, paddyGreenB],
     [0, -32, 44, 15, 0.08, paddyGreenB],
     [0, -45, 58, 16, 0.58, paddyGreenA],
     [30, -8, 18, 34, 0.05, paddyGreenB],
-    [45, -10, 14, 42, 0.42, paddyGreenA],
-    [-18, 25, 24, 13, 0.04, paddyGreenA],
-    [18, 25, 24, 13, 0.04, paddyGreenB],
+    [45, -13, 14, 36, 0.42, paddyGreenA],
+    [-24, 26, 30, 13, 0.04, paddyGreenA],
+    [24, 26, 30, 13, 0.04, paddyGreenB],
   ].forEach(([px, pz, pw, pd, py, mat]) => {
     const plot = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.16, pd), mat);
     plot.position.set(px, py, pz);
     sawahYardGroup.add(plot);
   });
-  // Parit irigasi luar pagar sisi barat & utara
-  const outerCanalW = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.04, 38), irrWaterMat);
-  outerCanalW.position.set(-20.2, 0.01, -6);
+  // Parit irigasi luar pagar sisi barat & utara (berhenti rapi di utara bahu jalan z <= 8.5)
+  const outerCanalW = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.04, 33), irrWaterMat);
+  outerCanalW.position.set(-20.2, 0.01, -8);
   sawahYardGroup.add(outerCanalW);
   const outerCanalN = new THREE.Mesh(new THREE.BoxGeometry(44, 0.04, 0.95), irrWaterMat);
   outerCanalN.position.set(0, 0.01, -22.6);
@@ -6213,7 +6221,7 @@ export function createHouseScene(container) {
     [26, 6, 1.1],
   ].forEach(([tx, tz, sc]) => sawahYardGroup.add(createLowPolyTree(tx, tz, sc)));
 
-  // 4 Siluet Gubuk/Saung Panggung Kayu Tetangga di tepi pematang sawah jauh (v2.7.5 — koridor Utara -Z ±22° terbuka)
+  // 6 Siluet Gubuk/Saung Panggung Kayu Tetangga mengapit kiri & kanan koridor jalan (v2.8.1 — 0% memotong jalan z=12.6 & koridor Utara -Z ±22° terbuka)
   const nbSaungStiltGeo = trackNeighborhood(new THREE.CylinderGeometry(0.14, 0.16, 1.6, 5));
   const nbSaungDeckGeo = trackNeighborhood(new THREE.BoxGeometry(4.2, 0.2, 3.6));
   const nbSaungBodyGeo = trackNeighborhood(new THREE.BoxGeometry(3.4, 2.0, 2.8));
@@ -6223,7 +6231,9 @@ export function createHouseScene(container) {
   [
     [-34, -22, 0.52, 0.96],
     [34, -24, -0.58, 0.94],
-    [40, 14, -1.95, 0.9],
+    [-46, 0, 0.36, 0.9],
+    [48, 0, -0.38, 0.9],
+    [40, 26, -2.35, 0.92],
     [-38, 30, 2.45, 0.88],
   ].forEach(([sx, sz, rotY, sc]) => {
     const saung = new THREE.Group();
@@ -6384,7 +6394,7 @@ export function createHouseScene(container) {
     new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.24, metalness: 0.56 })
   );
 
-  // Geometri berbagi untuk 6 Rumah Kapsul Kubah Tetangga
+  // Geometri berbagi untuk 8 Rumah Kapsul Kubah Tetangga mengapit kiri & kanan jalan (v2.8.1 — 100% bebas koridor jalan z=12.6 & Utara -Z ±27°)
   const nbCapBaseGeo = trackNeighborhood(new THREE.CylinderGeometry(3.6, 3.9, 2.4, 14));
   const nbCapDomeGeo = trackNeighborhood(
     new THREE.SphereGeometry(3.65, 14, 9, 0, Math.PI * 2, 0, Math.PI * 0.5)
@@ -6396,10 +6406,12 @@ export function createHouseScene(container) {
   [
     [-32, -24, 1.05],
     [34, -22, 1.0],
-    [36, 10, 0.94],
-    [-36, 14, 0.96],
-    [-24, 34, 0.92],
-    [26, 36, 0.98],
+    [-42, -1, 0.94],
+    [44, -1, 0.94],
+    [-38, 25, 0.96],
+    [38, 25, 0.96],
+    [-22, 34, 0.92],
+    [24, 36, 0.98],
   ].forEach(([cx, cz, sc]) => {
     const cap = new THREE.Group();
     cap.position.set(cx, 0, cz);
@@ -6455,7 +6467,7 @@ export function createHouseScene(container) {
     [28, -54, 4.4, 22, 1],
     [46, -44, 4.8, 25, 0],
     [60, -24, 5.2, 29, 1],
-    [64, 4, 4.6, 24, 0],
+    [64, -2, 4.6, 24, 0],
     [54, 34, 4.8, 23, 1],
     [24, 58, 4.5, 22, 0],
     [-26, 56, 4.6, 23, 1],
@@ -6550,15 +6562,15 @@ export function createHouseScene(container) {
     cabinYardGroup.add(rock);
   });
 
-  // Puncak bukit pegunungan pinus di kejauhan 360° (koridor Utara -Z ±22° terbuka untuk Megastruktur v2.8.0)
+  // Puncak bukit pegunungan pinus di kejauhan 360° (v2.8.1: membentuk celah lembah bebas koridor jalan z=12.6 & koridor Utara -Z ±22° terbuka)
   const mtnPeakMat = new THREE.MeshLambertMaterial({ color: 0x3f5e53 });
   [
     [-48, -44, 18, 19],
     [-30, -56, 20, 22],
     [30, -52, 19, 20],
     [48, -26, 18, 18],
-    [52, 14, 19, 16],
-    [-52, 12, 18, 17],
+    [56, 39, 18, 16],
+    [-56, -15, 18, 17],
     [-42, 44, 20, 16],
     [36, 46, 19, 17],
   ].forEach(([mx, mz, mr, mh]) => {
@@ -6567,7 +6579,7 @@ export function createHouseScene(container) {
     cabinYardGroup.add(peak);
   });
 
-  // 4 Siluet Kabin A-Frame Segitiga Tetangga di lereng pinus kejauhan (v2.7.5 — berpendar keemasan saat Sore/Malam)
+  // 4 Siluet Kabin A-Frame Segitiga Tetangga di lereng pinus kejauhan (v2.8.1 — bebas koridor jalan z=12.6 & berpendar keemasan saat Sore/Malam)
   const nbAframeRoofMat = trackNeighborhood(new THREE.MeshLambertMaterial({ color: 0x2f3b40 }));
   const nbAframePrismGeo = trackNeighborhood(new THREE.CylinderGeometry(3.2, 3.2, 5.2, 3));
   const nbAframeWinGeo = trackNeighborhood(new THREE.ConeGeometry(1.15, 2.05, 3));
@@ -6575,7 +6587,7 @@ export function createHouseScene(container) {
   [
     [-36, -24, 0.56, 1.0],
     [38, -26, -0.62, 0.96],
-    [42, 16, -2.05, 0.92],
+    [42, 27, -2.35, 0.92],
     [-40, 32, 2.48, 0.9],
   ].forEach(([cx, cz, rotY, sc]) => {
     const aframe = new THREE.Group();
@@ -6675,15 +6687,15 @@ export function createHouseScene(container) {
     [15.0, -25.0, 1.15, -1.5],
   ].forEach(([px, pz, sc, rot]) => oasisYardGroup.add(createDesertPalmTree(px, pz, sc, rot)));
 
-  // Hamparan bukit pasir emas lembut 360° di luar pagar (koridor Utara -Z ±22° terbuka untuk Megastruktur v2.8.0)
+  // Hamparan bukit pasir emas lembut 360° di luar pagar (v2.8.1: mengapit celah koridor jalan z=12.6 & koridor Utara -Z ±22° terbuka)
   [
     [-38, -28, 17, 6.2, desertDuneMatA],
     [-22, -42, 19, 7.0, desertDuneMatB],
     [24, -40, 19, 6.8, desertDuneMatA],
     [42, -14, 18, 5.8, desertDuneMatB],
-    [40, 22, 19, 6.0, desertDuneMatA],
-    [-40, 22, 18, 6.2, desertDuneMatB],
-    [-44, -2, 17, 5.6, desertDuneMatA],
+    [46, 38, 18, 6.0, desertDuneMatA],
+    [-46, 38, 18, 6.2, desertDuneMatB],
+    [-48, -14, 17, 5.6, desertDuneMatA],
     [0, 38, 22, 6.0, desertDuneMatB],
   ].forEach(([dx, dz, dr, dh, mat]) => {
     const dune = new THREE.Mesh(new THREE.SphereGeometry(dr, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.48), mat);
@@ -6692,7 +6704,7 @@ export function createHouseScene(container) {
     oasisYardGroup.add(dune);
   });
 
-  // 4 Pos Kubah Habitat Mars / Bio-Dome Tetangga di balik bukit pasir kejauhan (v2.7.5 — panel surya & cahaya hangat Sore/Malam)
+  // 4 Pos Kubah Habitat Mars / Bio-Dome Tetangga di balik bukit pasir kejauhan (v2.8.1 — bebas koridor jalan z=12.6 & panel surya + cahaya hangat Sore/Malam)
   const nbMarsDomeMat = trackNeighborhood(new THREE.MeshLambertMaterial({ color: 0xe6c8a0 }));
   const nbMarsTerracottaMat = trackNeighborhood(new THREE.MeshLambertMaterial({ color: 0xb45c36 }));
   const nbMarsSolarMat = trackNeighborhood(
@@ -6709,7 +6721,7 @@ export function createHouseScene(container) {
   [
     [-36, -24, 0.52, 0.98],
     [38, -28, -0.64, 0.94],
-    [44, 16, -2.1, 0.88],
+    [44, 28, -2.35, 0.88],
     [-42, 34, 2.35, 0.86],
   ].forEach(([ox, oz, rotY, sc]) => {
     const pod = new THREE.Group();
@@ -6803,7 +6815,8 @@ export function createHouseScene(container) {
   const nbModWinGeo = trackNeighborhood(new THREE.BoxGeometry(5.4, 1.05, 4.56));
   [
     [-36, -30, 0.55, 0.96],
-    [-44, 6, 1.48, 0.92],
+    [-44, 2, 0.18, 0.94],
+    [-46, 25, 3.0, 0.92],
     [-28, 42, 2.52, 0.9],
   ].forEach(([mx, mz, rotY, sc]) => {
     const mh = new THREE.Group();
@@ -6841,7 +6854,8 @@ export function createHouseScene(container) {
   const nbJogloGlowGeo = trackNeighborhood(new THREE.BoxGeometry(5.12, 0.9, 4.72));
   [
     [-38, -28, 0.52, 0.96],
-    [-45, 8, 1.52, 0.92],
+    [-45, 1.5, 0.12, 0.92],
+    [-48, 26, 3.02, 0.9],
     [-26, 44, 2.48, 0.9],
   ].forEach(([px, pz, rotY, sc]) => {
     const jg = new THREE.Group();
@@ -6881,7 +6895,8 @@ export function createHouseScene(container) {
   const nbTowerFlagGeo = trackNeighborhood(new THREE.BoxGeometry(1.1, 2.2, 0.12));
   [
     [-38, -32, 0.55, 0.98],
-    [-46, 4, 1.48, 0.92],
+    [-46, 2.5, 0.25, 0.92],
+    [-48, 25, 2.95, 0.9],
     [-30, 44, 2.45, 0.9],
   ].forEach(([cx, cz, rotY, sc]) => {
     const wt = new THREE.Group();
