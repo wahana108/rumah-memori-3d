@@ -3974,7 +3974,9 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
     })
   );
 
-  // 5. Bangunan Utama: Kubah Observatorium & Modul Stasiun Orbit di atas struktur bangunan (`kubah-bulan`)
+  // 5. Dekorasi Stasiun Permukaan Bulan (`kubah-bulan`):
+  // Modul habitat orbital futuristik, sayap panel surya bentang lebar, antena parabola, & Kupola 360°
+  // kini dibangun penuh di `spaceStationGroup` (`src/engine/scene.js` — Fase v2.9.2) agar 0 tumpang tindih & 0 kebocoran Lantai 1–3.
   const hullSilverMat = new THREE.MeshStandardMaterial({
     color: 0xcbd5e1,
     roughness: 0.36,
@@ -3985,85 +3987,6 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
     roughness: 0.48,
     metalness: 0.45,
   });
-  const cyanAccentMat = new THREE.MeshStandardMaterial({
-    color: 0x67e8f9,
-    emissive: 0x38bdf8,
-    emissiveIntensity: 0.88,
-    roughness: 0.2,
-  });
-
-  // Pelat atap datar stasiun menggantikan atap genteng standar (bebas z-fighting di y = 8.15)
-  const roofDeck = new THREE.Mesh(new THREE.BoxGeometry(12.9, 0.34, 10.3), hullDarkMat);
-  roofDeck.position.set(0, 8.18, -4.75);
-  lunarGroup.add(roofDeck);
-
-  const roofRimLed = new THREE.Mesh(new THREE.BoxGeometry(13.06, 0.1, 10.46), cyanAccentMat);
-  roofRimLed.position.set(0, 8.38, -4.75);
-  lunarGroup.add(roofRimLed);
-
-  // Kubah Observatorium Bulan (setengah bola transparan-perak + rusuk rangka + teleskop)
-  const obsDomeGroup = new THREE.Group();
-  obsDomeGroup.position.set(0, 8.35, -4.75);
-
-  const domeCollar = new THREE.Mesh(new THREE.CylinderGeometry(4.55, 4.85, 0.55, 20), hullSilverMat);
-  domeCollar.position.y = 0.28;
-  obsDomeGroup.add(domeCollar);
-
-  const domeGlass = new THREE.Mesh(
-    new THREE.SphereGeometry(4.4, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5),
-    new THREE.MeshStandardMaterial({
-      color: 0xbae6fd,
-      emissive: 0x0284c7,
-      emissiveIntensity: 0.26,
-      transparent: true,
-      opacity: 0.52,
-      roughness: 0.15,
-      metalness: 0.3,
-    })
-  );
-  domeGlass.position.y = 0.45;
-  obsDomeGroup.add(domeGlass);
-
-  [0, Math.PI / 3, (Math.PI * 2) / 3].forEach((rotY) => {
-    const rib = new THREE.Mesh(
-      new THREE.TorusGeometry(4.45, 0.12, 6, 24, Math.PI),
-      hullSilverMat
-    );
-    rib.position.y = 0.45;
-    rib.rotation.y = rotY;
-    obsDomeGroup.add(rib);
-  });
-
-  // Teleskop observatorium di puncak kubah
-  const telescopeTube = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.42, 3.2, 10), hullSilverMat);
-  telescopeTube.position.set(0.6, 3.4, -0.5);
-  telescopeTube.rotation.z = -0.55;
-  telescopeTube.rotation.x = -0.35;
-  obsDomeGroup.add(telescopeTube);
-
-  const domeBeacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.34, 0), cyanAccentMat);
-  domeBeacon.position.set(0, 5.25, 0);
-  obsDomeGroup.add(domeBeacon);
-
-  lunarGroup.add(obsDomeGroup);
-
-  // Pilar sudut aksen perak-cyan di keempat sudut luar bangunan (y = 0..8.1, tanpa z-fighting)
-  [
-    [-6.26, 0.22],
-    [6.26, 0.22],
-    [-6.26, -9.72],
-    [6.26, -9.72],
-  ].forEach(([cx, cz]) => {
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.36, 8.15, 0.36), hullSilverMat);
-    fin.position.set(cx, 4.08, cz);
-    lunarGroup.add(fin);
-
-    const ledBar = new THREE.Mesh(new THREE.BoxGeometry(0.1, 7.6, 0.1), cyanAccentMat);
-    ledBar.position.set(cx + (cx > 0 ? 0.17 : -0.17), 4.1, cz + (cz > -4 ? 0.17 : -0.17));
-    lunarGroup.add(ledBar);
-  });
-
-  // 2 Sayap Panel Surya Besar menjulur di kiri & kanan atas modul (y = 6.35m, bebas di atas jalur jalan 360°)
   const solarCellMat = new THREE.MeshStandardMaterial({
     color: 0x1e3a8a,
     emissive: 0x1d4ed8,
@@ -4071,47 +3994,6 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
     roughness: 0.25,
     metalness: 0.55,
   });
-  const solarArrayPivots = [];
-  [-1, 1].forEach((dir) => {
-    const wingPivot = new THREE.Group();
-    wingPivot.position.set(dir * 6.25, 6.35, -4.75);
-
-    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 5.6, 8), hullSilverMat);
-    strut.rotation.z = Math.PI / 2;
-    strut.position.x = dir * 2.8;
-    wingPivot.add(strut);
-
-    [1.65, 3.95].forEach((offsetX) => {
-      const panelFrame = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.1, 3.85), hullSilverMat);
-      panelFrame.position.set(dir * offsetX, 0, 0);
-      wingPivot.add(panelFrame);
-
-      const cellTop = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.12, 3.65), solarCellMat);
-      cellTop.position.set(dir * offsetX, 0.01, 0);
-      wingPivot.add(cellTop);
-    });
-
-    wingPivot.rotation.x = 0.22;
-    lunarGroup.add(wingPivot);
-    solarArrayPivots.push(wingPivot);
-  });
-
-  // Antena parabola komunikasi di sudut atap kanan belakang
-  const dishGroup = new THREE.Group();
-  dishGroup.position.set(4.8, 8.4, -8.5);
-  const dishMast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 1.5, 8), hullSilverMat);
-  dishMast.position.y = 0.75;
-  dishGroup.add(dishMast);
-  const dishPivot = new THREE.Group();
-  dishPivot.position.y = 1.65;
-  const dishBowl = new THREE.Mesh(
-    new THREE.ConeGeometry(1.25, 0.55, 12, 1, true),
-    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.35, side: THREE.DoubleSide })
-  );
-  dishBowl.rotation.x = Math.PI * 0.68;
-  dishPivot.add(dishBowl);
-  dishGroup.add(dishPivot);
-  lunarGroup.add(dishGroup);
 
   // Siluet Rover Bulan mini terparkir di luar jalur EVA sisi kiri (dekorasi stasiun)
   const rover = new THREE.Group();
@@ -4356,57 +4238,38 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
     roughness: 0.2,
   });
 
-  const alienRoofPad = new THREE.Mesh(new THREE.BoxGeometry(13.0, 0.36, 10.4), alienShellDarkMat);
-  alienRoofPad.position.set(0, 8.18, -4.75);
+  const alienRoofPad = new THREE.Mesh(new THREE.BoxGeometry(13.0, 0.34, 10.4), alienShellDarkMat);
+  alienRoofPad.position.set(0, 8.06, -4.75);
   alienGroup.add(alienRoofPad);
 
   const alienRoofRim = new THREE.Mesh(new THREE.BoxGeometry(13.18, 0.12, 10.58), alienTealGlowMat);
-  alienRoofRim.position.set(0, 8.4, -4.75);
+  alienRoofRim.position.set(0, 8.28, -4.75);
   alienGroup.add(alienRoofRim);
 
-  // Kubah kristal-organik berfaset + rusuk lengkung bioluminesens + menara kristal mengapung
+  // Mahkota cincin kristal-organik berongga melingkari LUAR Kupola Antariksa Lantai 3 (r = 5.62m -> 0 kebocoran interior Kupola!)
   const alienDomeGroup = new THREE.Group();
   alienDomeGroup.position.set(0, 8.38, -4.75);
 
-  const alienDomeBase = new THREE.Mesh(
-    new THREE.CylinderGeometry(4.65, 5.1, 0.62, 8),
-    alienShellDarkMat
+  const alienOuterCollar = new THREE.Mesh(
+    new THREE.TorusGeometry(5.62, 0.2, 6, 8),
+    alienTealGlowMat
   );
-  alienDomeBase.position.y = 0.31;
-  alienDomeGroup.add(alienDomeBase);
-
-  const alienCrystalDome = new THREE.Mesh(
-    new THREE.SphereGeometry(4.55, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.52),
-    new THREE.MeshStandardMaterial({
-      color: 0x2dd4bf,
-      emissive: 0x0f766e,
-      emissiveIntensity: 0.42,
-      transparent: true,
-      opacity: 0.62,
-      roughness: 0.18,
-      metalness: 0.25,
-    })
-  );
-  alienCrystalDome.position.y = 0.48;
-  alienDomeGroup.add(alienCrystalDome);
+  alienOuterCollar.rotation.x = Math.PI / 2;
+  alienOuterCollar.position.y = 0.28;
+  alienDomeGroup.add(alienOuterCollar);
 
   [0, Math.PI / 4, Math.PI / 2, (Math.PI * 3) / 4].forEach((rotY) => {
     const organicRib = new THREE.Mesh(
-      new THREE.TorusGeometry(4.62, 0.14, 6, 16, Math.PI),
+      new THREE.TorusGeometry(5.62, 0.12, 6, 16, Math.PI),
       alienMagentaGlowMat
     );
-    organicRib.position.y = 0.46;
+    organicRib.position.y = 0.28;
     organicRib.rotation.y = rotY;
     alienDomeGroup.add(organicRib);
   });
 
-  const alienSpire = new THREE.Mesh(new THREE.OctahedronGeometry(0.95, 0), alienTealGlowMat);
-  alienSpire.scale.set(0.62, 1.9, 0.62);
-  alienSpire.position.set(0, 5.75, 0);
-  alienDomeGroup.add(alienSpire);
-
-  const alienHaloRing = new THREE.Mesh(new THREE.TorusGeometry(1.65, 0.08, 7, 20), alienMagentaGlowMat);
-  alienHaloRing.position.set(0, 5.55, 0);
+  const alienHaloRing = new THREE.Mesh(new THREE.TorusGeometry(1.55, 0.08, 7, 20), alienMagentaGlowMat);
+  alienHaloRing.position.set(0, 6.22, 0);
   alienHaloRing.rotation.x = Math.PI / 2.4;
   alienDomeGroup.add(alienHaloRing);
   alienGroup.add(alienDomeGroup);
@@ -4587,43 +4450,37 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
     roughness: 0.18,
   });
 
-  const asgardRoofDeck = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.38, 10.6), asgardMarbleMat);
-  asgardRoofDeck.position.set(0, 8.18, -4.75);
+  const asgardRoofDeck = new THREE.Mesh(new THREE.BoxGeometry(13.2, 0.34, 10.6), asgardMarbleMat);
+  asgardRoofDeck.position.set(0, 8.06, -4.75);
   floatingGroup.add(asgardRoofDeck);
 
-  const asgardRoofTrim = new THREE.Mesh(new THREE.BoxGeometry(13.45, 0.16, 10.85), asgardGoldMat);
-  asgardRoofTrim.position.set(0, 8.42, -4.75);
+  const asgardRoofTrim = new THREE.Mesh(new THREE.BoxGeometry(13.45, 0.14, 10.85), asgardGoldMat);
+  asgardRoofTrim.position.set(0, 8.28, -4.75);
   floatingGroup.add(asgardRoofTrim);
 
-  // Paviliun kubah pilar keemasan Asgardian di atap
+  // Kolonade pilar keemasan Asgardian berongga melingkari LUAR Kupola Antariksa Lantai 3 (r = 5.64m -> 0 kebocoran interior Kupola!)
   const pavilionGroup = new THREE.Group();
   pavilionGroup.position.set(0, 8.45, -4.75);
 
-  const pavBase = new THREE.Mesh(new THREE.CylinderGeometry(4.5, 4.9, 0.48, 12), asgardGoldMat);
-  pavBase.position.y = 0.24;
-  pavilionGroup.add(pavBase);
+  const pavOuterRingBase = new THREE.Mesh(new THREE.TorusGeometry(5.64, 0.2, 6, 16), asgardGoldMat);
+  pavOuterRingBase.rotation.x = Math.PI / 2;
+  pavOuterRingBase.position.y = 0.22;
+  pavilionGroup.add(pavOuterRingBase);
 
   for (let i = 0; i < 8; i += 1) {
-    const a = (i / 8) * Math.PI * 2;
-    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, 2.75, 8), asgardGoldMat);
-    pillar.position.set(Math.cos(a) * 3.85, 1.85, Math.sin(a) * 3.85);
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 3.1, 8), asgardGoldMat);
+    pillar.position.set(Math.cos(a) * 5.64, 1.78, Math.sin(a) * 5.64);
     pavilionGroup.add(pillar);
   }
 
-  const pavRing = new THREE.Mesh(new THREE.TorusGeometry(3.85, 0.22, 8, 24), asgardGoldMat);
+  const pavRing = new THREE.Mesh(new THREE.TorusGeometry(5.64, 0.2, 8, 24), asgardGoldMat);
   pavRing.rotation.x = Math.PI / 2;
-  pavRing.position.y = 3.25;
+  pavRing.position.y = 3.32;
   pavilionGroup.add(pavRing);
 
-  const pavDome = new THREE.Mesh(
-    new THREE.SphereGeometry(3.9, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.5),
-    asgardGoldMat
-  );
-  pavDome.position.y = 3.25;
-  pavilionGroup.add(pavDome);
-
-  const asgardApexCrystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.75, 0), asgardCrystalMat);
-  asgardApexCrystal.position.set(0, 7.85, 0);
+  const asgardApexCrystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.45, 0), asgardCrystalMat);
+  asgardApexCrystal.position.set(0, 6.28, 0);
   pavilionGroup.add(asgardApexCrystal);
   floatingGroup.add(pavilionGroup);
 
@@ -4777,6 +4634,92 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
   group.add(transitPadPortal);
   interactiveObjects.push(transitPadPortal);
 
+  // 8. Kohesi Lingkungan Orbital Tetangga: 4 Satelit / Stasiun Orbital Kecil Jauh (v2.9.2)
+  // Radius orbit ~48–72m, 0 kolisi, 0 hitbox, rotasi/orbit sangat lambat yang berhenti saat Smart Eco Mode `isIdle === true`
+  const spaceNeighborDisposables = [];
+  const trackSpaceNb = (item) => {
+    if (item && typeof item.dispose === 'function') spaceNeighborDisposables.push(item);
+    return item;
+  };
+  const nbSatHullMat = trackSpaceNb(
+    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.34, metalness: 0.48, fog: false })
+  );
+  const nbSatGoldMat = trackSpaceNb(
+    new THREE.MeshStandardMaterial({
+      color: 0xfbbf24,
+      emissive: 0xb45309,
+      emissiveIntensity: 0.38,
+      roughness: 0.28,
+      metalness: 0.65,
+      fog: false,
+    })
+  );
+  const nbSatSolarMat = trackSpaceNb(
+    new THREE.MeshStandardMaterial({
+      color: 0x1d4ed8,
+      emissive: 0x1e40af,
+      emissiveIntensity: 0.36,
+      roughness: 0.25,
+      metalness: 0.5,
+      fog: false,
+    })
+  );
+  const nbSatBeaconMat = trackSpaceNb(
+    new THREE.MeshStandardMaterial({
+      color: 0x67e8f9,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.92,
+      roughness: 0.18,
+      fog: false,
+    })
+  );
+  const nbCoreGeo = trackSpaceNb(new THREE.CylinderGeometry(0.95, 0.95, 3.6, 8));
+  const nbRingGeo = trackSpaceNb(new THREE.TorusGeometry(1.65, 0.16, 6, 16));
+  const nbWingGeo = trackSpaceNb(new THREE.BoxGeometry(5.6, 0.08, 1.55));
+  const nbBeaconGeo = trackSpaceNb(new THREE.SphereGeometry(0.24, 8, 6));
+
+  const orbitalNeighbors = [];
+  [
+    { radius: 52, y: 15.5, angle: -2.25, speed: 0.018, scale: 1.15, hasRing: true },
+    { radius: 64, y: 21.0, angle: -0.78, speed: -0.014, scale: 1.25, hasRing: false },
+    { radius: 58, y: 13.5, angle: 0.92, speed: 0.016, scale: 1.05, hasRing: true },
+    { radius: 70, y: 24.5, angle: 2.38, speed: -0.012, scale: 1.18, hasRing: false },
+  ].forEach((spec, idx) => {
+    const sat = new THREE.Group();
+    sat.scale.setScalar(spec.scale);
+
+    const core = new THREE.Mesh(nbCoreGeo, nbSatHullMat);
+    core.rotation.z = Math.PI / 2;
+    sat.add(core);
+
+    const cap = new THREE.Mesh(
+      trackSpaceNb(new THREE.CylinderGeometry(0.65, 0.95, 0.72, 8)),
+      nbSatGoldMat
+    );
+    cap.rotation.z = Math.PI / 2;
+    cap.position.x = 2.05;
+    sat.add(cap);
+
+    const wing = new THREE.Mesh(nbWingGeo, nbSatSolarMat);
+    wing.rotation.y = Math.PI / 2;
+    sat.add(wing);
+
+    if (spec.hasRing) {
+      const habRing = new THREE.Mesh(nbRingGeo, nbSatGoldMat);
+      habRing.rotation.y = Math.PI / 2;
+      sat.add(habRing);
+    }
+
+    const beacon = new THREE.Mesh(nbBeaconGeo, nbSatBeaconMat);
+    beacon.position.set(0, 1.35, 0);
+    sat.add(beacon);
+
+    sat.position.set(Math.cos(spec.angle) * spec.radius, spec.y, Math.sin(spec.angle) * spec.radius);
+    sat.userData = { ...spec, phase: idx * 1.4 };
+    group.add(sat);
+    orbitalNeighbors.push(sat);
+  });
+
   let activeSpaceModel = 'kubah-bulan';
 
   function setHouseModel(rawModel = 'kubah-bulan') {
@@ -4792,27 +4735,41 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
     group,
     portals: {},
     setHouseModel,
-    update(elapsedTime) {
+    update(elapsedTime, _delta, { isIdle = false } = {}) {
       if (lunarGroup.visible) {
-        earthSphere.rotation.y = elapsedTime * 0.04;
-        farPlanet.rotation.y = elapsedTime * 0.06;
-        dishPivot.rotation.y = Math.sin(elapsedTime * 0.45) * 0.5;
-        domeBeacon.rotation.y = elapsedTime * 1.3;
-        for (const wing of solarArrayPivots) {
-          wing.rotation.x = 0.22 + Math.sin(elapsedTime * 0.35) * 0.06;
+        if (!isIdle) {
+          earthSphere.rotation.y = elapsedTime * 0.04;
+          farPlanet.rotation.y = elapsedTime * 0.06;
         }
       } else if (alienGroup.visible) {
-        alienGiantBody.rotation.y = elapsedTime * 0.04;
-        alienSpire.rotation.y = elapsedTime * 0.85;
-        alienSpire.position.y = 5.75 + Math.sin(elapsedTime * 1.7) * 0.16;
-        alienHaloRing.rotation.z = -elapsedTime * 0.7;
-      } else if (floatingGroup.visible) {
-        asgardApexCrystal.rotation.y = elapsedTime * 0.95;
-        asgardApexCrystal.position.y = 7.85 + Math.sin(elapsedTime * 1.8) * 0.16;
-        for (const fb of floatingBoulders) {
-          fb.position.y =
-            fb.userData.baseY + Math.sin(elapsedTime * 0.82 + fb.userData.phase) * 0.42;
+        if (!isIdle) {
+          alienGiantBody.rotation.y = elapsedTime * 0.04;
+          alienHaloRing.rotation.z = -elapsedTime * 0.7;
         }
+      } else if (floatingGroup.visible) {
+        if (!isIdle) {
+          asgardApexCrystal.rotation.y = elapsedTime * 0.95;
+          asgardApexCrystal.position.y = 6.28 + Math.sin(elapsedTime * 1.8) * 0.14;
+          for (const fb of floatingBoulders) {
+            fb.position.y =
+              fb.userData.baseY + Math.sin(elapsedTime * 0.82 + fb.userData.phase) * 0.42;
+          }
+        }
+      }
+      // Orbit & rotasi sangat lambat 4 satelit/stasiun tetangga (berhenti penuh saat Smart Eco Mode `isIdle === true`)
+      if (!isIdle) {
+        for (const sat of orbitalNeighbors) {
+          const ud = sat.userData;
+          const a = ud.angle + elapsedTime * ud.speed;
+          sat.position.set(
+            Math.cos(a) * ud.radius,
+            ud.y + Math.sin(elapsedTime * 0.45 + ud.phase) * 0.4,
+            Math.sin(a) * ud.radius
+          );
+          sat.rotation.y = -a + Math.PI / 2;
+          sat.rotation.x = Math.sin(elapsedTime * 0.25 + ud.phase) * 0.12;
+        }
+        nbSatBeaconMat.emissiveIntensity = 0.62 + Math.sin(elapsedTime * 1.5) * 0.34;
       }
       orbitBeacon.rotation.y = elapsedTime * 1.6;
       orbitBeacon.position.y = 4.32 + Math.sin(elapsedTime * 2.2) * 0.1;
@@ -4824,6 +4781,7 @@ function buildLuarAngkasaEnvironment(walkableObjects, interactiveObjects, regist
       starMat.dispose();
       orbitGateLabel.material?.map?.dispose();
       transitLabel.material?.map?.dispose();
+      spaceNeighborDisposables.forEach((d) => d.dispose());
     },
   };
 }

@@ -7119,12 +7119,28 @@ function buildInteriorDapur(walkableObjects, interactiveObjects) {
   warmKitchenLight.position.set(0, 3.15, -0.6);
   group.add(warmKitchenLight);
 
-  function configureRoom({ houseModel = 'tropis-modern' } = {}) {
+  function configureRoom({ houseModel = 'tropis-modern', themeId = 'standar' } = {}) {
     const cleanModel = String(houseModel || 'tropis-modern').trim().toLowerCase();
-    const isPendopo = cleanModel === 'pendopo-nusantara';
+    const cleanTheme = String(themeId || 'standar').trim().toLowerCase();
+    const isAqua = cleanTheme === 'bawah-air';
+    const isSpace = cleanTheme === 'luar-angkasa';
+    const isPendopo = !isAqua && !isSpace && cleanModel === 'pendopo-nusantara';
     pendopoKitchenAccent.visible = isPendopo;
-    wallMat.color.setHex(isPendopo ? 0xf3e5d0 : 0xf7efe4);
-    cabBodyMat.color.setHex(isPendopo ? 0x5c3419 : 0x334155);
+    wallMat.color.setHex(
+      isAqua ? 0xcbd5e1 : isSpace ? 0xe2e8f0 : isPendopo ? 0xf3e5d0 : 0xf7efe4
+    );
+    cabBodyMat.color.setHex(
+      isAqua ? 0x0f2d4a : isSpace ? 0x1e293b : isPendopo ? 0x5c3419 : 0x334155
+    );
+    updateLabelSprite(
+      exitDoor.labelSprite,
+      isAqua
+        ? '↩ Keluar ke Dek Bawah Air'
+        : isSpace
+          ? '↩ Keluar ke Dek Stasiun Orbit'
+          : '↩ Keluar ke Halaman Rumah',
+      isAqua ? '#22d3ee' : isSpace ? '#38bdf8' : '#fb923c'
+    );
   }
 
   return {
@@ -7208,6 +7224,11 @@ function buildInteriorGarasi(walkableObjects, interactiveObjects) {
     ceilingGroup.add(bar);
   });
 
+  // Grup kendaraan darat standar (mobil & skuter — hanya tampil di 7 rumah darat `standar`)
+  const standardVehiclesGroup = new THREE.Group();
+  standardVehiclesGroup.name = 'garasi-standard-vehicles';
+  group.add(standardVehiclesGroup);
+
   // 1. Siluet Kendaraan Prosedural Ringan: Mobil Listrik Minimalis di Bay Kiri (x = -2.35, z = -0.45)
   const carGroup = new THREE.Group();
   carGroup.position.set(-2.35, 0, -0.45);
@@ -7256,7 +7277,7 @@ function buildInteriorGarasi(walkableObjects, interactiveObjects) {
     rim.position.set(wx, 0.34, wz);
     carGroup.add(rim);
   });
-  group.add(carGroup);
+  standardVehiclesGroup.add(carGroup);
 
   // Siluet Skuter / Motor Minimalis ringan di sudut kanan belakang (x = 4.05, z = -3.95)
   const motoGroup = new THREE.Group();
@@ -7279,7 +7300,267 @@ function buildInteriorGarasi(walkableObjects, interactiveObjects) {
   motoStem.position.set(0, 0.74, 0.48);
   motoStem.rotation.x = -0.22;
   motoGroup.add(motoStem);
-  group.add(motoGroup);
+  standardVehiclesGroup.add(motoGroup);
+
+  // Varian 2 (`bawah-air` — Fase v2.9.2): Kapsul Pelontar Darurat Kapal Selam di Bay Kiri (-2.35, 0, -0.45)
+  const trackGarasiDisp = (item) => {
+    if (item && typeof item.dispose === 'function') disposables.push(item);
+    return item;
+  };
+  const underwaterPodGroup = new THREE.Group();
+  underwaterPodGroup.name = 'garasi-underwater-escape-pod';
+  underwaterPodGroup.visible = false;
+  {
+    const podYellowMat = trackGarasiDisp(
+      new THREE.MeshStandardMaterial({
+        color: 0xfacc15,
+        emissive: 0xa16207,
+        emissiveIntensity: 0.22,
+        roughness: 0.32,
+        metalness: 0.32,
+      })
+    );
+    const podSteelMat = trackGarasiDisp(
+      new THREE.MeshStandardMaterial({ color: 0x1e3a5f, roughness: 0.4, metalness: 0.58 })
+    );
+    const podCyanGlowMat = trackGarasiDisp(
+      new THREE.MeshStandardMaterial({
+        color: 0x67e8f9,
+        emissive: 0x06b6d4,
+        emissiveIntensity: 0.92,
+        roughness: 0.18,
+      })
+    );
+    const podBeaconMat = trackGarasiDisp(
+      new THREE.MeshStandardMaterial({
+        color: 0xfef08a,
+        emissive: 0xf59e0b,
+        emissiveIntensity: 0.95,
+        roughness: 0.2,
+      })
+    );
+
+    const bay = new THREE.Group();
+    bay.position.set(-2.35, 0, -0.45);
+    const launchPad = new THREE.Mesh(
+      trackGarasiDisp(new THREE.CylinderGeometry(1.32, 1.46, 0.24, 20)),
+      podSteelMat
+    );
+    launchPad.position.y = 0.12;
+    bay.add(launchPad);
+
+    const podHull = new THREE.Mesh(
+      trackGarasiDisp(new THREE.CylinderGeometry(0.92, 1.0, 2.35, 20)),
+      podYellowMat
+    );
+    podHull.position.y = 1.42;
+    bay.add(podHull);
+
+    const podDome = new THREE.Mesh(
+      trackGarasiDisp(new THREE.SphereGeometry(0.92, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5)),
+      podYellowMat
+    );
+    podDome.position.y = 2.58;
+    bay.add(podDome);
+
+    // Porthole bulat kaca tebal berpendar cyan menghadap ke ruang kerja (+X) & pintu (+Z)
+    [0, Math.PI / 2].forEach((rot) => {
+      const ph = new THREE.Group();
+      ph.position.set(Math.sin(rot) * 0.93, 1.85, Math.cos(rot) * 0.93);
+      ph.rotation.y = rot;
+      const ring = new THREE.Mesh(
+        trackGarasiDisp(new THREE.TorusGeometry(0.36, 0.06, 8, 16)),
+        podSteelMat
+      );
+      ph.add(ring);
+      const glass = new THREE.Mesh(
+        trackGarasiDisp(new THREE.CircleGeometry(0.32, 16)),
+        podCyanGlowMat
+      );
+      glass.position.z = 0.02;
+      ph.add(glass);
+      bay.add(ph);
+    });
+
+    // 2 Cincin penjepit hidrolik & cincin tabung peluncuran atas di plafon
+    [0.65, 2.25].forEach((cy) => {
+      const clamp = new THREE.Mesh(
+        trackGarasiDisp(new THREE.TorusGeometry(1.04, 0.08, 8, 22)),
+        podSteelMat
+      );
+      clamp.rotation.x = Math.PI / 2;
+      clamp.position.y = cy;
+      bay.add(clamp);
+    });
+    const upperLaunchTube = new THREE.Mesh(
+      trackGarasiDisp(new THREE.TorusGeometry(1.18, 0.14, 8, 24)),
+      podSteelMat
+    );
+    upperLaunchTube.rotation.x = Math.PI / 2;
+    upperLaunchTube.position.y = 3.88;
+    bay.add(upperLaunchTube);
+    const upperLaunchGlow = new THREE.Mesh(
+      trackGarasiDisp(new THREE.TorusGeometry(1.08, 0.045, 6, 22)),
+      podCyanGlowMat
+    );
+    upperLaunchGlow.rotation.x = Math.PI / 2;
+    upperLaunchGlow.position.y = 3.74;
+    bay.add(upperLaunchGlow);
+
+    // 4 Tiang penjepit pelontar dengan lampu suar darurat kuning-cyan
+    for (let i = 0; i < 4; i += 1) {
+      const ang = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const arm = new THREE.Mesh(
+        trackGarasiDisp(new THREE.CylinderGeometry(0.06, 0.08, 3.65, 8)),
+        podSteelMat
+      );
+      arm.position.set(Math.cos(ang) * 1.18, 1.95, Math.sin(ang) * 1.18);
+      bay.add(arm);
+
+      const beacon = new THREE.Mesh(
+        trackGarasiDisp(new THREE.SphereGeometry(0.11, 8, 6)),
+        i % 2 === 0 ? podBeaconMat : podCyanGlowMat
+      );
+      beacon.position.set(Math.cos(ang) * 1.18, 3.32, Math.sin(ang) * 1.18);
+      bay.add(beacon);
+    }
+    underwaterPodGroup.add(bay);
+  }
+  group.add(underwaterPodGroup);
+
+  // Varian 3 (`luar-angkasa` — Fase v2.9.2): Kapsul Pelontar / Pesawat Mini Orbital di Bay Kiri (-2.35, 0, -0.45)
+  const spaceShuttleGroup = new THREE.Group();
+  spaceShuttleGroup.name = 'garasi-space-mini-shuttle';
+  spaceShuttleGroup.visible = false;
+  {
+    const shWhiteMat = trackGarasiDisp(
+      new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.3, metalness: 0.38 })
+    );
+    const shGraphiteMat = trackGarasiDisp(
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.44, metalness: 0.56 })
+    );
+    const shGoldMat = trackGarasiDisp(
+      new THREE.MeshStandardMaterial({
+        color: 0xfbbf24,
+        emissive: 0xb45309,
+        emissiveIntensity: 0.36,
+        roughness: 0.24,
+        metalness: 0.72,
+      })
+    );
+    const shThrusterMat = trackGarasiDisp(
+      new THREE.MeshStandardMaterial({
+        color: 0x67e8f9,
+        emissive: 0x38bdf8,
+        emissiveIntensity: 0.95,
+        roughness: 0.16,
+      })
+    );
+    const shVisorMat = trackGarasiDisp(
+      new THREE.MeshStandardMaterial({
+        color: 0x0f172a,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.34,
+        roughness: 0.12,
+        metalness: 0.65,
+      })
+    );
+
+    const bay = new THREE.Group();
+    bay.position.set(-2.35, 0, -0.45);
+
+    const pad = new THREE.Mesh(
+      trackGarasiDisp(new THREE.CylinderGeometry(1.36, 1.5, 0.2, 8)),
+      shGraphiteMat
+    );
+    pad.position.y = 0.1;
+    bay.add(pad);
+
+    // Pesawat mini orbital bergaya satelit pengiring (hidung emas menghadap ke depan +Z, sayap kompak, pendorong ion di belakang)
+    const fuselage = new THREE.Mesh(
+      trackGarasiDisp(new THREE.CylinderGeometry(0.66, 0.82, 2.55, 10)),
+      shWhiteMat
+    );
+    fuselage.rotation.x = Math.PI / 2;
+    fuselage.position.set(0, 1.15, -0.05);
+    bay.add(fuselage);
+
+    const noseCone = new THREE.Mesh(
+      trackGarasiDisp(new THREE.ConeGeometry(0.66, 1.05, 10)),
+      shGoldMat
+    );
+    noseCone.rotation.x = Math.PI / 2;
+    noseCone.position.set(0, 1.15, 1.72);
+    bay.add(noseCone);
+
+    const canopy = new THREE.Mesh(
+      trackGarasiDisp(new THREE.BoxGeometry(0.84, 0.44, 1.08)),
+      shVisorMat
+    );
+    canopy.position.set(0, 1.66, 0.62);
+    bay.add(canopy);
+
+    // Sepasang sayap kompak + sirip ekor vertikal
+    const wings = new THREE.Mesh(
+      trackGarasiDisp(new THREE.BoxGeometry(2.38, 0.1, 1.42)),
+      shGraphiteMat
+    );
+    wings.position.set(0, 0.96, -0.45);
+    bay.add(wings);
+    const tailFin = new THREE.Mesh(
+      trackGarasiDisp(new THREE.BoxGeometry(0.12, 0.92, 0.95)),
+      shGoldMat
+    );
+    tailFin.position.set(0, 1.88, -0.95);
+    bay.add(tailFin);
+
+    // 2 Pendorong thruster ion berpendar cyan di belakang (-Z)
+    [-0.34, 0.34].forEach((tx) => {
+      const nozzle = new THREE.Mesh(
+        trackGarasiDisp(new THREE.CylinderGeometry(0.18, 0.24, 0.38, 10)),
+        shGraphiteMat
+      );
+      nozzle.rotation.x = Math.PI / 2;
+      nozzle.position.set(tx, 1.08, -1.42);
+      bay.add(nozzle);
+      const glow = new THREE.Mesh(
+        trackGarasiDisp(new THREE.CircleGeometry(0.18, 10)),
+        shThrusterMat
+      );
+      glow.rotation.y = Math.PI;
+      glow.position.set(tx, 1.08, -1.62);
+      bay.add(glow);
+    });
+
+    // Kaki penyangga pendaratan + cincin docking peluncuran di plafon
+    [-0.65, 0.65].forEach((lx) => {
+      [-0.75, 0.75].forEach((lz) => {
+        const strut = new THREE.Mesh(
+          trackGarasiDisp(new THREE.CylinderGeometry(0.05, 0.07, 0.85, 6)),
+          shGraphiteMat
+        );
+        strut.position.set(lx, 0.48, lz);
+        bay.add(strut);
+      });
+    });
+    const dockLaunchRing = new THREE.Mesh(
+      trackGarasiDisp(new THREE.TorusGeometry(1.26, 0.12, 6, 8)),
+      shGoldMat
+    );
+    dockLaunchRing.rotation.x = Math.PI / 2;
+    dockLaunchRing.position.y = 3.84;
+    bay.add(dockLaunchRing);
+    const dockLaunchGlow = new THREE.Mesh(
+      trackGarasiDisp(new THREE.TorusGeometry(1.12, 0.04, 6, 8)),
+      shThrusterMat
+    );
+    dockLaunchGlow.rotation.x = Math.PI / 2;
+    dockLaunchGlow.position.y = 3.7;
+    bay.add(dockLaunchGlow);
+
+    spaceShuttleGroup.add(bay);
+  }
+  group.add(spaceShuttleGroup);
 
   // 2. Meja Kerja Bengkel & Rak Perkakas Dinding di Utara (-Z, offset proud = 0 z-fighting)
   const benchFrameMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55 });
@@ -7482,12 +7763,42 @@ function buildInteriorGarasi(walkableObjects, interactiveObjects) {
   garageLight.position.set(0.6, 3.45, 0.2);
   group.add(garageLight);
 
-  function configureRoom({ houseModel = 'tropis-modern' } = {}) {
+  function configureRoom({ houseModel = 'tropis-modern', themeId = 'standar' } = {}) {
     const cleanModel = String(houseModel || 'tropis-modern').trim().toLowerCase();
-    const isPendopo = cleanModel === 'pendopo-nusantara';
+    const cleanTheme = String(themeId || 'standar').trim().toLowerCase();
+    const isAqua = cleanTheme === 'bawah-air';
+    const isSpace = cleanTheme === 'luar-angkasa';
+    const isPendopo = !isAqua && !isSpace && cleanModel === 'pendopo-nusantara';
+
+    standardVehiclesGroup.visible = !isAqua && !isSpace;
+    underwaterPodGroup.visible = isAqua;
+    spaceShuttleGroup.visible = isSpace;
     pendopoGarageAccent.visible = isPendopo;
-    wallMat.color.setHex(isPendopo ? 0xefe3cf : 0xe2e8f0);
+
+    wallMat.color.setHex(
+      isAqua ? 0x263f5c : isSpace ? 0x2c394d : isPendopo ? 0xefe3cf : 0xe2e8f0
+    );
+    ledBarMat.emissive.setHex(isAqua ? 0x22d3ee : isSpace ? 0x38bdf8 : 0xbae6fd);
     carBodyMat.color.setHex(isPendopo ? 0xb45309 : 0x0ea5e9);
+
+    updateLabelSprite(
+      gbLabel,
+      isAqua
+        ? '🫧 Papan Kontrol Kapsul Pelontar'
+        : isSpace
+          ? '🚀 Papan Log Pesawat Mini Orbital'
+          : '🚗 Papan Tautan & Koleksi Garasi',
+      isAqua ? '#facc15' : isSpace ? '#fbbf24' : '#38bdf8'
+    );
+    updateLabelSprite(
+      exitDoor.labelSprite,
+      isAqua
+        ? '↩ Keluar ke Dek Bawah Air'
+        : isSpace
+          ? '↩ Keluar ke Dek Stasiun Orbit'
+          : '↩ Keluar ke Halaman Rumah',
+      isAqua ? '#22d3ee' : isSpace ? '#38bdf8' : '#38bdf8'
+    );
   }
 
   return {
@@ -7673,6 +7984,7 @@ export function createInteriorsScene() {
     privacy = 'public',
     houseName = 'Rumah Asal',
     houseModel = 'tropis-modern',
+    themeId = 'standar',
     landmarkName = '',
     islandName = 'Pulau Asal',
   } = {}) {
@@ -7703,7 +8015,13 @@ export function createInteriorsScene() {
       keyLight.intensity = vCfg.keyLightIntensity;
       keyLight.position.set(0, 4.2, -1.5);
     } else {
-      builders[activeTemplateId].configureRoom({ roomLabel, privacy, houseName, houseModel });
+      builders[activeTemplateId].configureRoom({
+        roomLabel,
+        privacy,
+        houseName,
+        houseModel,
+        themeId,
+      });
       const atm = tpl.atmosphere;
       scene.background.set(atm.bgHex);
       scene.fog.color.set(atm.fogHex);

@@ -6,7 +6,11 @@
 import './style.css';
 import * as THREE from 'three';
 import { ECOSYSTEM_LINKS } from './config/demo-data.js';
-import { createHouseScene, getHouseRooftopProfile } from './engine/scene.js';
+import {
+  createHouseScene,
+  getHouseRooftopProfile,
+  getThemeFloor3Profile,
+} from './engine/scene.js';
 import { createIslandScene } from './engine/island-scene.js';
 import {
   DEFAULT_ISLAND_ID,
@@ -3492,17 +3496,32 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
         },
       };
       const wingMeta = wingMetaByModel[resolvedModel] || null;
+      const isAquaTheme = activeThemeId === 'bawah-air';
+      const isSpaceTheme = activeThemeId === 'luar-angkasa';
       const wingTitle = isGarageWing
-        ? wingMeta?.garageTitle || 'Ruang Garasi & Bengkel Pribadi'
-        : wingMeta?.kitchenTitle || 'Ruang Dapur Lantai 1';
-      const wingEmoji = isGarageWing
-        ? wingMeta?.garageEmoji || '🚗'
-        : wingMeta?.kitchenEmoji || '🍳';
+        ? isAquaTheme
+          ? 'Dock Kapsul Pelontar Kapal Selam'
+          : isSpaceTheme
+            ? 'Hanggar Kapsul Pelontar & Pesawat Mini'
+            : wingMeta?.garageTitle || 'Ruang Garasi & Bengkel Pribadi'
+        : isAquaTheme
+          ? 'Ruang Makan & Galley Kapal Selam'
+          : isSpaceTheme
+            ? 'Ruang Makan & Galley Orbital'
+            : wingMeta?.kitchenTitle || 'Ruang Dapur Lantai 1';
+      const wingEmoji = isAquaTheme
+        ? '🫧'
+        : isSpaceTheme
+          ? '🚀'
+          : isGarageWing
+            ? wingMeta?.garageEmoji || '🚗'
+            : wingMeta?.kitchenEmoji || '🍳';
 
       interiors.setActiveInterior({
         templateId: activeInteriorContext.templateId,
         houseName: identity.nama,
         houseModel: resolvedModel,
+        themeId: activeThemeId,
       });
 
       if (houseEmblemEl) {
@@ -3994,11 +4013,17 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
         : currentFloorLevel === 3
           ? activeThemeId === 'perahu-laut'
             ? ' • Upper Deck 360°'
-            : ` • ${getHouseRooftopProfile(activeResolvedHouseModel).title} (Lt. 3)`
+            : activeThemeId === 'bawah-air' || activeThemeId === 'luar-angkasa'
+              ? ` • ${getThemeFloor3Profile(activeThemeId).emoji} ${getThemeFloor3Profile(activeThemeId).title} (Lt. 3)`
+              : ` • ${getHouseRooftopProfile(activeResolvedHouseModel).title} (Lt. 3)`
           : currentFloorLevel === 2
             ? activeThemeId === 'perahu-laut'
               ? ' • Lt. 2 & Ruang Kendali Kapal'
-              : ' • Galeri Lantai 2'
+              : activeThemeId === 'bawah-air'
+                ? ' • Kabin Bertekanan Lt. 2'
+                : activeThemeId === 'luar-angkasa'
+                  ? ' • Kabin Orbital Lt. 2'
+                  : ' • Galeri Lantai 2'
             : ''
       : '';
   const locLabel =
@@ -5842,21 +5867,57 @@ function openHouseWingBoardModal(wingType = 'dapur', { initialTab = 'house' } = 
       }
     : currentHouse;
 
+  const activeThemeId = getActiveThemeId();
+  const isAquaTheme = activeThemeId === 'bawah-air';
+  const isSpaceTheme = activeThemeId === 'luar-angkasa';
+
   const slotMetaOverride = isGarage
-    ? {
-        name: '🚗 Papan Tautan & Koleksi Garasi',
-        location: 'Ruang Garasi & Bengkel Pribadi • Lantai 1',
-        accentClass: 'bg-sky-500/15 text-sky-200 border-sky-400/35',
-        description:
-          'Papan koleksi proyek, kendaraan, bengkel hobi, serta tautan pribadi pemilik rumah (tanpa kunci public_boards tambahan).',
-      }
-    : {
-        name: '🍳 Papan Resep & Catatan Dapur',
-        location: 'Ruang Dapur Lantai 1 • Modular',
-        accentClass: 'bg-orange-500/15 text-orange-200 border-orange-400/35',
-        description:
-          'Papan resep masakan, catatan harian keluarga, serta tautan pribadi pemilik rumah (tanpa kunci public_boards tambahan).',
-      };
+    ? isAquaTheme
+      ? {
+          name: '🫧 Papan Kontrol Kapsul Pelontar Kapal Selam',
+          location: 'Dock Kapsul Pelontar Darurat • Lantai 1 Bawah Air',
+          accentClass: 'bg-cyan-500/15 text-cyan-200 border-cyan-400/35',
+          description:
+            'Papan log penyelaman, prosedur pelontaran darurat, & tautan pribadi Anda (0 kunci public_boards tambahan).',
+        }
+      : isSpaceTheme
+        ? {
+            name: '🚀 Papan Log Kapsul & Pesawat Mini Orbital',
+            location: 'Hanggar Kapsul Pelontar • Lantai 1 Stasiun Orbit',
+            accentClass: 'bg-amber-500/15 text-amber-200 border-amber-400/35',
+            description:
+              'Papan telemetri pesawat ulang-alik mini, misi antariksa, & tautan pribadi Anda (0 kunci public_boards tambahan).',
+          }
+        : {
+            name: '🚗 Papan Tautan & Koleksi Garasi',
+            location: 'Ruang Garasi & Bengkel Pribadi • Lantai 1',
+            accentClass: 'bg-sky-500/15 text-sky-200 border-sky-400/35',
+            description:
+              'Papan koleksi proyek, kendaraan, bengkel hobi, serta tautan pribadi pemilik rumah (tanpa kunci public_boards tambahan).',
+          }
+    : isAquaTheme
+      ? {
+          name: '🫧 Papan Log Ruang Makan & Galley Kapal Selam',
+          location: 'Ruang Makan / Galley • Lantai 1 Bawah Air',
+          accentClass: 'bg-teal-500/15 text-teal-200 border-teal-400/35',
+          description:
+            'Papan persediaan kru kapal selam, catatan harian, serta tautan pribadi Anda (0 kunci public_boards tambahan).',
+        }
+      : isSpaceTheme
+        ? {
+            name: '🚀 Papan Log Ruang Makan & Galley Orbital',
+            location: 'Ruang Makan / Galley • Lantai 1 Stasiun Orbit',
+            accentClass: 'bg-sky-500/15 text-sky-200 border-sky-400/35',
+            description:
+              'Papan nutrisi astronot, log harian orbital, serta tautan pribadi Anda (0 kunci public_boards tambahan).',
+        }
+        : {
+            name: '🍳 Papan Resep & Catatan Dapur',
+            location: 'Ruang Dapur Lantai 1 • Modular',
+            accentClass: 'bg-orange-500/15 text-orange-200 border-orange-400/35',
+            description:
+              'Papan resep masakan, catatan harian keluarga, serta tautan pribadi pemilik rumah (tanpa kunci public_boards tambahan).',
+          };
 
   openModalRak({
     slotId,
@@ -5949,10 +6010,19 @@ function enterHouseWingInterior(wingType = 'dapur') {
   interiorControls.setZoneConfig(tplCfg.camera);
   interiorControls.resetPosition();
   syncHouseVisualsAndHUD();
+  const activeThemeId = getActiveThemeId();
   showToast(
     isGarage
-      ? '🚗 Memasuki Ruang Garasi & Bengkel Pribadi — klik Papan Tautan Garasi atau Pintu Keluar.'
-      : '🍳 Memasuki Ruang Dapur Lantai 1 — klik Papan Resep & Catatan Dapur atau Pintu Keluar.',
+      ? activeThemeId === 'bawah-air'
+        ? '🫧 Memasuki Dock Kapsul Pelontar Kapal Selam — klik Papan Kontrol atau Pintu Keluar.'
+        : activeThemeId === 'luar-angkasa'
+          ? '🚀 Memasuki Hanggar Kapsul Pelontar & Pesawat Mini — klik Papan Log atau Pintu Keluar.'
+          : '🚗 Memasuki Ruang Garasi & Bengkel Pribadi — klik Papan Tautan Garasi atau Pintu Keluar.'
+      : activeThemeId === 'bawah-air'
+        ? '🫧 Memasuki Ruang Makan & Galley Kapal Selam — klik Papan Log atau Pintu Keluar.'
+        : activeThemeId === 'luar-angkasa'
+          ? '🚀 Memasuki Ruang Makan & Galley Orbital — klik Papan Log atau Pintu Keluar.'
+          : '🍳 Memasuki Ruang Dapur Lantai 1 — klik Papan Resep & Catatan Dapur atau Pintu Keluar.',
     'info'
   );
 }
@@ -6039,11 +6109,33 @@ function exitActiveInterior() {
   syncHouseVisualsAndHUD();
   if (returnFloor === 2 && controls.getFloorLevel() !== 2) {
     controls.goToFloor(2);
+  } else if (
+    (ctx?.templateId === 'interior-dapur' || ctx?.templateId === 'interior-garasi') &&
+    (getActiveThemeId() === 'bawah-air' || getActiveThemeId() === 'luar-angkasa')
+  ) {
+    // Pulangkan kamera ke posisi aman di jalur dek Lantai 1 bebas tabung airlock & dinding lambung
+    if (ctx.templateId === 'interior-dapur') {
+      controls.setPose({
+        position: new THREE.Vector3(-8.5, 1.65, -4.9),
+        yaw: -Math.PI / 2,
+        pitch: -0.02,
+      });
+    } else {
+      controls.setPose({
+        position: new THREE.Vector3(8.9, 1.65, -1.95),
+        yaw: Math.PI / 2,
+        pitch: -0.02,
+      });
+    }
   }
   showToast(
     activeTerritoryId === 'sekolah'
       ? `↩️ Kembali ke Lantai ${returnFloor} Sekolah.`
-      : '↩️ Kembali ke rumah asal.',
+      : getActiveThemeId() === 'bawah-air'
+        ? '↩️ Kembali ke dek habitat bawah air.'
+        : getActiveThemeId() === 'luar-angkasa'
+          ? '↩️ Kembali ke dek stasiun orbital.'
+          : '↩️ Kembali ke rumah asal.',
     'info'
   );
 }
@@ -6249,7 +6341,11 @@ function syncFloorUI(floor) {
         currentFloorLevel === 3
           ? getActiveThemeId() === 'perahu-laut'
             ? 'Turun kembali ke Lantai 2 & Ruang Kendali Kapal'
-            : 'Turun kembali ke Galeri Lantai 2'
+            : getActiveThemeId() === 'bawah-air'
+              ? 'Turun dari Kubah Observasi 360° ke Kabin Bertekanan Lt. 2'
+              : getActiveThemeId() === 'luar-angkasa'
+                ? 'Turun dari Kupola Antariksa 360° ke Kabin Orbital Lt. 2'
+                : 'Turun kembali ke Galeri Lantai 2'
           : 'Turun kembali ke Lantai 1';
     }
   }
@@ -6273,7 +6369,10 @@ const controls = setupControls({
   },
   onFloorChange(floor) {
     syncFloorUI(floor);
-    if (activeStage === 'building') syncHouseVisualsAndHUD();
+    if (activeStage === 'building') {
+      syncHouseVisualsAndHUD();
+      syncNorthLandmarkAndWeather();
+    }
   },
   onSpawnStepTrail: spawnStepTrail,
   onClearStepTrail: clearStepTrail,
@@ -6726,9 +6825,13 @@ const buildingRaycaster = setupRaycaster({
       showToast(
         activeTheme === 'perahu-laut'
           ? '⬆️ Naik ke Lantai 2 — jelajahi Lorong & Ruang Kendali Kapal (Bridge) atau Tangga ke Upper Deck!'
-          : activeTheme === DEFAULT_THEME_ID && activeTerritoryId === 'rumah'
-            ? '⬆️ Naik ke Galeri Lantai 2 — tersedia 2 Kamar, Tangga Rahasia Atap 360°, & Portal Jelajah!'
-            : '⬆️ Meluncur naik ke Lantai 2 (Loteng)...',
+          : activeTheme === 'bawah-air'
+            ? '🫧 Naik ke Kabin Bertekanan Lt. 2 — tersedia 2 Kamar, Portal Jelajah, & Palka ke Kubah Observasi 360°!'
+            : activeTheme === 'luar-angkasa'
+              ? '🚀 Naik ke Kabin Orbital Lt. 2 — tersedia 2 Kamar, Portal Jelajah, & Palka ke Kupola Antariksa 360°!'
+              : activeTheme === DEFAULT_THEME_ID && activeTerritoryId === 'rumah'
+                ? '⬆️ Naik ke Galeri Lantai 2 — tersedia 2 Kamar, Tangga Rahasia Atap 360°, & Portal Jelajah!'
+                : '⬆️ Meluncur naik ke Lantai 2 (Loteng)...',
         'info'
       );
     } else if (actionId === 'turun-lantai1') {
@@ -6741,19 +6844,40 @@ const buildingRaycaster = setupRaycaster({
       controls.goToFloor(2);
       showToast('⬇️ Turun kembali ke Lantai 2 & Ruang Kendali Kapal (Bridge).', 'info');
     } else if (actionId === 'naik-atap-rumah') {
-      const resolvedModel = resolveHouseModel(
-        getActiveThemeId(),
-        currentHouse?.houseModel || demoModelOverride || ''
-      );
-      const rooftopMeta = getHouseRooftopProfile(resolvedModel);
+      const activeTheme = getActiveThemeId();
       controls.goToFloor(3);
-      showToast(
-        `${rooftopMeta.emoji} Naik ke ${rooftopMeta.title} (Teras Atap 360°) — nikmati Megastruktur Utara, tetangga 360°, & cuaca aktif!`,
-        'success'
-      );
+      if (activeTheme === 'bawah-air') {
+        showToast(
+          '🫧 Naik ke Kubah Observasi Bawah Laut 360° (Lantai 3) — nikmati kedalaman laut, panel sonar, & 3 stasiun tetangga!',
+          'success'
+        );
+      } else if (activeTheme === 'luar-angkasa') {
+        showToast(
+          '🚀 Naik ke Kupola Observasi Antariksa 360° (Lantai 3) — nikmati panorama kosmos, panel surya, & 4 satelit tetangga!',
+          'success'
+        );
+      } else {
+        const resolvedModel = resolveHouseModel(
+          activeTheme,
+          currentHouse?.houseModel || demoModelOverride || ''
+        );
+        const rooftopMeta = getHouseRooftopProfile(resolvedModel);
+        showToast(
+          `${rooftopMeta.emoji} Naik ke ${rooftopMeta.title} (Teras Atap 360°) — nikmati Megastruktur Utara, tetangga 360°, & cuaca aktif!`,
+          'success'
+        );
+      }
     } else if (actionId === 'turun-atap-rumah') {
+      const activeTheme = getActiveThemeId();
       controls.goToFloor(2);
-      showToast('⬇️ Turun kembali ke Galeri Lantai 2.', 'info');
+      showToast(
+        activeTheme === 'bawah-air'
+          ? '⬇️ Turun kembali ke Kabin Bertekanan Lantai 2.'
+          : activeTheme === 'luar-angkasa'
+            ? '⬇️ Turun kembali ke Kabin Orbital Lantai 2.'
+            : '⬇️ Turun kembali ke Galeri Lantai 2.',
+        'info'
+      );
     }
   },
   onSelectLt2ExplorePortal() {
@@ -7892,11 +8016,16 @@ gameReturnButton?.addEventListener('click', () => {
 gameFloorDownButton?.addEventListener('click', () => {
   if (activeStage !== 'building') return;
   if (currentFloorLevel === 3) {
+    const activeTheme = getActiveThemeId();
     controls.goToFloor(2);
     showToast(
-      getActiveThemeId() === 'perahu-laut'
+      activeTheme === 'perahu-laut'
         ? '⬇️ Turun kembali ke Lantai 2 & Ruang Kendali Kapal.'
-        : '⬇️ Turun kembali ke Galeri Lantai 2.',
+        : activeTheme === 'bawah-air'
+          ? '⬇️ Turun kembali ke Kabin Bertekanan Lantai 2.'
+          : activeTheme === 'luar-angkasa'
+            ? '⬇️ Turun kembali ke Kabin Orbital Lantai 2.'
+            : '⬇️ Turun kembali ke Galeri Lantai 2.',
       'info'
     );
     return;
@@ -8030,11 +8159,16 @@ toggleViewButton?.addEventListener('click', () => {
 floorDownButton?.addEventListener('click', () => {
   if (activeStage !== 'building') return;
   if (currentFloorLevel === 3) {
+    const activeTheme = getActiveThemeId();
     controls.goToFloor(2);
     showToast(
-      getActiveThemeId() === 'perahu-laut'
+      activeTheme === 'perahu-laut'
         ? '⬇️ Turun kembali ke Lantai 2 & Ruang Kendali Kapal.'
-        : '⬇️ Turun kembali ke Galeri Lantai 2.',
+        : activeTheme === 'bawah-air'
+          ? '⬇️ Turun kembali ke Kabin Bertekanan Lantai 2.'
+          : activeTheme === 'luar-angkasa'
+            ? '⬇️ Turun kembali ke Kabin Orbital Lantai 2.'
+            : '⬇️ Turun kembali ke Galeri Lantai 2.',
       'info'
     );
     return;

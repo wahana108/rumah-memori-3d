@@ -12,7 +12,7 @@
  */
 
 import * as THREE from 'three';
-import { WORLD_CONFIG, getHouseRooftopProfile } from './scene.js';
+import { WORLD_CONFIG, getHouseRooftopProfile, getThemeFloor3Profile } from './scene.js';
 
 const MIN_FOV = 45;
 const MAX_WALK_FOV = 84; // Lensa sudut lebar (ultra-wide) di Mode Jalan / dalam ruangan
@@ -154,8 +154,16 @@ const THEME_NAVIGATION_PROFILES = Object.freeze({
   }),
   'bawah-air': Object.freeze({
     // Dek observasi dalam + cincin jalur observasi luar pagar 360° di dasar laut
+    // Termasuk dinding samping tabung airlock transparan depan (lorong tengah x: -1.42..+1.42 100% lega!)
+    // & pod kapsul pelontar darurat di sisi Timur depan (x: 6.2..7.85, z: -2.9..-1.0)
     walkBounds: NON_LAND_WIDE_WALK_BOUNDS,
-    colliders: Object.freeze([...HOUSE_CABIN_COLLIDERS, ...NON_LAND_WIDE_RING_COLLIDERS]),
+    colliders: Object.freeze([
+      ...HOUSE_CABIN_COLLIDERS,
+      ...NON_LAND_WIDE_RING_COLLIDERS,
+      { minX: -1.96, maxX: -1.42, minZ: 0.3, maxZ: 3.55 },
+      { minX: 1.42, maxX: 1.96, minZ: 0.3, maxZ: 3.55 },
+      { minX: 6.2, maxX: 7.85, minZ: -2.9, maxZ: -1.0 },
+    ]),
     allowGarage: false,
     isAlwaysIndoor: false,
   }),
@@ -181,8 +189,16 @@ const THEME_NAVIGATION_PROFILES = Object.freeze({
   }),
   'luar-angkasa': Object.freeze({
     // Landasan dek orbit dalam + jalur EVA permukaan bulan (EVA Lunar Path) 360° di luar pagar
+    // Termasuk dinding samping vestibul airlock silindris depan (lorong tengah x: -1.42..+1.42 100% lega!)
+    // & dock pesawat mini orbital di sisi Timur depan (x: 6.2..7.85, z: -2.9..-1.0)
     walkBounds: NON_LAND_WIDE_WALK_BOUNDS,
-    colliders: Object.freeze([...HOUSE_CABIN_COLLIDERS, ...NON_LAND_WIDE_RING_COLLIDERS]),
+    colliders: Object.freeze([
+      ...HOUSE_CABIN_COLLIDERS,
+      ...NON_LAND_WIDE_RING_COLLIDERS,
+      { minX: -1.96, maxX: -1.42, minZ: 0.3, maxZ: 3.52 },
+      { minX: 1.42, maxX: 1.96, minZ: 0.3, maxZ: 3.52 },
+      { minX: 6.2, maxX: 7.85, minZ: -2.9, maxZ: -1.0 },
+    ]),
     allowGarage: false,
     isAlwaysIndoor: false,
   }),
@@ -345,7 +361,11 @@ export function setupControls({
 
   function isCameraIndoors() {
     if (customZoneConfig) return Boolean(customZoneConfig.isIndoor);
-    if (floorLevel === 3) return false; // Upper Deck 360° terbuka penuh di udara laut
+    if (floorLevel === 3) {
+      // Kubah Observasi `bawah-air` & Kupola Antariksa `luar-angkasa` adalah ruang kaca bertekanan tertutup;
+      // Upper Deck `perahu-laut` & 7 Teras Atap rumah standar terbuka penuh di udara luar.
+      return activeThemeProfile === 'bawah-air' || activeThemeProfile === 'luar-angkasa';
+    }
     if (navigationMode === 'basement' || floorLevel === 2) return true;
     const { x, z } = camera.position;
     return x > -6.1 && x < 6.1 && z > -9.5 && z < 0.25;
@@ -417,14 +437,25 @@ export function setupControls({
     }
   }
 
-  function getActiveStandardRooftop() {
-    if (navigationMode !== 'house' || activeThemeProfile !== 'standar') return null;
-    return getHouseRooftopProfile(activeHouseModel);
+  function getActiveFloor3Profile() {
+    if (navigationMode !== 'house') return null;
+    if (activeThemeProfile === 'standar') {
+      return getHouseRooftopProfile(activeHouseModel);
+    }
+    if (activeThemeProfile === 'bawah-air' || activeThemeProfile === 'luar-angkasa') {
+      return getThemeFloor3Profile(activeThemeProfile);
+    }
+    return null;
   }
 
   function supportsFloor3() {
     if (navigationMode !== 'house') return false;
-    return activeThemeProfile === 'perahu-laut' || activeThemeProfile === 'standar';
+    return (
+      activeThemeProfile === 'perahu-laut' ||
+      activeThemeProfile === 'standar' ||
+      activeThemeProfile === 'bawah-air' ||
+      activeThemeProfile === 'luar-angkasa'
+    );
   }
 
   function getActiveWalkCircleParams() {
@@ -436,14 +467,14 @@ export function setupControls({
         boxColliders: customZoneConfig.colliders || null,
       };
     }
-    if (floorLevel === 3 && activeThemeProfile === 'standar') {
-      const rooftop = getActiveStandardRooftop();
-      if (rooftop) {
+    if (floorLevel === 3 && activeThemeProfile !== 'perahu-laut') {
+      const floor3Profile = getActiveFloor3Profile();
+      if (floor3Profile) {
         return {
-          walkRadius: rooftop.walkRadius || 0,
-          walkCenter: rooftop.walkCenter || null,
-          circleColliders: rooftop.circleColliders || null,
-          boxColliders: rooftop.colliders || null,
+          walkRadius: floor3Profile.walkRadius || 0,
+          walkCenter: floor3Profile.walkCenter || null,
+          circleColliders: floor3Profile.circleColliders || null,
+          boxColliders: floor3Profile.colliders || null,
         };
       }
     }
@@ -462,8 +493,8 @@ export function setupControls({
       if (activeThemeProfile === 'perahu-laut') {
         return WORLD_CONFIG.upperDeckSurfaceY;
       }
-      const rooftop = getActiveStandardRooftop();
-      if (rooftop) return rooftop.surfaceY;
+      const floor3Profile = getActiveFloor3Profile();
+      if (floor3Profile) return floor3Profile.surfaceY;
     }
     return floorLevel === 2 ? WORLD_CONFIG.floor2SurfaceY : 0;
   }
@@ -476,8 +507,8 @@ export function setupControls({
       if (activeThemeProfile === 'perahu-laut') {
         return WORLD_CONFIG.upperDeckEyeHeight;
       }
-      const rooftop = getActiveStandardRooftop();
-      if (rooftop) return rooftop.eyeHeight;
+      const floor3Profile = getActiveFloor3Profile();
+      if (floor3Profile) return floor3Profile.eyeHeight;
     }
     return navigationMode === 'house' && floorLevel === 2
       ? WORLD_CONFIG.floor2EyeHeight
@@ -493,8 +524,8 @@ export function setupControls({
       if (activeThemeProfile === 'perahu-laut') {
         return WORLD_CONFIG.shipUpperDeckBounds;
       }
-      const rooftop = getActiveStandardRooftop();
-      if (rooftop?.walkBounds) return rooftop.walkBounds;
+      const floor3Profile = getActiveFloor3Profile();
+      if (floor3Profile?.walkBounds) return floor3Profile.walkBounds;
     }
     if (floorLevel === 2) {
       return activeThemeProfile === 'perahu-laut'
@@ -557,12 +588,12 @@ export function setupControls({
       if (activeThemeProfile === 'perahu-laut') {
         return isBlockedByBoxes(x, z, SHIP_UPPER_DECK_COLLIDERS);
       }
-      const rooftop = getActiveStandardRooftop();
-      if (rooftop) {
-        if (isBlockedByBoxes(x, z, rooftop.colliders)) return true;
-        if (Array.isArray(rooftop.circleColliders)) {
-          for (let i = 0; i < rooftop.circleColliders.length; i += 1) {
-            const c = rooftop.circleColliders[i];
+      const floor3Profile = getActiveFloor3Profile();
+      if (floor3Profile) {
+        if (isBlockedByBoxes(x, z, floor3Profile.colliders)) return true;
+        if (Array.isArray(floor3Profile.circleColliders)) {
+          for (let i = 0; i < floor3Profile.circleColliders.length; i += 1) {
+            const c = floor3Profile.circleColliders[i];
             if (Math.hypot(x - c.x, z - c.z) < (c.radius || 0.5) * 0.96) {
               return true;
             }
@@ -575,7 +606,11 @@ export function setupControls({
       if (activeThemeProfile === 'perahu-laut') {
         return isBlockedByBoxes(x, z, SHIP_FLOOR2_COLLIDERS);
       }
-      if (activeThemeProfile === 'standar') {
+      if (
+        activeThemeProfile === 'standar' ||
+        activeThemeProfile === 'bawah-air' ||
+        activeThemeProfile === 'luar-angkasa'
+      ) {
         return isBlockedByBoxes(x, z, STANDARD_FLOOR2_COLLIDERS);
       }
       return false;
@@ -874,23 +909,28 @@ export function setupControls({
         targetYaw = 0; // Menghadap Utara (-Z) ke laut terbuka & Megastruktur Utara
         targetPitch = -0.02;
       } else {
-        const rooftop = getActiveStandardRooftop();
-        targetPos = rooftop
-          ? rooftop.spawnPosition.clone()
+        const floor3Profile = getActiveFloor3Profile();
+        targetPos = floor3Profile
+          ? floor3Profile.spawnPosition.clone()
           : WORLD_CONFIG.upperDeckPosition.clone();
-        targetYaw = rooftop?.spawnYaw ?? 0; // Menghadap Utara (-Z) ke Megastruktur Utara & lingkungan 360°
+        targetYaw = floor3Profile?.spawnYaw ?? 0;
         targetPitch = -0.02;
       }
     } else if (targetFloor === 2) {
       if (prevFloor === 3 && isShip) {
         targetPos = WORLD_CONFIG.shipFloor2ReturnPosition.clone();
         targetYaw = 0.22;
-      } else if (prevFloor === 3 && activeThemeProfile === 'standar') {
+      } else if (
+        prevFloor === 3 &&
+        (activeThemeProfile === 'standar' ||
+          activeThemeProfile === 'bawah-air' ||
+          activeThemeProfile === 'luar-angkasa')
+      ) {
         targetPos = WORLD_CONFIG.floor2RooftopReturnPosition.clone();
-        targetYaw = 0.35; // Menghadap tengah galeri Lantai 2 & Portal Jelajah Utara
+        targetYaw = 0.35; // Menghadap tengah galeri/kabin Lantai 2 & Portal Jelajah Utara
       } else {
         targetPos = WORLD_CONFIG.floor2Position.clone();
-        targetYaw = isShip ? Math.PI : 0; // Di kapal menghadap haluan/Lorong Bridge (+Z); di rumah standar menghadap Portal Jelajah (-Z)
+        targetYaw = isShip ? Math.PI : 0; // Di kapal menghadap haluan/Lorong Bridge (+Z); lainnya menghadap Portal Jelajah (-Z)
       }
     }
 
@@ -932,6 +972,7 @@ export function setupControls({
   function setThemeProfile(themeId = 'standar', houseModel = '') {
     const clean = String(themeId || 'standar').trim().toLowerCase();
     const resolved = THEME_NAVIGATION_PROFILES[clean] ? clean : 'standar';
+    const prevTheme = activeThemeProfile;
     const prevModel = activeHouseModel;
     if (houseModel) {
       activeHouseModel = String(houseModel).trim().toLowerCase() || 'tropis-modern';
@@ -939,20 +980,28 @@ export function setupControls({
     activeThemeProfile = resolved;
     navigationMode = resolved === 'gua-basement' ? 'basement' : 'house';
 
-    if (
-      (navigationMode === 'basement' && floorLevel !== 1) ||
-      (floorLevel === 3 && resolved !== 'perahu-laut' && resolved !== 'standar')
-    ) {
+    const resolvedSupportsFloor3 =
+      resolved === 'perahu-laut' ||
+      resolved === 'standar' ||
+      resolved === 'bawah-air' ||
+      resolved === 'luar-angkasa';
+
+    if ((navigationMode === 'basement' && floorLevel !== 1) || (floorLevel === 3 && !resolvedSupportsFloor3)) {
       floorLevel = 1;
       onFloorChange(1);
     }
 
-    // Jika sedang di Teras Atap Lt. 3 dan pengguna mengganti sub-model rumah standar, pindahkan mulus ke titik aman atap model baru
-    if (viewMode === 'walk' && !customZoneConfig && floorLevel === 3 && resolved === 'standar' && prevModel !== activeHouseModel) {
-      const nextRooftop = getActiveStandardRooftop();
-      if (nextRooftop) {
-        camera.position.copy(nextRooftop.spawnPosition);
-        savedWalkPose.position.copy(nextRooftop.spawnPosition);
+    // Jika sedang di Lantai 3 dan pengguna mengganti tema/sub-model, pindahkan mulus ke titik aman Lantai 3 tujuan
+    if (
+      viewMode === 'walk' &&
+      !customZoneConfig &&
+      floorLevel === 3 &&
+      (prevTheme !== resolved || prevModel !== activeHouseModel)
+    ) {
+      const nextFloor3 = getActiveFloor3Profile();
+      if (nextFloor3) {
+        camera.position.copy(nextFloor3.spawnPosition);
+        savedWalkPose.position.copy(nextFloor3.spawnPosition);
         onUpdatePlayerPosition(camera.position.x, camera.position.z, false, getCurrentFloorBaseY());
         return;
       }

@@ -97,6 +97,22 @@ function resolveRoofBeaconCoords(parentLocationId, { houseModel = '' } = {}) {
       hintText: '⛵ Masuk ke Lantai 2 kapal lalu buka Kabin Kapal Publik untuk klik Suaka Yantra!',
     };
   }
+  if (parentLocationId === 'theme:bawah-air') {
+    return {
+      // Tepat +4 cm di atas puncak menara sonar Kubah Observasi Bawah Laut 360° (y = 15.46 + 0.04 = 15.50)
+      // sehingga pilar sinar tidak pernah menembus ke dalam Kubah Observasi Lantai 3 (y = 8.40..13.55)
+      roofPosition: [0, 15.5, -4.75],
+      hintText: '🫧 Masuk ke Lantai 2 habitat bawah air lalu buka Kamar Publik untuk klik Suaka Yantra!',
+    };
+  }
+  if (parentLocationId === 'theme:luar-angkasa') {
+    return {
+      // Tepat +4 cm di atas puncak antena suar Kupola Observasi Antariksa 360° (y = 15.92 + 0.04 = 15.96)
+      // sehingga pilar sinar tidak pernah menembus ke dalam Kupola Antariksa Lantai 3 (y = 8.40..13.52)
+      roofPosition: [0, 15.96, -4.75],
+      hintText: '🚀 Masuk ke Lantai 2 stasiun orbital lalu buka Kabin Publik untuk klik Suaka Yantra!',
+    };
+  }
   if (parentLocationId === 'showcase:sawah-kebun') {
     return {
       roofPosition: [0, HOUSE_MODEL_ROOF_BASE_Y['sawah-kebun'], -4.75],

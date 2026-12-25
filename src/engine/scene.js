@@ -162,6 +162,53 @@ export function getHouseRooftopProfile(houseModel = DEFAULT_STANDARD_HOUSE_MODEL
   return HOUSE_ROOFTOP_PROFILES[clean] || HOUSE_ROOFTOP_PROFILES[DEFAULT_STANDARD_HOUSE_MODEL];
 }
 
+// Profil Lantai 3 Bertekanan Khusus Tema Non-Daratan (`bawah-air` & `luar-angkasa` — Fase v2.9.2)
+export const THEME_FLOOR3_PROFILES = Object.freeze({
+  'bawah-air': Object.freeze({
+    id: 'bawah-air',
+    title: 'Kubah Observasi Bawah Laut 360°',
+    shortTitle: 'Kubah Observasi 360°',
+    emoji: '🫧',
+    surfaceY: 8.4,
+    eyeHeight: 10.05,
+    spawnPosition: new THREE.Vector3(-0.35, 10.05, -3.55),
+    spawnYaw: 0,
+    walkBounds: Object.freeze({ minX: -4.25, maxX: 4.25, minZ: -9.0, maxZ: -0.5 }),
+    walkCenter: Object.freeze({ x: 0, z: -4.75 }),
+    walkRadius: 4.15,
+    circleColliders: Object.freeze([
+      Object.freeze({ x: 0, z: -8.35, radius: 1.05 }),
+      Object.freeze({ x: 2.45, z: -2.55, radius: 0.95 }),
+    ]),
+    colliders: Object.freeze([]),
+    isPressurizedIndoor: true,
+  }),
+  'luar-angkasa': Object.freeze({
+    id: 'luar-angkasa',
+    title: 'Kupola Observasi Antariksa 360°',
+    shortTitle: 'Kupola Antariksa 360°',
+    emoji: '🚀',
+    surfaceY: 8.4,
+    eyeHeight: 10.05,
+    spawnPosition: new THREE.Vector3(-0.35, 10.05, -3.55),
+    spawnYaw: 0,
+    walkBounds: Object.freeze({ minX: -4.25, maxX: 4.25, minZ: -9.0, maxZ: -0.5 }),
+    walkCenter: Object.freeze({ x: 0, z: -4.75 }),
+    walkRadius: 4.15,
+    circleColliders: Object.freeze([
+      Object.freeze({ x: 0, z: -8.35, radius: 1.05 }),
+      Object.freeze({ x: 2.45, z: -2.55, radius: 0.95 }),
+    ]),
+    colliders: Object.freeze([]),
+    isPressurizedIndoor: true,
+  }),
+});
+
+export function getThemeFloor3Profile(themeId = '') {
+  const clean = String(themeId || '').trim().toLowerCase();
+  return THEME_FLOOR3_PROFILES[clean] || null;
+}
+
 export const WORLD_CONFIG = Object.freeze({
   startPosition: new THREE.Vector3(0, 1.65, 12.6),
   startYaw: 0,
@@ -1400,16 +1447,21 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
   house.add(oasisExtDoor);
   frontDoorThemeOverlays['oasis-gurun'] = oasisExtDoor;
 
+  // Grup jendela rumah darat tradisional (disembunyikan penuh pada `bawah-air` & `luar-angkasa` — v2.9.2)
+  const standardHouseWindowsGroup = new THREE.Group();
+  standardHouseWindowsGroup.name = 'standard-house-windows';
+  house.add(standardHouseWindowsGroup);
+
   // Jendela depan kiri & kanan (juga dimasukkan ke obstacle agar klik tidak menembus kaca)
   [-3.9, 3.9].forEach((wx) => {
     const frame = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.25, 0.42), trimMat);
     frame.position.set(wx, 2.15, 0);
-    house.add(frame);
+    standardHouseWindowsGroup.add(frame);
     obstacleObjects.push(frame);
 
     const glass = new THREE.Mesh(new THREE.BoxGeometry(1.48, 1.02, 0.45), glassMat);
     glass.position.set(wx, 2.15, 0);
-    house.add(glass);
+    standardHouseWindowsGroup.add(glass);
     obstacleObjects.push(glass);
   });
 
@@ -1421,12 +1473,12 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
   // Jendela belakang agar ruangan terasa terang
   const backWinFrame = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.35, 0.42), trimMat);
   backWinFrame.position.set(2.4, 2.25, -9.5);
-  house.add(backWinFrame);
+  standardHouseWindowsGroup.add(backWinFrame);
   obstacleObjects.push(backWinFrame);
 
   const backWinGlass = new THREE.Mesh(new THREE.BoxGeometry(2.35, 1.1, 0.45), glassMat);
   backWinGlass.position.set(2.4, 2.25, -9.5);
-  house.add(backWinGlass);
+  standardHouseWindowsGroup.add(backWinGlass);
   obstacleObjects.push(backWinGlass);
 
   // Jendela berbingkai sekeliling sisi kiri & kanan atas (ditempatkan bebas di luar posisi pintu Lantai 2 z = -4.8)
@@ -1440,12 +1492,12 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
   ].forEach(([wx, wy, wz, fw, fh, fd, gw, gh, gd]) => {
     const f = new THREE.Mesh(new THREE.BoxGeometry(fw, fh, fd), trimMat);
     f.position.set(wx, wy, wz);
-    house.add(f);
+    standardHouseWindowsGroup.add(f);
     obstacleObjects.push(f);
 
     const g = new THREE.Mesh(new THREE.BoxGeometry(gw, gh, gd), glassMat);
     g.position.set(wx, wy, wz);
-    house.add(g);
+    standardHouseWindowsGroup.add(g);
     obstacleObjects.push(g);
   });
 
@@ -4451,12 +4503,12 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
 
   const loftBackWinFrame = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.25, 0.42), trimMat);
   loftBackWinFrame.position.set(0, 6.05, -9.5);
-  house.add(loftBackWinFrame);
+  standardHouseWindowsGroup.add(loftBackWinFrame);
   obstacleObjects.push(loftBackWinFrame);
 
   const loftBackWinGlass = new THREE.Mesh(new THREE.BoxGeometry(2.55, 1.0, 0.45), glassMat);
   loftBackWinGlass.position.set(0, 6.05, -9.5);
-  house.add(loftBackWinGlass);
+  standardHouseWindowsGroup.add(loftBackWinGlass);
   obstacleObjects.push(loftBackWinGlass);
 
   // =========================================================================
@@ -6513,6 +6565,2307 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
 
   house.add(shipSuperstructureGroup);
 
+  // =========================================================================
+  // PEROMBAKAN TOTAL TEMA `bawah-air` (Fase v2.9.2):
+  // Kompleks Habitat Tabung & Kubah Bertekanan Bawah Laut Tanpa Atap Darat:
+  // - Lambung silindris baja-titanium + cincin penguat struktural (pressure ribs)
+  // - Tekstur pelat & paku keling prosedural (CanvasTexture, 0 file eksternal)
+  // - Jendela porthole tebal melingkar berpendar cyan-aqua
+  // - Koridor tabung penghubung kedap air melayang di atas dek tanpa menghalangi
+  //   4 palka kedap air (`airlock-hatch`) maupun seluruh papan tautan
+  // - Sabuk pelat bawah tabung untuk personalisasi warna/gambar dinding/pagar (0 z-fighting)
+  // - Ekspansi Lantai 2 bertekanan modern (`portal-lt2-jelajah` + palka naik Lt. 3)
+  // - Lantai 3: Kubah Observasi Kaca Akrilik Bertekanan 360° (`y = 8.40`, walkRadius = 4.15m)
+  //   + Panel Sonar/Kedalaman prosedural + Palka Turun Lt. 2 + Menara Sonar (puncak y = 15.46)
+  // =========================================================================
+  const underwaterHabitatGroup = new THREE.Group();
+  underwaterHabitatGroup.name = 'bawah-air-pressurized-habitat';
+  underwaterHabitatGroup.visible = false;
+
+  const trackAquaDisp = (item) => {
+    if (item && typeof item.dispose === 'function') houseDisposables.push(item);
+    return item;
+  };
+
+  // Tekstur pelat baja-titanium bertekanan dengan sambungan las & paku keling prosedural
+  const aquaHullCanvas = document.createElement('canvas');
+  aquaHullCanvas.width = 256;
+  aquaHullCanvas.height = 256;
+  const ahCtx = aquaHullCanvas.getContext('2d');
+  ahCtx.fillStyle = '#1e324a';
+  ahCtx.fillRect(0, 0, 256, 256);
+  // Panel pelat bertingkat
+  for (let row = 0; row < 4; row += 1) {
+    for (let col = 0; col < 2; col += 1) {
+      const rx = col * 128 + (row % 2 === 1 ? 64 : 0);
+      const ry = row * 64;
+      ahCtx.fillStyle = (row + col) % 2 === 0 ? 'rgba(148,163,184,0.08)' : 'rgba(15,23,42,0.14)';
+      ahCtx.fillRect(rx % 256, ry, 126, 62);
+      ahCtx.strokeStyle = 'rgba(10,18,32,0.68)';
+      ahCtx.lineWidth = 2;
+      ahCtx.strokeRect((rx % 256) + 1, ry + 1, 124, 60);
+      // Paku keling di tepi sambungan pelat
+      ahCtx.fillStyle = 'rgba(186,230,253,0.34)';
+      for (let rv = 12; rv < 120; rv += 24) {
+        ahCtx.beginPath();
+        ahCtx.arc((rx + rv) % 256, ry + 7, 2.1, 0, Math.PI * 2);
+        ahCtx.arc((rx + rv) % 256, ry + 55, 2.1, 0, Math.PI * 2);
+        ahCtx.fill();
+      }
+    }
+  }
+  const aquaHullTex = trackAquaDisp(new THREE.CanvasTexture(aquaHullCanvas));
+  aquaHullTex.colorSpace = THREE.SRGBColorSpace;
+  aquaHullTex.wrapS = THREE.RepeatWrapping;
+  aquaHullTex.wrapT = THREE.RepeatWrapping;
+  aquaHullTex.repeat.set(3, 2);
+
+  // Tekstur Panel Sonar & Kedalaman Prosedural untuk Kubah Observasi Lantai 3
+  const aquaSonarCanvas = document.createElement('canvas');
+  aquaSonarCanvas.width = 512;
+  aquaSonarCanvas.height = 256;
+  const asCtx = aquaSonarCanvas.getContext('2d');
+  asCtx.fillStyle = '#071929';
+  asCtx.fillRect(0, 0, 512, 256);
+  asCtx.strokeStyle = '#22d3ee';
+  asCtx.lineWidth = 4;
+  asCtx.strokeRect(8, 8, 496, 240);
+  // Layar Radar Sonar melingkar di kiri
+  const sonarCx = 132;
+  const sonarCy = 128;
+  asCtx.fillStyle = 'rgba(6, 78, 99, 0.45)';
+  asCtx.beginPath();
+  asCtx.arc(sonarCx, sonarCy, 92, 0, Math.PI * 2);
+  asCtx.fill();
+  [30, 60, 90].forEach((rr) => {
+    asCtx.strokeStyle = 'rgba(34, 211, 238, 0.55)';
+    asCtx.lineWidth = 2;
+    asCtx.beginPath();
+    asCtx.arc(sonarCx, sonarCy, rr, 0, Math.PI * 2);
+    asCtx.stroke();
+  });
+  // Sapuan sektor sonar & 3 titik stasiun kubah tetangga
+  asCtx.fillStyle = 'rgba(45, 212, 191, 0.28)';
+  asCtx.beginPath();
+  asCtx.moveTo(sonarCx, sonarCy);
+  asCtx.arc(sonarCx, sonarCy, 90, -0.95, -0.25);
+  asCtx.closePath();
+  asCtx.fill();
+  [
+    [sonarCx - 48, sonarCy - 34],
+    [sonarCx + 52, sonarCy - 28],
+    [sonarCx + 42, sonarCy + 46],
+  ].forEach(([bx, by]) => {
+    asCtx.fillStyle = '#67e8f9';
+    asCtx.beginPath();
+    asCtx.arc(bx, by, 5.5, 0, Math.PI * 2);
+    asCtx.fill();
+  });
+  // Telemetri kedalaman & tekanan di sisi kanan
+  asCtx.fillStyle = '#67e8f9';
+  asCtx.font = '800 22px system-ui, sans-serif';
+  asCtx.textAlign = 'left';
+  asCtx.fillText('SONAR KUBAH 360°', 252, 46);
+  asCtx.fillStyle = '#e0f2fe';
+  asCtx.font = '700 20px monospace';
+  asCtx.fillText('DEPTH   : 420.0 M', 252, 88);
+  asCtx.fillText('PRESS   : 43.2 ATM', 252, 122);
+  asCtx.fillStyle = '#34d399';
+  asCtx.fillText('HULL    : 100% SEALED', 252, 156);
+  asCtx.fillText('O2 / AIR: NOMINAL 99%', 252, 190);
+  asCtx.fillStyle = '#38bdf8';
+  asCtx.font = '600 17px system-ui, sans-serif';
+  asCtx.fillText('3 STASIUN TETANGGA TERDETEKSI', 252, 224);
+
+  const aquaSonarTex = trackAquaDisp(new THREE.CanvasTexture(aquaSonarCanvas));
+  aquaSonarTex.colorSpace = THREE.SRGBColorSpace;
+
+  const aquaHullMat = trackAquaDisp(
+    new THREE.MeshStandardMaterial({
+      map: aquaHullTex,
+      color: 0xdbeafe,
+      roughness: 0.36,
+      metalness: 0.56,
+    })
+  );
+  const aquaRibMat = trackAquaDisp(
+    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.32, metalness: 0.66 })
+  );
+  const aquaDarkSteelMat = trackAquaDisp(
+    new THREE.MeshStandardMaterial({ color: 0x0f2238, roughness: 0.44, metalness: 0.52 })
+  );
+  const aquaDeckFloorMat = trackAquaDisp(
+    new THREE.MeshStandardMaterial({ color: 0x1b2e46, roughness: 0.55, metalness: 0.35 })
+  );
+  const aquaCyanGlowMat = trackAquaDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0x67e8f9,
+      emissive: 0x06b6d4,
+      emissiveIntensity: 0.88,
+      roughness: 0.18,
+    })
+  );
+  const aquaPortholeGlassMat = trackAquaDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0xa5f3fc,
+      emissive: 0x0891b2,
+      emissiveIntensity: 0.62,
+      roughness: 0.12,
+      metalness: 0.18,
+    })
+  );
+  const aquaAcrylicDomeMat = trackAquaDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0x7dd3fc,
+      emissive: 0x0369a1,
+      emissiveIntensity: 0.16,
+      transparent: true,
+      opacity: 0.24,
+      roughness: 0.1,
+      metalness: 0.12,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  const aquaSonarBeaconMat = trackAquaDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0xa5f3fc,
+      emissive: 0x22d3ee,
+      emissiveIntensity: 0.96,
+      roughness: 0.18,
+    })
+  );
+  const aquaSonarScreenMat = trackAquaDisp(
+    new THREE.MeshStandardMaterial({
+      map: aquaSonarTex,
+      emissive: 0x0e7490,
+      emissiveIntensity: 0.35,
+      roughness: 0.25,
+    })
+  );
+
+  // =========================================================================
+  // BENTUK LUAR SILINDER KAPAL SELAM BERTEKANAN (`bawah-air` — Penyempurnaan v2.9.2):
+  // - Lambung utama silinder horizontal bertekanan dengan 2 tutup ujung setengah bola
+  //   (hemispherical pressure end-caps) di Barat & Timur + sirip selam (dive planes)
+  // - Rusuk cincin penguat struktural melingkar (circumferential pressure ribs)
+  // - Leher menara koning melengkung organik menyatu ke Kubah Observasi Lantai 3
+  // - Tabung Airlock Transparan menonjol di depan pintu masuk utama (z: 0.25..3.55)
+  //   dengan palka luar terbuka, sekat cincin tengah, indikator tekanan, & mikro-gelembung
+  // - 2 Pintu Akses Modular Lantai 1: Ruang Makan/Galley (Barat) & Dock Kapsul Pelontar Darurat (Timur)
+  // =========================================================================
+  // Selubung melengkung depan-belakang & atas-bawah menyamarkan penuh kotak inti menjadi tabung silinder bertekanan
+  [-6.22, 6.22].forEach((sx) => {
+    const sideHull = new THREE.Mesh(
+      trackAquaDisp(new THREE.BoxGeometry(0.08, 8.04, 9.94)),
+      aquaHullMat
+    );
+    sideHull.position.set(sx, 4.02, -4.75);
+    underwaterHabitatGroup.add(sideHull);
+  });
+  const aquaBackHull = new THREE.Mesh(
+    trackAquaDisp(new THREE.BoxGeometry(12.52, 8.04, 0.08)),
+    aquaHullMat
+  );
+  aquaBackHull.position.set(0, 4.02, -9.72);
+  underwaterHabitatGroup.add(aquaBackHull);
+  [-4.11, 4.11].forEach((fx) => {
+    const frontSide = new THREE.Mesh(
+      trackAquaDisp(new THREE.BoxGeometry(4.3, 8.04, 0.08)),
+      aquaHullMat
+    );
+    frontSide.position.set(fx, 4.02, 0.22);
+    underwaterHabitatGroup.add(frontSide);
+  });
+  const aquaFrontUpper = new THREE.Mesh(
+    trackAquaDisp(new THREE.BoxGeometry(3.92, 4.86, 0.08)),
+    aquaHullMat
+  );
+  aquaFrontUpper.position.set(0, 5.62, 0.22);
+  underwaterHabitatGroup.add(aquaFrontUpper);
+
+  // Bahu tabung silinder horizontal atas & samping di sepanjang sumbu X (depan z=0.22 & belakang z=-9.72)
+  [-9.72, 0.22].forEach((bz) => {
+    const dir = bz > -4 ? 1 : -1;
+    // Lengkung bahu atas silinder kapal selam (y = 7.45..8.36)
+    const topShoulderCyl = new THREE.Mesh(
+      trackAquaDisp(new THREE.CylinderGeometry(0.58, 0.58, 12.6, 14, 1, false, 0, Math.PI)),
+      aquaHullMat
+    );
+    topShoulderCyl.rotation.z = Math.PI / 2;
+    topShoulderCyl.rotation.x = dir > 0 ? 0 : Math.PI;
+    topShoulderCyl.position.set(0, 7.82, bz + dir * 0.04);
+    underwaterHabitatGroup.add(topShoulderCyl);
+
+    // Lengkung sabuk tengah silindris di depan & belakang (y = 4.08)
+    const midRollCyl = new THREE.Mesh(
+      trackAquaDisp(new THREE.CylinderGeometry(0.32, 0.32, 12.64, 12)),
+      aquaRibMat
+    );
+    midRollCyl.rotation.z = Math.PI / 2;
+    midRollCyl.position.set(0, 4.08, bz + dir * 0.14);
+    underwaterHabitatGroup.add(midRollCyl);
+  });
+
+  // Dua Tutup Ujung Setengah Bola Bertekanan (Hemispherical Pressure End-Caps) di Barat & Timur
+  // Dipasang di zona atas lambung (y = 4.65, skala halus 0.28 di sumbu X -> menjorok hingga x = ±7.45 di atas kepala,
+  // 100% bebas jalur pejalan kaki x = ±8.6 dan 100% bebas 4 palka terowongan rahasia!)
+  [-1, 1].forEach((dir) => {
+    const endCap = new THREE.Mesh(
+      trackAquaDisp(new THREE.SphereGeometry(4.65, 22, 14, 0, Math.PI, 0, Math.PI)),
+      aquaHullMat
+    );
+    endCap.rotation.y = dir > 0 ? 0 : Math.PI;
+    endCap.scale.set(0.28, 0.78, 1.02);
+    endCap.position.set(dir * 6.22, 4.55, -4.75);
+    underwaterHabitatGroup.add(endCap);
+
+    // Cincin flensa baut khatulistiwa pengikat end-cap bertekanan
+    const flange = new THREE.Mesh(
+      trackAquaDisp(new THREE.TorusGeometry(4.48, 0.16, 8, 28)),
+      aquaRibMat
+    );
+    flange.rotation.y = Math.PI / 2;
+    flange.scale.set(1.02, 0.78, 1);
+    flange.position.set(dir * 6.26, 4.55, -4.75);
+    underwaterHabitatGroup.add(flange);
+
+    // Sirip selam hidrostatis (dive planes) ikonik kapal selam di sisi atas (y = 5.45 -> jauh di atas jalur jalan!)
+    const diveFin = new THREE.Mesh(
+      trackAquaDisp(new THREE.BoxGeometry(1.45, 0.16, 2.35)),
+      aquaRibMat
+    );
+    diveFin.position.set(dir * 7.25, 5.45, -4.75);
+    diveFin.rotation.z = dir * -0.14;
+    underwaterHabitatGroup.add(diveFin);
+    const diveFinTip = new THREE.Mesh(
+      trackAquaDisp(new THREE.BoxGeometry(0.14, 0.18, 2.38)),
+      aquaCyanGlowMat
+    );
+    diveFinTip.position.set(dir * 7.96, 5.36, -4.75);
+    underwaterHabitatGroup.add(diveFinTip);
+  });
+
+  // Pelat Dek Atap Bertekanan + Leher Menara Koning Melengkung Organik ke Kubah Lantai 3 (y = 7.96..8.42)
+  const aquaUpperHullSlab = new THREE.Mesh(
+    trackAquaDisp(new THREE.BoxGeometry(12.76, 0.36, 10.24)),
+    aquaDarkSteelMat
+  );
+  aquaUpperHullSlab.position.set(0, 8.14, -4.75);
+  underwaterHabitatGroup.add(aquaUpperHullSlab);
+  obstacleObjects.push(aquaUpperHullSlab);
+
+  // Leher menara kapal selam (conning-tower pressure neck) menyatu organik ke pangkal Kubah Lantai 3
+  const aquaConningNeck = new THREE.Mesh(
+    trackAquaDisp(new THREE.CylinderGeometry(5.42, 5.88, 0.78, 28, 1, true)),
+    aquaHullMat
+  );
+  aquaConningNeck.position.set(0, 8.32, -4.75);
+  underwaterHabitatGroup.add(aquaConningNeck);
+
+  // Cincin Penguat Struktural Melingkar (Circumferential Pressure Ribs — bebas tumpang tindih!)
+  addExteriorPerimeterBandTo(underwaterHabitatGroup, 1.88, 0.16, 0.15, aquaRibMat, {
+    frontGapHalfX: 2.1,
+  });
+  addExteriorPerimeterBandTo(underwaterHabitatGroup, 8.06, 0.24, 0.2, aquaRibMat);
+  addExteriorPerimeterBandTo(underwaterHabitatGroup, 8.26, 0.08, 0.23, aquaCyanGlowMat);
+
+  [-5.5, -2.75, 0, 2.75, 5.5].forEach((rx) => {
+    const backRib = new THREE.Mesh(
+      trackAquaDisp(new THREE.BoxGeometry(0.24, 8.22, 0.18)),
+      aquaRibMat
+    );
+    backRib.position.set(rx, 4.11, -9.82);
+    underwaterHabitatGroup.add(backRib);
+
+    // Lengkungan rusuk bahu atas menyambung dari depan ke belakang di luar diameter Kubah Lt. 3
+    if (Math.abs(rx) > 5.0) {
+      const topRib = new THREE.Mesh(
+        trackAquaDisp(new THREE.BoxGeometry(0.24, 0.22, 10.12)),
+        aquaRibMat
+      );
+      topRib.position.set(rx, 8.38, -4.75);
+      underwaterHabitatGroup.add(topRib);
+    }
+
+    if (rx === 0) {
+      const topFrontRib = new THREE.Mesh(
+        trackAquaDisp(new THREE.BoxGeometry(0.24, 4.42, 0.18)),
+        aquaRibMat
+      );
+      topFrontRib.position.set(0, 6.02, 0.3);
+      underwaterHabitatGroup.add(topFrontRib);
+    } else {
+      const frontRib = new THREE.Mesh(
+        trackAquaDisp(new THREE.BoxGeometry(0.24, 8.22, 0.18)),
+        aquaRibMat
+      );
+      frontRib.position.set(rx, 4.11, 0.3);
+      underwaterHabitatGroup.add(frontRib);
+    }
+  });
+  [-7.2, -4.75, -2.3].forEach((rz) => {
+    [-6.3, 6.3].forEach((sx) => {
+      const sideRib = new THREE.Mesh(
+        trackAquaDisp(new THREE.BoxGeometry(0.16, 8.2, 0.22)),
+        aquaRibMat
+      );
+      sideRib.position.set(sx, 4.1, rz);
+      underwaterHabitatGroup.add(sideRib);
+    });
+  });
+
+  // Sabuk Pelat Bawah Tabung untuk Personalisasi Warna / Gambar Dinding / Pagar (0 z-fighting!)
+  {
+    const aquaBeltMat = trackAquaDisp(
+      new THREE.MeshStandardMaterial({
+        color: 0x1e3a5f,
+        roughness: 0.44,
+        metalness: 0.28,
+        side: THREE.FrontSide,
+      })
+    );
+    seamlessLowerWallMaterials.push({ mat: aquaBeltMat, defaultColorHex: 0x1e3a5f });
+
+    const ox = 6.36;
+    const fz = 0.34;
+    const bz = -9.84;
+    const cr = 0.36;
+    const beltBaseY = 0.16;
+    const beltH = 1.56;
+    const tileW = beltH * 2.0;
+
+    const beltPoints = [
+      [2.18, fz],
+      ...sampleCornerArcPoints(ox - cr, fz - cr, cr, Math.PI / 2, 0, 5),
+      ...sampleCornerArcPoints(ox - cr, bz + cr, cr, 0, -Math.PI / 2, 5),
+      ...sampleCornerArcPoints(-ox + cr, bz + cr, cr, -Math.PI / 2, -Math.PI, 5),
+      ...sampleCornerArcPoints(-ox + cr, fz - cr, cr, Math.PI, Math.PI / 2, 5),
+      [-2.18, fz],
+    ];
+    const { geo: beltGeo } = createSeamlessRibbonGeometry(beltPoints, beltBaseY, beltH, 0, tileW);
+    const beltMesh = new THREE.Mesh(beltGeo, aquaBeltMat);
+    underwaterHabitatGroup.add(beltMesh);
+  }
+
+  // Jendela Porthole Tebal Melingkar Berpendar Cyan-Aqua (eksterior murni, 0 kebocoran interior)
+  const aquaPortholeOuterGeo = trackAquaDisp(new THREE.CylinderGeometry(0.74, 0.78, 0.14, 16));
+  const aquaPortholeRingGeo = trackAquaDisp(new THREE.TorusGeometry(0.68, 0.08, 8, 20));
+  const aquaPortholeGlassGeo = trackAquaDisp(new THREE.CircleGeometry(0.6, 16));
+  const addExteriorPorthole = (x, y, z, rotY = 0) => {
+    const pg = new THREE.Group();
+    pg.position.set(x, y, z);
+    pg.rotation.y = rotY;
+    const casing = new THREE.Mesh(aquaPortholeOuterGeo, aquaRibMat);
+    casing.rotation.x = Math.PI / 2;
+    pg.add(casing);
+    const bezel = new THREE.Mesh(aquaPortholeRingGeo, aquaDarkSteelMat);
+    bezel.position.z = 0.07;
+    pg.add(bezel);
+    const lens = new THREE.Mesh(aquaPortholeGlassGeo, aquaPortholeGlassMat);
+    lens.position.z = 0.08;
+    pg.add(lens);
+    const glowRim = new THREE.Mesh(
+      trackAquaDisp(new THREE.TorusGeometry(0.56, 0.025, 6, 18)),
+      aquaCyanGlowMat
+    );
+    glowRim.position.z = 0.09;
+    pg.add(glowRim);
+    underwaterHabitatGroup.add(pg);
+  };
+  // Depan Lt. 1 & Lt. 2
+  addExteriorPorthole(-4.05, 2.55, 0.3, 0);
+  addExteriorPorthole(4.05, 2.55, 0.3, 0);
+  addExteriorPorthole(-3.9, 6.05, 0.3, 0);
+  addExteriorPorthole(0, 6.05, 0.3, 0);
+  addExteriorPorthole(3.9, 6.05, 0.3, 0);
+  // Belakang Lt. 1 & Lt. 2
+  addExteriorPorthole(-3.9, 2.55, -9.8, Math.PI);
+  addExteriorPorthole(0, 2.55, -9.8, Math.PI);
+  addExteriorPorthole(3.9, 2.55, -9.8, Math.PI);
+  addExteriorPorthole(-3.9, 6.05, -9.8, Math.PI);
+  addExteriorPorthole(0, 6.05, -9.8, Math.PI);
+  addExteriorPorthole(3.9, 6.05, -9.8, Math.PI);
+  // Samping Barat & Timur Lt. 1 & Lt. 2
+  [-6.95, -2.55].forEach((pz) => {
+    addExteriorPorthole(-6.3, 2.55, pz, -Math.PI / 2);
+    addExteriorPorthole(6.3, 2.55, pz, Math.PI / 2);
+    addExteriorPorthole(-6.55, 5.95, pz, -Math.PI / 2);
+    addExteriorPorthole(6.55, 5.95, pz, Math.PI / 2);
+  });
+
+  // TABUNG AIRLOCK TRANSPARAN MENONJOL DI PINTU MASUK UTAMA `bawah-air` (z: 0.28..3.52 — bebas papan-taman & 4 palka!)
+  // Ruang transisi airlock penyelam: kaca akrilik silindris transparan, cincin palka luar terbuka,
+  // sekat cincin tengah, lampu indikator tekanan sian-hijau, & mikro-gelembung halus patuh Smart Eco Mode.
+  const aquaAirlockTunnel = new THREE.Group();
+  aquaAirlockTunnel.name = 'bawah-air-transparent-airlock-tunnel';
+
+  const aquaAirlockGlassMat = trackAquaDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0x7dd3fc,
+      emissive: 0x0891b2,
+      emissiveIntensity: 0.18,
+      transparent: true,
+      opacity: 0.24,
+      roughness: 0.08,
+      metalness: 0.12,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  const aquaStatusGreenMat = trackAquaDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0x6ee7b7,
+      emissive: 0x10b981,
+      emissiveIntensity: 0.95,
+      roughness: 0.2,
+    })
+  );
+
+  // Lantai grated jalan lorong airlock (walkable, bebas z-fighting di atas dek stasiun y = 0.01)
+  const aquaAirlockFloor = new THREE.Mesh(
+    trackAquaDisp(new THREE.BoxGeometry(2.76, 0.07, 3.36)),
+    aquaDeckFloorMat
+  );
+  aquaAirlockFloor.position.set(0, 0.045, 1.9);
+  aquaAirlockFloor.userData.walkable = true;
+  aquaAirlockTunnel.add(aquaAirlockFloor);
+  walkableObjects.push(aquaAirlockFloor);
+
+  // Strip pemandu cahaya hijau-sian di tepi lantai lorong airlock (terpisah tegas +0.026m di atas lantai)
+  [-1.12, 1.12].forEach((sx) => {
+    const guideRail = new THREE.Mesh(
+      trackAquaDisp(new THREE.BoxGeometry(0.09, 0.028, 3.18)),
+      aquaStatusGreenMat
+    );
+    guideRail.position.set(sx, 0.094, 1.9);
+    aquaAirlockTunnel.add(guideRail);
+  });
+
+  // Tabung kaca akrilik transparan melengkung penuh di atas jalan (radius 1.72m -> lorong lebar 3.4m super lega!)
+  const aquaTunnelTube = new THREE.Mesh(
+    trackAquaDisp(new THREE.CylinderGeometry(1.72, 1.72, 3.22, 24, 1, true, -Math.PI * 0.72, Math.PI * 1.44)),
+    aquaAirlockGlassMat
+  );
+  aquaTunnelTube.rotation.z = Math.PI / 2;
+  aquaTunnelTube.rotation.y = Math.PI / 2;
+  aquaTunnelTube.position.set(0, 1.62, 1.9);
+  aquaAirlockTunnel.add(aquaTunnelTube);
+
+  // 3 Cincin sekat kedap air (kerah pangkal z=0.32, cincin tengah z=1.90, & cincin palka luar z=3.48)
+  [
+    { z: 0.32, tubeR: 0.16, ringMat: aquaRibMat, glowMat: aquaCyanGlowMat },
+    { z: 1.9, tubeR: 0.11, ringMat: aquaDarkSteelMat, glowMat: aquaStatusGreenMat },
+    { z: 3.48, tubeR: 0.17, ringMat: aquaRibMat, glowMat: aquaStatusGreenMat },
+  ].forEach(({ z, tubeR, ringMat, glowMat }) => {
+    const ring = new THREE.Mesh(
+      trackAquaDisp(new THREE.TorusGeometry(1.75, tubeR, 8, 24, Math.PI * 1.24)),
+      ringMat
+    );
+    ring.position.set(0, 1.62, z);
+    ring.rotation.z = -Math.PI * 0.12;
+    aquaAirlockTunnel.add(ring);
+
+    const innerGlow = new THREE.Mesh(
+      trackAquaDisp(new THREE.TorusGeometry(1.62, 0.036, 6, 22, Math.PI * 1.2)),
+      glowMat
+    );
+    innerGlow.position.set(0, 1.62, z + 0.05);
+    innerGlow.rotation.z = -Math.PI * 0.1;
+    aquaAirlockTunnel.add(innerGlow);
+  });
+
+  // Tiang bingkai kaca bawah kiri & kanan + panel indikator status pengurasan/tekanan air (sian-hijau)
+  [-1.66, 1.66].forEach((sx) => {
+    const sill = new THREE.Mesh(
+      trackAquaDisp(new THREE.BoxGeometry(0.22, 0.62, 3.24)),
+      aquaDarkSteelMat
+    );
+    sill.position.set(sx, 0.34, 1.9);
+    aquaAirlockTunnel.add(sill);
+
+    const statusPanel = new THREE.Mesh(
+      trackAquaDisp(new THREE.BoxGeometry(0.16, 0.52, 0.14)),
+      aquaRibMat
+    );
+    statusPanel.position.set(sx * 1.04, 1.52, 3.55);
+    aquaAirlockTunnel.add(statusPanel);
+    const statusLed = new THREE.Mesh(
+      trackAquaDisp(new THREE.BoxGeometry(0.08, 0.34, 0.05)),
+      aquaStatusGreenMat
+    );
+    statusLed.position.set(sx * 1.04, 1.54, 3.63);
+    aquaAirlockTunnel.add(statusLed);
+  });
+
+  // Daun palka bundar luar yang terayun terbuka lebar di kanan luar cincin (tidak menghalangi lorong!)
+  const openOuterHatchPivot = new THREE.Group();
+  openOuterHatchPivot.position.set(1.88, 1.62, 3.55);
+  openOuterHatchPivot.rotation.y = 1.28;
+  const openHatchDisc = new THREE.Mesh(
+    trackAquaDisp(new THREE.CylinderGeometry(1.22, 1.26, 0.14, 18)),
+    aquaDarkSteelMat
+  );
+  openHatchDisc.rotation.x = Math.PI / 2;
+  openHatchDisc.position.set(0.85, 0, 0);
+  openOuterHatchPivot.add(openHatchDisc);
+  const openHatchWheel = new THREE.Mesh(
+    trackAquaDisp(new THREE.TorusGeometry(0.36, 0.045, 6, 12)),
+    aquaCyanGlowMat
+  );
+  openHatchWheel.position.set(0.85, 0, 0.1);
+  openOuterHatchPivot.add(openHatchWheel);
+  aquaAirlockTunnel.add(openOuterHatchPivot);
+
+  // Mikro-gelembung halus di sekeliling luar tabung kaca airlock (40 titik ringan, patuh Smart Eco Mode)
+  const airlockBubbleCount = 40;
+  const airlockBubbleArr = new Float32Array(airlockBubbleCount * 3);
+  const airlockBubbleSpeeds = new Float32Array(airlockBubbleCount);
+  for (let b = 0; b < airlockBubbleCount; b += 1) {
+    const ang = ((b * 137.5) % 360) * (Math.PI / 180);
+    const rad = 1.88 + (b % 4) * 0.11;
+    airlockBubbleArr[b * 3] = Math.cos(ang) * rad;
+    airlockBubbleArr[b * 3 + 1] = 0.25 + (b % 10) * 0.34;
+    airlockBubbleArr[b * 3 + 2] = 0.45 + ((b * 0.41) % 3.0);
+    airlockBubbleSpeeds[b] = 0.45 + (b % 5) * 0.14;
+  }
+  const aquaAirlockBubbleGeo = trackAquaDisp(new THREE.BufferGeometry());
+  aquaAirlockBubbleGeo.setAttribute('position', new THREE.BufferAttribute(airlockBubbleArr, 3));
+  const aquaAirlockBubbleMat = trackAquaDisp(
+    new THREE.PointsMaterial({
+      color: 0xa5f3fc,
+      size: 0.16,
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+    })
+  );
+  const aquaAirlockBubbles = new THREE.Points(aquaAirlockBubbleGeo, aquaAirlockBubbleMat);
+  aquaAirlockTunnel.add(aquaAirlockBubbles);
+
+  underwaterHabitatGroup.add(aquaAirlockTunnel);
+
+  // 2 PINTU AKSES MODULAR LANTAI 1 KHUSUS `bawah-air` (100% bebas 4 palka terowongan rahasia & jalur 360°):
+  // A) Pintu Ruang Makan / Galley Kapal Selam (`type: 'kitchen-door'`) — Sisi Barat Eksterior (-6.34, 0, -4.90) & Interior (-5.78, 0.05, -4.90)
+  const buildAquaModularHatchDoor = ({
+    id,
+    type,
+    x,
+    y,
+    z,
+    rotY,
+    isInterior,
+    labelText,
+    interactiveLabel,
+    accentHex = 0x22d3ee,
+    labelAccent = '#22d3ee',
+    phase = 2.1,
+  }) => {
+    const dg = new THREE.Group();
+    dg.position.set(x, y, z);
+    dg.rotation.y = rotY;
+    const frame = new THREE.Mesh(
+      trackAquaDisp(new THREE.BoxGeometry(1.52, 2.52, 0.16)),
+      aquaRibMat
+    );
+    frame.position.y = 1.26;
+    dg.add(frame);
+    const leaf = new THREE.Mesh(
+      trackAquaDisp(new THREE.BoxGeometry(1.24, 2.24, 0.18)),
+      aquaDarkSteelMat
+    );
+    leaf.position.set(0, 1.22, 0.03);
+    dg.add(leaf);
+    const portRing = new THREE.Mesh(
+      trackAquaDisp(new THREE.TorusGeometry(0.32, 0.045, 6, 14)),
+      aquaCyanGlowMat
+    );
+    portRing.position.set(0, 1.54, 0.13);
+    dg.add(portRing);
+    const wheel = new THREE.Mesh(
+      trackAquaDisp(new THREE.TorusGeometry(0.14, 0.028, 6, 10)),
+      aquaStatusGreenMat
+    );
+    wheel.position.set(0.36, 1.08, 0.14);
+    dg.add(wheel);
+    const hit = new THREE.Mesh(
+      trackAquaDisp(new THREE.BoxGeometry(1.9, 2.75, 0.65)),
+      invisibleDoubleHitboxMat
+    );
+    hit.position.set(0, 1.38, 0.25);
+    dg.add(hit);
+    const lbl = createFloatingLabel(labelText, labelAccent);
+    lbl.position.set(0, 2.95, 0.28);
+    lbl.scale.set(2.65, 0.54, 1);
+    lbl.userData.baseY = 2.95;
+    lbl.userData.phase = phase;
+    dg.add(lbl);
+    floatingSprites.push(lbl);
+    const reg = registerInteractiveGroup(dg, {
+      id,
+      type,
+      label: interactiveLabel,
+      highlightColor: accentHex,
+      isInterior,
+    });
+    reg.userData.labelSprite = lbl;
+    underwaterHabitatGroup.add(reg);
+    interactiveObjects.push(reg);
+    return reg;
+  };
+
+  const aquaGalleyExtPortal = buildAquaModularHatchDoor({
+    id: 'bawah-air-galley-ext',
+    type: 'kitchen-door',
+    x: -6.34,
+    y: 0,
+    z: -4.9,
+    rotY: -Math.PI / 2,
+    isInterior: false,
+    labelText: '🫧 Ruang Makan / Galley',
+    interactiveLabel: '🫧 Masuk Ruang Makan & Galley Kapal Selam',
+    accentHex: 0x22d3ee,
+    labelAccent: '#22d3ee',
+    phase: 2.2,
+  });
+  const aquaGalleyIntPortal = buildAquaModularHatchDoor({
+    id: 'bawah-air-galley-int',
+    type: 'kitchen-door',
+    x: -5.78,
+    y: 0.05,
+    z: -4.9,
+    rotY: Math.PI / 2,
+    isInterior: true,
+    labelText: '🫧 Ruang Makan / Galley',
+    interactiveLabel: '🫧 Masuk Ruang Makan & Galley Kapal Selam',
+    accentHex: 0x22d3ee,
+    labelAccent: '#22d3ee',
+    phase: 2.5,
+  });
+
+  // B) Dock Kapsul Pelontar Kapal Selam Darurat (`type: 'garage'`) — Sisi Timur Depan (7.02, 0, -1.95) & Akses Dalam (5.78, 0.05, -2.1)
+  // Posisi z = -1.95 menjaga jarak > 5.3m dari palka rahasia Timur (11.08, -4.5) & menyisakan koridor jalan 3.15m!
+  const aquaEscapePodGroup = new THREE.Group();
+  aquaEscapePodGroup.position.set(7.02, 0, -1.95);
+  const rescueYellowMat = trackAquaDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0xfacc15,
+      emissive: 0xca8a04,
+      emissiveIntensity: 0.25,
+      roughness: 0.34,
+      metalness: 0.28,
+    })
+  );
+  const podCradle = new THREE.Mesh(
+    trackAquaDisp(new THREE.CylinderGeometry(0.82, 0.92, 0.34, 16)),
+    aquaDarkSteelMat
+  );
+  podCradle.position.y = 0.17;
+  aquaEscapePodGroup.add(podCradle);
+  const podCylinder = new THREE.Mesh(
+    trackAquaDisp(new THREE.CylinderGeometry(0.68, 0.72, 2.75, 16)),
+    rescueYellowMat
+  );
+  podCylinder.position.y = 1.65;
+  aquaEscapePodGroup.add(podCylinder);
+  const podNoseDome = new THREE.Mesh(
+    trackAquaDisp(new THREE.SphereGeometry(0.68, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.5)),
+    rescueYellowMat
+  );
+  podNoseDome.position.y = 3.02;
+  aquaEscapePodGroup.add(podNoseDome);
+  [0.65, 2.55].forEach((cy) => {
+    const clampRing = new THREE.Mesh(
+      trackAquaDisp(new THREE.TorusGeometry(0.74, 0.075, 8, 18)),
+      aquaRibMat
+    );
+    clampRing.rotation.x = Math.PI / 2;
+    clampRing.position.y = cy;
+    aquaEscapePodGroup.add(clampRing);
+  });
+  // Porthole depan kapsul pelontar menghadap Timur (+X) + lampu suar puncak darurat
+  const podPorthole = new THREE.Mesh(
+    trackAquaDisp(new THREE.CylinderGeometry(0.3, 0.3, 0.14, 14)),
+    aquaPortholeGlassMat
+  );
+  podPorthole.rotation.z = Math.PI / 2;
+  podPorthole.position.set(0.66, 2.05, 0);
+  aquaEscapePodGroup.add(podPorthole);
+  const podTopBeacon = new THREE.Mesh(
+    trackAquaDisp(new THREE.SphereGeometry(0.13, 10, 8)),
+    aquaSonarBeaconMat
+  );
+  podTopBeacon.position.y = 3.78;
+  aquaEscapePodGroup.add(podTopBeacon);
+  // Pipa penyambung kapsul ke lambung utama
+  const podBridge = new THREE.Mesh(
+    trackAquaDisp(new THREE.CylinderGeometry(0.48, 0.52, 0.76, 12)),
+    aquaRibMat
+  );
+  podBridge.rotation.z = Math.PI / 2;
+  podBridge.position.set(-0.56, 1.5, 0);
+  aquaEscapePodGroup.add(podBridge);
+  const podHitbox = new THREE.Mesh(
+    trackAquaDisp(new THREE.BoxGeometry(2.05, 3.85, 2.05)),
+    invisibleDoubleHitboxMat
+  );
+  podHitbox.position.set(0.15, 1.9, 0);
+  aquaEscapePodGroup.add(podHitbox);
+  const podLabel = createFloatingLabel('🫧 Dock Kapsul Pelontar Darurat', '#facc15');
+  podLabel.position.set(0.35, 4.35, 0);
+  podLabel.scale.set(2.95, 0.58, 1);
+  podLabel.userData.baseY = 4.35;
+  podLabel.userData.phase = 3.2;
+  aquaEscapePodGroup.add(podLabel);
+  floatingSprites.push(podLabel);
+
+  const aquaEscapePodExtPortal = registerInteractiveGroup(aquaEscapePodGroup, {
+    id: 'bawah-air-escape-pod-ext',
+    type: 'garage',
+    label: '🫧 Masuk Dock Kapsul Pelontar Kapal Selam Darurat',
+    highlightColor: 0xfacc15,
+    isInterior: false,
+  });
+  aquaEscapePodExtPortal.userData.labelSprite = podLabel;
+  underwaterHabitatGroup.add(aquaEscapePodExtPortal);
+  interactiveObjects.push(aquaEscapePodExtPortal);
+
+  const aquaEscapePodIntPortal = buildAquaModularHatchDoor({
+    id: 'bawah-air-escape-pod-int',
+    type: 'garage',
+    x: 5.78,
+    y: 0.05,
+    z: -2.1,
+    rotY: -Math.PI / 2,
+    isInterior: true,
+    labelText: '🫧 Dock Kapsul Pelontar',
+    interactiveLabel: '🫧 Masuk Dock Kapsul Pelontar Kapal Selam Darurat',
+    accentHex: 0xfacc15,
+    labelAccent: '#facc15',
+    phase: 3.5,
+  });
+
+  // Koridor Tabung Kedap Air Penghubung Melayang di Atas Jalur Dek (y = 3.92m -> 0 halangan terhadap 4 palka kedap air & jalur jalan!)
+  const addElevatedWatertightTube = (x1, z1, x2, z2, tubeY = 3.92) => {
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    const len = Math.hypot(dx, dz);
+    const tubeGrp = new THREE.Group();
+    tubeGrp.position.set((x1 + x2) / 2, tubeY, (z1 + z2) / 2);
+    tubeGrp.rotation.y = Math.atan2(dx, dz);
+
+    const pipe = new THREE.Mesh(
+      trackAquaDisp(new THREE.CylinderGeometry(0.36, 0.36, len, 12)),
+      aquaRibMat
+    );
+    pipe.rotation.x = Math.PI / 2;
+    tubeGrp.add(pipe);
+
+    const glowLine = new THREE.Mesh(
+      trackAquaDisp(new THREE.BoxGeometry(0.1, 0.1, len * 0.94)),
+      aquaCyanGlowMat
+    );
+    glowLine.position.y = -0.35;
+    tubeGrp.add(glowLine);
+
+    [-len * 0.32, len * 0.32].forEach((oz) => {
+      const collar = new THREE.Mesh(
+        trackAquaDisp(new THREE.TorusGeometry(0.42, 0.06, 6, 14)),
+        aquaDarkSteelMat
+      );
+      collar.position.z = oz;
+      tubeGrp.add(collar);
+    });
+    underwaterHabitatGroup.add(tubeGrp);
+  };
+  addElevatedWatertightTube(-6.35, -4.5, -10.85, -4.5, 3.92);
+  addElevatedWatertightTube(6.35, -4.5, 10.85, -4.5, 3.92);
+  addElevatedWatertightTube(-4.6, -9.8, -4.6, -13.75, 3.92);
+  addElevatedWatertightTube(4.6, -9.8, 4.6, -13.75, 3.92);
+
+  // 2) Lantai 1 & Lantai 2 Dek Bertekanan Modern (0 z-fighting: houseFloor & floor2Deck disembunyikan,
+  //    jalur aksen EW dipisah 2 sayap non-tumpang-tindih dengan jarak vertikal tegas +0.028m!)
+  const aquaLt1Floor = new THREE.Mesh(
+    trackAquaDisp(new THREE.BoxGeometry(12.2, 0.1, 10.2)),
+    aquaDeckFloorMat
+  );
+  aquaLt1Floor.position.set(0, 0.0, -4.4);
+  aquaLt1Floor.userData.walkable = true;
+  underwaterHabitatGroup.add(aquaLt1Floor);
+  walkableObjects.push(aquaLt1Floor);
+
+  const aquaLt1Strip = new THREE.Mesh(
+    trackAquaDisp(new THREE.BoxGeometry(1.48, 0.028, 7.2)),
+    aquaCyanGlowMat
+  );
+  aquaLt1Strip.position.set(0, 0.064, -4.6);
+  aquaLt1Strip.userData.walkable = true;
+  underwaterHabitatGroup.add(aquaLt1Strip);
+  walkableObjects.push(aquaLt1Strip);
+
+  const aquaLt2Floor = new THREE.Mesh(
+    trackAquaDisp(new THREE.BoxGeometry(11.64, 0.1, 9.14)),
+    aquaDeckFloorMat
+  );
+  aquaLt2Floor.position.set(0, 4.15, -4.75);
+  aquaLt2Floor.userData.walkable = true;
+  underwaterHabitatGroup.add(aquaLt2Floor);
+  walkableObjects.push(aquaLt2Floor);
+
+  const aquaLt2StripNS = new THREE.Mesh(
+    trackAquaDisp(new THREE.BoxGeometry(1.48, 0.028, 6.45)),
+    aquaCyanGlowMat
+  );
+  aquaLt2StripNS.position.set(0, 4.214, -4.875);
+  aquaLt2StripNS.userData.walkable = true;
+  underwaterHabitatGroup.add(aquaLt2StripNS);
+  walkableObjects.push(aquaLt2StripNS);
+
+  // Sayap strip Timur-Barat dipisah kiri & kanan (x: -5.15..-0.82 & +0.82..+5.15) -> 0 bidang koplanar bersilangan!
+  [-2.985, 2.985].forEach((wx) => {
+    const ewWing = new THREE.Mesh(
+      trackAquaDisp(new THREE.BoxGeometry(4.33, 0.028, 1.3)),
+      aquaCyanGlowMat
+    );
+    ewWing.position.set(wx, 4.214, -4.8);
+    ewWing.userData.walkable = true;
+    underwaterHabitatGroup.add(ewWing);
+    walkableObjects.push(ewWing);
+  });
+
+  // Strip cahaya plafon & porthole interior-flush Lantai 2 (ketat di dalam dinding ±5.78 / -9.28 / -0.22 -> 0 kebocoran!)
+  [-3.85, 3.85].forEach((cx) => {
+    const cove = new THREE.Mesh(
+      trackAquaDisp(new THREE.BoxGeometry(0.14, 0.06, 7.6)),
+      aquaCyanGlowMat
+    );
+    cove.position.set(cx, 7.72, -4.75);
+    underwaterHabitatGroup.add(cove);
+  });
+  const addAquaInteriorPorthole = (x, y, z, rotY = 0) => {
+    const ip = new THREE.Group();
+    ip.position.set(x, y, z);
+    ip.rotation.y = rotY;
+    const rim = new THREE.Mesh(
+      trackAquaDisp(new THREE.TorusGeometry(0.68, 0.06, 6, 18)),
+      aquaRibMat
+    );
+    ip.add(rim);
+    const pane = new THREE.Mesh(
+      trackAquaDisp(new THREE.CircleGeometry(0.64, 16)),
+      aquaPortholeGlassMat
+    );
+    ip.add(pane);
+    underwaterHabitatGroup.add(ip);
+  };
+  addAquaInteriorPorthole(-3.65, 6.08, -9.28, 0);
+  addAquaInteriorPorthole(3.65, 6.08, -9.28, 0);
+  addAquaInteriorPorthole(-3.65, 6.08, -0.22, Math.PI);
+  addAquaInteriorPorthole(3.65, 6.08, -0.22, Math.PI);
+  addAquaInteriorPorthole(-5.78, 6.12, -7.65, Math.PI / 2);
+  addAquaInteriorPorthole(5.78, 6.12, -7.65, -Math.PI / 2);
+
+  // Tangga / Palka Naik ke Kubah Observasi Bawah Laut 360° (Lantai 3) di (3.65, 4.20, -1.75)
+  const aquaNaikDomeGroup = new THREE.Group();
+  aquaNaikDomeGroup.position.set(3.65, 4.2, -1.75);
+
+  const aquaLadderBase = new THREE.Mesh(
+    trackAquaDisp(new THREE.CylinderGeometry(0.78, 0.86, 0.12, 16)),
+    aquaRibMat
+  );
+  aquaLadderBase.position.y = 0.06;
+  aquaNaikDomeGroup.add(aquaLadderBase);
+
+  const aquaRungGeo = trackAquaDisp(new THREE.CylinderGeometry(0.035, 0.035, 0.96, 8));
+  for (let r = 0; r < 7; r += 1) {
+    const rung = new THREE.Mesh(aquaRungGeo, aquaCyanGlowMat);
+    rung.rotation.z = Math.PI / 2;
+    rung.position.set(0, 0.42 + r * 0.42, -0.35 + r * 0.09);
+    aquaNaikDomeGroup.add(rung);
+  }
+  [-0.5, 0.5].forEach((rx) => {
+    const rail = new THREE.Mesh(
+      trackAquaDisp(new THREE.CylinderGeometry(0.045, 0.045, 3.25, 8)),
+      aquaRibMat
+    );
+    rail.position.set(rx, 1.66, -0.08);
+    rail.rotation.x = 0.2;
+    aquaNaikDomeGroup.add(rail);
+  });
+  const aquaTopHatchRing = new THREE.Mesh(
+    trackAquaDisp(new THREE.TorusGeometry(0.76, 0.09, 8, 20)),
+    aquaRibMat
+  );
+  aquaTopHatchRing.rotation.x = Math.PI / 2;
+  aquaTopHatchRing.position.set(0, 3.52, 0.12);
+  aquaNaikDomeGroup.add(aquaTopHatchRing);
+  const aquaTopHatchGlow = new THREE.Mesh(
+    trackAquaDisp(new THREE.CircleGeometry(0.68, 18)),
+    aquaCyanGlowMat
+  );
+  aquaTopHatchGlow.rotation.x = Math.PI / 2;
+  aquaTopHatchGlow.position.set(0, 3.48, 0.12);
+  aquaNaikDomeGroup.add(aquaTopHatchGlow);
+  const aquaHatchBeam = new THREE.Mesh(
+    trackAquaDisp(new THREE.CylinderGeometry(0.54, 0.82, 3.3, 14, 1, true)),
+    trackAquaDisp(
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.14,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    )
+  );
+  aquaHatchBeam.position.set(0, 1.82, 0.08);
+  aquaNaikDomeGroup.add(aquaHatchBeam);
+  const aquaNaikHitbox = new THREE.Mesh(
+    trackAquaDisp(new THREE.BoxGeometry(2.05, 3.35, 1.95)),
+    invisibleDoubleHitboxMat
+  );
+  aquaNaikHitbox.position.set(0, 1.72, 0.05);
+  aquaNaikDomeGroup.add(aquaNaikHitbox);
+
+  const aquaNaikLabel = createFloatingLabel('🫧 Palka ke Kubah Observasi 360°', '#22d3ee');
+  aquaNaikLabel.position.set(0, 2.92, -0.45);
+  aquaNaikLabel.scale.set(3.2, 0.66, 1);
+  aquaNaikLabel.userData.baseY = 2.92;
+  aquaNaikLabel.userData.phase = 1.6;
+  aquaNaikDomeGroup.add(aquaNaikLabel);
+  floatingSprites.push(aquaNaikLabel);
+
+  const aquaNaikDomePortal = registerInteractiveGroup(aquaNaikDomeGroup, {
+    id: 'naik-atap-rumah',
+    type: 'vertical',
+    label: '🫧 Naik ke Kubah Observasi Bawah Laut 360° (Lantai 3)',
+    highlightColor: 0x22d3ee,
+    isInterior: true,
+  });
+  aquaNaikDomePortal.userData.labelSprite = aquaNaikLabel;
+  underwaterHabitatGroup.add(aquaNaikDomePortal);
+  interactiveObjects.push(aquaNaikDomePortal);
+
+  // Portal Jelajah Lantai 2 (`portal-lt2-jelajah`) khusus `bawah-air` di (0, 4.20, -8.58)
+  const aquaExploreGroup = new THREE.Group();
+  aquaExploreGroup.position.set(0, 4.2, -8.58);
+  const aquaExplorePedestal = new THREE.Mesh(
+    trackAquaDisp(new THREE.CylinderGeometry(1.22, 1.36, 0.16, 16)),
+    aquaRibMat
+  );
+  aquaExplorePedestal.position.y = 0.08;
+  aquaExploreGroup.add(aquaExplorePedestal);
+  const aquaExploreOuterRing = new THREE.Mesh(
+    trackAquaDisp(new THREE.TorusGeometry(1.06, 0.085, 10, 28)),
+    aquaCyanGlowMat
+  );
+  aquaExploreOuterRing.position.y = 1.46;
+  aquaExploreGroup.add(aquaExploreOuterRing);
+  const aquaExploreInnerRing = new THREE.Mesh(
+    trackAquaDisp(new THREE.TorusGeometry(0.78, 0.045, 8, 24)),
+    aquaSonarBeaconMat
+  );
+  aquaExploreInnerRing.position.y = 1.46;
+  aquaExploreGroup.add(aquaExploreInnerRing);
+  const aquaExploreDisc = new THREE.Mesh(
+    trackAquaDisp(new THREE.CircleGeometry(0.95, 24)),
+    lt2PortalDiscMat
+  );
+  aquaExploreDisc.position.y = 1.46;
+  aquaExploreGroup.add(aquaExploreDisc);
+  const aquaExploreCore = new THREE.Mesh(
+    trackAquaDisp(new THREE.OctahedronGeometry(0.24, 0)),
+    aquaSonarBeaconMat
+  );
+  aquaExploreCore.position.y = 1.46;
+  aquaExploreGroup.add(aquaExploreCore);
+  const aquaExploreHitbox = new THREE.Mesh(
+    trackAquaDisp(new THREE.BoxGeometry(2.55, 2.85, 0.98)),
+    invisibleDoubleHitboxMat
+  );
+  aquaExploreHitbox.position.set(0, 1.44, 0.08);
+  aquaExploreGroup.add(aquaExploreHitbox);
+  const aquaExploreLabel = createFloatingLabel('🌀 Portal Jelajah Acak / Publik', '#22d3ee');
+  aquaExploreLabel.position.set(0, 3.02, 0.14);
+  aquaExploreLabel.scale.set(3.25, 0.66, 1);
+  aquaExploreLabel.userData.baseY = 3.02;
+  aquaExploreLabel.userData.phase = 2.6;
+  aquaExploreGroup.add(aquaExploreLabel);
+  floatingSprites.push(aquaExploreLabel);
+
+  const aquaExplorePortal = registerInteractiveGroup(aquaExploreGroup, {
+    id: 'portal-lt2-jelajah',
+    type: 'lt2-explore-portal',
+    label: '🌀 Portal Jelajah Lantai 2 — Lompat Acak / Rumah Publik (0 Biaya DB)',
+    highlightColor: 0x22d3ee,
+    isInterior: true,
+  });
+  aquaExplorePortal.userData.labelSprite = aquaExploreLabel;
+  aquaExplorePortal.userData.innerRing = aquaExploreInnerRing;
+  aquaExplorePortal.userData.coreMesh = aquaExploreCore;
+  underwaterHabitatGroup.add(aquaExplorePortal);
+  interactiveObjects.push(aquaExplorePortal);
+
+  // 3) Lantai 3: KUBAH OBSERVASI KACA BERTEKANAN 360° (y = 8.40, pusat (0, 8.40, -4.75), walkRadius = 4.15m)
+  const aquaDomeCenter = new THREE.Vector3(0, 8.4, -4.75);
+
+  const aquaDomeDeck = new THREE.Mesh(
+    trackAquaDisp(new THREE.CylinderGeometry(4.95, 5.18, 0.16, 28)),
+    aquaDeckFloorMat
+  );
+  aquaDomeDeck.position.set(aquaDomeCenter.x, aquaDomeCenter.y - 0.08, aquaDomeCenter.z);
+  aquaDomeDeck.userData.walkable = true;
+  underwaterHabitatGroup.add(aquaDomeDeck);
+  walkableObjects.push(aquaDomeDeck);
+
+  // Cincin lantai bercahaya cyan + kerah titanium berongga di tepi kubah (y = 8.43 -> +3 cm bersih di atas dek 8.40!)
+  const aquaDomeFloorRing = new THREE.Mesh(
+    trackAquaDisp(new THREE.TorusGeometry(4.35, 0.03, 6, 36)),
+    aquaCyanGlowMat
+  );
+  aquaDomeFloorRing.rotation.x = Math.PI / 2;
+  aquaDomeFloorRing.position.set(aquaDomeCenter.x, aquaDomeCenter.y + 0.03, aquaDomeCenter.z);
+  underwaterHabitatGroup.add(aquaDomeFloorRing);
+
+  const aquaDomeCollarRing = new THREE.Mesh(
+    trackAquaDisp(new THREE.TorusGeometry(5.16, 0.28, 8, 32)),
+    aquaRibMat
+  );
+  aquaDomeCollarRing.rotation.x = Math.PI / 2;
+  aquaDomeCollarRing.position.set(aquaDomeCenter.x, aquaDomeCenter.y + 0.24, aquaDomeCenter.z);
+  underwaterHabitatGroup.add(aquaDomeCollarRing);
+
+  const aquaDomeCollarSkirt = new THREE.Mesh(
+    trackAquaDisp(new THREE.CylinderGeometry(5.32, 5.48, 0.72, 28, 1, true)),
+    aquaDarkSteelMat
+  );
+  aquaDomeCollarSkirt.position.set(aquaDomeCenter.x, aquaDomeCenter.y + 0.36, aquaDomeCenter.z);
+  underwaterHabitatGroup.add(aquaDomeCollarSkirt);
+
+  // Kubah Kaca Akrilik Transparan Bertekanan Penuh (r = 5.15m -> puncak kubah y = 13.55m, lega 360°!)
+  const aquaAcrylicDome = new THREE.Mesh(
+    trackAquaDisp(new THREE.SphereGeometry(5.15, 28, 16, 0, Math.PI * 2, 0, Math.PI * 0.52)),
+    aquaAcrylicDomeMat
+  );
+  aquaAcrylicDome.position.copy(aquaDomeCenter);
+  underwaterHabitatGroup.add(aquaAcrylicDome);
+
+  // 6 Rusuk Kubah Struktural Titanium (strictly r = 5.18m di luar ruang jalan)
+  [0, Math.PI / 6, Math.PI / 3, Math.PI / 2, (Math.PI * 2) / 3, (Math.PI * 5) / 6].forEach(
+    (rotY) => {
+      const domeRib = new THREE.Mesh(
+        trackAquaDisp(new THREE.TorusGeometry(5.18, 0.075, 6, 32, Math.PI)),
+        aquaRibMat
+      );
+      domeRib.position.copy(aquaDomeCenter);
+      domeRib.rotation.y = rotY;
+      underwaterHabitatGroup.add(domeRib);
+    }
+  );
+
+  // Cincin puncak kubah + Menara Sonar Eksternal di atas puncak (y = 13.55..15.46 -> roof-beacon baseY = 15.50)
+  const aquaApexCap = new THREE.Mesh(
+    trackAquaDisp(new THREE.CylinderGeometry(0.84, 1.06, 0.18, 16)),
+    aquaRibMat
+  );
+  aquaApexCap.position.set(aquaDomeCenter.x, 13.54, aquaDomeCenter.z);
+  underwaterHabitatGroup.add(aquaApexCap);
+
+  const aquaSonarMast = new THREE.Mesh(
+    trackAquaDisp(new THREE.CylinderGeometry(0.08, 0.14, 1.64, 10)),
+    aquaRibMat
+  );
+  aquaSonarMast.position.set(aquaDomeCenter.x, 14.42, aquaDomeCenter.z);
+  underwaterHabitatGroup.add(aquaSonarMast);
+
+  const aquaSonarCrossbar = new THREE.Mesh(
+    trackAquaDisp(new THREE.CylinderGeometry(0.04, 0.04, 1.45, 6)),
+    aquaCyanGlowMat
+  );
+  aquaSonarCrossbar.rotation.z = Math.PI / 2;
+  aquaSonarCrossbar.position.set(aquaDomeCenter.x, 14.68, aquaDomeCenter.z);
+  underwaterHabitatGroup.add(aquaSonarCrossbar);
+
+  // Finial suar sonar atas (pusat y = 15.32, r = 0.14 -> puncak fisik tepat y = 15.46!)
+  const aquaSonarApexOrb = new THREE.Mesh(
+    trackAquaDisp(new THREE.SphereGeometry(0.14, 10, 8)),
+    aquaSonarBeaconMat
+  );
+  aquaSonarApexOrb.position.set(aquaDomeCenter.x, 15.32, aquaDomeCenter.z);
+  underwaterHabitatGroup.add(aquaSonarApexOrb);
+
+  // Panel Konsol Sonar & Kedalaman Prosedural di dalam Kubah Observasi (0, 8.40, -8.35)
+  const aquaSonarConsole = new THREE.Group();
+  aquaSonarConsole.position.set(0, aquaDomeCenter.y, -8.35);
+  const sonarBase = new THREE.Mesh(
+    trackAquaDisp(new THREE.BoxGeometry(1.55, 0.92, 0.56)),
+    aquaDarkSteelMat
+  );
+  sonarBase.position.y = 0.46;
+  aquaSonarConsole.add(sonarBase);
+  const sonarHood = new THREE.Mesh(
+    trackAquaDisp(new THREE.BoxGeometry(1.66, 0.88, 0.16)),
+    aquaRibMat
+  );
+  sonarHood.position.set(0, 1.18, -0.06);
+  sonarHood.rotation.x = -0.32;
+  aquaSonarConsole.add(sonarHood);
+  const sonarDisplay = new THREE.Mesh(
+    trackAquaDisp(new THREE.PlaneGeometry(1.52, 0.76)),
+    aquaSonarScreenMat
+  );
+  sonarDisplay.position.set(0, 1.2, 0.04);
+  sonarDisplay.rotation.x = -0.32;
+  aquaSonarConsole.add(sonarDisplay);
+  underwaterHabitatGroup.add(aquaSonarConsole);
+
+  // Palka Turun Lt. 2 di dalam Kubah Observasi (`turun-atap-rumah`, isInterior: false)
+  addRooftopHatchDownTo(underwaterHabitatGroup, {
+    position: new THREE.Vector3(2.45, aquaDomeCenter.y, -2.55),
+    frameMat: aquaRibMat,
+    glowMat: aquaCyanGlowMat,
+    accentHex: 0x22d3ee,
+    labelAccent: '#22d3ee',
+    labelText: '⬇️ Turun ke Lt. 2',
+    interactiveLabel: '⬇️ Turun Palka Kubah Observasi ke Lantai 2',
+    flush: true,
+  });
+
+  house.add(underwaterHabitatGroup);
+
+  // =========================================================================
+  // PEROMBAKAN TOTAL TEMA `luar-angkasa` (Fase v2.9.2):
+  // Stasiun / Modul Habitat Orbital Futuristik dengan Kupola Observasi Antariksa 360°:
+  // - Lambung habitat bertekanan silindris/oktagonal panel termal putih-perak-grafit
+  // - Cincin docking aksen emas-cyan berpendar + port docking samping
+  // - Sepasang sayap panel surya bentang lebar (solar array wings, wingspan 36.4m)
+  //   bertekstur sel surya biru-gelap prosedural (CanvasTexture, 0 file eksternal)
+  // - Piringan antena parabola komunikasi & suar navigasi orbital berkedip lambat (Smart Eco)
+  // - Gerbang masuk pintu airlock stasiun antariksa terbuka lebar mengundang masuk
+  // - Ekspansi Lantai 2 kabin orbital lega (`portal-lt2-jelajah` + palka naik Lt. 3)
+  // - Lantai 3: Kupola Observasi Antariksa 360° (ala ISS Cupola, y = 8.40, walkRadius = 4.15m)
+  //   + Konsol Telemetri Orbit prosedural + Palka Turun Lt. 2 + Antena Puncak (puncak y = 15.92)
+  // =========================================================================
+  const spaceStationGroup = new THREE.Group();
+  spaceStationGroup.name = 'luar-angkasa-orbital-station';
+  spaceStationGroup.visible = false;
+
+  const spaceOrbitalExteriorGroup = new THREE.Group();
+  spaceOrbitalExteriorGroup.name = 'luar-angkasa-orbital-exterior';
+  spaceStationGroup.add(spaceOrbitalExteriorGroup);
+
+  const trackSpaceDisp = (item) => {
+    if (item && typeof item.dispose === 'function') houseDisposables.push(item);
+    return item;
+  };
+
+  // Tekstur Panel Termal Putih-Perak-Grafit Prosedural
+  const spaceHullCanvas = document.createElement('canvas');
+  spaceHullCanvas.width = 256;
+  spaceHullCanvas.height = 256;
+  const shCtx = spaceHullCanvas.getContext('2d');
+  shCtx.fillStyle = '#e2e8f0';
+  shCtx.fillRect(0, 0, 256, 256);
+  for (let row = 0; row < 4; row += 1) {
+    for (let col = 0; col < 4; col += 1) {
+      shCtx.fillStyle = (row + col) % 2 === 0 ? '#f1f5f9' : '#cbd5e1';
+      shCtx.fillRect(col * 64 + 2, row * 64 + 2, 60, 60);
+      shCtx.strokeStyle = '#64748b';
+      shCtx.lineWidth = 2;
+      shCtx.strokeRect(col * 64 + 1, row * 64 + 1, 62, 62);
+    }
+  }
+  // Sabuk grafit & aksen foil emas halus di tengah pelat
+  shCtx.fillStyle = '#334155';
+  shCtx.fillRect(0, 120, 256, 16);
+  shCtx.fillStyle = '#f59e0b';
+  shCtx.fillRect(0, 118, 256, 3);
+  shCtx.fillRect(0, 136, 256, 3);
+  const spaceHullTex = trackSpaceDisp(new THREE.CanvasTexture(spaceHullCanvas));
+  spaceHullTex.colorSpace = THREE.SRGBColorSpace;
+  spaceHullTex.wrapS = THREE.RepeatWrapping;
+  spaceHullTex.wrapT = THREE.RepeatWrapping;
+  spaceHullTex.repeat.set(3, 2);
+
+  // Tekstur Sel Surya Biru-Gelap Prosedural untuk Sayap Panel Surya Bentang Lebar
+  const solarCellCanvas = document.createElement('canvas');
+  solarCellCanvas.width = 256;
+  solarCellCanvas.height = 256;
+  const scCtx = solarCellCanvas.getContext('2d');
+  const scGrad = scCtx.createLinearGradient(0, 0, 256, 256);
+  scGrad.addColorStop(0, '#0c1f5c');
+  scGrad.addColorStop(0.5, '#17388a');
+  scGrad.addColorStop(1, '#0f2768');
+  scCtx.fillStyle = scGrad;
+  scCtx.fillRect(0, 0, 256, 256);
+  scCtx.strokeStyle = 'rgba(125, 211, 252, 0.55)';
+  scCtx.lineWidth = 2;
+  for (let i = 0; i <= 8; i += 1) {
+    scCtx.beginPath();
+    scCtx.moveTo(i * 32, 0);
+    scCtx.lineTo(i * 32, 256);
+    scCtx.stroke();
+    scCtx.beginPath();
+    scCtx.moveTo(0, i * 32);
+    scCtx.lineTo(256, i * 32);
+    scCtx.stroke();
+  }
+  scCtx.fillStyle = 'rgba(251, 191, 36, 0.72)';
+  scCtx.fillRect(126, 0, 4, 256);
+  scCtx.fillRect(0, 126, 256, 4);
+  const spaceSolarTex = trackSpaceDisp(new THREE.CanvasTexture(solarCellCanvas));
+  spaceSolarTex.colorSpace = THREE.SRGBColorSpace;
+  spaceSolarTex.wrapS = THREE.RepeatWrapping;
+  spaceSolarTex.wrapT = THREE.RepeatWrapping;
+  spaceSolarTex.repeat.set(2, 2);
+
+  // Tekstur Konsol Telemetri Orbit Prosedural untuk Kupola Antariksa Lantai 3
+  const orbitTelCanvas = document.createElement('canvas');
+  orbitTelCanvas.width = 512;
+  orbitTelCanvas.height = 256;
+  const otCtx = orbitTelCanvas.getContext('2d');
+  otCtx.fillStyle = '#060c1f';
+  otCtx.fillRect(0, 0, 512, 256);
+  otCtx.strokeStyle = '#38bdf8';
+  otCtx.lineWidth = 4;
+  otCtx.strokeRect(8, 8, 496, 240);
+  // Grafik kurva lintasan orbit di sisi kiri
+  otCtx.strokeStyle = 'rgba(56, 189, 248, 0.3)';
+  otCtx.lineWidth = 1.5;
+  for (let gx = 28; gx <= 232; gx += 34) {
+    otCtx.beginPath();
+    otCtx.moveTo(gx, 32);
+    otCtx.lineTo(gx, 224);
+    otCtx.stroke();
+  }
+  for (let gy = 32; gy <= 224; gy += 32) {
+    otCtx.beginPath();
+    otCtx.moveTo(28, gy);
+    otCtx.lineTo(232, gy);
+    otCtx.stroke();
+  }
+  otCtx.strokeStyle = '#fbbf24';
+  otCtx.lineWidth = 4;
+  otCtx.beginPath();
+  for (let x = 28; x <= 232; x += 6) {
+    const t = (x - 28) / 204;
+    const y = 128 - Math.sin(t * Math.PI * 2) * 62;
+    if (x === 28) otCtx.moveTo(x, y);
+    else otCtx.lineTo(x, y);
+  }
+  otCtx.stroke();
+  otCtx.fillStyle = '#38bdf8';
+  otCtx.beginPath();
+  otCtx.arc(132, 128, 7, 0, Math.PI * 2);
+  otCtx.fill();
+  // Data telemetri orbital di sisi kanan
+  otCtx.fillStyle = '#fbbf24';
+  otCtx.font = '800 21px system-ui, sans-serif';
+  otCtx.textAlign = 'left';
+  otCtx.fillText('KUPOLA ORBITAL 360°', 252, 46);
+  otCtx.fillStyle = '#e0f2fe';
+  otCtx.font = '700 20px monospace';
+  otCtx.fillText('ALT  : 408.4 KM', 252, 88);
+  otCtx.fillText('VEL  : 7.66 KM/S', 252, 122);
+  otCtx.fillStyle = '#34d399';
+  otCtx.fillText('CABIN: 101.3 kPa', 252, 156);
+  otCtx.fillText('SOLAR: 100% NOMINAL', 252, 190);
+  otCtx.fillStyle = '#7dd3fc';
+  otCtx.font = '600 17px system-ui, sans-serif';
+  otCtx.fillText('4 SATELIT TETANGGA ONLINE', 252, 224);
+  const spaceTelemetryTex = trackSpaceDisp(new THREE.CanvasTexture(orbitTelCanvas));
+  spaceTelemetryTex.colorSpace = THREE.SRGBColorSpace;
+
+  const spaceHullWhiteMat = trackSpaceDisp(
+    new THREE.MeshStandardMaterial({
+      map: spaceHullTex,
+      color: 0xf8fafc,
+      roughness: 0.34,
+      metalness: 0.38,
+    })
+  );
+  const spaceGraphiteMat = trackSpaceDisp(
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.44, metalness: 0.56 })
+  );
+  const spaceSilverTrussMat = trackSpaceDisp(
+    new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.3, metalness: 0.65 })
+  );
+  const spaceGoldMat = trackSpaceDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0xfbbf24,
+      emissive: 0xb45309,
+      emissiveIntensity: 0.42,
+      roughness: 0.24,
+      metalness: 0.72,
+    })
+  );
+  const spaceCyanGlowMat = trackSpaceDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0x67e8f9,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.9,
+      roughness: 0.18,
+    })
+  );
+  const spaceDeckFloorMat = trackSpaceDisp(
+    new THREE.MeshStandardMaterial({ color: 0x263245, roughness: 0.46, metalness: 0.38 })
+  );
+  const spaceSolarPanelMat = trackSpaceDisp(
+    new THREE.MeshStandardMaterial({
+      map: spaceSolarTex,
+      emissive: 0x1d4ed8,
+      emissiveIntensity: 0.24,
+      roughness: 0.22,
+      metalness: 0.52,
+    })
+  );
+  const spaceCupolaGlassMat = trackSpaceDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0xbae6fd,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.14,
+      transparent: true,
+      opacity: 0.2,
+      roughness: 0.08,
+      metalness: 0.16,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  const spaceNavRedMat = trackSpaceDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0xfca5a5,
+      emissive: 0xef4444,
+      emissiveIntensity: 0.9,
+      roughness: 0.2,
+    })
+  );
+  const spaceNavGreenMat = trackSpaceDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0x86efac,
+      emissive: 0x22c55e,
+      emissiveIntensity: 0.9,
+      roughness: 0.2,
+    })
+  );
+  const spaceNavAmberMat = trackSpaceDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.95,
+      roughness: 0.2,
+    })
+  );
+  const spaceTelemetryScreenMat = trackSpaceDisp(
+    new THREE.MeshStandardMaterial({
+      map: spaceTelemetryTex,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.35,
+      roughness: 0.22,
+    })
+  );
+
+  // 1) EKSTERIOR MODUL SILINDER ORBITAL ALA APOLLO / ISS (khusus `kubah-bulan` default; 0 tembus interior)
+  [-6.22, 6.22].forEach((sx) => {
+    const sideShell = new THREE.Mesh(
+      trackSpaceDisp(new THREE.BoxGeometry(0.08, 8.04, 9.94)),
+      spaceHullWhiteMat
+    );
+    sideShell.position.set(sx, 4.02, -4.75);
+    spaceOrbitalExteriorGroup.add(sideShell);
+  });
+  const spaceBackShell = new THREE.Mesh(
+    trackSpaceDisp(new THREE.BoxGeometry(12.52, 8.04, 0.08)),
+    spaceHullWhiteMat
+  );
+  spaceBackShell.position.set(0, 4.02, -9.72);
+  spaceOrbitalExteriorGroup.add(spaceBackShell);
+
+  [-4.11, 4.11].forEach((fx) => {
+    const frontSide = new THREE.Mesh(
+      trackSpaceDisp(new THREE.BoxGeometry(4.3, 8.04, 0.08)),
+      spaceHullWhiteMat
+    );
+    frontSide.position.set(fx, 4.02, 0.22);
+    spaceOrbitalExteriorGroup.add(frontSide);
+  });
+  const spaceFrontUpper = new THREE.Mesh(
+    trackSpaceDisp(new THREE.BoxGeometry(3.92, 4.86, 0.08)),
+    spaceHullWhiteMat
+  );
+  spaceFrontUpper.position.set(0, 5.62, 0.22);
+  spaceOrbitalExteriorGroup.add(spaceFrontUpper);
+
+  // Bahu silinder orbital horizontal memanjang (depan z=0.22 & belakang z=-9.72) + cincin sambungan modul ala ISS
+  [-9.72, 0.22].forEach((bz) => {
+    const dir = bz > -4 ? 1 : -1;
+    const orbitalShoulder = new THREE.Mesh(
+      trackSpaceDisp(new THREE.CylinderGeometry(0.56, 0.56, 12.6, 12, 1, false, 0, Math.PI)),
+      spaceHullWhiteMat
+    );
+    orbitalShoulder.rotation.z = Math.PI / 2;
+    orbitalShoulder.rotation.x = dir > 0 ? 0 : Math.PI;
+    orbitalShoulder.position.set(0, 7.82, bz + dir * 0.04);
+    spaceOrbitalExteriorGroup.add(orbitalShoulder);
+
+    const midJoinTube = new THREE.Mesh(
+      trackSpaceDisp(new THREE.CylinderGeometry(0.28, 0.28, 12.66, 10)),
+      spaceGraphiteMat
+    );
+    midJoinTube.rotation.z = Math.PI / 2;
+    midJoinTube.position.set(0, 4.08, bz + dir * 0.14);
+    spaceOrbitalExteriorGroup.add(midJoinTube);
+  });
+
+  // Kerucut & Silinder Ujung Modul Apollo/ISS di sisi Barat & Timur (y = 4.65 -> di atas jalur jalan 360°!)
+  [-1, 1].forEach((dir) => {
+    const moduleCone = new THREE.Mesh(
+      trackSpaceDisp(new THREE.CylinderGeometry(2.25, 4.25, 1.15, 16)),
+      spaceHullWhiteMat
+    );
+    moduleCone.rotation.z = dir > 0 ? -Math.PI / 2 : Math.PI / 2;
+    moduleCone.scale.set(0.84, 1, 1.06);
+    moduleCone.position.set(dir * 6.78, 4.75, -4.75);
+    spaceOrbitalExteriorGroup.add(moduleCone);
+
+    const goldModuleBand = new THREE.Mesh(
+      trackSpaceDisp(new THREE.TorusGeometry(4.18, 0.14, 8, 20)),
+      spaceGoldMat
+    );
+    goldModuleBand.rotation.y = Math.PI / 2;
+    goldModuleBand.scale.set(1.06, 0.84, 1);
+    goldModuleBand.position.set(dir * 6.26, 4.75, -4.75);
+    spaceOrbitalExteriorGroup.add(goldModuleBand);
+
+    // Port Docking Silindris Apollo/ISS di ujung kerucut (x = ±7.38, y = 4.75)
+    const dockCollar = new THREE.Mesh(
+      trackSpaceDisp(new THREE.CylinderGeometry(1.36, 1.54, 0.34, 14)),
+      spaceSilverTrussMat
+    );
+    dockCollar.rotation.z = Math.PI / 2;
+    dockCollar.position.set(dir * 7.38, 4.75, -4.75);
+    spaceOrbitalExteriorGroup.add(dockCollar);
+
+    const dockGoldRing = new THREE.Mesh(
+      trackSpaceDisp(new THREE.TorusGeometry(1.28, 0.085, 8, 20)),
+      spaceGoldMat
+    );
+    dockGoldRing.rotation.y = Math.PI / 2;
+    dockGoldRing.position.set(dir * 7.56, 4.75, -4.75);
+    spaceOrbitalExteriorGroup.add(dockGoldRing);
+
+    const dockCyanRing = new THREE.Mesh(
+      trackSpaceDisp(new THREE.TorusGeometry(0.95, 0.05, 6, 18)),
+      spaceCyanGlowMat
+    );
+    dockCyanRing.rotation.y = Math.PI / 2;
+    dockCyanRing.position.set(dir * 7.58, 4.75, -4.75);
+    spaceOrbitalExteriorGroup.add(dockCyanRing);
+  });
+
+  // 5 Cincin Sekat Penguat Modul Orbital melingkari lambung + foil emas-grafit
+  [-5.5, -2.75, 0, 2.75, 5.5].forEach((rx) => {
+    const backRing = new THREE.Mesh(
+      trackSpaceDisp(new THREE.BoxGeometry(0.24, 8.2, 0.18)),
+      spaceGraphiteMat
+    );
+    backRing.position.set(rx, 4.1, -9.82);
+    spaceOrbitalExteriorGroup.add(backRing);
+    const backGold = new THREE.Mesh(
+      trackSpaceDisp(new THREE.BoxGeometry(0.08, 7.8, 0.22)),
+      spaceGoldMat
+    );
+    backGold.position.set(rx, 4.1, -9.83);
+    spaceOrbitalExteriorGroup.add(backGold);
+
+    if (rx !== 0) {
+      const frontRing = new THREE.Mesh(
+        trackSpaceDisp(new THREE.BoxGeometry(0.24, 8.2, 0.18)),
+        spaceGraphiteMat
+      );
+      frontRing.position.set(rx, 4.1, 0.3);
+      spaceOrbitalExteriorGroup.add(frontRing);
+      const frontGold = new THREE.Mesh(
+        trackSpaceDisp(new THREE.BoxGeometry(0.08, 7.8, 0.22)),
+        spaceGoldMat
+      );
+      frontGold.position.set(rx, 4.1, 0.31);
+      spaceOrbitalExteriorGroup.add(frontGold);
+    }
+  });
+
+  addExteriorPerimeterBandTo(spaceOrbitalExteriorGroup, 4.24, 0.08, 0.22, spaceGoldMat);
+  addExteriorPerimeterBandTo(spaceOrbitalExteriorGroup, 8.08, 0.24, 0.2, spaceGraphiteMat);
+  addExteriorPerimeterBandTo(spaceOrbitalExteriorGroup, 8.26, 0.08, 0.24, spaceCyanGlowMat);
+
+  // Pelat dek atap modul orbital + Leher Menara Konis ke Kupola Observasi Antariksa Lantai 3
+  const spaceUpperDeckSlab = new THREE.Mesh(
+    trackSpaceDisp(new THREE.BoxGeometry(12.78, 0.36, 10.26)),
+    spaceGraphiteMat
+  );
+  spaceUpperDeckSlab.position.set(0, 8.14, -4.75);
+  spaceOrbitalExteriorGroup.add(spaceUpperDeckSlab);
+  obstacleObjects.push(spaceUpperDeckSlab);
+
+  const spaceCupolaNeck = new THREE.Mesh(
+    trackSpaceDisp(new THREE.CylinderGeometry(5.42, 5.92, 0.78, 16, 1, true)),
+    spaceHullWhiteMat
+  );
+  spaceCupolaNeck.position.set(0, 8.32, -4.75);
+  spaceOrbitalExteriorGroup.add(spaceCupolaNeck);
+
+  // VESTIBUL AIRLOCK SILINDRIS MENONJOL DI PINTU MASUK UTAMA `luar-angkasa` (z: 0.28..3.48)
+  // Ruang airlock bertekanan ala Apollo/ISS dengan cincin segel docking emas-cyan, palka bundar/oktagonal terbuka,
+  // & panel indikator tekanan kabin (100% aman dilalui lurus di PC & HP).
+  const spaceAirlockVestibule = new THREE.Group();
+  spaceAirlockVestibule.name = 'luar-angkasa-airlock-vestibule';
+
+  const spaceAirlockFloor = new THREE.Mesh(
+    trackSpaceDisp(new THREE.BoxGeometry(2.76, 0.07, 3.3)),
+    spaceDeckFloorMat
+  );
+  spaceAirlockFloor.position.set(0, 0.045, 1.88);
+  spaceAirlockFloor.userData.walkable = true;
+  spaceAirlockVestibule.add(spaceAirlockFloor);
+  walkableObjects.push(spaceAirlockFloor);
+
+  [-1.12, 1.12].forEach((sx) => {
+    const strip = new THREE.Mesh(
+      trackSpaceDisp(new THREE.BoxGeometry(0.09, 0.028, 3.12)),
+      spaceCyanGlowMat
+    );
+    strip.position.set(sx, 0.094, 1.88);
+    spaceAirlockVestibule.add(strip);
+  });
+
+  // Selubung tabung silinder-oktagonal bertekanan (terbuka bawah untuk lantai jalan, dengan celah kaca atas terang)
+  const spaceAirlockShell = new THREE.Mesh(
+    trackSpaceDisp(new THREE.CylinderGeometry(1.76, 1.76, 3.16, 12, 1, true, -Math.PI * 0.68, Math.PI * 1.36)),
+    spaceHullWhiteMat
+  );
+  spaceAirlockShell.rotation.z = Math.PI / 2;
+  spaceAirlockShell.rotation.y = Math.PI / 2;
+  spaceAirlockShell.position.set(0, 1.62, 1.88);
+  spaceAirlockVestibule.add(spaceAirlockShell);
+
+  const spaceAirlockGlassSlit = new THREE.Mesh(
+    trackSpaceDisp(new THREE.CylinderGeometry(1.71, 1.71, 2.75, 12, 1, true, -Math.PI * 0.18, Math.PI * 0.36)),
+    spaceCupolaGlassMat
+  );
+  spaceAirlockGlassSlit.rotation.z = Math.PI / 2;
+  spaceAirlockGlassSlit.rotation.y = Math.PI / 2;
+  spaceAirlockGlassSlit.position.set(0, 1.62, 1.88);
+  spaceAirlockVestibule.add(spaceAirlockGlassSlit);
+
+  // 3 Cincin docking collar (pangkal z=0.32, tengah z=1.88, & bingkai palka luar z=3.44)
+  [
+    { z: 0.32, r: 0.16, mat: spaceGraphiteMat, glow: spaceGoldMat },
+    { z: 1.88, r: 0.12, mat: spaceSilverTrussMat, glow: spaceCyanGlowMat },
+    { z: 3.44, r: 0.18, mat: spaceSilverTrussMat, glow: spaceGoldMat },
+  ].forEach(({ z, r, mat, glow }) => {
+    const collar = new THREE.Mesh(
+      trackSpaceDisp(new THREE.TorusGeometry(1.78, r, 6, 12, Math.PI * 1.24)),
+      mat
+    );
+    collar.position.set(0, 1.62, z);
+    collar.rotation.z = -Math.PI * 0.12;
+    spaceAirlockVestibule.add(collar);
+
+    const glowRing = new THREE.Mesh(
+      trackSpaceDisp(new THREE.TorusGeometry(1.64, 0.04, 6, 12, Math.PI * 1.2)),
+      glow
+    );
+    glowRing.position.set(0, 1.62, z + 0.05);
+    glowRing.rotation.z = -Math.PI * 0.1;
+    spaceAirlockVestibule.add(glowRing);
+  });
+
+  // Dinding bawah & panel indikator tekanan kabin berpendar lembut + daun pintu airlock bergeser terbuka
+  [-1.66, 1.66].forEach((sx) => {
+    const baseWall = new THREE.Mesh(
+      trackSpaceDisp(new THREE.BoxGeometry(0.24, 0.68, 3.18)),
+      spaceGraphiteMat
+    );
+    baseWall.position.set(sx, 0.36, 1.88);
+    spaceAirlockVestibule.add(baseWall);
+
+    const openLeaf = new THREE.Mesh(
+      trackSpaceDisp(new THREE.BoxGeometry(0.42, 2.45, 0.14)),
+      spaceGraphiteMat
+    );
+    openLeaf.position.set(sx * 1.06, 1.38, 3.48);
+    spaceAirlockVestibule.add(openLeaf);
+
+    const pressureBar = new THREE.Mesh(
+      trackSpaceDisp(new THREE.BoxGeometry(0.08, 0.42, 0.06)),
+      spaceCyanGlowMat
+    );
+    pressureBar.position.set(sx * 1.06, 1.56, 3.57);
+    spaceAirlockVestibule.add(pressureBar);
+  });
+  spaceStationGroup.add(spaceAirlockVestibule);
+
+  // Sepasang Sayap Panel Surya Bentang Lebar (Solar Array Wings, bentang ±7.45..±19.1m!)
+  const spaceSolarWingPivots = [];
+  [-1, 1].forEach((dir) => {
+    const wingPivot = new THREE.Group();
+    wingPivot.position.set(dir * 7.45, 6.35, -4.75);
+
+    const gimbal = new THREE.Mesh(
+      trackSpaceDisp(new THREE.CylinderGeometry(0.38, 0.44, 0.62, 10)),
+      spaceGoldMat
+    );
+    gimbal.rotation.z = Math.PI / 2;
+    gimbal.position.x = dir * 0.32;
+    wingPivot.add(gimbal);
+
+    [-0.22, 0.22].forEach((tz) => {
+      const boom = new THREE.Mesh(
+        trackSpaceDisp(new THREE.CylinderGeometry(0.075, 0.075, 11.45, 8)),
+        spaceSilverTrussMat
+      );
+      boom.rotation.z = Math.PI / 2;
+      boom.position.set(dir * 5.8, 0, tz);
+      wingPivot.add(boom);
+    });
+
+    [2.5, 5.9, 9.3].forEach((offX) => {
+      [-2.35, 2.35].forEach((offZ) => {
+        const frame = new THREE.Mesh(
+          trackSpaceDisp(new THREE.BoxGeometry(2.96, 0.08, 4.12)),
+          spaceSilverTrussMat
+        );
+        frame.position.set(dir * offX, 0, offZ);
+        wingPivot.add(frame);
+
+        const solarSheet = new THREE.Mesh(
+          trackSpaceDisp(new THREE.BoxGeometry(2.8, 0.1, 3.92)),
+          spaceSolarPanelMat
+        );
+        solarSheet.position.set(dir * offX, 0.005, offZ);
+        wingPivot.add(solarSheet);
+      });
+    });
+
+    const tipBeacon = new THREE.Mesh(
+      trackSpaceDisp(new THREE.SphereGeometry(0.18, 10, 8)),
+      dir < 0 ? spaceNavRedMat : spaceNavGreenMat
+    );
+    tipBeacon.position.set(dir * 11.55, 0.14, 0);
+    wingPivot.add(tipBeacon);
+
+    wingPivot.rotation.x = 0.22;
+    spaceOrbitalExteriorGroup.add(wingPivot);
+    spaceSolarWingPivots.push(wingPivot);
+  });
+
+  // Piringan Antena Komunikasi Parabola di sudut atap belakang kanan (x = 5.05, y = 8.32, z = -8.45)
+  const spaceDishGroup = new THREE.Group();
+  spaceDishGroup.position.set(5.05, 8.32, -8.45);
+  const dishPedestal = new THREE.Mesh(
+    trackSpaceDisp(new THREE.CylinderGeometry(0.24, 0.34, 1.35, 10)),
+    spaceSilverTrussMat
+  );
+  dishPedestal.position.y = 0.68;
+  spaceDishGroup.add(dishPedestal);
+
+  const spaceDishPivot = new THREE.Group();
+  spaceDishPivot.position.y = 1.55;
+  const dishReflector = new THREE.Mesh(
+    trackSpaceDisp(new THREE.ConeGeometry(1.42, 0.6, 16, 1, true)),
+    trackSpaceDisp(
+      new THREE.MeshStandardMaterial({
+        color: 0xe2e8f0,
+        roughness: 0.3,
+        metalness: 0.42,
+        side: THREE.DoubleSide,
+      })
+    )
+  );
+  dishReflector.rotation.x = Math.PI * 0.66;
+  spaceDishPivot.add(dishReflector);
+  const dishFeedHorn = new THREE.Mesh(
+    trackSpaceDisp(new THREE.CylinderGeometry(0.05, 0.1, 0.72, 8)),
+    spaceGoldMat
+  );
+  dishFeedHorn.position.set(0, 0.22, -0.36);
+  dishFeedHorn.rotation.x = Math.PI * 0.34;
+  spaceDishPivot.add(dishFeedHorn);
+  spaceDishGroup.add(spaceDishPivot);
+  spaceOrbitalExteriorGroup.add(spaceDishGroup);
+
+  // 4 Suar Navigasi Orbital sudut dek atap
+  [
+    [-6.1, 0.12, spaceNavRedMat],
+    [6.1, 0.12, spaceNavGreenMat],
+    [-6.1, -9.62, spaceNavAmberMat],
+    [6.1, -9.62, spaceNavAmberMat],
+  ].forEach(([bx, bz, bMat]) => {
+    const bPole = new THREE.Mesh(
+      trackSpaceDisp(new THREE.CylinderGeometry(0.04, 0.06, 0.5, 6)),
+      spaceSilverTrussMat
+    );
+    bPole.position.set(bx, 8.58, bz);
+    spaceOrbitalExteriorGroup.add(bPole);
+    const bBulb = new THREE.Mesh(trackSpaceDisp(new THREE.SphereGeometry(0.11, 8, 6)), bMat);
+    bBulb.position.set(bx, 8.88, bz);
+    spaceOrbitalExteriorGroup.add(bBulb);
+  });
+
+  // 2 PINTU AKSES MODULAR LANTAI 1 KHUSUS `luar-angkasa`:
+  // A) Pintu Ruang Makan / Galley Orbital (`type: 'kitchen-door'`) — Sisi Barat Eksterior (-6.34, 0, -4.9) & Interior (-5.78, 0.05, -4.9)
+  const buildSpaceModularHatchDoor = ({
+    id,
+    type,
+    x,
+    y,
+    z,
+    rotY,
+    isInterior,
+    labelText,
+    interactiveLabel,
+    accentHex = 0x38bdf8,
+    labelAccent = '#38bdf8',
+    phase = 2.4,
+  }) => {
+    const dg = new THREE.Group();
+    dg.position.set(x, y, z);
+    dg.rotation.y = rotY;
+    const frame = new THREE.Mesh(
+      trackSpaceDisp(new THREE.BoxGeometry(1.52, 2.52, 0.16)),
+      spaceSilverTrussMat
+    );
+    frame.position.y = 1.26;
+    dg.add(frame);
+    const leaf = new THREE.Mesh(
+      trackSpaceDisp(new THREE.BoxGeometry(1.24, 2.24, 0.18)),
+      spaceGraphiteMat
+    );
+    leaf.position.set(0, 1.22, 0.03);
+    dg.add(leaf);
+    const goldBorder = new THREE.Mesh(
+      trackSpaceDisp(new THREE.TorusGeometry(0.32, 0.04, 6, 8)),
+      spaceGoldMat
+    );
+    goldBorder.position.set(0, 1.54, 0.13);
+    dg.add(goldBorder);
+    const ledHandle = new THREE.Mesh(
+      trackSpaceDisp(new THREE.BoxGeometry(0.08, 0.42, 0.08)),
+      spaceCyanGlowMat
+    );
+    ledHandle.position.set(0.4, 1.08, 0.14);
+    dg.add(ledHandle);
+    const hit = new THREE.Mesh(
+      trackSpaceDisp(new THREE.BoxGeometry(1.9, 2.75, 0.65)),
+      invisibleDoubleHitboxMat
+    );
+    hit.position.set(0, 1.38, 0.25);
+    dg.add(hit);
+    const lbl = createFloatingLabel(labelText, labelAccent);
+    lbl.position.set(0, 2.95, 0.28);
+    lbl.scale.set(2.65, 0.54, 1);
+    lbl.userData.baseY = 2.95;
+    lbl.userData.phase = phase;
+    dg.add(lbl);
+    floatingSprites.push(lbl);
+    const reg = registerInteractiveGroup(dg, {
+      id,
+      type,
+      label: interactiveLabel,
+      highlightColor: accentHex,
+      isInterior,
+    });
+    reg.userData.labelSprite = lbl;
+    spaceStationGroup.add(reg);
+    interactiveObjects.push(reg);
+    return reg;
+  };
+
+  const spaceGalleyExtPortal = buildSpaceModularHatchDoor({
+    id: 'luar-angkasa-galley-ext',
+    type: 'kitchen-door',
+    x: -6.34,
+    y: 0,
+    z: -4.9,
+    rotY: -Math.PI / 2,
+    isInterior: false,
+    labelText: '🚀 Ruang Makan / Galley',
+    interactiveLabel: '🚀 Masuk Ruang Makan & Galley Orbital',
+    accentHex: 0x38bdf8,
+    labelAccent: '#38bdf8',
+    phase: 2.3,
+  });
+  const spaceGalleyIntPortal = buildSpaceModularHatchDoor({
+    id: 'luar-angkasa-galley-int',
+    type: 'kitchen-door',
+    x: -5.78,
+    y: 0.05,
+    z: -4.9,
+    rotY: Math.PI / 2,
+    isInterior: true,
+    labelText: '🚀 Ruang Makan / Galley',
+    interactiveLabel: '🚀 Masuk Ruang Makan & Galley Orbital',
+    accentHex: 0x38bdf8,
+    labelAccent: '#38bdf8',
+    phase: 2.7,
+  });
+
+  // B) Pintu Hanggar Kapsul Pelontar / Pesawat Mini Orbital (`type: 'garage'`) — Sisi Timur Depan (7.02, 0, -1.95) & Dalam (5.78, 0.05, -2.1)
+  // Bebas jarak > 3.6m dari `orbit-transit-nusantara` (8.8, -4.6) & menyisakan koridor jalan 3.15m!
+  const spaceShuttleDockGroup = new THREE.Group();
+  spaceShuttleDockGroup.position.set(7.02, 0, -1.95);
+  const dockPad = new THREE.Mesh(
+    trackSpaceDisp(new THREE.CylinderGeometry(0.86, 0.96, 0.28, 8)),
+    spaceGraphiteMat
+  );
+  dockPad.position.y = 0.14;
+  spaceShuttleDockGroup.add(dockPad);
+  // Pesawat ulang-alik mini / kapsul pelontar orbital terparkir vertikal-miring siap lepas landas (senada satelit pengiring!)
+  const miniCraftBody = new THREE.Mesh(
+    trackSpaceDisp(new THREE.CylinderGeometry(0.56, 0.68, 2.35, 10)),
+    spaceHullWhiteMat
+  );
+  miniCraftBody.position.y = 1.48;
+  spaceShuttleDockGroup.add(miniCraftBody);
+  const miniCraftNose = new THREE.Mesh(
+    trackSpaceDisp(new THREE.ConeGeometry(0.56, 0.92, 10)),
+    spaceGoldMat
+  );
+  miniCraftNose.position.y = 3.1;
+  spaceShuttleDockGroup.add(miniCraftNose);
+  // Sayap delta kompak terlipat rapi (di atas y=1.35 & lebar sempit agar tidak mengganggu jalur jalan)
+  [-0.58, 0.58].forEach((wz) => {
+    const deltaFin = new THREE.Mesh(
+      trackSpaceDisp(new THREE.BoxGeometry(0.52, 1.15, 0.09)),
+      spaceGraphiteMat
+    );
+    deltaFin.position.set(0.18, 1.35, wz);
+    deltaFin.rotation.x = wz > 0 ? 0.22 : -0.22;
+    spaceShuttleDockGroup.add(deltaFin);
+  });
+  const miniCraftCanopy = new THREE.Mesh(
+    trackSpaceDisp(new THREE.BoxGeometry(0.28, 0.56, 0.46)),
+    spaceCyanGlowMat
+  );
+  miniCraftCanopy.position.set(0.52, 2.15, 0);
+  spaceShuttleDockGroup.add(miniCraftCanopy);
+  const miniDockCollar = new THREE.Mesh(
+    trackSpaceDisp(new THREE.TorusGeometry(0.7, 0.075, 6, 12)),
+    spaceGoldMat
+  );
+  miniDockCollar.rotation.x = Math.PI / 2;
+  miniDockCollar.position.y = 0.52;
+  spaceShuttleDockGroup.add(miniDockCollar);
+  const miniBridgeTube = new THREE.Mesh(
+    trackSpaceDisp(new THREE.CylinderGeometry(0.46, 0.52, 0.78, 8)),
+    spaceSilverTrussMat
+  );
+  miniBridgeTube.rotation.z = Math.PI / 2;
+  miniBridgeTube.position.set(-0.56, 1.48, 0);
+  spaceShuttleDockGroup.add(miniBridgeTube);
+  const shuttleHitbox = new THREE.Mesh(
+    trackSpaceDisp(new THREE.BoxGeometry(2.05, 3.75, 2.05)),
+    invisibleDoubleHitboxMat
+  );
+  shuttleHitbox.position.set(0.15, 1.85, 0);
+  spaceShuttleDockGroup.add(shuttleHitbox);
+  const shuttleLabel = createFloatingLabel('🚀 Hanggar Kapsul & Pesawat Mini', '#fbbf24');
+  shuttleLabel.position.set(0.35, 4.25, 0);
+  shuttleLabel.scale.set(3.05, 0.58, 1);
+  shuttleLabel.userData.baseY = 4.25;
+  shuttleLabel.userData.phase = 3.6;
+  spaceShuttleDockGroup.add(shuttleLabel);
+  floatingSprites.push(shuttleLabel);
+
+  const spaceShuttleExtPortal = registerInteractiveGroup(spaceShuttleDockGroup, {
+    id: 'luar-angkasa-shuttle-dock-ext',
+    type: 'garage',
+    label: '🚀 Masuk Hanggar Kapsul Pelontar & Pesawat Mini Orbital',
+    highlightColor: 0xfbbf24,
+    isInterior: false,
+  });
+  spaceShuttleExtPortal.userData.labelSprite = shuttleLabel;
+  spaceStationGroup.add(spaceShuttleExtPortal);
+  interactiveObjects.push(spaceShuttleExtPortal);
+
+  const spaceShuttleIntPortal = buildSpaceModularHatchDoor({
+    id: 'luar-angkasa-shuttle-dock-int',
+    type: 'garage',
+    x: 5.78,
+    y: 0.05,
+    z: -2.1,
+    rotY: -Math.PI / 2,
+    isInterior: true,
+    labelText: '🚀 Hanggar Pesawat Mini',
+    interactiveLabel: '🚀 Masuk Hanggar Kapsul Pelontar & Pesawat Mini Orbital',
+    accentHex: 0xfbbf24,
+    labelAccent: '#fbbf24',
+    phase: 3.9,
+  });
+
+  // 2) KABIN LANTAI 1, EKSPANSI LANTAI 2 & KUPOLA OBSERVASI ANTARIKSA 360°
+  // (0 z-fighting: houseFloor & floor2Deck disembunyikan penuh, jalur aksen EW dipisah 2 sayap
+  //  non-tumpang-tindih dengan jarak vertikal tegas +0.028m di atas dek!)
+  const spaceLt1Floor = new THREE.Mesh(
+    trackSpaceDisp(new THREE.BoxGeometry(12.2, 0.1, 10.2)),
+    spaceDeckFloorMat
+  );
+  spaceLt1Floor.position.set(0, 0.0, -4.4);
+  spaceLt1Floor.userData.walkable = true;
+  spaceStationGroup.add(spaceLt1Floor);
+  walkableObjects.push(spaceLt1Floor);
+
+  const spaceLt1Strip = new THREE.Mesh(
+    trackSpaceDisp(new THREE.BoxGeometry(1.48, 0.028, 7.2)),
+    spaceCyanGlowMat
+  );
+  spaceLt1Strip.position.set(0, 0.064, -4.6);
+  spaceLt1Strip.userData.walkable = true;
+  spaceStationGroup.add(spaceLt1Strip);
+  walkableObjects.push(spaceLt1Strip);
+
+  const spaceLt2Floor = new THREE.Mesh(
+    trackSpaceDisp(new THREE.BoxGeometry(11.64, 0.1, 9.14)),
+    spaceDeckFloorMat
+  );
+  spaceLt2Floor.position.set(0, 4.15, -4.75);
+  spaceLt2Floor.userData.walkable = true;
+  spaceStationGroup.add(spaceLt2Floor);
+  walkableObjects.push(spaceLt2Floor);
+
+  const spaceLt2StripNS = new THREE.Mesh(
+    trackSpaceDisp(new THREE.BoxGeometry(1.48, 0.028, 6.45)),
+    spaceCyanGlowMat
+  );
+  spaceLt2StripNS.position.set(0, 4.214, -4.875);
+  spaceLt2StripNS.userData.walkable = true;
+  spaceStationGroup.add(spaceLt2StripNS);
+  walkableObjects.push(spaceLt2StripNS);
+
+  // Sayap strip emas Timur-Barat dipisah kiri & kanan (x: -5.15..-0.82 & +0.82..+5.15) -> 0 bidang koplanar bersilangan dengan strip cyan NS!
+  [-2.985, 2.985].forEach((wx) => {
+    const goldWing = new THREE.Mesh(
+      trackSpaceDisp(new THREE.BoxGeometry(4.33, 0.028, 1.3)),
+      spaceGoldMat
+    );
+    goldWing.position.set(wx, 4.214, -4.8);
+    goldWing.userData.walkable = true;
+    spaceStationGroup.add(goldWing);
+    walkableObjects.push(goldWing);
+  });
+
+  // Pencahayaan cove plafon & jendela panoramik interior-flush Lantai 2 (0 kebocoran eksterior!)
+  [-3.85, 3.85].forEach((cx) => {
+    const cove = new THREE.Mesh(
+      trackSpaceDisp(new THREE.BoxGeometry(0.14, 0.06, 7.6)),
+      spaceCyanGlowMat
+    );
+    cove.position.set(cx, 7.72, -4.75);
+    spaceStationGroup.add(cove);
+  });
+  const addSpaceInteriorViewport = (w, h, x, y, z, rotY = 0) => {
+    const vp = new THREE.Group();
+    vp.position.set(x, y, z);
+    vp.rotation.y = rotY;
+    const frame = new THREE.Mesh(
+      trackSpaceDisp(new THREE.BoxGeometry(w + 0.18, h + 0.18, 0.06)),
+      spaceGraphiteMat
+    );
+    vp.add(frame);
+    const pane = new THREE.Mesh(
+      trackSpaceDisp(new THREE.BoxGeometry(w, h, 0.08)),
+      spaceCyanGlowMat
+    );
+    vp.add(pane);
+    spaceStationGroup.add(vp);
+  };
+  addSpaceInteriorViewport(2.45, 1.45, -3.65, 6.08, -9.28, 0);
+  addSpaceInteriorViewport(2.45, 1.45, 3.65, 6.08, -9.28, 0);
+  addSpaceInteriorViewport(2.45, 1.45, -3.65, 6.08, -0.22, Math.PI);
+  addSpaceInteriorViewport(2.45, 1.45, 3.65, 6.08, -0.22, Math.PI);
+  addSpaceInteriorViewport(2.05, 1.35, -5.78, 6.12, -7.65, Math.PI / 2);
+  addSpaceInteriorViewport(2.05, 1.35, 5.78, 6.12, -7.65, -Math.PI / 2);
+
+  // Palka Naik ke Kupola Observasi Antariksa 360° (Lantai 3) di (3.65, 4.20, -1.75)
+  const spaceNaikCupolaGroup = new THREE.Group();
+  spaceNaikCupolaGroup.position.set(3.65, 4.2, -1.75);
+
+  const spaceLadderBase = new THREE.Mesh(
+    trackSpaceDisp(new THREE.CylinderGeometry(0.8, 0.9, 0.12, 8)),
+    spaceGraphiteMat
+  );
+  spaceLadderBase.position.y = 0.06;
+  spaceNaikCupolaGroup.add(spaceLadderBase);
+
+  const spaceRungGeo = trackSpaceDisp(new THREE.BoxGeometry(0.96, 0.07, 0.14));
+  for (let r = 0; r < 7; r += 1) {
+    const rung = new THREE.Mesh(spaceRungGeo, spaceGoldMat);
+    rung.position.set(0, 0.42 + r * 0.42, -0.35 + r * 0.09);
+    spaceNaikCupolaGroup.add(rung);
+  }
+  [-0.5, 0.5].forEach((rx) => {
+    const rail = new THREE.Mesh(
+      trackSpaceDisp(new THREE.CylinderGeometry(0.045, 0.045, 3.25, 8)),
+      spaceSilverTrussMat
+    );
+    rail.position.set(rx, 1.66, -0.08);
+    rail.rotation.x = 0.2;
+    spaceNaikCupolaGroup.add(rail);
+  });
+  const spaceTopHatchRing = new THREE.Mesh(
+    trackSpaceDisp(new THREE.TorusGeometry(0.76, 0.09, 6, 8)),
+    spaceGoldMat
+  );
+  spaceTopHatchRing.rotation.x = Math.PI / 2;
+  spaceTopHatchRing.position.set(0, 3.52, 0.12);
+  spaceNaikCupolaGroup.add(spaceTopHatchRing);
+  const spaceTopHatchGlow = new THREE.Mesh(
+    trackSpaceDisp(new THREE.CircleGeometry(0.68, 8)),
+    spaceCyanGlowMat
+  );
+  spaceTopHatchGlow.rotation.x = Math.PI / 2;
+  spaceTopHatchGlow.position.set(0, 3.48, 0.12);
+  spaceNaikCupolaGroup.add(spaceTopHatchGlow);
+  const spaceHatchBeam = new THREE.Mesh(
+    trackSpaceDisp(new THREE.CylinderGeometry(0.54, 0.82, 3.3, 8, 1, true)),
+    trackSpaceDisp(
+      new THREE.MeshBasicMaterial({
+        color: 0xfbbf24,
+        transparent: true,
+        opacity: 0.12,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    )
+  );
+  spaceHatchBeam.position.set(0, 1.82, 0.08);
+  spaceNaikCupolaGroup.add(spaceHatchBeam);
+  const spaceNaikHitbox = new THREE.Mesh(
+    trackSpaceDisp(new THREE.BoxGeometry(2.05, 3.35, 1.95)),
+    invisibleDoubleHitboxMat
+  );
+  spaceNaikHitbox.position.set(0, 1.72, 0.05);
+  spaceNaikCupolaGroup.add(spaceNaikHitbox);
+
+  const spaceNaikLabel = createFloatingLabel('🚀 Palka ke Kupola Antariksa 360°', '#fbbf24');
+  spaceNaikLabel.position.set(0, 2.92, -0.45);
+  spaceNaikLabel.scale.set(3.25, 0.66, 1);
+  spaceNaikLabel.userData.baseY = 2.92;
+  spaceNaikLabel.userData.phase = 1.9;
+  spaceNaikCupolaGroup.add(spaceNaikLabel);
+  floatingSprites.push(spaceNaikLabel);
+
+  const spaceNaikCupolaPortal = registerInteractiveGroup(spaceNaikCupolaGroup, {
+    id: 'naik-atap-rumah',
+    type: 'vertical',
+    label: '🚀 Naik ke Kupola Observasi Antariksa 360° (Lantai 3)',
+    highlightColor: 0xfbbf24,
+    isInterior: true,
+  });
+  spaceNaikCupolaPortal.userData.labelSprite = spaceNaikLabel;
+  spaceStationGroup.add(spaceNaikCupolaPortal);
+  interactiveObjects.push(spaceNaikCupolaPortal);
+
+  // Portal Jelajah Lantai 2 (`portal-lt2-jelajah`) khusus `luar-angkasa` di (0, 4.20, -8.58)
+  const spaceExploreGroup = new THREE.Group();
+  spaceExploreGroup.position.set(0, 4.2, -8.58);
+  const spaceExplorePedestal = new THREE.Mesh(
+    trackSpaceDisp(new THREE.CylinderGeometry(1.22, 1.38, 0.16, 8)),
+    spaceGraphiteMat
+  );
+  spaceExplorePedestal.position.y = 0.08;
+  spaceExploreGroup.add(spaceExplorePedestal);
+  const spaceExploreOuterRing = new THREE.Mesh(
+    trackSpaceDisp(new THREE.TorusGeometry(1.06, 0.085, 8, 24)),
+    spaceGoldMat
+  );
+  spaceExploreOuterRing.position.y = 1.46;
+  spaceExploreGroup.add(spaceExploreOuterRing);
+  const spaceExploreInnerRing = new THREE.Mesh(
+    trackSpaceDisp(new THREE.TorusGeometry(0.78, 0.045, 8, 24)),
+    spaceCyanGlowMat
+  );
+  spaceExploreInnerRing.position.y = 1.46;
+  spaceExploreGroup.add(spaceExploreInnerRing);
+  const spaceExploreDisc = new THREE.Mesh(
+    trackSpaceDisp(new THREE.CircleGeometry(0.95, 24)),
+    lt2PortalDiscMat
+  );
+  spaceExploreDisc.position.y = 1.46;
+  spaceExploreGroup.add(spaceExploreDisc);
+  const spaceExploreCore = new THREE.Mesh(
+    trackSpaceDisp(new THREE.OctahedronGeometry(0.24, 0)),
+    spaceGoldMat
+  );
+  spaceExploreCore.position.y = 1.46;
+  spaceExploreGroup.add(spaceExploreCore);
+  const spaceExploreHitbox = new THREE.Mesh(
+    trackSpaceDisp(new THREE.BoxGeometry(2.55, 2.85, 0.98)),
+    invisibleDoubleHitboxMat
+  );
+  spaceExploreHitbox.position.set(0, 1.44, 0.08);
+  spaceExploreGroup.add(spaceExploreHitbox);
+  const spaceExploreLabel = createFloatingLabel('🌀 Portal Jelajah Acak / Publik', '#38bdf8');
+  spaceExploreLabel.position.set(0, 3.02, 0.14);
+  spaceExploreLabel.scale.set(3.25, 0.66, 1);
+  spaceExploreLabel.userData.baseY = 3.02;
+  spaceExploreLabel.userData.phase = 3.0;
+  spaceExploreGroup.add(spaceExploreLabel);
+  floatingSprites.push(spaceExploreLabel);
+
+  const spaceExplorePortal = registerInteractiveGroup(spaceExploreGroup, {
+    id: 'portal-lt2-jelajah',
+    type: 'lt2-explore-portal',
+    label: '🌀 Portal Jelajah Lantai 2 — Lompat Acak / Rumah Publik (0 Biaya DB)',
+    highlightColor: 0x38bdf8,
+    isInterior: true,
+  });
+  spaceExplorePortal.userData.labelSprite = spaceExploreLabel;
+  spaceExplorePortal.userData.innerRing = spaceExploreInnerRing;
+  spaceExplorePortal.userData.coreMesh = spaceExploreCore;
+  spaceStationGroup.add(spaceExplorePortal);
+  interactiveObjects.push(spaceExplorePortal);
+
+  // 3) Lantai 3: KUPOLA OBSERVASI ANTARIKSA 360° (ala ISS Cupola, y = 8.40, pusat (0, 8.40, -4.75), walkRadius = 4.15m)
+  const spaceCupolaCenter = new THREE.Vector3(0, 8.4, -4.75);
+
+  const spaceCupolaDeck = new THREE.Mesh(
+    trackSpaceDisp(new THREE.CylinderGeometry(4.95, 5.18, 0.16, 8)),
+    spaceDeckFloorMat
+  );
+  spaceCupolaDeck.position.set(spaceCupolaCenter.x, spaceCupolaCenter.y - 0.08, spaceCupolaCenter.z);
+  spaceCupolaDeck.userData.walkable = true;
+  spaceStationGroup.add(spaceCupolaDeck);
+  walkableObjects.push(spaceCupolaDeck);
+
+  // Cincin lantai orbital emas-cyan (y = 8.43 -> +3 cm bersih di atas dek 8.40!)
+  const spaceCupolaFloorRing = new THREE.Mesh(
+    trackSpaceDisp(new THREE.TorusGeometry(4.32, 0.03, 6, 8)),
+    spaceGoldMat
+  );
+  spaceCupolaFloorRing.rotation.x = Math.PI / 2;
+  spaceCupolaFloorRing.position.set(spaceCupolaCenter.x, spaceCupolaCenter.y + 0.03, spaceCupolaCenter.z);
+  spaceStationGroup.add(spaceCupolaFloorRing);
+
+  const spaceCupolaCollarRing = new THREE.Mesh(
+    trackSpaceDisp(new THREE.TorusGeometry(5.14, 0.26, 6, 8)),
+    spaceSilverTrussMat
+  );
+  spaceCupolaCollarRing.rotation.x = Math.PI / 2;
+  spaceCupolaCollarRing.position.set(spaceCupolaCenter.x, spaceCupolaCenter.y + 0.24, spaceCupolaCenter.z);
+  spaceStationGroup.add(spaceCupolaCollarRing);
+
+  const spaceCupolaCollarSkirt = new THREE.Mesh(
+    trackSpaceDisp(new THREE.CylinderGeometry(5.34, 5.52, 0.72, 8, 1, true)),
+    spaceGraphiteMat
+  );
+  spaceCupolaCollarSkirt.position.set(spaceCupolaCenter.x, spaceCupolaCenter.y + 0.36, spaceCupolaCenter.z);
+  spaceStationGroup.add(spaceCupolaCollarSkirt);
+
+  // Kubah Kaca Kupola Segi-Delapan Kedap Udara (r = 5.12m -> puncak kupola y = 13.52m)
+  const spaceCupolaGlass = new THREE.Mesh(
+    trackSpaceDisp(new THREE.SphereGeometry(5.12, 8, 5, 0, Math.PI * 2, 0, Math.PI * 0.52)),
+    spaceCupolaGlassMat
+  );
+  spaceCupolaGlass.position.copy(spaceCupolaCenter);
+  spaceStationGroup.add(spaceCupolaGlass);
+
+  // Rangka Logam Orbital Kupola (8 rusuk vertikal + cincin jendela tengah + cincin skylight puncak ala ISS)
+  [0, Math.PI / 4, Math.PI / 2, (Math.PI * 3) / 4].forEach((rotY) => {
+    const mullionArch = new THREE.Mesh(
+      trackSpaceDisp(new THREE.TorusGeometry(5.15, 0.085, 6, 16, Math.PI)),
+      spaceSilverTrussMat
+    );
+    mullionArch.position.copy(spaceCupolaCenter);
+    mullionArch.rotation.y = rotY;
+    spaceStationGroup.add(mullionArch);
+  });
+  const cupolaMidRing = new THREE.Mesh(
+    trackSpaceDisp(new THREE.TorusGeometry(4.42, 0.075, 6, 8)),
+    spaceGraphiteMat
+  );
+  cupolaMidRing.rotation.x = Math.PI / 2;
+  cupolaMidRing.position.set(spaceCupolaCenter.x, 11.02, spaceCupolaCenter.z);
+  spaceStationGroup.add(cupolaMidRing);
+
+  const cupolaTopSkylightRing = new THREE.Mesh(
+    trackSpaceDisp(new THREE.TorusGeometry(2.15, 0.09, 6, 8)),
+    spaceGoldMat
+  );
+  cupolaTopSkylightRing.rotation.x = Math.PI / 2;
+  cupolaTopSkylightRing.position.set(spaceCupolaCenter.x, 13.06, spaceCupolaCenter.z);
+  spaceStationGroup.add(cupolaTopSkylightRing);
+
+  // Antena & Suar Navigasi Orbital Puncak Kupola (strictly di atas y = 13.52 -> puncak fisik y = 15.92 -> roof-beacon baseY = 15.96)
+  const spaceApexHub = new THREE.Mesh(
+    trackSpaceDisp(new THREE.CylinderGeometry(0.68, 0.92, 0.16, 8)),
+    spaceGraphiteMat
+  );
+  spaceApexHub.position.set(spaceCupolaCenter.x, 13.54, spaceCupolaCenter.z);
+  spaceStationGroup.add(spaceApexHub);
+
+  const spaceApexMast = new THREE.Mesh(
+    trackSpaceDisp(new THREE.CylinderGeometry(0.06, 0.12, 2.08, 8)),
+    spaceSilverTrussMat
+  );
+  spaceApexMast.position.set(spaceCupolaCenter.x, 14.62, spaceCupolaCenter.z);
+  spaceStationGroup.add(spaceApexMast);
+
+  const spaceApexGoldRing = new THREE.Mesh(
+    trackSpaceDisp(new THREE.TorusGeometry(0.46, 0.045, 6, 16)),
+    spaceGoldMat
+  );
+  spaceApexGoldRing.rotation.x = Math.PI / 2;
+  spaceApexGoldRing.position.set(spaceCupolaCenter.x, 14.88, spaceCupolaCenter.z);
+  spaceStationGroup.add(spaceApexGoldRing);
+
+  // Finial suar orbital tertinggi (pusat y = 15.76, r = 0.16 -> puncak fisik tepat y = 15.92!)
+  const spaceApexBeaconOrb = new THREE.Mesh(
+    trackSpaceDisp(new THREE.SphereGeometry(0.16, 10, 8)),
+    spaceNavAmberMat
+  );
+  spaceApexBeaconOrb.position.set(spaceCupolaCenter.x, 15.76, spaceCupolaCenter.z);
+  spaceStationGroup.add(spaceApexBeaconOrb);
+
+  // Konsol Telemetri Orbit Berpendar Halus di dalam Kupola Antariksa (0, 8.40, -8.35)
+  const spaceTelemetryConsole = new THREE.Group();
+  spaceTelemetryConsole.position.set(0, spaceCupolaCenter.y, -8.35);
+  const telBase = new THREE.Mesh(
+    trackSpaceDisp(new THREE.BoxGeometry(1.58, 0.92, 0.56)),
+    spaceGraphiteMat
+  );
+  telBase.position.y = 0.46;
+  spaceTelemetryConsole.add(telBase);
+  const telHood = new THREE.Mesh(
+    trackSpaceDisp(new THREE.BoxGeometry(1.68, 0.88, 0.16)),
+    spaceSilverTrussMat
+  );
+  telHood.position.set(0, 1.18, -0.06);
+  telHood.rotation.x = -0.32;
+  spaceTelemetryConsole.add(telHood);
+  const telScreen = new THREE.Mesh(
+    trackSpaceDisp(new THREE.PlaneGeometry(1.54, 0.76)),
+    spaceTelemetryScreenMat
+  );
+  telScreen.position.set(0, 1.2, 0.04);
+  telScreen.rotation.x = -0.32;
+  spaceTelemetryConsole.add(telScreen);
+  spaceStationGroup.add(spaceTelemetryConsole);
+
+  // Palka Turun Lt. 2 di dalam Kupola Antariksa (`turun-atap-rumah`, isInterior: false)
+  addRooftopHatchDownTo(spaceStationGroup, {
+    position: new THREE.Vector3(2.45, spaceCupolaCenter.y, -2.55),
+    frameMat: spaceGraphiteMat,
+    glowMat: spaceGoldMat,
+    accentHex: 0xfbbf24,
+    labelAccent: '#fbbf24',
+    labelText: '⬇️ Turun ke Lt. 2',
+    interactiveLabel: '⬇️ Turun Palka Kupola Antariksa ke Lantai 2',
+    flush: true,
+  });
+
+  house.add(spaceStationGroup);
+
   // Plafon Lantai 2 & Atap solid utuh di atas Lantai 2 (y: 7.78..7.94, bebas tumpang tindih dengan lis eksterior)
   const loftCeiling = new THREE.Mesh(
     new THREE.BoxGeometry(12.2, 0.16, 9.7),
@@ -6837,6 +9190,11 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
     wallMat,
     roofMat,
     baseRoof: roof,
+    houseFloor,
+    floor2Deck,
+    rug,
+    floor2Rug,
+    standardHouseWindowsGroup,
     houseSignBoard,
     floor2FrontSolidWall,
     floor2FrontWindowGroup,
@@ -6854,6 +9212,30 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
     shipStarboardGreenLanternMat,
     shipMastBeaconMat,
     shipConsoleGlowMat,
+    underwaterHabitatGroup,
+    aquaNaikDomePortal,
+    aquaExplorePortal,
+    aquaSonarBeaconMat,
+    aquaAirlockBubbleGeo,
+    airlockBubbleSpeeds,
+    aquaStatusGreenMat,
+    aquaGalleyExtPortal,
+    aquaGalleyIntPortal,
+    aquaEscapePodExtPortal,
+    aquaEscapePodIntPortal,
+    spaceStationGroup,
+    spaceOrbitalExteriorGroup,
+    spaceNaikCupolaPortal,
+    spaceExplorePortal,
+    spaceSolarWingPivots,
+    spaceDishPivot,
+    spaceNavRedMat,
+    spaceNavGreenMat,
+    spaceNavAmberMat,
+    spaceGalleyExtPortal,
+    spaceGalleyIntPortal,
+    spaceShuttleExtPortal,
+    spaceShuttleIntPortal,
     emblemSignMat,
     glassMat,
     studioGlassMat,
@@ -9268,6 +11650,11 @@ export function createHouseScene(container) {
     wallMat,
     roofMat,
     baseRoof,
+    houseFloor,
+    floor2Deck,
+    rug,
+    floor2Rug,
+    standardHouseWindowsGroup,
     houseSignBoard,
     floor2FrontSolidWall,
     floor2FrontWindowGroup,
@@ -9285,6 +11672,30 @@ export function createHouseScene(container) {
     shipStarboardGreenLanternMat,
     shipMastBeaconMat,
     shipConsoleGlowMat,
+    underwaterHabitatGroup,
+    aquaNaikDomePortal,
+    aquaExplorePortal,
+    aquaSonarBeaconMat,
+    aquaAirlockBubbleGeo,
+    airlockBubbleSpeeds,
+    aquaStatusGreenMat,
+    aquaGalleyExtPortal,
+    aquaGalleyIntPortal,
+    aquaEscapePodExtPortal,
+    aquaEscapePodIntPortal,
+    spaceStationGroup,
+    spaceOrbitalExteriorGroup,
+    spaceNaikCupolaPortal,
+    spaceExplorePortal,
+    spaceSolarWingPivots,
+    spaceDishPivot,
+    spaceNavRedMat,
+    spaceNavGreenMat,
+    spaceNavAmberMat,
+    spaceGalleyExtPortal,
+    spaceGalleyIntPortal,
+    spaceShuttleExtPortal,
+    spaceShuttleIntPortal,
     emblemSignMat,
     glassMat,
     studioGlassMat,
@@ -9561,6 +11972,52 @@ export function createHouseScene(container) {
         lt2ExplorePortal.userData.coreMesh.rotation.y = elapsedTime * 1.5;
         lt2ExplorePortal.userData.coreMesh.position.y = 1.46 + Math.sin(elapsedTime * 2.4) * 0.08;
       }
+    }
+
+    // Animasi Kompleks Habitat Bawah Air (Portal Lt. 2, denyut suar sonar, indikator airlock, & mikro-gelembung — patuh Smart Eco Mode)
+    if (underwaterHabitatGroup.visible && !isIdle) {
+      if (aquaExplorePortal.userData.innerRing) {
+        aquaExplorePortal.userData.innerRing.rotation.z = -elapsedTime * 0.92;
+        aquaExplorePortal.userData.innerRing.rotation.y = Math.sin(elapsedTime * 1.1) * 0.25;
+      }
+      if (aquaExplorePortal.userData.coreMesh) {
+        aquaExplorePortal.userData.coreMesh.rotation.y = elapsedTime * 1.45;
+        aquaExplorePortal.userData.coreMesh.position.y = 1.46 + Math.sin(elapsedTime * 2.2) * 0.08;
+      }
+      aquaSonarBeaconMat.emissiveIntensity = 0.78 + Math.sin(elapsedTime * 1.8) * 0.28;
+      aquaStatusGreenMat.emissiveIntensity = 0.72 + Math.sin(elapsedTime * 2.4) * 0.26;
+      const bAttr = aquaAirlockBubbleGeo?.getAttribute?.('position');
+      if (bAttr && airlockBubbleSpeeds) {
+        const dtB = Math.min(delta, 0.1);
+        for (let bi = 0; bi < airlockBubbleSpeeds.length; bi += 1) {
+          let by = bAttr.getY(bi) + airlockBubbleSpeeds[bi] * dtB;
+          if (by > 3.55) by = 0.2;
+          bAttr.setY(bi, by);
+        }
+        bAttr.needsUpdate = true;
+      }
+    }
+
+    // Animasi Stasiun Orbital Luar Angkasa (sayap panel surya, antena parabola, suar navigasi berkedip lambat, & Portal Lt. 2 — patuh Smart Eco Mode)
+    if (spaceStationGroup.visible && !isIdle) {
+      if (spaceExplorePortal.userData.innerRing) {
+        spaceExplorePortal.userData.innerRing.rotation.z = elapsedTime * 0.92;
+        spaceExplorePortal.userData.innerRing.rotation.y = Math.sin(elapsedTime * 1.15) * 0.26;
+      }
+      if (spaceExplorePortal.userData.coreMesh) {
+        spaceExplorePortal.userData.coreMesh.rotation.y = -elapsedTime * 1.5;
+        spaceExplorePortal.userData.coreMesh.position.y = 1.46 + Math.sin(elapsedTime * 2.3) * 0.08;
+      }
+      if (spaceOrbitalExteriorGroup.visible) {
+        for (const wing of spaceSolarWingPivots) {
+          wing.rotation.x = 0.22 + Math.sin(elapsedTime * 0.28) * 0.055;
+        }
+        spaceDishPivot.rotation.y = Math.sin(elapsedTime * 0.42) * 0.52;
+      }
+      const blinkWave = 0.5 + 0.5 * Math.sin(elapsedTime * 1.65);
+      spaceNavRedMat.emissiveIntensity = 0.35 + blinkWave * 1.05;
+      spaceNavGreenMat.emissiveIntensity = 0.35 + (1 - blinkWave) * 1.05;
+      spaceNavAmberMat.emissiveIntensity = 0.45 + Math.pow(blinkWave, 2) * 1.15;
     }
 
     // Animasi Portal Kembali pada rumah bertema khusus
@@ -9994,11 +12451,11 @@ export function createHouseScene(container) {
     syncSeamlessLowerWallVisuals();
   }
 
-  function applySafeMuralUrl(rawUrl, { showPanel = false, onReady = null } = {}) {
+  function applySafeMuralUrl(rawUrl, { showPanel = false, allowWrap = false, onReady = null } = {}) {
     const cleanUrl = String(rawUrl || '').trim();
     clearMuralTimeout();
 
-    if (!showPanel || !cleanUrl || !/^https:\/\//i.test(cleanUrl)) {
+    if ((!showPanel && !allowWrap) || !cleanUrl || !/^https:\/\//i.test(cleanUrl)) {
       muralLoadToken += 1;
       lastMuralRequestedUrl = '';
       resetMuralToProceduralFallback({ status: 'none', url: '', message: '' });
@@ -10009,7 +12466,8 @@ export function createHouseScene(container) {
     if (cleanUrl === lastMuralRequestedUrl && activeMuralTexture && muralLoadStatus.status === 'loaded') {
       muralMat.map = activeMuralTexture;
       muralMat.needsUpdate = true;
-      muralPanelGroup.visible = true;
+      muralPanelGroup.visible = Boolean(showPanel);
+      syncSeamlessLowerWallVisuals();
       return;
     }
 
@@ -10098,7 +12556,7 @@ export function createHouseScene(container) {
           activeMuralWrapTexture = wrapTex;
           muralMat.map = tex;
           muralMat.needsUpdate = true;
-          muralPanelGroup.visible = true;
+          muralPanelGroup.visible = Boolean(showPanel);
           prevMural?.dispose();
           prevMuralWrap?.dispose();
 
@@ -10298,19 +12756,39 @@ export function createHouseScene(container) {
     pendopoOpenWoodFenceGroup.visible = isPendopoStandard;
     castleFenceMerlonsGroup.visible = isCastleStandard;
 
-    // Seluruh 7 model Rumah Standar memiliki siluet atap khususnya sendiri; `perahu-laut` melepas atap tertutup menjadi Upper Deck 360° (v2.9.0)
+    // Seluruh 7 model Rumah Standar memiliki siluet atap khususnya sendiri; `perahu-laut` melepas atap tertutup menjadi Upper Deck 360° (v2.9.0);
+    // `bawah-air` (kompleks tabung & kubah bertekanan) dan `luar-angkasa` (stasiun habitat orbital + kupola) 100% bebas atap & jendela rumah darat (v2.9.2).
     const isPerahuLaut = !hideHouse && envTheme.id === 'perahu-laut';
-    baseRoof.visible = !hideHouse && envTheme.id !== 'luar-angkasa' && !isPerahuLaut && !isStandardHome;
+    const isUnderwater = !hideHouse && envTheme.id === 'bawah-air';
+    const isSpaceStation = !hideHouse && envTheme.id === 'luar-angkasa';
+    baseRoof.visible = !hideHouse && !isSpaceStation && !isUnderwater && !isPerahuLaut && !isStandardHome;
+    standardHouseWindowsGroup.visible = !isUnderwater && !isSpaceStation;
+    // Sembunyikan pelat lantai & karpet standar rumah saat dek tematik aktif -> 0 bidang koplanar & 0 z-fighting di Lt. 1–2!
+    houseFloor.visible = !isUnderwater && !isSpaceStation;
+    floor2Deck.visible = !isUnderwater && !isSpaceStation;
+    rug.visible = !isUnderwater && !isSpaceStation;
+    floor2Rug.visible = !isUnderwater && !isSpaceStation;
     floor2FrontSolidWall.visible = !isPerahuLaut;
-    floor2FrontWindowGroup.visible = !isPerahuLaut;
+    floor2FrontWindowGroup.visible = !isPerahuLaut && !isUnderwater && !isSpaceStation;
     standardFloor2GalleryGroup.visible = isStandardHome;
     shipSuperstructureGroup.visible = isPerahuLaut;
-    houseSignBoard.position.set(0, isPerahuLaut ? 3.22 : 3.88, 0.26);
-    houseSignBoard.scale.set(1, isPerahuLaut ? 0.86 : 1, 1);
+    underwaterHabitatGroup.visible = isUnderwater;
+    spaceStationGroup.visible = isSpaceStation;
+    spaceOrbitalExteriorGroup.visible = isSpaceStation && resolvedModelId === 'kubah-bulan';
+    houseSignBoard.position.set(
+      0,
+      isPerahuLaut ? 3.22 : isUnderwater || isSpaceStation ? 4.18 : 3.88,
+      isUnderwater || isSpaceStation ? 3.48 : 0.26
+    );
+    houseSignBoard.scale.set(
+      isUnderwater || isSpaceStation ? 0.92 : 1,
+      isPerahuLaut ? 0.86 : isUnderwater || isSpaceStation ? 0.8 : 1,
+      1
+    );
     turunLantai1Portal.position.set(
-      isPerahuLaut ? -4.1 : isStandardHome ? -3.85 : 0,
+      isPerahuLaut ? -4.1 : isStandardHome || isUnderwater || isSpaceStation ? -3.85 : 0,
       4.2,
-      isPerahuLaut || isStandardHome ? -1.65 : -1.4
+      isPerahuLaut || isStandardHome || isUnderwater || isSpaceStation ? -1.65 : -1.4
     );
     if (naikAtapPortal?.userData) {
       const rooftopMeta = getHouseRooftopProfile(resolvedModelId);
@@ -10557,14 +13035,21 @@ export function createHouseScene(container) {
     bulanPortal.visible = showCelestials;
     planetPortal.visible = showCelestials;
 
-    // Terapkan warna + 6 corak dinding prosedural & panel mural anti-error (khusus Rumah Standar)
-    const effectiveWallColor = warnaTembok || '#f1e9da';
+    // Terapkan warna + 6 corak dinding prosedural & panel mural anti-error (khusus Rumah Standar + sabuk bawah `bawah-air`)
+    const effectiveWallColor =
+      isUnderwater && (!warnaTembok || warnaTembok.toLowerCase() === '#f1e9da')
+        ? '#1e3a5f'
+        : isSpaceStation && (!warnaTembok || warnaTembok.toLowerCase() === '#f1e9da')
+          ? '#cbd5e1'
+          : warnaTembok || '#f1e9da';
     const effectiveWallPattern = isStandardHome
       ? normalizeWallPattern(wallPattern)
       : DEFAULT_WALL_PATTERN;
     applyProceduralWallTexture(effectiveWallPattern, effectiveWallColor);
-    applySafeMuralUrl(isStandardHome ? muralUrl : '', {
+    const allowPersonalWrap = isStandardHome || isUnderwater;
+    applySafeMuralUrl(allowPersonalWrap ? muralUrl : '', {
       showPanel: isStandardHome,
+      allowWrap: allowPersonalWrap,
       onReady: onAsyncVisualReady,
     });
     const modelDefaultFenceColors = {
@@ -10579,11 +13064,14 @@ export function createHouseScene(container) {
     const effectiveFenceColor =
       isStandardHome && !fenceColor && modelDefaultFenceColors[resolvedModelId]
         ? modelDefaultFenceColors[resolvedModelId]
-        : isStandardHome
-          ? fenceColor
-          : '';
-    applyFenceStyle(effectiveFenceColor, isStandardHome ? fenceImageUrl : '', {
-      allowImage: isStandardHome,
+        : isUnderwater
+          ? fenceColor ||
+            (warnaTembok && warnaTembok.toLowerCase() !== '#f1e9da' ? warnaTembok : '#1e3a5f')
+          : isStandardHome
+            ? fenceColor
+            : '';
+    applyFenceStyle(effectiveFenceColor, allowPersonalWrap ? fenceImageUrl : '', {
+      allowImage: allowPersonalWrap,
       onReady: onAsyncVisualReady,
     });
 
@@ -10967,10 +13455,18 @@ export function createHouseScene(container) {
       overlayGrp.visible = false;
     }
     baseRoof.visible = true;
+    standardHouseWindowsGroup.visible = true;
+    houseFloor.visible = true;
+    floor2Deck.visible = true;
+    rug.visible = true;
+    floor2Rug.visible = true;
     floor2FrontSolidWall.visible = true;
     floor2FrontWindowGroup.visible = true;
     standardFloor2GalleryGroup.visible = false;
     shipSuperstructureGroup.visible = false;
+    underwaterHabitatGroup.visible = false;
+    spaceStationGroup.visible = false;
+    spaceOrbitalExteriorGroup.visible = false;
     houseSignBoard.position.set(0, 3.88, 0.26);
     houseSignBoard.scale.set(1, 1, 1);
     turunLantai1Portal.position.set(0, 4.2, -1.4);
@@ -11073,6 +13569,18 @@ export function createHouseScene(container) {
       Object.values(floor2RoomDoors).forEach((d) => d.userData.labelSprite?.material?.map?.dispose());
       naikAtapPortal?.userData?.labelSprite?.material?.map?.dispose();
       lt2ExplorePortal?.userData?.labelSprite?.material?.map?.dispose();
+      aquaNaikDomePortal?.userData?.labelSprite?.material?.map?.dispose();
+      aquaExplorePortal?.userData?.labelSprite?.material?.map?.dispose();
+      aquaGalleyExtPortal?.userData?.labelSprite?.material?.map?.dispose();
+      aquaGalleyIntPortal?.userData?.labelSprite?.material?.map?.dispose();
+      aquaEscapePodExtPortal?.userData?.labelSprite?.material?.map?.dispose();
+      aquaEscapePodIntPortal?.userData?.labelSprite?.material?.map?.dispose();
+      spaceNaikCupolaPortal?.userData?.labelSprite?.material?.map?.dispose();
+      spaceExplorePortal?.userData?.labelSprite?.material?.map?.dispose();
+      spaceGalleyExtPortal?.userData?.labelSprite?.material?.map?.dispose();
+      spaceGalleyIntPortal?.userData?.labelSprite?.material?.map?.dispose();
+      spaceShuttleExtPortal?.userData?.labelSprite?.material?.map?.dispose();
+      spaceShuttleIntPortal?.userData?.labelSprite?.material?.map?.dispose();
       rooftopDownPortals.forEach((p) => p?.userData?.labelSprite?.material?.map?.dispose());
       kitchenDoorPortal?.userData?.labelSprite?.material?.map?.dispose();
       kitchenInnerDoorPortal?.userData?.labelSprite?.material?.map?.dispose();
