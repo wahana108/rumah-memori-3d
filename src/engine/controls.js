@@ -12,7 +12,7 @@
  */
 
 import * as THREE from 'three';
-import { WORLD_CONFIG } from './scene.js';
+import { WORLD_CONFIG, getHouseRooftopProfile } from './scene.js';
 
 const MIN_FOV = 45;
 const MAX_WALK_FOV = 84; // Lensa sudut lebar (ultra-wide) di Mode Jalan / dalam ruangan
@@ -62,6 +62,16 @@ const SHIP_UPPER_DECK_COLLIDERS = Object.freeze([
   { minX: 2.75, maxX: 4.55, minZ: -2.65, maxZ: -0.88 },
   // Pedestal tiang radar/bendera sudut belakang kanan (x = 4.45, z = -7.85)
   { minX: 3.85, maxX: 5.05, minZ: -8.45, maxZ: -7.25 },
+]);
+
+// Kolisi Lantai 2 Galeri pada 7 Rumah Standar (menjaga Portal Jelajah Lt. 2, Tangga Atap, & Tabung Turun bebas tembus — v2.9.1)
+const STANDARD_FLOOR2_COLLIDERS = Object.freeze([
+  // Tangga / Palka Rahasia Atap (x = 3.65, z = -1.75)
+  { minX: 2.85, maxX: 4.55, minZ: -2.55, maxZ: -0.85 },
+  // Portal Jelajah Lantai 2 (x = 0, z = -8.58)
+  { minX: -1.25, maxX: 1.25, minZ: -9.35, maxZ: -8.02 },
+  // Tabung Teleportasi Turun Lt. 1 (x = -3.85, z = -1.65)
+  { minX: -4.62, maxX: -3.08, minZ: -2.42, maxZ: -0.88 },
 ]);
 
 const WALL_COLLIDERS = [...STANDARD_FENCE_COLLIDERS, ...HOUSE_CABIN_COLLIDERS];
@@ -285,8 +295,9 @@ export function setupControls({
   let viewMode = 'walk'; // 'walk' | 'drone'
   let navigationMode = 'house'; // 'house' | 'basement'
   let activeThemeProfile = 'standar';
+  let activeHouseModel = 'tropis-modern';
   let garageColliderActive = true;
-  let floorLevel = 1; // 1 | 2 | 3 (Lantai 1, Lantai 2 / Bridge, atau Upper Deck 360° pada perahu-laut)
+  let floorLevel = 1; // 1 | 2 | 3 (Lantai 1, Lantai 2 / Bridge, atau Teras Atap 360° / Upper Deck)
   let customZoneConfig = null; // Konfigurasi batas & pose kamera khusus Spot Persinggahan
   let yaw = WORLD_CONFIG.startYaw;
   let pitch = WORLD_CONFIG.startPitch;
@@ -406,11 +417,53 @@ export function setupControls({
     }
   }
 
+  function getActiveStandardRooftop() {
+    if (navigationMode !== 'house' || activeThemeProfile !== 'standar') return null;
+    return getHouseRooftopProfile(activeHouseModel);
+  }
+
+  function supportsFloor3() {
+    if (navigationMode !== 'house') return false;
+    return activeThemeProfile === 'perahu-laut' || activeThemeProfile === 'standar';
+  }
+
+  function getActiveWalkCircleParams() {
+    if (customZoneConfig) {
+      return {
+        walkRadius: customZoneConfig.walkRadius || 0,
+        walkCenter: customZoneConfig.walkCenter || null,
+        circleColliders: customZoneConfig.circleColliders || null,
+        boxColliders: customZoneConfig.colliders || null,
+      };
+    }
+    if (floorLevel === 3 && activeThemeProfile === 'standar') {
+      const rooftop = getActiveStandardRooftop();
+      if (rooftop) {
+        return {
+          walkRadius: rooftop.walkRadius || 0,
+          walkCenter: rooftop.walkCenter || null,
+          circleColliders: rooftop.circleColliders || null,
+          boxColliders: rooftop.colliders || null,
+        };
+      }
+    }
+    return {
+      walkRadius: 0,
+      walkCenter: null,
+      circleColliders: null,
+      boxColliders: null,
+    };
+  }
+
   function getCurrentFloorBaseY() {
     if (customZoneConfig) return 0;
     if (navigationMode !== 'house') return 0;
-    if (floorLevel === 3 && activeThemeProfile === 'perahu-laut') {
-      return WORLD_CONFIG.upperDeckSurfaceY;
+    if (floorLevel === 3) {
+      if (activeThemeProfile === 'perahu-laut') {
+        return WORLD_CONFIG.upperDeckSurfaceY;
+      }
+      const rooftop = getActiveStandardRooftop();
+      if (rooftop) return rooftop.surfaceY;
     }
     return floorLevel === 2 ? WORLD_CONFIG.floor2SurfaceY : 0;
   }
@@ -419,8 +472,12 @@ export function setupControls({
     if (customZoneConfig) {
       return customZoneConfig.eyeHeight ?? WORLD_CONFIG.eyeHeight;
     }
-    if (navigationMode === 'house' && floorLevel === 3 && activeThemeProfile === 'perahu-laut') {
-      return WORLD_CONFIG.upperDeckEyeHeight;
+    if (navigationMode === 'house' && floorLevel === 3) {
+      if (activeThemeProfile === 'perahu-laut') {
+        return WORLD_CONFIG.upperDeckEyeHeight;
+      }
+      const rooftop = getActiveStandardRooftop();
+      if (rooftop) return rooftop.eyeHeight;
     }
     return navigationMode === 'house' && floorLevel === 2
       ? WORLD_CONFIG.floor2EyeHeight
@@ -432,8 +489,12 @@ export function setupControls({
     if (navigationMode === 'basement' || activeThemeProfile === 'gua-basement') {
       return THEME_NAVIGATION_PROFILES['gua-basement'].walkBounds;
     }
-    if (floorLevel === 3 && activeThemeProfile === 'perahu-laut') {
-      return WORLD_CONFIG.shipUpperDeckBounds;
+    if (floorLevel === 3) {
+      if (activeThemeProfile === 'perahu-laut') {
+        return WORLD_CONFIG.shipUpperDeckBounds;
+      }
+      const rooftop = getActiveStandardRooftop();
+      if (rooftop?.walkBounds) return rooftop.walkBounds;
     }
     if (floorLevel === 2) {
       return activeThemeProfile === 'perahu-laut'
@@ -492,12 +553,30 @@ export function setupControls({
       }
       return false;
     }
-    if (floorLevel === 3 && activeThemeProfile === 'perahu-laut') {
-      return isBlockedByBoxes(x, z, SHIP_UPPER_DECK_COLLIDERS);
+    if (floorLevel === 3) {
+      if (activeThemeProfile === 'perahu-laut') {
+        return isBlockedByBoxes(x, z, SHIP_UPPER_DECK_COLLIDERS);
+      }
+      const rooftop = getActiveStandardRooftop();
+      if (rooftop) {
+        if (isBlockedByBoxes(x, z, rooftop.colliders)) return true;
+        if (Array.isArray(rooftop.circleColliders)) {
+          for (let i = 0; i < rooftop.circleColliders.length; i += 1) {
+            const c = rooftop.circleColliders[i];
+            if (Math.hypot(x - c.x, z - c.z) < (c.radius || 0.5) * 0.96) {
+              return true;
+            }
+          }
+        }
+        return false;
+      }
     }
     if (floorLevel === 2) {
       if (activeThemeProfile === 'perahu-laut') {
         return isBlockedByBoxes(x, z, SHIP_FLOOR2_COLLIDERS);
+      }
+      if (activeThemeProfile === 'standar') {
+        return isBlockedByBoxes(x, z, STANDARD_FLOOR2_COLLIDERS);
       }
       return false;
     }
@@ -507,9 +586,8 @@ export function setupControls({
   }
 
   function trySetWalkPosition(nextX, nextZ) {
-    const walkRadius = customZoneConfig?.walkRadius || 0;
-    const walkCenter = customZoneConfig?.walkCenter || null;
-    const circleCols = customZoneConfig?.circleColliders || null;
+    const { walkRadius, walkCenter, circleColliders: circleCols, boxColliders } =
+      getActiveWalkCircleParams();
 
     let clamped = clampToBounds(nextX, nextZ, getActiveWalkBounds(), walkRadius, walkCenter);
     if (circleCols && circleCols.length > 0) {
@@ -536,7 +614,7 @@ export function setupControls({
         walkRadius,
         walkCenter
       );
-      if (!isBlockedByBoxes(reClamped.x, reClamped.z, customZoneConfig?.colliders)) {
+      if (!isBlockedByBoxes(reClamped.x, reClamped.z, boxColliders)) {
         camera.position.x = reClamped.x;
         camera.position.z = reClamped.z;
       }
@@ -735,12 +813,13 @@ export function setupControls({
       return;
     }
 
+    const { walkRadius, walkCenter } = getActiveWalkCircleParams();
     const clamped = clampToBounds(
       point.x,
       point.z,
       getActiveWalkBounds(),
-      customZoneConfig?.walkRadius || 0,
-      customZoneConfig?.walkCenter || null
+      walkRadius,
+      walkCenter
     );
     if (isWalkPointBlocked(clamped.x, clamped.z)) return;
 
@@ -767,9 +846,10 @@ export function setupControls({
    */
   function goToFloor(nextFloor) {
     const prevFloor = floorLevel;
-    const allowUpperDeck = navigationMode === 'house' && activeThemeProfile === 'perahu-laut';
+    const allowFloor3 = supportsFloor3();
+    const isShip = navigationMode === 'house' && activeThemeProfile === 'perahu-laut';
     const targetFloor =
-      nextFloor === 3 && allowUpperDeck
+      nextFloor === 3 && allowFloor3
         ? 3
         : nextFloor === 2 && navigationMode === 'house'
           ? 2
@@ -789,16 +869,28 @@ export function setupControls({
     let targetPitch = -0.05;
 
     if (targetFloor === 3) {
-      targetPos = WORLD_CONFIG.upperDeckPosition.clone();
-      targetYaw = 0; // Menghadap Utara (-Z) ke laut terbuka & Megastruktur Utara
-      targetPitch = -0.02;
+      if (isShip) {
+        targetPos = WORLD_CONFIG.upperDeckPosition.clone();
+        targetYaw = 0; // Menghadap Utara (-Z) ke laut terbuka & Megastruktur Utara
+        targetPitch = -0.02;
+      } else {
+        const rooftop = getActiveStandardRooftop();
+        targetPos = rooftop
+          ? rooftop.spawnPosition.clone()
+          : WORLD_CONFIG.upperDeckPosition.clone();
+        targetYaw = rooftop?.spawnYaw ?? 0; // Menghadap Utara (-Z) ke Megastruktur Utara & lingkungan 360°
+        targetPitch = -0.02;
+      }
     } else if (targetFloor === 2) {
-      if (prevFloor === 3 && allowUpperDeck) {
+      if (prevFloor === 3 && isShip) {
         targetPos = WORLD_CONFIG.shipFloor2ReturnPosition.clone();
         targetYaw = 0.22;
+      } else if (prevFloor === 3 && activeThemeProfile === 'standar') {
+        targetPos = WORLD_CONFIG.floor2RooftopReturnPosition.clone();
+        targetYaw = 0.35; // Menghadap tengah galeri Lantai 2 & Portal Jelajah Utara
       } else {
         targetPos = WORLD_CONFIG.floor2Position.clone();
-        targetYaw = allowUpperDeck ? Math.PI : 0; // Di kapal menghadap haluan/Lorong Bridge (+Z)
+        targetYaw = isShip ? Math.PI : 0; // Di kapal menghadap haluan/Lorong Bridge (+Z); di rumah standar menghadap Portal Jelajah (-Z)
       }
     }
 
@@ -837,23 +929,55 @@ export function setupControls({
     }
   }
 
-  function setThemeProfile(themeId = 'standar') {
+  function setThemeProfile(themeId = 'standar', houseModel = '') {
     const clean = String(themeId || 'standar').trim().toLowerCase();
     const resolved = THEME_NAVIGATION_PROFILES[clean] ? clean : 'standar';
+    const prevModel = activeHouseModel;
+    if (houseModel) {
+      activeHouseModel = String(houseModel).trim().toLowerCase() || 'tropis-modern';
+    }
     activeThemeProfile = resolved;
     navigationMode = resolved === 'gua-basement' ? 'basement' : 'house';
 
     if (
       (navigationMode === 'basement' && floorLevel !== 1) ||
-      (floorLevel === 3 && resolved !== 'perahu-laut')
+      (floorLevel === 3 && resolved !== 'perahu-laut' && resolved !== 'standar')
     ) {
       floorLevel = 1;
       onFloorChange(1);
     }
 
+    // Jika sedang di Teras Atap Lt. 3 dan pengguna mengganti sub-model rumah standar, pindahkan mulus ke titik aman atap model baru
+    if (viewMode === 'walk' && !customZoneConfig && floorLevel === 3 && resolved === 'standar' && prevModel !== activeHouseModel) {
+      const nextRooftop = getActiveStandardRooftop();
+      if (nextRooftop) {
+        camera.position.copy(nextRooftop.spawnPosition);
+        savedWalkPose.position.copy(nextRooftop.spawnPosition);
+        onUpdatePlayerPosition(camera.position.x, camera.position.z, false, getCurrentFloorBaseY());
+        return;
+      }
+    }
+
     // Pastikan posisi kamera Mode Jalan segera aman di dalam batas dek & bebas kolisi saat berganti tema
     if (viewMode === 'walk' && !customZoneConfig) {
-      const safeClamped = clampToBounds(camera.position.x, camera.position.z, getActiveWalkBounds());
+      const { walkRadius, walkCenter, circleColliders } = getActiveWalkCircleParams();
+      let safeClamped = clampToBounds(
+        camera.position.x,
+        camera.position.z,
+        getActiveWalkBounds(),
+        walkRadius,
+        walkCenter
+      );
+      if (circleColliders && circleColliders.length > 0) {
+        safeClamped = resolveCircleColliders(safeClamped.x, safeClamped.z, circleColliders);
+        safeClamped = clampToBounds(
+          safeClamped.x,
+          safeClamped.z,
+          getActiveWalkBounds(),
+          walkRadius,
+          walkCenter
+        );
+      }
       if (isWalkPointBlocked(safeClamped.x, safeClamped.z)) {
         const startPose = getStartPose();
         camera.position.set(startPose.position.x, getCurrentEyeHeight(), startPose.position.z);
@@ -1050,22 +1174,31 @@ export function setupControls({
       return;
     }
 
-    // Jaga agar kamera Mode Jalan (khususnya Lantai 2) tidak pernah berada pada ketinggian/batas ilegal
+    // Jaga agar kamera Mode Jalan (khususnya Lantai 2 & Teras Atap Lt. 3) tidak pernah berada pada ketinggian/batas ilegal
     if (viewMode === 'walk') {
       const expectedY = getCurrentEyeHeight();
       if (Math.abs(camera.position.y - expectedY) > 0.001) {
         camera.position.y = expectedY;
       }
       const walkBounds = getActiveWalkBounds();
+      const { walkRadius, walkCenter, circleColliders } = getActiveWalkCircleParams();
+      let clampedPos = clampToBounds(
+        camera.position.x,
+        camera.position.z,
+        walkBounds,
+        walkRadius,
+        walkCenter
+      );
+      if (circleColliders && circleColliders.length > 0) {
+        clampedPos = resolveCircleColliders(clampedPos.x, clampedPos.z, circleColliders);
+        clampedPos = clampToBounds(clampedPos.x, clampedPos.z, walkBounds, walkRadius, walkCenter);
+      }
       if (
-        camera.position.x < walkBounds.minX ||
-        camera.position.x > walkBounds.maxX ||
-        camera.position.z < walkBounds.minZ ||
-        camera.position.z > walkBounds.maxZ
+        Math.abs(clampedPos.x - camera.position.x) > 0.0005 ||
+        Math.abs(clampedPos.z - camera.position.z) > 0.0005
       ) {
-        const safePos = clampToBounds(camera.position.x, camera.position.z, walkBounds);
-        camera.position.x = safePos.x;
-        camera.position.z = safePos.z;
+        camera.position.x = clampedPos.x;
+        camera.position.z = clampedPos.z;
       }
     }
 
@@ -1169,6 +1302,7 @@ export function setupControls({
     moveTo,
     goToFloor,
     getFloorLevel,
+    isCameraIndoors,
     setNavigationMode,
     setThemeProfile,
     setGarageColliderActive,

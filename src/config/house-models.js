@@ -14,6 +14,22 @@ export const HOUSE_MODEL_SLUG_REGEX = /^[a-z0-9-]{2,32}$/;
 
 export const DEFAULT_STANDARD_HOUSE_MODEL = 'tropis-modern';
 
+/**
+ * Setelan tampilan awal Rumah Demo default (Fase v2.9.1 — Minimalis Kaca Modern):
+ * - Hanya dipakai sebagai tampilan default saat masuk Rumah Demo tanpa parameter URL kustom.
+ * - Tidak pernah mengubah data rumah pribadi user yang tersimpan di Firestore.
+ */
+export const DEFAULT_DEMO_MODERN_PRESET = Object.freeze({
+  themeId: 'standar',
+  houseModel: DEFAULT_STANDARD_HOUSE_MODEL,
+  nama: 'Rumah Demo Minimalis Modern',
+  warnaTembok: '#eef2f6',
+  warnaLangit: '#93c5fd',
+  emblemEmoji: '🏡',
+  fenceColor: '#cbd5e1',
+  wallPattern: 'polos',
+});
+
 export const HOUSE_MODELS_BY_THEME = Object.freeze({
   standar: Object.freeze([
     Object.freeze({

@@ -46,16 +46,16 @@ const ALL_YANTRA_LOCATION_CATALOG = Object.freeze([
   ...YANTRA_INTERIOR_CATALOG,
 ]);
 
-// Koordinat pangkal pilar sinar atap (`baseY` tepat +4 cm di atas puncak tertinggi masing-masing bangunan/gua — v2.7.4)
-// Menembak vertikal ke langit saja (tidak pernah menembus lantai, dinding depan, atau pekarangan).
+// Koordinat pangkal pilar sinar atap (`baseY` tepat +4 cm di atas puncak tertinggi masing-masing bangunan/gua — v2.9.1)
+// Menembak vertikal ke langit saja (tidak pernah menembus lantai tempat pemain berdiri di Teras Atap Lt. 3, dinding depan, atau pekarangan).
 const HOUSE_MODEL_ROOF_BASE_Y = Object.freeze({
-  'tropis-modern': 9.56,
-  'pendopo-nusantara': 15.78,
-  'studio-bengkel': 11.84,
-  'sawah-kebun': 12.40,
-  'kota-teknologi': 16.78,
-  'kabin-pegunungan': 16.12,
-  'oasis-gurun': 15.76,
+  'tropis-modern': 11.96, // +4 cm di atas puncak bingkai pergola/skylight Teras Atap Minimalis (y=11.92; lantai atap y=9.56)
+  'pendopo-nusantara': 15.78, // +4 cm di atas puncak Mustaka Joglo (y=15.74; Anjungan belakang y=9.05)
+  'studio-bengkel': 13.08, // +4 cm di atas puncak finial panji/lentera Menara Keep (y=13.04; lantai parapet y=11.18)
+  'sawah-kebun': 12.40, // +4 cm di atas bubungan atap rumbia (y=12.36; Balkon Bambu belakang y=9.45)
+  'kota-teknologi': 16.78, // +4 cm di atas bola suar antena kubah (y=16.74; Sky Ring Deck y=12.65)
+  'kabin-pegunungan': 16.12, // +4 cm di atas bubungan puncak A-Frame (y=16.08; Dek Puncak Pinus y=9.25)
+  'oasis-gurun': 15.76, // +4 cm di atas sensor cuaca Bio-Dome Mars (y=15.72; Dek Pengamat Bio-Dome y=12.45)
 });
 
 function resolveRoofBeaconCoords(parentLocationId, { houseModel = '' } = {}) {

@@ -59,6 +59,109 @@ import {
   normalizeTimePhase,
 } from './time-cycle.js';
 
+export const HOUSE_ROOFTOP_PROFILES = Object.freeze({
+  'tropis-modern': Object.freeze({
+    id: 'tropis-modern',
+    title: 'Rooftop Terrace Minimalis',
+    emoji: '🏡',
+    surfaceY: 9.56,
+    eyeHeight: 11.21,
+    spawnPosition: new THREE.Vector3(1.8, 11.21, -2.1),
+    spawnYaw: 0,
+    walkBounds: Object.freeze({ minX: -1.82, maxX: 6.02, minZ: -8.78, maxZ: -0.15 }),
+    colliders: Object.freeze([
+      Object.freeze({ minX: 4.1, maxX: 5.6, minZ: -1.98, maxZ: -0.52 }),
+      Object.freeze({ minX: 4.65, maxX: 6.1, minZ: -6.7, maxZ: -4.1 }),
+    ]),
+  }),
+  'studio-bengkel': Object.freeze({
+    id: 'studio-bengkel',
+    title: 'Menara & Parapet Kastil',
+    emoji: '🏰',
+    surfaceY: 11.18,
+    eyeHeight: 12.83,
+    spawnPosition: new THREE.Vector3(-0.35, 12.83, -3.55),
+    spawnYaw: 0,
+    walkBounds: Object.freeze({ minX: -2.62, maxX: 2.62, minZ: -6.88, maxZ: -2.62 }),
+    colliders: Object.freeze([
+      Object.freeze({ minX: 1.25, maxX: 2.65, minZ: -3.65, maxZ: -2.25 }),
+    ]),
+  }),
+  'pendopo-nusantara': Object.freeze({
+    id: 'pendopo-nusantara',
+    title: 'Anjungan Pandang Keraton',
+    emoji: '🏛️',
+    surfaceY: 9.05,
+    eyeHeight: 10.7,
+    spawnPosition: new THREE.Vector3(-0.3, 10.7, -12.15),
+    spawnYaw: 0,
+    walkBounds: Object.freeze({ minX: -4.05, maxX: 4.05, minZ: -13.68, maxZ: -10.98 }),
+    colliders: Object.freeze([
+      Object.freeze({ minX: 2.38, maxX: 3.82, minZ: -12.05, maxZ: -10.65 }),
+      Object.freeze({ minX: -4.15, maxX: -2.85, minZ: -13.25, maxZ: -11.35 }),
+    ]),
+  }),
+  'sawah-kebun': Object.freeze({
+    id: 'sawah-kebun',
+    title: 'Balkon / Menara Pandang Bambu',
+    emoji: '🌾',
+    surfaceY: 9.45,
+    eyeHeight: 11.1,
+    spawnPosition: new THREE.Vector3(-0.35, 11.1, -12.55),
+    spawnYaw: 0,
+    walkBounds: Object.freeze({ minX: -3.32, maxX: 3.32, minZ: -13.9, maxZ: -11.48 }),
+    colliders: Object.freeze([
+      Object.freeze({ minX: 1.75, maxX: 3.15, minZ: -12.45, maxZ: -11.05 }),
+    ]),
+  }),
+  'kabin-pegunungan': Object.freeze({
+    id: 'kabin-pegunungan',
+    title: 'Dek Pandang Puncak Pinus',
+    emoji: '🏔️',
+    surfaceY: 9.25,
+    eyeHeight: 10.9,
+    spawnPosition: new THREE.Vector3(-0.35, 10.9, -12.35),
+    spawnYaw: 0,
+    walkBounds: Object.freeze({ minX: -3.22, maxX: 3.22, minZ: -13.65, maxZ: -11.2 }),
+    colliders: Object.freeze([
+      Object.freeze({ minX: 1.65, maxX: 3.05, minZ: -12.25, maxZ: -10.85 }),
+    ]),
+  }),
+  'kota-teknologi': Object.freeze({
+    id: 'kota-teknologi',
+    title: 'Anjungan Observasi Kubah (Sky Ring Deck)',
+    emoji: '🛸',
+    surfaceY: 12.65,
+    eyeHeight: 14.3,
+    spawnPosition: new THREE.Vector3(0, 14.3, -10.85),
+    spawnYaw: 0,
+    walkBounds: Object.freeze({ minX: -6.78, maxX: 6.78, minZ: -11.53, maxZ: 2.03 }),
+    walkCenter: Object.freeze({ x: 0, z: -4.75 }),
+    walkRadius: 6.75,
+    circleColliders: Object.freeze([Object.freeze({ x: 0, z: -4.75, radius: 5.25 })]),
+    colliders: Object.freeze([]),
+  }),
+  'oasis-gurun': Object.freeze({
+    id: 'oasis-gurun',
+    title: 'Dek Pengamat Bio-Dome Mars',
+    emoji: '🏜️',
+    surfaceY: 12.45,
+    eyeHeight: 14.1,
+    spawnPosition: new THREE.Vector3(0, 14.1, -10.85),
+    spawnYaw: 0,
+    walkBounds: Object.freeze({ minX: -6.82, maxX: 6.82, minZ: -11.57, maxZ: 2.07 }),
+    walkCenter: Object.freeze({ x: 0, z: -4.75 }),
+    walkRadius: 6.8,
+    circleColliders: Object.freeze([Object.freeze({ x: 0, z: -4.75, radius: 5.32 })]),
+    colliders: Object.freeze([]),
+  }),
+});
+
+export function getHouseRooftopProfile(houseModel = DEFAULT_STANDARD_HOUSE_MODEL) {
+  const clean = String(houseModel || DEFAULT_STANDARD_HOUSE_MODEL).trim().toLowerCase();
+  return HOUSE_ROOFTOP_PROFILES[clean] || HOUSE_ROOFTOP_PROFILES[DEFAULT_STANDARD_HOUSE_MODEL];
+}
+
 export const WORLD_CONFIG = Object.freeze({
   startPosition: new THREE.Vector3(0, 1.65, 12.6),
   startYaw: 0,
@@ -67,6 +170,7 @@ export const WORLD_CONFIG = Object.freeze({
   floor2SurfaceY: 4.2,
   floor2EyeHeight: 5.85,
   floor2Position: new THREE.Vector3(0, 5.85, -2.2),
+  floor2RooftopReturnPosition: new THREE.Vector3(2.05, 5.85, -2.15),
   floor1ReturnPosition: new THREE.Vector3(0, 1.65, -2.2),
   upperDeckSurfaceY: 8.1,
   upperDeckEyeHeight: 9.75,
@@ -4356,6 +4460,1160 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
   obstacleObjects.push(loftBackWinGlass);
 
   // =========================================================================
+  // EKSPANSI LANTAI 2 ANTI-TERKUNGKUNG & 7 TERAS ATAP 360° (Fase v2.9.1):
+  // - Lorong/galeri panoramik lega di Lantai 2 (`y = 4.20`) pada 7 rumah standar
+  //   menyambungkan 4 arah interaksi tanpa tabrakan: 2 Pintu Kamar Lt. 2,
+  //   Tangga/Palka Rahasia Atap (`naik-atap-rumah`), & Portal Jelajah Lt. 2 (`portal-lt2-jelajah`).
+  // - 7 Teras / Anjungan Atap Terbuka 360° (Lantai 3) selaras dengan siluet tiap model
+  //   tanpa merusak estetika v2.7.2–v2.7.4, berpagar aman, 0 kebocoran geometri, 0 THREE.Line.
+  // =========================================================================
+  const trackRooftopDisp = (item) => {
+    if (item && typeof item.dispose === 'function') houseDisposables.push(item);
+    return item;
+  };
+
+  const standardFloor2GalleryGroup = new THREE.Group();
+  standardFloor2GalleryGroup.name = 'standard-floor2-gallery-expansion';
+
+  const lt2GalleryTrimMat = trackRooftopDisp(
+    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.48, metalness: 0.25 })
+  );
+  const lt2GalleryWoodMat = trackRooftopDisp(
+    new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.62 })
+  );
+  const lt2GalleryRunnerMat = trackRooftopDisp(
+    new THREE.MeshStandardMaterial({ color: 0x155e75, roughness: 0.86 })
+  );
+  const lt2GalleryBorderMat = trackRooftopDisp(
+    new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.72 })
+  );
+  const lt2SkyWindowMat = trackRooftopDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0xe0f2fe,
+      emissive: 0x7dd3fc,
+      emissiveIntensity: 0.42,
+      roughness: 0.14,
+      metalness: 0.12,
+    })
+  );
+  const lt2CoveLightMat = trackRooftopDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0xfef3c7,
+      emissive: 0xfbbf24,
+      emissiveIntensity: 0.78,
+      roughness: 0.2,
+    })
+  );
+  const lt2PortalCyanMat = trackRooftopDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0x67e8f9,
+      emissive: 0x0ea5e9,
+      emissiveIntensity: 0.92,
+      roughness: 0.18,
+      metalness: 0.22,
+    })
+  );
+  const lt2PortalGoldMat = trackRooftopDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.9,
+      roughness: 0.2,
+      metalness: 0.45,
+    })
+  );
+  const lt2PortalDiscMat = trackRooftopDisp(
+    new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.28,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  const lt2HatchBeamMat = trackRooftopDisp(
+    new THREE.MeshBasicMaterial({
+      color: 0xfef08a,
+      transparent: true,
+      opacity: 0.13,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  const invisibleDoubleHitboxMat = trackRooftopDisp(
+    new THREE.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+
+  // 1) Karpet Lorong Silang 4 Arah Lantai 2 (walkable, 5 mm di atas floor2Rug — bebas z-fighting)
+  const lt2RunnerNS = new THREE.Mesh(
+    trackRooftopDisp(new THREE.BoxGeometry(1.72, 0.014, 6.7)),
+    lt2GalleryRunnerMat
+  );
+  lt2RunnerNS.position.set(0, 4.234, -5.0);
+  lt2RunnerNS.userData.walkable = true;
+  standardFloor2GalleryGroup.add(lt2RunnerNS);
+  walkableObjects.push(lt2RunnerNS);
+
+  const lt2RunnerEW = new THREE.Mesh(
+    trackRooftopDisp(new THREE.BoxGeometry(10.1, 0.014, 1.56)),
+    lt2GalleryRunnerMat
+  );
+  lt2RunnerEW.position.set(0, 4.234, -4.8);
+  lt2RunnerEW.userData.walkable = true;
+  standardFloor2GalleryGroup.add(lt2RunnerEW);
+  walkableObjects.push(lt2RunnerEW);
+
+  const lt2RunnerToRoof = new THREE.Mesh(
+    trackRooftopDisp(new THREE.BoxGeometry(3.4, 0.012, 0.92)),
+    lt2GalleryBorderMat
+  );
+  lt2RunnerToRoof.position.set(1.75, 4.228, -1.85);
+  lt2RunnerToRoof.userData.walkable = true;
+  standardFloor2GalleryGroup.add(lt2RunnerToRoof);
+  walkableObjects.push(lt2RunnerToRoof);
+
+  // Strip cahaya cove plafon galeri Lantai 2 (menerangi seluruh lorong agar terasa lega & modern)
+  [-3.85, 3.85].forEach((cx) => {
+    const coveBar = new THREE.Mesh(
+      trackRooftopDisp(new THREE.BoxGeometry(0.14, 0.06, 7.6)),
+      lt2CoveLightMat
+    );
+    coveBar.position.set(cx, 7.73, -4.75);
+    standardFloor2GalleryGroup.add(coveBar);
+  });
+
+  // 2) Jendela Pandang Panoramik Cahaya Alami Interior-Flush (ketat di dalam dinding ±5.79 / -9.28 -> 0 kebocoran eksterior pada 7 model!)
+  const addInteriorGalleryWindow = (w, h, x, y, z, rotY = 0) => {
+    const wg = new THREE.Group();
+    wg.position.set(x, y, z);
+    wg.rotation.y = rotY;
+
+    const frame = new THREE.Mesh(
+      trackRooftopDisp(new THREE.BoxGeometry(w + 0.16, h + 0.16, 0.06)),
+      lt2GalleryTrimMat
+    );
+    wg.add(frame);
+    const pane = new THREE.Mesh(
+      trackRooftopDisp(new THREE.BoxGeometry(w, h, 0.08)),
+      lt2SkyWindowMat
+    );
+    wg.add(pane);
+    const mullion = new THREE.Mesh(
+      trackRooftopDisp(new THREE.BoxGeometry(0.06, h + 0.02, 0.095)),
+      lt2GalleryTrimMat
+    );
+    wg.add(mullion);
+    const sill = new THREE.Mesh(
+      trackRooftopDisp(new THREE.BoxGeometry(w + 0.24, 0.08, 0.14)),
+      lt2GalleryWoodMat
+    );
+    sill.position.set(0, -h / 2 - 0.06, 0.04);
+    wg.add(sill);
+    standardFloor2GalleryGroup.add(wg);
+  };
+  // 2 Jendela panoramik belakang mengapit Portal Jelajah Lantai 2 (z = -9.28)
+  addInteriorGalleryWindow(2.55, 1.95, -3.65, 6.08, -9.28, 0);
+  addInteriorGalleryWindow(2.55, 1.95, 3.65, 6.08, -9.28, 0);
+  // 2 Jendela samping galeri belakang (bebas pintu kamar z = -4.8)
+  addInteriorGalleryWindow(2.15, 1.65, -5.79, 6.18, -7.65, Math.PI / 2);
+  addInteriorGalleryWindow(2.15, 1.65, 5.79, 6.18, -7.65, -Math.PI / 2);
+  // 2 Jendela clerestory atas samping depan (memberi cahaya melimpah di zona tangga & tabung)
+  addInteriorGalleryWindow(2.05, 0.96, -5.79, 6.68, -2.05, Math.PI / 2);
+  addInteriorGalleryWindow(2.05, 0.96, 5.79, 6.68, -2.05, -Math.PI / 2);
+
+  // 3) Tangga / Palka Rahasia Atap (`naik-atap-rumah`) di sudut depan-kanan Lt. 2 (x = 3.65, z = -1.75)
+  const naikAtapGroup = new THREE.Group();
+  naikAtapGroup.position.set(3.65, 4.2, -1.75);
+
+  const stairBasePad = new THREE.Mesh(
+    trackRooftopDisp(new THREE.BoxGeometry(1.48, 0.1, 1.56)),
+    lt2GalleryTrimMat
+  );
+  stairBasePad.position.set(0, 0.05, 0);
+  naikAtapGroup.add(stairBasePad);
+
+  // 6 Anak tangga kompak menuju palka langit-langit (y = 0.28..2.68 relatif Lt. 2)
+  const roofStepGeo = trackRooftopDisp(new THREE.BoxGeometry(1.16, 0.09, 0.3));
+  for (let s = 0; s < 6; s += 1) {
+    const step = new THREE.Mesh(roofStepGeo, lt2GalleryWoodMat);
+    step.position.set(0, 0.32 + s * 0.44, -0.58 + s * 0.22);
+    naikAtapGroup.add(step);
+  }
+  // 2 Tiang pegangan tangga miring
+  [-0.6, 0.6].forEach((rx) => {
+    const stringer = new THREE.Mesh(
+      trackRooftopDisp(new THREE.BoxGeometry(0.08, 0.14, 3.05)),
+      lt2GalleryTrimMat
+    );
+    stringer.position.set(rx, 1.48, 0.0);
+    stringer.rotation.x = -1.04;
+    naikAtapGroup.add(stringer);
+  });
+
+  // Bingkai Palka Langit-Langit bercahaya hangat (y = 3.53 relatif 4.20 -> 7.73, tepat di bawah plafon 7.78!)
+  const ceilingHatchFrame = new THREE.Mesh(
+    trackRooftopDisp(new THREE.BoxGeometry(1.52, 0.09, 1.52)),
+    lt2GalleryTrimMat
+  );
+  ceilingHatchFrame.position.set(0, 3.53, 0.18);
+  naikAtapGroup.add(ceilingHatchFrame);
+
+  const ceilingHatchGlow = new THREE.Mesh(
+    trackRooftopDisp(new THREE.PlaneGeometry(1.26, 1.26)),
+    lt2CoveLightMat
+  );
+  ceilingHatchGlow.rotation.x = Math.PI / 2;
+  ceilingHatchGlow.position.set(0, 3.48, 0.18);
+  naikAtapGroup.add(ceilingHatchGlow);
+
+  // Berkas cahaya langit lembut turun dari palka atap (DoubleSide, non-blocking)
+  const hatchLightBeam = new THREE.Mesh(
+    trackRooftopDisp(new THREE.CylinderGeometry(0.56, 0.86, 3.32, 14, 1, true)),
+    lt2HatchBeamMat
+  );
+  hatchLightBeam.position.set(0, 1.82, 0.1);
+  naikAtapGroup.add(hatchLightBeam);
+
+  // Hitbox sentuh DoubleSide lega ramah layar sentuh HP & PC
+  const naikAtapHitbox = new THREE.Mesh(
+    trackRooftopDisp(new THREE.BoxGeometry(2.05, 3.35, 1.95)),
+    invisibleDoubleHitboxMat
+  );
+  naikAtapHitbox.position.set(0, 1.72, 0.05);
+  naikAtapGroup.add(naikAtapHitbox);
+
+  const naikAtapLabel = createFloatingLabel('🪜 Palka Rahasia ke Teras Atap 360°', '#fbbf24');
+  naikAtapLabel.position.set(0, 2.92, -0.45);
+  naikAtapLabel.scale.set(3.2, 0.66, 1);
+  naikAtapLabel.userData.baseY = 2.92;
+  naikAtapLabel.userData.phase = 1.4;
+  naikAtapGroup.add(naikAtapLabel);
+  floatingSprites.push(naikAtapLabel);
+
+  const naikAtapPortal = registerInteractiveGroup(naikAtapGroup, {
+    id: 'naik-atap-rumah',
+    type: 'vertical',
+    label: '🪜 Naik Tangga Rahasia ke Teras Atap Terbuka 360° (Lantai 3)',
+    highlightColor: 0xfbbf24,
+    isInterior: true,
+  });
+  naikAtapPortal.userData.labelSprite = naikAtapLabel;
+  standardFloor2GalleryGroup.add(naikAtapPortal);
+  interactiveObjects.push(naikAtapPortal);
+
+  // 4) Portal Jelajah Lantai 2 (`portal-lt2-jelajah` — 0 Read Firestore baru) di pusat utara Lt. 2 (x = 0, z = -8.58)
+  const lt2ExploreGroup = new THREE.Group();
+  lt2ExploreGroup.position.set(0, 4.2, -8.58);
+
+  const lt2PortalPedestal = new THREE.Mesh(
+    trackRooftopDisp(new THREE.BoxGeometry(2.38, 0.14, 0.88)),
+    lt2GalleryTrimMat
+  );
+  lt2PortalPedestal.position.y = 0.07;
+  lt2ExploreGroup.add(lt2PortalPedestal);
+
+  const lt2PortalPedestalGlow = new THREE.Mesh(
+    trackRooftopDisp(new THREE.BoxGeometry(2.1, 0.04, 0.68)),
+    lt2PortalCyanMat
+  );
+  lt2PortalPedestalGlow.position.y = 0.15;
+  lt2ExploreGroup.add(lt2PortalPedestalGlow);
+
+  // Pilar bingkai portal kiri & kanan
+  [-1.08, 1.08].forEach((px) => {
+    const pCol = new THREE.Mesh(
+      trackRooftopDisp(new THREE.CylinderGeometry(0.085, 0.1, 2.38, 8)),
+      lt2GalleryTrimMat
+    );
+    pCol.position.set(px, 1.28, 0);
+    lt2ExploreGroup.add(pCol);
+  });
+
+  // Cincin portal luar berpendar + cincin orbital berputar + cakram energi semi-transparan
+  const lt2PortalOuterRing = new THREE.Mesh(
+    trackRooftopDisp(new THREE.TorusGeometry(1.06, 0.075, 10, 28)),
+    lt2PortalCyanMat
+  );
+  lt2PortalOuterRing.position.y = 1.46;
+  lt2ExploreGroup.add(lt2PortalOuterRing);
+
+  const lt2PortalInnerRing = new THREE.Mesh(
+    trackRooftopDisp(new THREE.TorusGeometry(0.8, 0.04, 8, 24)),
+    lt2PortalGoldMat
+  );
+  lt2PortalInnerRing.position.y = 1.46;
+  lt2ExploreGroup.add(lt2PortalInnerRing);
+
+  const lt2PortalDisc = new THREE.Mesh(
+    trackRooftopDisp(new THREE.CircleGeometry(0.95, 24)),
+    lt2PortalDiscMat
+  );
+  lt2PortalDisc.position.y = 1.46;
+  lt2ExploreGroup.add(lt2PortalDisc);
+
+  const lt2PortalCore = new THREE.Mesh(
+    trackRooftopDisp(new THREE.OctahedronGeometry(0.24, 0)),
+    lt2PortalGoldMat
+  );
+  lt2PortalCore.position.y = 1.46;
+  lt2ExploreGroup.add(lt2PortalCore);
+
+  // Hitbox sentuh DoubleSide lega
+  const lt2PortalHitbox = new THREE.Mesh(
+    trackRooftopDisp(new THREE.BoxGeometry(2.55, 2.85, 0.98)),
+    invisibleDoubleHitboxMat
+  );
+  lt2PortalHitbox.position.set(0, 1.44, 0.08);
+  lt2ExploreGroup.add(lt2PortalHitbox);
+
+  const lt2ExploreLabel = createFloatingLabel('🌀 Portal Jelajah Acak / Publik', '#38bdf8');
+  lt2ExploreLabel.position.set(0, 3.02, 0.14);
+  lt2ExploreLabel.scale.set(3.25, 0.66, 1);
+  lt2ExploreLabel.userData.baseY = 3.02;
+  lt2ExploreLabel.userData.phase = 2.8;
+  lt2ExploreGroup.add(lt2ExploreLabel);
+  floatingSprites.push(lt2ExploreLabel);
+
+  const lt2ExplorePortal = registerInteractiveGroup(lt2ExploreGroup, {
+    id: 'portal-lt2-jelajah',
+    type: 'lt2-explore-portal',
+    label: '🌀 Portal Jelajah Lantai 2 — Lompat Acak / Rumah Publik (0 Biaya DB)',
+    highlightColor: 0x38bdf8,
+    isInterior: true,
+  });
+  lt2ExplorePortal.userData.labelSprite = lt2ExploreLabel;
+  lt2ExplorePortal.userData.innerRing = lt2PortalInnerRing;
+  lt2ExplorePortal.userData.coreMesh = lt2PortalCore;
+  standardFloor2GalleryGroup.add(lt2ExplorePortal);
+  interactiveObjects.push(lt2ExplorePortal);
+
+  house.add(standardFloor2GalleryGroup);
+
+  // =========================================================================
+  // 7 TERAS / ANJUNGAN ATAP TERBUKA 360° (LANTAI 3) SELARAS 7 SILUET MODEL:
+  // Semua masuk grup masing-masing model (`tropisModernGroup`, `studioBengkelGroup`, dst.)
+  // sehingga 0 kebocoran lintas-model, 100% DoubleSide hitbox, & `dispose()` bersih.
+  // =========================================================================
+  const rooftopDownPortals = [];
+  const rooftopGlassMat = trackRooftopDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0xbae6fd,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.14,
+      transparent: true,
+      opacity: 0.34,
+      roughness: 0.12,
+      metalness: 0.14,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  const rooftopCyanGlassMat = trackRooftopDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0x67e8f9,
+      emissive: 0x06b6d4,
+      emissiveIntensity: 0.34,
+      transparent: true,
+      opacity: 0.32,
+      roughness: 0.12,
+      metalness: 0.2,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  const rooftopAmberGlassMat = trackRooftopDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0xfde68a,
+      emissive: 0xd97706,
+      emissiveIntensity: 0.22,
+      transparent: true,
+      opacity: 0.3,
+      roughness: 0.18,
+      metalness: 0.15,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  const rooftopWarmStripMat = trackRooftopDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0xfef3c7,
+      emissive: 0xfbbf24,
+      emissiveIntensity: 0.78,
+      roughness: 0.2,
+    })
+  );
+  const rooftopDeckWoodMat = trackRooftopDisp(
+    new THREE.MeshStandardMaterial({ color: 0xb07c4f, roughness: 0.7 })
+  );
+  const rooftopIronMat = trackRooftopDisp(
+    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45, metalness: 0.55 })
+  );
+  const rooftopSlateTileMat = trackRooftopDisp(
+    new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.82 })
+  );
+
+  function addRooftopHatchDownTo(
+    parentGroup,
+    {
+      position,
+      frameMat = lt2GalleryTrimMat,
+      glowMat = rooftopWarmStripMat,
+      accentHex = 0xfbbf24,
+      labelAccent = '#fbbf24',
+      labelText = '⬇️ Turun ke Lt. 2',
+      interactiveLabel = '⬇️ Turun Palka ke Lantai 2',
+      flush = false,
+    }
+  ) {
+    const hatchGroup = new THREE.Group();
+    hatchGroup.position.copy(position);
+
+    const frameH = flush ? 0.08 : 0.24;
+    const frame = new THREE.Mesh(
+      trackRooftopDisp(new THREE.BoxGeometry(1.36, frameH, 1.36)),
+      frameMat
+    );
+    frame.position.y = frameH / 2;
+    hatchGroup.add(frame);
+
+    const innerGlow = new THREE.Mesh(
+      trackRooftopDisp(new THREE.BoxGeometry(1.06, frameH + 0.04, 1.06)),
+      glowMat
+    );
+    innerGlow.position.y = frameH / 2 + 0.01;
+    hatchGroup.add(innerGlow);
+
+    const arrowCone = new THREE.Mesh(
+      trackRooftopDisp(new THREE.ConeGeometry(0.24, 0.42, 6)),
+      glowMat
+    );
+    arrowCone.rotation.x = Math.PI;
+    arrowCone.position.y = frameH + 0.55;
+    hatchGroup.add(arrowCone);
+
+    const hitbox = new THREE.Mesh(
+      trackRooftopDisp(new THREE.BoxGeometry(1.75, 1.9, 1.75)),
+      invisibleDoubleHitboxMat
+    );
+    hitbox.position.y = 0.95;
+    hatchGroup.add(hitbox);
+
+    const label = createFloatingLabel(labelText, labelAccent);
+    label.position.set(0, 1.65, 0);
+    label.scale.set(2.55, 0.54, 1);
+    label.userData.baseY = 1.65;
+    label.userData.phase = 1.9 + rooftopDownPortals.length * 0.37;
+    hatchGroup.add(label);
+    floatingSprites.push(label);
+
+    const portal = registerInteractiveGroup(hatchGroup, {
+      id: 'turun-atap-rumah',
+      type: 'vertical',
+      label: interactiveLabel,
+      highlightColor: accentHex,
+      isInterior: false,
+    });
+    portal.userData.labelSprite = label;
+    parentGroup.add(portal);
+    interactiveObjects.push(portal);
+    rooftopDownPortals.push(portal);
+    return portal;
+  }
+
+  // Helper pagar persegi keliling aman anti-jatuh (solid posts + glass/bars)
+  function addRectangularRooftopRailing(
+    parentGroup,
+    { minX, maxX, minZ, maxZ, baseY, height = 1.02, postMat, railMat, glassMat = null, stripMat = null }
+  ) {
+    const cx = (minX + maxX) / 2;
+    const cz = (minZ + maxZ) / 2;
+    const spanX = maxX - minX;
+    const spanZ = maxZ - minZ;
+
+    // Rel atas & rel tengah 4 sisi
+    [minZ, maxZ].forEach((rz) => {
+      const topRail = new THREE.Mesh(
+        trackRooftopDisp(new THREE.BoxGeometry(spanX + 0.08, 0.07, 0.08)),
+        railMat
+      );
+      topRail.position.set(cx, baseY + height, rz);
+      parentGroup.add(topRail);
+
+      if (glassMat) {
+        const glassPane = new THREE.Mesh(
+          trackRooftopDisp(new THREE.BoxGeometry(spanX - 0.12, height - 0.12, 0.04)),
+          glassMat
+        );
+        glassPane.position.set(cx, baseY + height / 2, rz);
+        parentGroup.add(glassPane);
+      } else {
+        const midRail = new THREE.Mesh(
+          trackRooftopDisp(new THREE.BoxGeometry(spanX, 0.055, 0.06)),
+          railMat
+        );
+        midRail.position.set(cx, baseY + height * 0.54, rz);
+        parentGroup.add(midRail);
+      }
+      if (stripMat) {
+        const strip = new THREE.Mesh(
+          trackRooftopDisp(new THREE.BoxGeometry(spanX - 0.2, 0.045, 0.06)),
+          stripMat
+        );
+        strip.position.set(cx, baseY + 0.05, rz);
+        parentGroup.add(strip);
+      }
+    });
+
+    [minX, maxX].forEach((rx) => {
+      const topRail = new THREE.Mesh(
+        trackRooftopDisp(new THREE.BoxGeometry(0.08, 0.07, spanZ + 0.08)),
+        railMat
+      );
+      topRail.position.set(rx, baseY + height, cz);
+      parentGroup.add(topRail);
+
+      if (glassMat) {
+        const glassPane = new THREE.Mesh(
+          trackRooftopDisp(new THREE.BoxGeometry(0.04, height - 0.12, spanZ - 0.12)),
+          glassMat
+        );
+        glassPane.position.set(rx, baseY + height / 2, cz);
+        parentGroup.add(glassPane);
+      } else {
+        const midRail = new THREE.Mesh(
+          trackRooftopDisp(new THREE.BoxGeometry(0.06, 0.055, spanZ)),
+          railMat
+        );
+        midRail.position.set(rx, baseY + height * 0.54, cz);
+        parentGroup.add(midRail);
+      }
+      if (stripMat) {
+        const strip = new THREE.Mesh(
+          trackRooftopDisp(new THREE.BoxGeometry(0.06, 0.045, spanZ - 0.2)),
+          stripMat
+        );
+        strip.position.set(rx, baseY + 0.05, cz);
+        parentGroup.add(strip);
+      }
+    });
+
+    // Tiang sudut & tiang tengah
+    const postGeo = trackRooftopDisp(new THREE.BoxGeometry(0.11, height + 0.06, 0.11));
+    [
+      [minX, minZ],
+      [maxX, minZ],
+      [minX, maxZ],
+      [maxX, maxZ],
+      [cx, minZ],
+      [cx, maxZ],
+      [minX, cz],
+      [maxX, cz],
+    ].forEach(([px, pz]) => {
+      const post = new THREE.Mesh(postGeo, postMat);
+      post.position.set(px, baseY + height / 2, pz);
+      parentGroup.add(post);
+    });
+  }
+
+  // --- TERAS ATAP 1: `tropis-modern` — Rooftop Terrace Minimalis (y = 9.56, di atas cantilever atas) ---
+  {
+    const deck = new THREE.Mesh(
+      trackRooftopDisp(new THREE.BoxGeometry(8.96, 0.08, 9.76)),
+      rooftopDeckWoodMat
+    );
+    deck.position.set(2.1, 9.52, -4.45);
+    deck.userData.walkable = true;
+    tropisModernGroup.add(deck);
+    walkableObjects.push(deck);
+
+    addRectangularRooftopRailing(tropisModernGroup, {
+      minX: -2.36,
+      maxX: 6.56,
+      minZ: -9.32,
+      maxZ: 0.42,
+      baseY: 9.56,
+      height: 1.05,
+      postMat: accentTrimMat,
+      railMat: accentTrimMat,
+      glassMat: rooftopGlassMat,
+      stripMat: rooftopWarmStripMat,
+    });
+
+    // Bangku santai minimalis + meja kopi rendah di sisi timur (menjaga pandangan Utara -Z 100% lega)
+    const loungeBase = new THREE.Mesh(
+      trackRooftopDisp(new THREE.BoxGeometry(0.95, 0.42, 2.35)),
+      modConcreteWhiteMat
+    );
+    loungeBase.position.set(5.42, 9.77, -5.4);
+    tropisModernGroup.add(loungeBase);
+    const loungeCushion = new THREE.Mesh(
+      trackRooftopDisp(new THREE.BoxGeometry(0.86, 0.12, 2.24)),
+      modConcreteGreyMat
+    );
+    loungeCushion.position.set(5.4, 10.04, -5.4);
+    tropisModernGroup.add(loungeCushion);
+    const loungeBack = new THREE.Mesh(
+      trackRooftopDisp(new THREE.BoxGeometry(0.14, 0.56, 2.28)),
+      modWoodLouverMat
+    );
+    loungeBack.position.set(5.86, 10.22, -5.4);
+    tropisModernGroup.add(loungeBack);
+    const lowTable = new THREE.Mesh(
+      trackRooftopDisp(new THREE.BoxGeometry(0.68, 0.34, 1.1)),
+      accentTrimMat
+    );
+    lowTable.position.set(4.18, 9.73, -5.4);
+    tropisModernGroup.add(lowTable);
+
+    // Kanopi bingkai pergola tipis di sudut selatan-timur di atas palka turun (puncak tepat y = 11.92 -> sinkron roof-beacon baseY = 11.96)
+    [
+      [3.95, -0.32],
+      [6.15, -0.32],
+      [3.95, -2.25],
+      [6.15, -2.25],
+    ].forEach(([px, pz]) => {
+      const pCol = new THREE.Mesh(
+        trackRooftopDisp(new THREE.BoxGeometry(0.12, 2.28, 0.12)),
+        accentTrimMat
+      );
+      pCol.position.set(px, 10.7, pz);
+      tropisModernGroup.add(pCol);
+    });
+    const pergolaTopFrame = new THREE.Mesh(
+      trackRooftopDisp(new THREE.BoxGeometry(2.42, 0.1, 2.16)),
+      modConcreteWhiteMat
+    );
+    pergolaTopFrame.position.set(5.05, 11.87, -1.28);
+    tropisModernGroup.add(pergolaTopFrame);
+
+    addRooftopHatchDownTo(tropisModernGroup, {
+      position: new THREE.Vector3(4.85, 9.56, -1.25),
+      frameMat: accentTrimMat,
+      glowMat: rooftopWarmStripMat,
+      accentHex: 0xfbbf24,
+      labelAccent: '#fbbf24',
+      labelText: '⬇️ Turun ke Lt. 2',
+      interactiveLabel: '⬇️ Turun dari Rooftop Minimalis ke Lantai 2',
+    });
+  }
+
+  // --- TERAS ATAP 2: `studio-bengkel` — Menara & Parapet Kastil (y = 11.18, di puncak Menara Keep) ---
+  {
+    const keepWalkDeck = new THREE.Mesh(
+      trackRooftopDisp(new THREE.BoxGeometry(6.16, 0.08, 5.16)),
+      rooftopSlateTileMat
+    );
+    keepWalkDeck.position.set(0, 11.14, -4.75);
+    keepWalkDeck.userData.walkable = true;
+    studioBengkelGroup.add(keepWalkDeck);
+    walkableObjects.push(keepWalkDeck);
+
+    // Rel pengaman besi tempa penghubung antar merlon parapet (tinggi aman 12.14m tanpa menutup pemandangan 360°)
+    addRectangularRooftopRailing(studioBengkelGroup, {
+      minX: -3.05,
+      maxX: 3.05,
+      minZ: -7.32,
+      maxZ: -2.18,
+      baseY: 11.18,
+      height: 0.96,
+      postMat: rooftopIronMat,
+      railMat: rooftopIronMat,
+    });
+
+    // 4 Lentera Sudut Kastil berpendar hangat di keempat sudut Keep
+    [
+      [-2.82, -2.38],
+      [2.82, -2.38],
+      [-2.82, -7.12],
+      [2.82, -7.12],
+    ].forEach(([lx, lz]) => {
+      const stand = new THREE.Mesh(
+        trackRooftopDisp(new THREE.CylinderGeometry(0.08, 0.14, 1.05, 6)),
+        rooftopIronMat
+      );
+      stand.position.set(lx, 11.7, lz);
+      studioBengkelGroup.add(stand);
+      const flame = new THREE.Mesh(
+        trackRooftopDisp(new THREE.OctahedronGeometry(0.18, 0)),
+        castleTorchGlowMat
+      );
+      flame.position.set(lx, 12.34, lz);
+      studioBengkelGroup.add(flame);
+    });
+
+    // Tiang finial panji kerajaan di sudut belakang kiri Keep (puncak tepat y = 13.04 -> sinkron roof-beacon baseY = 13.08)
+    const keepMast = new THREE.Mesh(
+      trackRooftopDisp(new THREE.CylinderGeometry(0.045, 0.065, 1.72, 6)),
+      rooftopIronMat
+    );
+    keepMast.position.set(-2.82, 12.04, -7.12);
+    studioBengkelGroup.add(keepMast);
+    const keepMastFinial = new THREE.Mesh(
+      trackRooftopDisp(new THREE.OctahedronGeometry(0.14, 0)),
+      castleBannerGoldMat
+    );
+    keepMastFinial.position.set(-2.82, 12.9, -7.12);
+    studioBengkelGroup.add(keepMastFinial);
+
+    addRooftopHatchDownTo(studioBengkelGroup, {
+      position: new THREE.Vector3(1.95, 11.18, -2.95),
+      frameMat: castleTrimStoneMat,
+      glowMat: castleTorchGlowMat,
+      accentHex: 0x60a5fa,
+      labelAccent: '#60a5fa',
+      labelText: '⬇️ Turun ke Lt. 2',
+      interactiveLabel: '⬇️ Turun dari Parapet Kastil ke Lantai 2',
+    });
+  }
+
+  // --- TERAS ATAP 3: `pendopo-nusantara` — Anjungan Pandang Keraton (y = 9.05, belakang z = -10.45..-14.25, 0 potong Joglo & Mustaka!) ---
+  {
+    const anjunganDeck = new THREE.Mesh(
+      trackRooftopDisp(new THREE.BoxGeometry(9.2, 0.18, 3.82)),
+      royalTeakCarvedMat
+    );
+    anjunganDeck.position.set(0, 8.96, -12.35);
+    anjunganDeck.userData.walkable = true;
+    pendopoNusantaraGroup.add(anjunganDeck);
+    walkableObjects.push(anjunganDeck);
+
+    const anjunganGoldTrim = new THREE.Mesh(
+      trackRooftopDisp(new THREE.BoxGeometry(9.34, 0.08, 3.94)),
+      mustakaGoldMat
+    );
+    anjunganGoldTrim.position.set(0, 8.88, -12.35);
+    pendopoNusantaraGroup.add(anjunganGoldTrim);
+
+    // 4 Tiang Soko Ukir Emas penyangga Anjungan ke halaman belakang (bebas pagar z = -16.25!)
+    [
+      [-4.18, -10.82],
+      [4.18, -10.82],
+      [-4.18, -13.88],
+      [4.18, -13.88],
+    ].forEach(([px, pz]) => {
+      const umpak = new THREE.Mesh(
+        trackRooftopDisp(new THREE.BoxGeometry(0.54, 0.44, 0.54)),
+        candiStoneDarkMat
+      );
+      umpak.position.set(px, 0.22, pz);
+      pendopoNusantaraGroup.add(umpak);
+      const col = new THREE.Mesh(
+        trackRooftopDisp(new THREE.BoxGeometry(0.32, 8.5, 0.32)),
+        royalTeakCarvedMat
+      );
+      col.position.set(px, 4.65, pz);
+      pendopoNusantaraGroup.add(col);
+    });
+
+    addRectangularRooftopRailing(pendopoNusantaraGroup, {
+      minX: -4.52,
+      maxX: 4.52,
+      minZ: -14.2,
+      maxZ: -10.5,
+      baseY: 9.05,
+      height: 1.04,
+      postMat: royalTeakCarvedMat,
+      railMat: teakDarkMat,
+      stripMat: mustakaGoldMat,
+    });
+
+    // 4 Lentera Keraton sudut + bangku kayu ukir barat
+    [
+      [-4.52, -14.2],
+      [4.52, -14.2],
+      [-4.52, -10.5],
+      [4.52, -10.5],
+    ].forEach(([lx, lz]) => {
+      const bulb = new THREE.Mesh(
+        trackRooftopDisp(new THREE.OctahedronGeometry(0.17, 0)),
+        pendopoLanternGlowMat
+      );
+      bulb.position.set(lx, 10.34, lz);
+      pendopoNusantaraGroup.add(bulb);
+    });
+    const royalBench = new THREE.Mesh(
+      trackRooftopDisp(new THREE.BoxGeometry(0.76, 0.44, 1.8)),
+      royalTeakCarvedMat
+    );
+    royalBench.position.set(-3.55, 9.27, -12.3);
+    pendopoNusantaraGroup.add(royalBench);
+
+    addRooftopHatchDownTo(pendopoNusantaraGroup, {
+      position: new THREE.Vector3(3.1, 9.05, -11.35),
+      frameMat: royalTeakCarvedMat,
+      glowMat: pendopoLanternGlowMat,
+      accentHex: 0xf59e0b,
+      labelAccent: '#f59e0b',
+      labelText: '⬇️ Turun ke Lt. 2',
+      interactiveLabel: '⬇️ Turun dari Anjungan Keraton ke Lantai 2',
+    });
+  }
+
+  // --- TERAS ATAP 4: `sawah-kebun` — Balkon / Menara Pandang Bambu (y = 9.45, belakang z = -10.95..-14.45) ---
+  {
+    const bambooDeck = new THREE.Mesh(
+      trackRooftopDisp(new THREE.BoxGeometry(7.72, 0.16, 3.5)),
+      sawahWoodMat
+    );
+    bambooDeck.position.set(0, 9.37, -12.7);
+    bambooDeck.userData.walkable = true;
+    sawahKebunGroup.add(bambooDeck);
+    walkableObjects.push(bambooDeck);
+
+    // 4 Tiang menara pandang bambu ke halaman belakang (bebas pagar belakang z = -16.25!)
+    [
+      [-3.52, -11.25],
+      [3.52, -11.25],
+      [-3.52, -14.15],
+      [3.52, -14.15],
+    ].forEach(([px, pz]) => {
+      const umpak = new THREE.Mesh(
+        trackRooftopDisp(new THREE.CylinderGeometry(0.24, 0.3, 0.32, 7)),
+        sawahUmpakMat
+      );
+      umpak.position.set(px, 0.16, pz);
+      sawahKebunGroup.add(umpak);
+      const stilt = new THREE.Mesh(
+        trackRooftopDisp(new THREE.CylinderGeometry(0.16, 0.19, 9.15, 7)),
+        sawahDarkTimberMat
+      );
+      stilt.position.set(px, 4.82, pz);
+      sawahKebunGroup.add(stilt);
+    });
+    // Balok silang penopang bambu di pertengahan tiang
+    [-11.25, -14.15].forEach((bz) => {
+      const brace = new THREE.Mesh(
+        trackRooftopDisp(new THREE.CylinderGeometry(0.08, 0.08, 7.2, 6)),
+        sawahBambooMat
+      );
+      brace.rotation.z = Math.PI / 2;
+      brace.position.set(0, 5.2, bz);
+      sawahKebunGroup.add(brace);
+    });
+
+    addRectangularRooftopRailing(sawahKebunGroup, {
+      minX: -3.78,
+      maxX: 3.78,
+      minZ: -14.38,
+      maxZ: -11.02,
+      baseY: 9.45,
+      height: 1.05,
+      postMat: sawahDarkTimberMat,
+      railMat: sawahBambooMat,
+    });
+
+    [
+      [-3.78, -14.38],
+      [3.78, -14.38],
+      [-3.78, -11.02],
+      [3.78, -11.02],
+    ].forEach(([lx, lz]) => {
+      const lan = new THREE.Mesh(
+        trackRooftopDisp(new THREE.CylinderGeometry(0.11, 0.1, 0.28, 7)),
+        sawahLanternGlowMat
+      );
+      lan.position.set(lx, 10.68, lz);
+      sawahKebunGroup.add(lan);
+    });
+
+    addRooftopHatchDownTo(sawahKebunGroup, {
+      position: new THREE.Vector3(2.45, 9.45, -11.75),
+      frameMat: sawahWoodMat,
+      glowMat: sawahLanternGlowMat,
+      accentHex: 0x84cc16,
+      labelAccent: '#a3e635',
+      labelText: '⬇️ Turun ke Lt. 2',
+      interactiveLabel: '⬇️ Turun dari Menara Pandang Bambu ke Lantai 2',
+    });
+  }
+
+  // --- TERAS ATAP 5: `kabin-pegunungan` — Dek Pandang Puncak Pinus (y = 9.25, belakang z = -10.68..-14.18, 0 potong A-Frame!) ---
+  {
+    const pineDeck = new THREE.Mesh(
+      trackRooftopDisp(new THREE.BoxGeometry(7.52, 0.18, 3.5)),
+      cabinLogMat
+    );
+    pineDeck.position.set(0, 9.16, -12.43);
+    pineDeck.userData.walkable = true;
+    kabinPegununganGroup.add(pineDeck);
+    walkableObjects.push(pineDeck);
+
+    // 4 Tiang log pinus kokoh di atas pondasi batu gunung
+    [
+      [-3.45, -10.95],
+      [3.45, -10.95],
+      [-3.45, -13.88],
+      [3.45, -13.88],
+    ].forEach(([px, pz]) => {
+      const pier = new THREE.Mesh(
+        trackRooftopDisp(new THREE.BoxGeometry(0.6, 0.56, 0.6)),
+        cabinStoneMat
+      );
+      pier.position.set(px, 0.28, pz);
+      kabinPegununganGroup.add(pier);
+      const post = new THREE.Mesh(
+        trackRooftopDisp(new THREE.CylinderGeometry(0.18, 0.22, 8.85, 7)),
+        cabinLogTrimMat
+      );
+      post.position.set(px, 4.78, pz);
+      kabinPegununganGroup.add(post);
+    });
+
+    addRectangularRooftopRailing(kabinPegununganGroup, {
+      minX: -3.68,
+      maxX: 3.68,
+      minZ: -14.12,
+      maxZ: -10.74,
+      baseY: 9.25,
+      height: 1.05,
+      postMat: cabinLogTrimMat,
+      railMat: cabinLogMat,
+    });
+
+    // 4 Lampu tiang kabin keemasan (berpendar hangat saat salju / malam)
+    [
+      [-3.68, -14.12],
+      [3.68, -14.12],
+      [-3.68, -10.74],
+      [3.68, -10.74],
+    ].forEach(([lx, lz]) => {
+      const lamp = new THREE.Mesh(
+        trackRooftopDisp(new THREE.BoxGeometry(0.22, 0.28, 0.22)),
+        cabinGlassGlowMat
+      );
+      lamp.position.set(lx, 10.48, lz);
+      kabinPegununganGroup.add(lamp);
+    });
+
+    // Teropong pandang puncak pinus menghadap Utara (-Z)
+    const pineScopeStand = new THREE.Mesh(
+      trackRooftopDisp(new THREE.CylinderGeometry(0.06, 0.12, 1.12, 8)),
+      cabinLogTrimMat
+    );
+    pineScopeStand.position.set(0, 9.81, -13.78);
+    kabinPegununganGroup.add(pineScopeStand);
+    const pineScopeTube = new THREE.Mesh(
+      trackRooftopDisp(new THREE.CylinderGeometry(0.08, 0.055, 0.66, 8)),
+      rooftopIronMat
+    );
+    pineScopeTube.rotation.x = Math.PI / 2 + 0.08;
+    pineScopeTube.position.set(0, 10.42, -13.86);
+    kabinPegununganGroup.add(pineScopeTube);
+
+    addRooftopHatchDownTo(kabinPegununganGroup, {
+      position: new THREE.Vector3(2.35, 9.25, -11.55),
+      frameMat: cabinLogTrimMat,
+      glowMat: cabinGlassGlowMat,
+      accentHex: 0x34d399,
+      labelAccent: '#34d399',
+      labelText: '⬇️ Turun ke Lt. 2',
+      interactiveLabel: '⬇️ Turun dari Dek Puncak Pinus ke Lantai 2',
+    });
+  }
+
+  // --- TERAS ATAP 6: `kota-teknologi` — Anjungan Observasi Kubah (Sky Ring Deck 360°, y = 12.65) ---
+  {
+    const skyRingCenter = new THREE.Vector3(0, 12.65, -4.75);
+
+    const skyRingWalkSurface = new THREE.Mesh(
+      trackRooftopDisp(new THREE.RingGeometry(4.65, 7.36, 36)),
+      techCapsuleRibMat
+    );
+    skyRingWalkSurface.rotation.x = -Math.PI / 2;
+    skyRingWalkSurface.position.set(skyRingCenter.x, skyRingCenter.y, skyRingCenter.z);
+    skyRingWalkSurface.userData.walkable = true;
+    kotaTeknologiGroup.add(skyRingWalkSurface);
+    walkableObjects.push(skyRingWalkSurface);
+
+    // Tebal struktur cincin luar + sabuk neon sian di tepi luar Sky Ring Deck
+    const skyRingOuterWall = new THREE.Mesh(
+      trackRooftopDisp(new THREE.CylinderGeometry(7.38, 7.12, 0.3, 36, 1, true)),
+      techCapsuleShellMat
+    );
+    skyRingOuterWall.position.set(skyRingCenter.x, skyRingCenter.y - 0.15, skyRingCenter.z);
+    kotaTeknologiGroup.add(skyRingOuterWall);
+
+    const skyRingBottomCap = new THREE.Mesh(
+      trackRooftopDisp(new THREE.RingGeometry(4.55, 7.14, 36)),
+      techDarkSteelMat
+    );
+    skyRingBottomCap.rotation.x = Math.PI / 2;
+    skyRingBottomCap.position.set(skyRingCenter.x, skyRingCenter.y - 0.3, skyRingCenter.z);
+    kotaTeknologiGroup.add(skyRingBottomCap);
+
+    // 6 Lengan konsol titanium penopang Sky Ring ke bahu kubah kapsul
+    for (let i = 0; i < 6; i += 1) {
+      const a = (i / 6) * Math.PI * 2;
+      const strut = new THREE.Mesh(
+        trackRooftopDisp(new THREE.BoxGeometry(0.28, 0.22, 2.55)),
+        techDarkSteelMat
+      );
+      strut.position.set(
+        skyRingCenter.x + Math.sin(a) * 5.75,
+        skyRingCenter.y - 0.38,
+        skyRingCenter.z + Math.cos(a) * 5.75
+      );
+      strut.rotation.y = a;
+      kotaTeknologiGroup.add(strut);
+    }
+
+    // Pagar kaca/energi sian tipis keliling 360° (DoubleSide, transparan futuristik)
+    const skyRingGlassWall = new THREE.Mesh(
+      trackRooftopDisp(new THREE.CylinderGeometry(7.32, 7.32, 1.02, 36, 1, true)),
+      rooftopCyanGlassMat
+    );
+    skyRingGlassWall.position.set(skyRingCenter.x, skyRingCenter.y + 0.54, skyRingCenter.z);
+    kotaTeknologiGroup.add(skyRingGlassWall);
+
+    const skyRingTopNeon = new THREE.Mesh(
+      trackRooftopDisp(new THREE.TorusGeometry(7.32, 0.055, 8, 42)),
+      techAccentGlowMat
+    );
+    skyRingTopNeon.rotation.x = Math.PI / 2;
+    skyRingTopNeon.position.set(skyRingCenter.x, skyRingCenter.y + 1.05, skyRingCenter.z);
+    kotaTeknologiGroup.add(skyRingTopNeon);
+
+    const skyRingBaseNeon = new THREE.Mesh(
+      trackRooftopDisp(new THREE.TorusGeometry(7.35, 0.045, 8, 42)),
+      techAccentGlowMat
+    );
+    skyRingBaseNeon.rotation.x = Math.PI / 2;
+    skyRingBaseNeon.position.set(skyRingCenter.x, skyRingCenter.y + 0.04, skyRingCenter.z);
+    kotaTeknologiGroup.add(skyRingBaseNeon);
+
+    // Cincin pengaman rendah di sisi dalam dekat bahu kubah (r = 4.92)
+    const skyRingInnerNeon = new THREE.Mesh(
+      trackRooftopDisp(new THREE.TorusGeometry(4.92, 0.045, 8, 36)),
+      techAccentGlowMat
+    );
+    skyRingInnerNeon.rotation.x = Math.PI / 2;
+    skyRingInnerNeon.position.set(skyRingCenter.x, skyRingCenter.y + 0.32, skyRingCenter.z);
+    kotaTeknologiGroup.add(skyRingInnerNeon);
+
+    addRooftopHatchDownTo(kotaTeknologiGroup, {
+      position: new THREE.Vector3(6.05, 12.65, -4.75),
+      frameMat: techDarkSteelMat,
+      glowMat: techAccentGlowMat,
+      accentHex: 0x22d3ee,
+      labelAccent: '#22d3ee',
+      labelText: '⬇️ Turun ke Lt. 2',
+      interactiveLabel: '⬇️ Turun Palka Sky Ring Deck ke Lantai 2',
+      flush: true,
+    });
+  }
+
+  // --- TERAS ATAP 7: `oasis-gurun` — Dek Pengamat Bio-Dome Mars (360°, y = 12.45) ---
+  {
+    const marsDeckCenter = new THREE.Vector3(0, 12.45, -4.75);
+
+    const marsRingWalkSurface = new THREE.Mesh(
+      trackRooftopDisp(new THREE.RingGeometry(4.74, 7.45, 28)),
+      oasisSandMat
+    );
+    marsRingWalkSurface.rotation.x = -Math.PI / 2;
+    marsRingWalkSurface.position.set(marsDeckCenter.x, marsDeckCenter.y, marsDeckCenter.z);
+    marsRingWalkSurface.userData.walkable = true;
+    oasisGurunGroup.add(marsRingWalkSurface);
+    walkableObjects.push(marsRingWalkSurface);
+
+    const marsRingOuterRim = new THREE.Mesh(
+      trackRooftopDisp(new THREE.CylinderGeometry(7.48, 7.22, 0.32, 28, 1, true)),
+      oasisTerracottaMat
+    );
+    marsRingOuterRim.position.set(marsDeckCenter.x, marsDeckCenter.y - 0.16, marsDeckCenter.z);
+    oasisGurunGroup.add(marsRingOuterRim);
+
+    const marsRingBottomCap = new THREE.Mesh(
+      trackRooftopDisp(new THREE.RingGeometry(4.65, 7.24, 28)),
+      oasisRibMetalMat
+    );
+    marsRingBottomCap.rotation.x = Math.PI / 2;
+    marsRingBottomCap.position.set(marsDeckCenter.x, marsDeckCenter.y - 0.32, marsDeckCenter.z);
+    oasisGurunGroup.add(marsRingBottomCap);
+
+    // 8 Lengan penopang logam pasir ke rusuk geodesik Bio-Dome
+    for (let i = 0; i < 8; i += 1) {
+      const a = (i / 8) * Math.PI * 2;
+      const truss = new THREE.Mesh(
+        trackRooftopDisp(new THREE.BoxGeometry(0.28, 0.24, 2.55)),
+        oasisRibMetalMat
+      );
+      truss.position.set(
+        marsDeckCenter.x + Math.sin(a) * 5.85,
+        marsDeckCenter.y - 0.4,
+        marsDeckCenter.z + Math.cos(a) * 5.85
+      );
+      truss.rotation.y = a;
+      oasisGurunGroup.add(truss);
+
+      // Tiang pagar logam pasir di keliling luar
+      const post = new THREE.Mesh(
+        trackRooftopDisp(new THREE.CylinderGeometry(0.06, 0.075, 1.08, 6)),
+        oasisRibMetalMat
+      );
+      post.position.set(
+        marsDeckCenter.x + Math.sin(a) * 7.4,
+        marsDeckCenter.y + 0.54,
+        marsDeckCenter.z + Math.cos(a) * 7.4
+      );
+      oasisGurunGroup.add(post);
+
+      if (i % 2 === 0) {
+        const beacon = new THREE.Mesh(
+          trackRooftopDisp(new THREE.OctahedronGeometry(0.14, 0)),
+          oasisDomeGlowMat
+        );
+        beacon.position.set(
+          marsDeckCenter.x + Math.sin(a) * 7.4,
+          marsDeckCenter.y + 1.16,
+          marsDeckCenter.z + Math.cos(a) * 7.4
+        );
+        oasisGurunGroup.add(beacon);
+      }
+    }
+
+    // Pagar logam pasir & kaca pelindung debu Mars (DoubleSide)
+    const marsGlassShield = new THREE.Mesh(
+      trackRooftopDisp(new THREE.CylinderGeometry(7.38, 7.38, 0.98, 28, 1, true)),
+      rooftopAmberGlassMat
+    );
+    marsGlassShield.position.set(marsDeckCenter.x, marsDeckCenter.y + 0.52, marsDeckCenter.z);
+    oasisGurunGroup.add(marsGlassShield);
+
+    const marsTopRail = new THREE.Mesh(
+      trackRooftopDisp(new THREE.TorusGeometry(7.4, 0.06, 8, 28)),
+      oasisRibMetalMat
+    );
+    marsTopRail.rotation.x = Math.PI / 2;
+    marsTopRail.position.set(marsDeckCenter.x, marsDeckCenter.y + 1.04, marsDeckCenter.z);
+    oasisGurunGroup.add(marsTopRail);
+
+    const marsInnerRail = new THREE.Mesh(
+      trackRooftopDisp(new THREE.TorusGeometry(5.04, 0.055, 8, 28)),
+      oasisTerracottaMat
+    );
+    marsInnerRail.rotation.x = Math.PI / 2;
+    marsInnerRail.position.set(marsDeckCenter.x, marsDeckCenter.y + 0.34, marsDeckCenter.z);
+    oasisGurunGroup.add(marsInnerRail);
+
+    addRooftopHatchDownTo(oasisGurunGroup, {
+      position: new THREE.Vector3(6.1, 12.45, -4.75),
+      frameMat: oasisTerracottaMat,
+      glowMat: oasisDomeGlowMat,
+      accentHex: 0xf59e0b,
+      labelAccent: '#fbbf24',
+      labelText: '⬇️ Turun ke Lt. 2',
+      interactiveLabel: '⬇️ Turun Palka Bio-Dome Mars ke Lantai 2',
+      flush: true,
+    });
+  }
+
+  // =========================================================================
   // SUPERSTRUKTUR KAPAL BERLAPIS TERBUKA (`perahu-laut` — Fase v2.9.0):
   // - Melepas atap tertutup → diganti Upper Deck 360° berlantai papan kayu jati laut
   // - Lorong Lantai 2 → Ruang Kendali Kapal (Ship's Bridge) berjendela kaca panoramik
@@ -5582,6 +6840,13 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
     houseSignBoard,
     floor2FrontSolidWall,
     floor2FrontWindowGroup,
+    standardFloor2GalleryGroup,
+    naikAtapPortal,
+    lt2ExplorePortal,
+    rooftopDownPortals,
+    rooftopWarmStripMat,
+    lt2CoveLightMat,
+    lt2PortalCyanMat,
     shipSuperstructureGroup,
     shipRadarSpinner,
     shipUpperFlag,
@@ -8006,6 +9271,13 @@ export function createHouseScene(container) {
     houseSignBoard,
     floor2FrontSolidWall,
     floor2FrontWindowGroup,
+    standardFloor2GalleryGroup,
+    naikAtapPortal,
+    lt2ExplorePortal,
+    rooftopDownPortals,
+    rooftopWarmStripMat,
+    lt2CoveLightMat,
+    lt2PortalCyanMat,
     shipSuperstructureGroup,
     shipRadarSpinner,
     shipUpperFlag,
@@ -8279,6 +9551,18 @@ export function createHouseScene(container) {
       shipUpperFlag.rotation.y = Math.sin(elapsedTime * 3.1) * 0.24;
     }
 
+    // Animasi Portal Jelajah Lantai 2 pada 7 Rumah Standar (patuh Smart Eco Mode)
+    if (standardFloor2GalleryGroup.visible && !isIdle) {
+      if (lt2ExplorePortal.userData.innerRing) {
+        lt2ExplorePortal.userData.innerRing.rotation.z = -elapsedTime * 0.95;
+        lt2ExplorePortal.userData.innerRing.rotation.y = Math.sin(elapsedTime * 1.2) * 0.28;
+      }
+      if (lt2ExplorePortal.userData.coreMesh) {
+        lt2ExplorePortal.userData.coreMesh.rotation.y = elapsedTime * 1.5;
+        lt2ExplorePortal.userData.coreMesh.position.y = 1.46 + Math.sin(elapsedTime * 2.4) * 0.08;
+      }
+    }
+
     // Animasi Portal Kembali pada rumah bertema khusus
     if (returnPortal.visible && returnPortal.userData.coreMesh) {
       returnPortal.userData.coreMesh.rotation.y = elapsedTime * 1.8;
@@ -8407,6 +9691,9 @@ export function createHouseScene(container) {
       if (shipStarboardGreenLanternMat) shipStarboardGreenLanternMat.emissiveIntensity = 0.72;
       if (shipMastBeaconMat) shipMastBeaconMat.emissiveIntensity = 0.82;
       if (shipConsoleGlowMat) shipConsoleGlowMat.emissiveIntensity = 0.65;
+      if (rooftopWarmStripMat) rooftopWarmStripMat.emissiveIntensity = 0.72;
+      if (lt2CoveLightMat) lt2CoveLightMat.emissiveIntensity = 0.78;
+      if (lt2PortalCyanMat) lt2PortalCyanMat.emissiveIntensity = 0.9;
       yardTechGlowMat.emissiveIntensity = 0.7;
       neighborWarmGlowMat.emissiveIntensity = 0.14;
       neighborCyanGlowMat.emissiveIntensity = 0.42;
@@ -8459,6 +9746,9 @@ export function createHouseScene(container) {
     if (shipStarboardGreenLanternMat) shipStarboardGreenLanternMat.emissiveIntensity = 1.05 + f * 1.15;
     if (shipMastBeaconMat) shipMastBeaconMat.emissiveIntensity = 1.0 + f * 0.95;
     if (shipConsoleGlowMat) shipConsoleGlowMat.emissiveIntensity = 0.85 + f * 0.65;
+    if (rooftopWarmStripMat) rooftopWarmStripMat.emissiveIntensity = 0.95 + f * 0.85;
+    if (lt2CoveLightMat) lt2CoveLightMat.emissiveIntensity = 0.9 + f * 0.55;
+    if (lt2PortalCyanMat) lt2PortalCyanMat.emissiveIntensity = 1.05 + f * 0.55;
     yardTechGlowMat.emissiveIntensity = 0.82 + f * 0.55;
     neighborWarmGlowMat.emissiveIntensity = 0.48 + f * 0.92;
     neighborCyanGlowMat.emissiveIntensity = 0.78 + f * 0.72;
@@ -9013,10 +10303,19 @@ export function createHouseScene(container) {
     baseRoof.visible = !hideHouse && envTheme.id !== 'luar-angkasa' && !isPerahuLaut && !isStandardHome;
     floor2FrontSolidWall.visible = !isPerahuLaut;
     floor2FrontWindowGroup.visible = !isPerahuLaut;
+    standardFloor2GalleryGroup.visible = isStandardHome;
     shipSuperstructureGroup.visible = isPerahuLaut;
     houseSignBoard.position.set(0, isPerahuLaut ? 3.22 : 3.88, 0.26);
     houseSignBoard.scale.set(1, isPerahuLaut ? 0.86 : 1, 1);
-    turunLantai1Portal.position.set(isPerahuLaut ? -4.1 : 0, 4.2, isPerahuLaut ? -1.65 : -1.4);
+    turunLantai1Portal.position.set(
+      isPerahuLaut ? -4.1 : isStandardHome ? -3.85 : 0,
+      4.2,
+      isPerahuLaut || isStandardHome ? -1.65 : -1.4
+    );
+    if (naikAtapPortal?.userData) {
+      const rooftopMeta = getHouseRooftopProfile(resolvedModelId);
+      naikAtapPortal.userData.label = `🪜 Naik Tangga Rahasia ke ${rooftopMeta.title} (Lt. 3)`;
+    }
     garageRoofTrim.visible = false;
 
     // Sinkronkan gaya Pintu Dapur Lantai 1 & Label Garasi sesuai model rumah aktif
@@ -9269,6 +10568,7 @@ export function createHouseScene(container) {
       onReady: onAsyncVisualReady,
     });
     const modelDefaultFenceColors = {
+      'tropis-modern': '#cbd5e1',
       'pendopo-nusantara': '#8c5a32',
       'studio-bengkel': '#b8a995',
       'sawah-kebun': '#a68b5b',
@@ -9669,6 +10969,7 @@ export function createHouseScene(container) {
     baseRoof.visible = true;
     floor2FrontSolidWall.visible = true;
     floor2FrontWindowGroup.visible = true;
+    standardFloor2GalleryGroup.visible = false;
     shipSuperstructureGroup.visible = false;
     houseSignBoard.position.set(0, 3.88, 0.26);
     houseSignBoard.scale.set(1, 1, 1);
@@ -9770,6 +11071,9 @@ export function createHouseScene(container) {
       horizonPortals.basementPortal.userData.labelSprite?.material?.map?.dispose();
       horizonPortals.dermagaSpotPortal?.userData?.labelSprite?.material?.map?.dispose();
       Object.values(floor2RoomDoors).forEach((d) => d.userData.labelSprite?.material?.map?.dispose());
+      naikAtapPortal?.userData?.labelSprite?.material?.map?.dispose();
+      lt2ExplorePortal?.userData?.labelSprite?.material?.map?.dispose();
+      rooftopDownPortals.forEach((p) => p?.userData?.labelSprite?.material?.map?.dispose());
       kitchenDoorPortal?.userData?.labelSprite?.material?.map?.dispose();
       kitchenInnerDoorPortal?.userData?.labelSprite?.material?.map?.dispose();
       houseDisposables.forEach((d) => d?.dispose?.());

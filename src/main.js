@@ -6,7 +6,7 @@
 import './style.css';
 import * as THREE from 'three';
 import { ECOSYSTEM_LINKS } from './config/demo-data.js';
-import { createHouseScene } from './engine/scene.js';
+import { createHouseScene, getHouseRooftopProfile } from './engine/scene.js';
 import { createIslandScene } from './engine/island-scene.js';
 import {
   DEFAULT_ISLAND_ID,
@@ -90,6 +90,8 @@ import {
   normalizeThemeId,
 } from './engine/themes.js';
 import {
+  DEFAULT_DEMO_MODERN_PRESET,
+  DEFAULT_STANDARD_HOUSE_MODEL,
   getHouseModelConfig,
   getHouseModelsForTheme,
   resolveHouseModel,
@@ -282,9 +284,28 @@ const ICON_FULLSCREEN_ENTER =
 const ICON_FULLSCREEN_EXIT =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4"><path d="M8 3v3a2 2 0 0 1-2 2H3" /><path d="M21 8h-3a2 2 0 0 1-2-2V3" /><path d="M3 16h3a2 2 0 0 1 2 2v3" /><path d="M16 21v-3a2 2 0 0 1 2-2h3" /></svg>';
 
+function createLockedModernDemoHouse() {
+  const base = createDemoHouse(DEFAULT_DEMO_MODERN_PRESET.themeId);
+  return {
+    ...base,
+    themeId: DEFAULT_DEMO_MODERN_PRESET.themeId,
+    houseModel: DEFAULT_DEMO_MODERN_PRESET.houseModel,
+    nama: DEFAULT_DEMO_MODERN_PRESET.nama,
+    name: DEFAULT_DEMO_MODERN_PRESET.nama,
+    wallPattern: DEFAULT_DEMO_MODERN_PRESET.wallPattern,
+    fenceColor: DEFAULT_DEMO_MODERN_PRESET.fenceColor,
+    tema: {
+      ...(base.tema || {}),
+      warnaTembok: DEFAULT_DEMO_MODERN_PRESET.warnaTembok,
+      warnaLangit: DEFAULT_DEMO_MODERN_PRESET.warnaLangit,
+      emblemEmoji: DEFAULT_DEMO_MODERN_PRESET.emblemEmoji,
+    },
+  };
+}
+
 // State aplikasi terpusat
 let currentUser = null;
-let currentHouse = createDemoHouse();
+let currentHouse = createLockedModernDemoHouse();
 let featuredConfig = getCachedFeaturedConfig();
 let treasureProgress = loadTreasureProgress();
 let currentHuntPlan = resolveCycleHuntPlan({ publicHouses: [], featuredConfig });
@@ -298,9 +319,10 @@ let activeDimensionId = ''; // '' | 'maluku-tanah' | 'maluku-air' | 'maluku-api'
 let activeGameId = ''; // '' | 'papua-monumen'
 let activeInteriorContext = null; // Konteks aktif saat berada di stage 'interior'
 let activeTerritoryId = 'rumah'; // 'rumah' | 'sekolah' | 'taman' | 'bengkel'
-let currentFloorLevel = 1; // 1 | 2 | 3 (Upper Deck 360° pada perahu-laut)
-let demoThemeOverride = ''; // Terisi bila URL memakai ?demoTema=<themeId>
-let demoModelOverride = ''; // Terisi bila URL memakai ?demoModel=<houseModel>
+let currentFloorLevel = 1; // 1 | 2 | 3 (Upper Deck 360° pada perahu-laut / Teras Atap 360° pada 7 rumah standar)
+let demoThemeOverride = ''; // Terisi bila URL memakai ?demoTema=<themeId> atau ?tema=<themeId>
+let demoModelOverride = ''; // Terisi bila URL memakai ?demoModel=<houseModel> atau ?model=<houseModel>
+let lastLt2PortalDestKey = ''; // Hindari tujuan berulang berturut-turut pada Portal Jelajah Lt. 2
 let returnRouteStack = [];
 let isHudHidden = false;
 let gameHudMode = false; // State Mode Game Otomatis Super-Lega (mengatur `body.game-hud-mode`)
@@ -563,11 +585,37 @@ function syncCircuitBreakerBanner() {
   circuitBreakerBannerEl.classList.add('flex');
 }
 
-function showToast(message, tone = 'info') {
+function showToast(message, tone = 'info', options = null) {
   if (!toastBannerEl || !message) return;
 
   window.clearTimeout(toastTimer);
-  toastBannerEl.textContent = message;
+  const hasAction = Boolean(options?.actionLabel && typeof options?.onAction === 'function');
+  toastBannerEl.innerHTML = '';
+
+  if (hasAction) {
+    toastBannerEl.classList.remove('pointer-events-none');
+    toastBannerEl.classList.add('pointer-events-auto', 'inline-flex', 'flex-wrap', 'items-center', 'justify-center', 'gap-2');
+    const msgSpan = document.createElement('span');
+    msgSpan.textContent = message;
+    const actionBtn = document.createElement('button');
+    actionBtn.type = 'button';
+    actionBtn.textContent = options.actionLabel;
+    actionBtn.className =
+      'cursor-pointer rounded-lg border border-sky-300/60 bg-sky-500/25 px-2.5 py-0.5 text-[11px] font-bold text-sky-100 transition hover:bg-sky-400/35 hover:text-white active:scale-95';
+    actionBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toastBannerEl.classList.add('hidden');
+      toastBannerEl.classList.add('pointer-events-none');
+      toastBannerEl.classList.remove('pointer-events-auto');
+      options.onAction();
+    });
+    toastBannerEl.appendChild(msgSpan);
+    toastBannerEl.appendChild(actionBtn);
+  } else {
+    toastBannerEl.classList.add('pointer-events-none');
+    toastBannerEl.classList.remove('pointer-events-auto', 'inline-flex', 'flex-wrap', 'items-center', 'justify-center', 'gap-2');
+    toastBannerEl.textContent = message;
+  }
 
   toastBannerEl.classList.remove(
     'hidden',
@@ -587,9 +635,12 @@ function showToast(message, tone = 'info') {
     toastBannerEl.classList.add('border-white/20', 'text-slate-100');
   }
 
+  const durationMs = Number(options?.durationMs) > 0 ? Number(options.durationMs) : hasAction ? 6400 : 3600;
   toastTimer = window.setTimeout(() => {
     toastBannerEl.classList.add('hidden');
-  }, 3600);
+    toastBannerEl.classList.add('pointer-events-none');
+    toastBannerEl.classList.remove('pointer-events-auto');
+  }, durationMs);
 }
 
 function setHoverHintText(text) {
@@ -3851,7 +3902,11 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
 
   // Pastikan seluruh grup Spot 3D tersembunyi saat berada di Rumah atau Peta Pulau
   spots.hideAll();
-  controls?.setThemeProfile(activeThemeId);
+  const activeResolvedHouseModel = resolveHouseModel(
+    activeThemeId,
+    currentHouse?.houseModel || demoModelOverride || ''
+  );
+  controls?.setThemeProfile(activeThemeId, activeResolvedHouseModel);
   controls?.setGarageColliderActive(
     activeStage === 'building' &&
       activeThemeId === DEFAULT_THEME_ID &&
@@ -3936,12 +3991,14 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
         ? currentFloorLevel === 2
           ? ' • Lantai 2 (Ruang Kelas)'
           : ' • Ruang Guru (Lt. 1)'
-        : currentFloorLevel === 3 && activeThemeId === 'perahu-laut'
-          ? ' • Upper Deck 360°'
+        : currentFloorLevel === 3
+          ? activeThemeId === 'perahu-laut'
+            ? ' • Upper Deck 360°'
+            : ` • ${getHouseRooftopProfile(activeResolvedHouseModel).title} (Lt. 3)`
           : currentFloorLevel === 2
             ? activeThemeId === 'perahu-laut'
               ? ' • Lt. 2 & Ruang Kendali Kapal'
-              : ' • Lantai 2'
+              : ' • Galeri Lantai 2'
             : ''
       : '';
   const locLabel =
@@ -3990,7 +4047,9 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
         : `${identity.emblemEmoji} ${identity.nama} — Rumah Memori 3D`;
   syncStageUI();
   syncTreasureState();
-  syncAmbientAudioContext({ isIndoor: activeStage === 'building' && activeThemeId === 'gua-basement' });
+  syncAmbientAudioContext({
+    isIndoor: activeStage === 'building' && controls.isCameraIndoors(),
+  });
   wakeRenderer({ forceRender: true });
 }
 
@@ -4080,7 +4139,11 @@ function enterTerritory(territoryId) {
   facilityRaycaster.clearHover();
   cosmosRaycaster.clearHover();
   // Sinkronkan profil navigasi & kolisi tema SEBELUM resetPosition agar batas dek 360° presisi
-  controls.setThemeProfile(getActiveThemeId());
+  const enterThemeId = getActiveThemeId();
+  controls.setThemeProfile(
+    enterThemeId,
+    resolveHouseModel(enterThemeId, currentHouse?.houseModel || demoModelOverride || '')
+  );
   controls.resetPosition();
   syncHouseVisualsAndHUD();
   showToast(`Memasuki ${territory.emoji} ${territory.name} (${territory.direction})`, 'info');
@@ -4093,13 +4156,13 @@ function getSlugFromUrl() {
 
 function getDemoTemaFromUrl() {
   const params = new URLSearchParams(window.location.search);
-  const raw = String(params.get('demoTema') || '').trim().toLowerCase();
+  const raw = String(params.get('demoTema') || params.get('tema') || '').trim().toLowerCase();
   return isValidThemeId(raw) ? normalizeThemeId(raw) : '';
 }
 
 function getDemoModelFromUrl(themeId = DEFAULT_THEME_ID) {
   const params = new URLSearchParams(window.location.search);
-  const raw = String(params.get('demoModel') || '').trim().toLowerCase();
+  const raw = String(params.get('demoModel') || params.get('model') || '').trim().toLowerCase();
   if (!raw) return '';
   const models = getHouseModelsForTheme(themeId);
   return models.some((m) => m.id === raw) ? raw : '';
@@ -4107,19 +4170,24 @@ function getDemoModelFromUrl(themeId = DEFAULT_THEME_ID) {
 
 function buildDemoHouseWithOverrides(themeId = DEFAULT_THEME_ID, rawModelId = '') {
   const resolvedTheme = normalizeThemeId(themeId);
-  const base = createDemoHouse(resolvedTheme);
+  const base =
+    resolvedTheme === DEFAULT_THEME_ID ? createLockedModernDemoHouse() : createDemoHouse(resolvedTheme);
   const resolvedModel = resolveHouseModel(resolvedTheme, rawModelId || base.houseModel);
   const modelCfg = getHouseModelConfig(resolvedTheme, resolvedModel);
   const sumatraBoard =
     resolvedTheme === DEFAULT_THEME_ID ? getSumatraPublicBoardByHouseModel(resolvedModel) : null;
   if (rawModelId && resolvedModel === rawModelId && modelCfg) {
+    const isModernDefault =
+      resolvedTheme === DEFAULT_THEME_ID && resolvedModel === DEFAULT_STANDARD_HOUSE_MODEL;
     return {
       ...base,
       houseModel: resolvedModel,
-      nama: `Demo ${modelCfg.label}`,
-      name: `Demo ${modelCfg.label}`,
+      nama: isModernDefault ? DEFAULT_DEMO_MODERN_PRESET.nama : `Demo ${modelCfg.label}`,
+      name: isModernDefault ? DEFAULT_DEMO_MODERN_PRESET.nama : `Demo ${modelCfg.label}`,
+      fenceColor: isModernDefault ? DEFAULT_DEMO_MODERN_PRESET.fenceColor : '',
       tema: {
         ...(base.tema || {}),
+        warnaTembok: isModernDefault ? DEFAULT_DEMO_MODERN_PRESET.warnaTembok : '#f1e9da',
         emblemEmoji: modelCfg.emoji || base.tema?.emblemEmoji,
       },
       slots: sumatraBoard
@@ -5055,6 +5123,7 @@ function navigateToSpot(spotId, { pushReturnHistory = true, originIslandId = '' 
 
 function navigateToHouseSlug(slug, { pushReturnHistory = false } = {}) {
   const cleanSlug = sanitizeSlug(slug);
+  escapeAtmosphere.restoreAll();
   if (pushReturnHistory) {
     pushReturnSnapshot(getCurrentRouteSnapshot());
   }
@@ -5137,10 +5206,11 @@ function navigateToDemoTheme(
 function navigateToDemoModel(
   themeId = DEFAULT_THEME_ID,
   houseModel = '',
-  { pushReturnHistory = true, originIslandId = '' } = {}
+  { pushReturnHistory = true, originIslandId = '', silent = false } = {}
 ) {
   const cleanTheme = normalizeThemeId(themeId);
   const resolvedModel = resolveHouseModel(cleanTheme, houseModel);
+  escapeAtmosphere.restoreAll();
   if (pushReturnHistory) {
     if (originIslandId && isValidActiveIslandId(originIslandId)) {
       const normalizedOrigin = normalizeActiveIslandId(originIslandId);
@@ -5201,7 +5271,132 @@ function navigateToDemoModel(
   loadHouseFromUrl();
 
   const modelCfg = getHouseModelConfig(cleanTheme, resolvedModel);
-  showToast(`Memasuki ${modelCfg?.emoji || '🏡'} ${modelCfg?.label || resolvedModel}`, 'info');
+  if (!silent) {
+    showToast(`Memasuki ${modelCfg?.emoji || '🏡'} ${modelCfg?.label || resolvedModel}`, 'info');
+  }
+}
+
+/**
+ * Aksi Portal Jelajah Lantai 2 (`portal-lt2-jelajah` — 0 Read Firestore baru, Fase v2.9.1):
+ * - Memilih tujuan acak yang berbeda dari lokasi saat ini dari gabungan:
+ *     1) Daftar Rumah Publik yang sudah ada di cache sesi (`getCachedPublicHouses()`, 0 Read DB), &
+ *     2) Daftar showcase arsitektur & destinasi Nusantara (Sumatra, Jawa, Kalimantan, Sulawesi, Bali, NTT, Maluku).
+ * - Menyinkronkan URL, audio, Mode Game HUD, prop game, & mereset jeda atmosfer 4.0 detik saat `escape_world` aktif.
+ * - Menampilkan toast tujuan + tombol cepat `🌐 Rumah Publik` untuk membuka Jelajah Publik manual bila diinginkan.
+ */
+function handleSelectLt2ExplorePortal() {
+  const activeSlug = currentHouse && !currentHouse.isDemo ? sanitizeSlug(currentHouse.slug) : '';
+  const activeModel = resolveHouseModel(
+    getActiveThemeId(),
+    currentHouse?.houseModel || demoModelOverride || ''
+  );
+
+  // 1. Kumpulkan kandidat dari Rumah Publik di cache sesi (0 Read Firestore!)
+  const cachedPublicCandidates = [];
+  const cachedHouses = getCachedPublicHouses();
+  if (Array.isArray(cachedHouses) && cachedHouses.length > 0) {
+    for (const h of cachedHouses) {
+      const slug = sanitizeSlug(h?.slug);
+      if (!slug || slug === activeSlug) continue;
+      cachedPublicCandidates.push({
+        key: `house:${slug}`,
+        kind: 'house',
+        id: slug,
+        label: `🏡 Rumah Publik: ${h.nama || h.name || slug}`,
+      });
+    }
+  }
+
+  // 2. Kumpulkan kandidat Showcase & Destinasi Nusantara lintas 7 pulau
+  const showcaseAndNusantara = [
+    { key: 'demoModel:standar:tropis-modern', kind: 'demoModel', themeId: 'standar', model: 'tropis-modern', label: '🏡 Minimalis Kaca Modern' },
+    { key: 'demoModel:standar:pendopo-nusantara', kind: 'demoModel', themeId: 'standar', model: 'pendopo-nusantara', label: '🏛️ Pendopo Keraton Nusantara' },
+    { key: 'demoModel:standar:studio-bengkel', kind: 'demoModel', themeId: 'standar', model: 'studio-bengkel', label: '🏰 Kastil Batu Kreatif' },
+    { key: 'demoModel:standar:sawah-kebun', kind: 'demoModel', themeId: 'standar', model: 'sawah-kebun', label: '🌾 Gubuk Panggung Sumatra' },
+    { key: 'demoModel:standar:kota-teknologi', kind: 'demoModel', themeId: 'standar', model: 'kota-teknologi', label: '🛸 Kapsul Kubah Sumatra' },
+    { key: 'demoModel:standar:kabin-pegunungan', kind: 'demoModel', themeId: 'standar', model: 'kabin-pegunungan', label: '🏔️ Kabin A-Frame Sumatra' },
+    { key: 'demoModel:standar:oasis-gurun', kind: 'demoModel', themeId: 'standar', model: 'oasis-gurun', label: '🏜️ Bio-Dome Gurun Sumatra' },
+    { key: 'facility:bali-sekolah', kind: 'facility', id: 'bali-sekolah', label: '🏫 Gedung Sekolah (Pulau Bali)' },
+    { key: 'facility:bali-pasar', kind: 'facility', id: 'bali-pasar', label: '🏪 Pasar Ekosistem (Pulau Bali)' },
+    { key: 'facility:bali-balai-latihan', kind: 'facility', id: 'bali-balai-latihan', label: '🧘 Balai Latihan (Pulau Bali)' },
+    { key: 'facility:sulawesi-bengkel', kind: 'facility', id: 'sulawesi-bengkel', label: '🔧 Bengkel & Garasi (Sulawesi)' },
+    { key: 'spot:spot-dermaga', kind: 'spot', id: 'spot-dermaga', label: '⚓ Spot Dermaga & Mercusuar (Jawa)' },
+    { key: 'spot:spot-kapal-selam', kind: 'spot', id: 'spot-kapal-selam', label: '🤿 Spot Kapal Selam (Jawa)' },
+    { key: 'spot:spot-airship', kind: 'spot', id: 'spot-airship', label: '🛩️ Spot Airship Langit (Kalimantan)' },
+    { key: 'demoTheme:perahu-laut', kind: 'demoTheme', id: 'perahu-laut', label: '⛵ Perahu Laut Upper Deck (Jawa)' },
+    { key: 'demoTheme:balon-angkasa', kind: 'demoTheme', id: 'balon-angkasa', label: '🎈 Rumah Balon Angkasa (Kalimantan)' },
+    { key: 'demoTheme:gua-basement', kind: 'demoTheme', id: 'gua-basement', label: '🪨 Lorong Gua & Basement (Kalimantan)' },
+    { key: 'demoTheme:bawah-air', kind: 'demoTheme', id: 'bawah-air', label: '🫧 Tabung Bawah Air (Jawa)' },
+    { key: 'cosmos:ntt-roket', kind: 'cosmos', id: 'ntt-roket', label: '🚀 Wahana Roket Apollo (NTT)' },
+    { key: 'cosmos:ntt-planet-alien', kind: 'cosmos', id: 'ntt-planet-alien', label: '👽 Planet Alien (NTT)' },
+    { key: 'cosmos:ntt-dataran-terbang', kind: 'cosmos', id: 'ntt-dataran-terbang', label: '🏝️ Dataran Terbang (NTT)' },
+    { key: 'cosmos:ntt-pangkalan-orbit', kind: 'cosmos', id: 'ntt-pangkalan-orbit', label: '🛰️ Pangkalan Orbit (NTT)' },
+    { key: 'dimension:maluku-tanah', kind: 'dimension', id: 'maluku-tanah', label: '🪨 Dimensi Tanah (Maluku)' },
+    { key: 'dimension:maluku-air', kind: 'dimension', id: 'maluku-air', label: '💧 Dimensi Air (Maluku)' },
+    { key: 'dimension:maluku-api', kind: 'dimension', id: 'maluku-api', label: '🔥 Dimensi Api (Maluku)' },
+    { key: 'dimension:maluku-angin', kind: 'dimension', id: 'maluku-angin', label: '💨 Dimensi Angin (Maluku)' },
+    { key: 'dimension:maluku-eter', kind: 'dimension', id: 'maluku-eter', label: '🌌 Dimensi Eter Andromeda (Maluku)' },
+  ].filter((item) => {
+    // Pastikan tujuan berbeda dari lokasi saat ini
+    if (
+      item.kind === 'demoModel' &&
+      currentHouse?.isDemo &&
+      getActiveThemeId() === item.themeId &&
+      activeModel === item.model
+    ) {
+      return false;
+    }
+    return true;
+  });
+
+  // Beri peluang seimbang ke Rumah Publik cache (jika ada) sekaligus tetap beragam lintas Nusantara
+  let pool = [];
+  if (cachedPublicCandidates.length > 0 && Math.random() < 0.42) {
+    pool = cachedPublicCandidates;
+  } else {
+    pool = [...cachedPublicCandidates, ...showcaseAndNusantara];
+  }
+  const filteredPool = pool.filter((c) => c.key !== lastLt2PortalDestKey);
+  const finalPool = filteredPool.length > 0 ? filteredPool : pool;
+  const picked = finalPool[Math.floor(Math.random() * finalPool.length)];
+  if (!picked) {
+    openJelajahModal();
+    return;
+  }
+  lastLt2PortalDestKey = picked.key;
+
+  // Reset mutlak atmosfer pelarian 4.0 detik saat berpindah lokasi (jika `escape_world` aktif)
+  escapeAtmosphere.restoreAll();
+
+  const toastOptions = {
+    actionLabel: '🌐 Rumah Publik',
+    onAction: () => openJelajahModal(),
+    durationMs: 6500,
+  };
+  const jumpMsg = `🌀 Portal Lantai 2 → ${picked.label} (0 Read DB)`;
+
+  if (picked.kind === 'house') {
+    navigateToHouseSlug(picked.id, { pushReturnHistory: true });
+    showToast(jumpMsg, 'success', toastOptions);
+  } else if (picked.kind === 'demoModel') {
+    navigateToDemoModel(picked.themeId, picked.model, { pushReturnHistory: true, silent: true });
+    showToast(jumpMsg, 'success', toastOptions);
+  } else if (picked.kind === 'demoTheme') {
+    navigateToDemoTheme(picked.id, { pushReturnHistory: true, silent: true });
+    showToast(jumpMsg, 'success', toastOptions);
+  } else if (picked.kind === 'facility') {
+    navigateToFacility(picked.id, { pushReturnHistory: true, toastMessage: '' });
+    showToast(jumpMsg, 'success', toastOptions);
+  } else if (picked.kind === 'spot') {
+    navigateToSpot(picked.id, { pushReturnHistory: true });
+    showToast(jumpMsg, 'success', toastOptions);
+  } else if (picked.kind === 'cosmos') {
+    navigateToCosmos(picked.id, { pushReturnHistory: true, toastMessage: '' });
+    showToast(jumpMsg, 'success', toastOptions);
+  } else if (picked.kind === 'dimension') {
+    navigateToDimension(picked.id, { pushReturnHistory: true, toastMessage: '' });
+    showToast(jumpMsg, 'success', toastOptions);
+  }
 }
 
 function openRoomRakModal(roomId, { initialTab = 'house' } = {}) {
@@ -6052,7 +6247,9 @@ function syncFloorUI(floor) {
         currentFloorLevel === 3 ? '⬇️ Turun ke Lt. 2' : '⬇️ Turun ke Lt. 1';
       floorDownButton.title =
         currentFloorLevel === 3
-          ? 'Turun kembali ke Lantai 2 & Ruang Kendali Kapal'
+          ? getActiveThemeId() === 'perahu-laut'
+            ? 'Turun kembali ke Lantai 2 & Ruang Kendali Kapal'
+            : 'Turun kembali ke Galeri Lantai 2'
           : 'Turun kembali ke Lantai 1';
     }
   }
@@ -6525,10 +6722,13 @@ const buildingRaycaster = setupRaycaster({
   onSelectVertical(actionId) {
     if (actionId === 'naik-lantai2') {
       controls.goToFloor(2);
+      const activeTheme = getActiveThemeId();
       showToast(
-        getActiveThemeId() === 'perahu-laut'
+        activeTheme === 'perahu-laut'
           ? '⬆️ Naik ke Lantai 2 — jelajahi Lorong & Ruang Kendali Kapal (Bridge) atau Tangga ke Upper Deck!'
-          : '⬆️ Meluncur naik ke Lantai 2 (Loteng)...',
+          : activeTheme === DEFAULT_THEME_ID && activeTerritoryId === 'rumah'
+            ? '⬆️ Naik ke Galeri Lantai 2 — tersedia 2 Kamar, Tangga Rahasia Atap 360°, & Portal Jelajah!'
+            : '⬆️ Meluncur naik ke Lantai 2 (Loteng)...',
         'info'
       );
     } else if (actionId === 'turun-lantai1') {
@@ -6540,7 +6740,24 @@ const buildingRaycaster = setupRaycaster({
     } else if (actionId === 'turun-lantai2') {
       controls.goToFloor(2);
       showToast('⬇️ Turun kembali ke Lantai 2 & Ruang Kendali Kapal (Bridge).', 'info');
+    } else if (actionId === 'naik-atap-rumah') {
+      const resolvedModel = resolveHouseModel(
+        getActiveThemeId(),
+        currentHouse?.houseModel || demoModelOverride || ''
+      );
+      const rooftopMeta = getHouseRooftopProfile(resolvedModel);
+      controls.goToFloor(3);
+      showToast(
+        `${rooftopMeta.emoji} Naik ke ${rooftopMeta.title} (Teras Atap 360°) — nikmati Megastruktur Utara, tetangga 360°, & cuaca aktif!`,
+        'success'
+      );
+    } else if (actionId === 'turun-atap-rumah') {
+      controls.goToFloor(2);
+      showToast('⬇️ Turun kembali ke Galeri Lantai 2.', 'info');
     }
+  },
+  onSelectLt2ExplorePortal() {
+    handleSelectLt2ExplorePortal();
   },
   onSelectRoom(roomId) {
     // Seluruh pintu ruang publik/privat di ke-5 tema (Lantai 2 + Lorong Basement) masuk ke interior tematiknya
@@ -7646,7 +7863,7 @@ function handleToggleProceduralAudio() {
   syncAmbientAudioContext({
     isIndoor:
       activeStage === 'interior' ||
-      (activeStage === 'building' && getActiveThemeId() === 'gua-basement'),
+      (activeStage === 'building' && controls.isCameraIndoors()),
   });
   ambientAudio.setModalBlocked(isModalOpen());
   syncAudioButtonUI();
@@ -7676,7 +7893,12 @@ gameFloorDownButton?.addEventListener('click', () => {
   if (activeStage !== 'building') return;
   if (currentFloorLevel === 3) {
     controls.goToFloor(2);
-    showToast('⬇️ Turun kembali ke Lantai 2 & Ruang Kendali Kapal.', 'info');
+    showToast(
+      getActiveThemeId() === 'perahu-laut'
+        ? '⬇️ Turun kembali ke Lantai 2 & Ruang Kendali Kapal.'
+        : '⬇️ Turun kembali ke Galeri Lantai 2.',
+      'info'
+    );
     return;
   }
   controls.goToFloor(1);
@@ -7809,7 +8031,12 @@ floorDownButton?.addEventListener('click', () => {
   if (activeStage !== 'building') return;
   if (currentFloorLevel === 3) {
     controls.goToFloor(2);
-    showToast('⬇️ Turun kembali ke Lantai 2 & Ruang Kendali Kapal.', 'info');
+    showToast(
+      getActiveThemeId() === 'perahu-laut'
+        ? '⬇️ Turun kembali ke Lantai 2 & Ruang Kendali Kapal.'
+        : '⬇️ Turun kembali ke Galeri Lantai 2.',
+      'info'
+    );
     return;
   }
   controls.goToFloor(1);
