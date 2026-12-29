@@ -157,7 +157,16 @@ export function createVoidChaseHud({
    * Fase v2.6.2: Tidak lagi membocorkan nama pulau/lokasi Suaka Yantra saat `escape_world`
    * kecuali `snapshot.heavenClueUnlocked === true` (berlaku 1× dari Dimensi Surga).
    */
-  function updateHud(snapshot, { hunterDistance = Infinity, escapeAtmosphereMode = 'normal' } = {}) {
+  function updateHud(
+    snapshot,
+    {
+      hunterDistance = Infinity,
+      escapeAtmosphereMode = 'normal',
+      hellHazardIntensity = 0,
+      hellHazardWarningText = '',
+      hellDimShortTitle = '',
+    } = {}
+  ) {
     if (!snapshot || !snapshot.active) {
       clearAllVisuals();
       return;
@@ -166,7 +175,7 @@ export function createVoidChaseHud({
     hudWrap.style.display = 'flex';
     introBannerEl.style.display = snapshot.isIntroActive ? 'flex' : 'none';
 
-    // 1. Efek Layar Merayap (HILANG TOTAL di Dimensi Surga)
+    // 1. Efek Layar Merayap (HILANG TOTAL di Dimensi Surga; intensif di bahaya Neraka v2.9.5)
     if (snapshot.phase === 'heaven') {
       vignetteEl.style.display = 'none';
     } else if (snapshot.isIntroActive) {
@@ -180,7 +189,14 @@ export function createVoidChaseHud({
         Number.isFinite(hunterDistance) && hunterDistance < 14
           ? Math.max(0, Math.min(1, 1 - hunterDistance / 14))
           : 0;
-      const creep = Math.min(1, timeUrgency * 0.72 + proxUrgency * 0.68);
+      const hazardUrgency =
+        snapshot.phase === 'hell'
+          ? Math.max(0, Math.min(1, Number(hellHazardIntensity) || 0))
+          : 0;
+      const creep = Math.min(
+        1,
+        Math.max(timeUrgency * 0.72 + proxUrgency * 0.68, hazardUrgency * 0.92)
+      );
       const isWhiteSanctuary =
         snapshot.phase === 'escape_world' && escapeAtmosphereMode === 'sanctuary_white';
       const alpha = isWhiteSanctuary
@@ -192,7 +208,9 @@ export function createVoidChaseHud({
       const edgeRgb = isWhiteSanctuary
         ? '254, 249, 195'
         : snapshot.phase === 'hell' || escapeAtmosphereMode === 'dread_hell'
-          ? '153, 27, 27'
+          ? hazardUrgency > 0.6
+            ? '220, 38, 38'
+            : '153, 27, 27'
           : proxUrgency > 0.35 || timeUrgency > 0.72
             ? '127, 29, 29'
             : '6, 52, 42';
@@ -211,7 +229,9 @@ export function createVoidChaseHud({
       isHeavenClueUnlocked &&
       (snapshot.phase === 'heaven' || snapshot.phase === 'escape_world');
     const showAtmospherePromptLine = snapshot.phase === 'escape_world' && !showHeavenClueLine;
-    const sig = `${snapshot.phase}:${snapshot.lives}:${snapshot.yantraFound}:${secCeil}:${snapshot.timerPaused}:${snapshot.isIntroActive}:${showHeavenClueLine ? targetLoc?.locationId || '' : 'hidden'}:${escapeAtmosphereMode}`;
+    const showHellStatusLine = snapshot.phase === 'hell';
+    const hellComp = snapshot.hellPortalComposition;
+    const sig = `${snapshot.phase}:${snapshot.lives}:${snapshot.yantraFound}:${secCeil}:${snapshot.timerPaused}:${snapshot.isIntroActive}:${showHeavenClueLine ? targetLoc?.locationId || '' : 'hidden'}:${escapeAtmosphereMode}:${snapshot.hellDepth || 0}:${snapshot.hellDimension || ''}:${hellHazardWarningText || ''}`;
     if (sig === lastHudSig) return;
     lastHudSig = sig;
 
@@ -250,7 +270,16 @@ export function createVoidChaseHud({
       const baseLineClass =
         'hud-glass void-chase-target-line pointer-events-none max-w-[92vw] truncate rounded-full border px-2.5 py-0.5 text-center text-[10.5px] font-bold shadow-sm sm:text-[11px]';
 
-      if (showHeavenClueLine) {
+      if (showHellStatusLine) {
+        const depthNum = Math.max(1, Number(snapshot.hellDepth) || 1);
+        const portalTotal = hellComp?.total || snapshot.hellPortals?.length || 5;
+        const defaultHellLine = `🔥 Lapisan #${depthNum}${hellDimShortTitle ? ` • ${hellDimShortTitle}` : ''} • ${portalTotal} Portal`;
+        targetEl.textContent = hellHazardWarningText || defaultHellLine;
+        targetEl.title = hellHazardWarningText || defaultHellLine;
+        targetEl.className = hellHazardWarningText
+          ? `${baseLineClass} block animate-pulse border-red-400/90 bg-red-950/92 text-amber-100`
+          : `${baseLineClass} block border-orange-400/70 bg-red-950/82 text-orange-100`;
+      } else if (showHeavenClueLine) {
         targetEl.textContent = `✨ Petunjuk Surga (1×): ${targetLoc.islandEmoji} ${targetLoc.islandShortName} → ${targetLoc.emoji} ${targetLoc.shortName}`;
         targetEl.title = `Anugerah Dimensi Surga (berlaku 1× untuk Suaka ini): ${targetLoc.islandName} → ${targetLoc.name}`;
         targetEl.className = `${baseLineClass} block border-amber-300/70 bg-amber-950/85 text-amber-100`;
@@ -400,10 +429,14 @@ export function createVoidChaseHud({
     clearAllVisuals();
     const dialog = ensureDialog();
     dialog.dataset.allowBackdropClose = 'true';
-    const causeText =
-      reason === 'timeout'
-        ? 'Waktu pelarian habis sebelum mencapai Suaka Yantra.'
-        : 'Sosok Void Hunter berhasil menyergap Anda.';
+    const causeMap = {
+      timeout: 'Waktu pelarian habis sebelum mencapai portal keluar atau Suaka Yantra.',
+      tsunami: 'Gelombang Tsunami Merah menggulung seluruh dataran karang Neraka.',
+      eye_beam: 'Anda terlalu lama terkunci di dalam sorot Mata Kolosal Pengintai.',
+      stalker: 'Bayangan Bara menangkap Anda di atas dataran lahar yang menyusut.',
+      caught: 'Sosok Void Hunter berhasil menyergap Anda.',
+    };
+    const causeText = causeMap[reason] || causeMap.caught;
 
     dialog.innerHTML = `
       <div class="modal-landscape-shell flex max-h-[90dvh] flex-col bg-gradient-to-b from-rose-950/94 via-slate-950/96 to-slate-950">

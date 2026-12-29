@@ -1211,6 +1211,73 @@ export function openModalAdmin({
                   </button>
                 </div>
 
+                <div class="mt-2 rounded-lg border border-orange-400/40 bg-red-950/35 p-2.5">
+                  <div class="mb-1.5 flex flex-wrap items-center justify-between gap-1.5">
+                    <p class="text-[10px] font-bold uppercase tracking-wider text-orange-200">
+                      🔥 Uji Instan Neraka Gelombang 1 &amp; Eskalasi Portal (v2.9.5)
+                    </p>
+                    <span class="rounded-full border border-orange-300/50 bg-orange-500/20 px-2 py-0.5 font-mono text-[10px] font-bold text-orange-100">
+                      Depth=${escapeHtml(String(voidSnap.hellDepth || 0))} • ${escapeHtml(String(voidSnap.hellPortalComposition?.total || 5))} Portal (${escapeHtml(String(voidSnap.hellPortalComposition?.escapeFraction || '1/5'))} / ${escapeHtml(String(voidSnap.hellPortalComposition?.escapeChancePct || 20))}%)
+                    </span>
+                  </div>
+                  <div class="mb-2 grid gap-1 rounded-md border border-white/10 bg-slate-950/65 px-2 py-1.5 text-[10.5px] text-slate-200 sm:grid-cols-2">
+                    <div>
+                      <span class="text-slate-400">hellDepth Aktif:</span>
+                      <strong class="text-orange-200">${voidSnap.phase === 'hell' ? `Lapisan #${escapeHtml(String(voidSnap.hellDepth || 1))}` : '0 (Di luar Neraka)'}</strong>
+                      <span class="text-slate-400">(${escapeHtml(String(voidSnap.hellDimension || 'hell-caldera'))})</span>
+                    </div>
+                    <div>
+                      <span class="text-slate-400">Komposisi Portal:</span>
+                      <strong class="text-amber-200">1 Keluar + 1 Surga + ${escapeHtml(String(voidSnap.hellPortalComposition?.loopCount || 3))} Loop</strong>
+                      <span class="font-mono text-rose-200">(${escapeHtml(String(voidSnap.hellPortalComposition?.escapeChancePct || 20))}%)</span>
+                    </div>
+                  </div>
+                  <div class="flex flex-wrap gap-1.5">
+                    <button
+                      id="btn-admin-void-hell-caldera"
+                      type="button"
+                      class="cursor-pointer rounded-lg border border-orange-400/65 bg-orange-500/25 px-2.5 py-1.5 text-[11px] font-bold text-orange-50 transition hover:bg-orange-500/35 active:scale-95"
+                    >
+                      🔥 Neraka Utama
+                    </button>
+                    <button
+                      id="btn-admin-void-hell-tsunami"
+                      type="button"
+                      class="cursor-pointer rounded-lg border border-rose-400/65 bg-rose-600/25 px-2.5 py-1.5 text-[11px] font-bold text-rose-50 transition hover:bg-rose-600/35 active:scale-95"
+                    >
+                      🌊 Tsunami Merah
+                    </button>
+                    <button
+                      id="btn-admin-void-hell-eye"
+                      type="button"
+                      class="cursor-pointer rounded-lg border border-red-400/65 bg-red-600/25 px-2.5 py-1.5 text-[11px] font-bold text-red-50 transition hover:bg-red-600/35 active:scale-95"
+                    >
+                      👁 Langit Bermata
+                    </button>
+                    <button
+                      id="btn-admin-void-hell-shrinking"
+                      type="button"
+                      class="cursor-pointer rounded-lg border border-amber-400/65 bg-amber-600/25 px-2.5 py-1.5 text-[11px] font-bold text-amber-50 transition hover:bg-amber-600/35 active:scale-95"
+                    >
+                      🌋 Dataran Menyusut
+                    </button>
+                    <button
+                      id="btn-admin-void-hell-depth-plus"
+                      type="button"
+                      class="cursor-pointer rounded-lg border border-fuchsia-300/65 bg-fuchsia-500/25 px-2.5 py-1.5 text-[11px] font-bold text-fuchsia-50 transition hover:bg-fuchsia-500/35 active:scale-95"
+                    >
+                      ⬇ Tambah Kedalaman (+1 Depth)
+                    </button>
+                    <button
+                      id="btn-admin-void-hell-exit-normal"
+                      type="button"
+                      class="cursor-pointer rounded-lg border border-slate-300/50 bg-slate-800/75 px-2.5 py-1.5 text-[11px] font-bold text-slate-100 transition hover:bg-slate-700 active:scale-95"
+                    >
+                      🚪 Keluar ke Dunia Normal
+                    </button>
+                  </div>
+                </div>
+
                 <div class="mt-2 rounded-lg border border-amber-300/30 bg-amber-500/10 p-2">
                   <p class="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-200">
                     🕊️ Uji Instan 4 Dimensi Surga (v2.9.3 — Lazy-Load • Timer Jeda)
@@ -2665,7 +2732,43 @@ export function openModalAdmin({
       dialog.querySelector('#btn-admin-void-hell')?.addEventListener('click', () => {
         if (typeof currentGameDebug?.onEnterVoidHell !== 'function') return;
         dialog.close();
-        currentGameDebug.onEnterVoidHell();
+        currentGameDebug.onEnterVoidHell('hell-caldera');
+      });
+
+      dialog.querySelector('#btn-admin-void-hell-caldera')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onEnterVoidHell !== 'function') return;
+        dialog.close();
+        currentGameDebug.onEnterVoidHell('hell-caldera');
+      });
+
+      dialog.querySelector('#btn-admin-void-hell-tsunami')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onEnterVoidHell !== 'function') return;
+        dialog.close();
+        currentGameDebug.onEnterVoidHell('hell-tsunami');
+      });
+
+      dialog.querySelector('#btn-admin-void-hell-eye')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onEnterVoidHell !== 'function') return;
+        dialog.close();
+        currentGameDebug.onEnterVoidHell('hell-eye');
+      });
+
+      dialog.querySelector('#btn-admin-void-hell-shrinking')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onEnterVoidHell !== 'function') return;
+        dialog.close();
+        currentGameDebug.onEnterVoidHell('hell-shrinking');
+      });
+
+      dialog.querySelector('#btn-admin-void-hell-depth-plus')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onIncrementVoidHellDepth !== 'function') return;
+        dialog.close();
+        currentGameDebug.onIncrementVoidHellDepth();
+      });
+
+      dialog.querySelector('#btn-admin-void-hell-exit-normal')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onExitVoidHellToNormal !== 'function') return;
+        dialog.close();
+        currentGameDebug.onExitVoidHellToNormal();
       });
 
       dialog.querySelector('#btn-admin-void-heaven')?.addEventListener('click', () => {

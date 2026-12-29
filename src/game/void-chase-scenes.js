@@ -22,7 +22,13 @@
 
 import * as THREE from 'three';
 import { drawFittedSignText } from '../engine/sign-text.js';
-import { VOID_CATCH_DISTANCE_METERS, VOID_SHAKE_DISTANCE_METERS } from './void-chase-state.js';
+import {
+  VOID_CATCH_DISTANCE_METERS,
+  VOID_SHAKE_DISTANCE_METERS,
+  isLazyHellDimension,
+} from './void-chase-state.js';
+
+export { isLazyHellDimension };
 
 const FORTRESS_WALK_BOUNDS = Object.freeze({ minX: -20.5, maxX: 20.5, minZ: -20.5, maxZ: 20.5 });
 const FORTRESS_COLLIDERS = Object.freeze([
@@ -219,6 +225,88 @@ export const HEAVEN_SUBVIEW_META = Object.freeze({
   }),
 });
 
+export const HELL_DIMENSION_META = Object.freeze({
+  'hell-caldera': Object.freeze({
+    id: 'hell-caldera',
+    emoji: '🔥',
+    title: 'Dimensi Neraka — Neraka Utama (Jurang Kawah Lava)',
+    shortTitle: 'Neraka Utama',
+    subtitle: 'Jembatan Obsidian di Atas Kawah Lava • Void Hunter Memburu',
+    camera: Object.freeze({
+      startPosition: new THREE.Vector3(0, 1.7, 20.0),
+      startYaw: 0,
+      startPitch: -0.06,
+      eyeHeight: 1.7,
+      walkBounds: HELL_WALK_BOUNDS,
+      dronePosition: new THREE.Vector3(0, 22.0, 26.0),
+      droneYaw: 0,
+      dronePitch: -0.68,
+      droneBounds: Object.freeze({ minX: -28, maxX: 28, minZ: -28, maxZ: 28 }),
+      colliders: HELL_COLLIDERS,
+    }),
+  }),
+  'hell-tsunami': Object.freeze({
+    id: 'hell-tsunami',
+    emoji: '🌊',
+    title: 'Dimensi Neraka — Lautan Tsunami Merah',
+    shortTitle: 'Tsunami Merah',
+    subtitle: 'Gelombang Tsunami Bara Merayap Maju • Pilih Portal Sebelum Tergulung',
+    camera: Object.freeze({
+      startPosition: new THREE.Vector3(0, 1.7, 10.5),
+      startYaw: 0,
+      startPitch: 0.06,
+      eyeHeight: 1.7,
+      walkBounds: Object.freeze({ minX: -17.0, maxX: 17.0, minZ: -17.0, maxZ: 17.0 }),
+      walkRadius: 16.4,
+      dronePosition: new THREE.Vector3(0, 24.0, 26.0),
+      droneYaw: 0,
+      dronePitch: -0.64,
+      droneBounds: Object.freeze({ minX: -30, maxX: 30, minZ: -30, maxZ: 30 }),
+      colliders: Object.freeze([]),
+    }),
+  }),
+  'hell-eye': Object.freeze({
+    id: 'hell-eye',
+    emoji: '👁️',
+    title: 'Dimensi Neraka — Langit Bermata Pengintai',
+    shortTitle: 'Langit Bermata',
+    subtitle: 'Mata Kolosal Membesar & Sorot Cahaya Menyapu • Terus Bergerak Mengelak',
+    camera: Object.freeze({
+      startPosition: new THREE.Vector3(0, 1.7, 11.8),
+      startYaw: 0,
+      startPitch: 0.14,
+      eyeHeight: 1.7,
+      walkBounds: Object.freeze({ minX: -19.5, maxX: 19.5, minZ: -19.5, maxZ: 19.5 }),
+      walkRadius: 19.2,
+      dronePosition: new THREE.Vector3(0, 26.0, 28.0),
+      droneYaw: 0,
+      dronePitch: -0.62,
+      droneBounds: Object.freeze({ minX: -30, maxX: 30, minZ: -30, maxZ: 30 }),
+      colliders: Object.freeze([]),
+    }),
+  }),
+  'hell-shrinking': Object.freeze({
+    id: 'hell-shrinking',
+    emoji: '🌋',
+    title: 'Dimensi Neraka — Dataran Menyusut',
+    shortTitle: 'Dataran Menyusut',
+    subtitle: 'Pulau Obsidian Dimakan Lahar & Bayangan Bara Memburu • Cepat Masuk Portal',
+    camera: Object.freeze({
+      startPosition: new THREE.Vector3(0, 1.7, 11.6),
+      startYaw: 0,
+      startPitch: -0.02,
+      eyeHeight: 1.7,
+      walkBounds: Object.freeze({ minX: -19.0, maxX: 19.0, minZ: -19.0, maxZ: 19.0 }),
+      walkRadius: 18.3,
+      dronePosition: new THREE.Vector3(0, 25.0, 26.0),
+      droneYaw: 0,
+      dronePitch: -0.66,
+      droneBounds: Object.freeze({ minX: -30, maxX: 30, minZ: -30, maxZ: 30 }),
+      colliders: Object.freeze([]),
+    }),
+  }),
+});
+
 export const VOID_ARENA_CAMERA_CONFIGS = Object.freeze({
   'void-fortress': Object.freeze({
     startPosition: new THREE.Vector3(0, 1.7, 15.6),
@@ -232,18 +320,7 @@ export const VOID_ARENA_CAMERA_CONFIGS = Object.freeze({
     droneBounds: FORTRESS_WALK_BOUNDS,
     colliders: FORTRESS_COLLIDERS,
   }),
-  'void-hell': Object.freeze({
-    startPosition: new THREE.Vector3(0, 1.7, 20.0),
-    startYaw: 0,
-    startPitch: -0.06,
-    eyeHeight: 1.7,
-    walkBounds: HELL_WALK_BOUNDS,
-    dronePosition: new THREE.Vector3(0, 22.0, 26.0),
-    droneYaw: 0,
-    dronePitch: -0.68,
-    droneBounds: Object.freeze({ minX: -28, maxX: 28, minZ: -28, maxZ: 28 }),
-    colliders: HELL_COLLIDERS,
-  }),
+  'void-hell': HELL_DIMENSION_META['hell-caldera'].camera,
   'void-heaven': HEAVEN_SUBVIEW_META.plaza.camera,
 });
 
@@ -1216,7 +1293,12 @@ function createMysticPortal({
 
   const hitbox = new THREE.Mesh(
     new THREE.BoxGeometry(3.5, 4.5, 2.2),
-    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+    new THREE.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
   );
   hitbox.position.set(0, 2.2, 0.35);
   group.add(hitbox);
@@ -1830,7 +1912,7 @@ export function createVoidChaseScenes() {
   const hellPortalTex = createPortalSwirlTexture('#fef08a', '#f97316', '#991b1b');
   const hellYantraTex = createMysticYantraTexture('#fb923c', '#ef4444');
 
-  // 11 Portal Mistik Neraka tersebar di tepi & sudut jaringan jembatan kawah lava (0 petunjuk!)
+  // 10 Slot Portal Mistik Neraka Utama di tepi & sudut jaringan jembatan kawah lava (v2.9.5: aktif dinamis 5..10 sesuai `hellDepth`!)
   const hellPortalSpecs = [
     { pos: [0, 0, -22.1], rotY: 0, form: 'obsidian-door', roman: 'I' },
     { pos: [-20.5, 0, -20.5], rotY: 0.78, form: 'cracked-monolith', roman: 'II' },
@@ -1842,8 +1924,8 @@ export function createVoidChaseScenes() {
     { pos: [-20.5, 0, 20.5], rotY: 2.36, form: 'star-sigil', roman: 'VIII' },
     { pos: [20.5, 0, 20.5], rotY: -2.36, form: 'astral-ring', roman: 'IX' },
     { pos: [-11.2, 0, -22.1], rotY: 0, form: 'yantra-disc', roman: 'X' },
-    { pos: [11.2, 0, 22.1], rotY: Math.PI, form: 'cracked-monolith', roman: 'XI' },
   ];
+  const hellCalderaPortals = [];
   hellPortalSpecs.forEach((spec, idx) => {
     const p = createMysticPortal({
       id: `hell-portal-${idx}`,
@@ -1863,7 +1945,91 @@ export function createVoidChaseScenes() {
     hellGroup.add(p.group);
     interactiveObjects.push(p.group);
     animatedMysticPortals.push(p);
+    hellCalderaPortals.push(p);
   });
+
+  function syncHellCalderaPortals(portalCount = 5) {
+    const clamped = Math.max(5, Math.min(hellCalderaPortals.length, Math.floor(Number(portalCount) || 5)));
+    // Acak urutan slot jembatan yang ditampilkan agar posisi portal tidak bisa dihafal (0 kebocoran jawaban!)
+    const indices = hellCalderaPortals.map((_, i) => i);
+    for (let i = indices.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [indices[i], indices[j]] = [indices[j], indices[i]];
+    }
+    const activeSet = new Set(indices.slice(0, clamped));
+    let nextDoorIdx = 0;
+    for (let i = 0; i < hellCalderaPortals.length; i += 1) {
+      const node = hellCalderaPortals[i];
+      const isVisible = activeSet.has(i);
+      node.group.visible = isVisible;
+      if (isVisible) {
+        node.group.userData.doorIndex = nextDoorIdx;
+        nextDoorIdx += 1;
+      }
+    }
+  }
+
+  // --- 2B. Host Lazy-Load untuk 3 Dimensi Neraka Baru Gelombang 1 (`src/engine/hell-dimensions.js` — v2.9.5) ---
+  // `lazyHellRaycastRoot` didaftarkan pada `walkableObjects` sejak awal agar `voidChaseRaycaster`
+  // langsung menangkap lantai & portal dimensi lazy tanpa rebuild raycaster.
+  const lazyHellDecorRoot = new THREE.Group();
+  lazyHellDecorRoot.name = 'hell-lazy-dimensions-decor-root';
+  lazyHellDecorRoot.visible = false;
+  scene.add(lazyHellDecorRoot);
+
+  const lazyHellRaycastRoot = new THREE.Group();
+  lazyHellRaycastRoot.name = 'hell-lazy-dimensions-raycast-root';
+  lazyHellRaycastRoot.visible = false;
+  scene.add(lazyHellRaycastRoot);
+  walkableObjects.push(lazyHellRaycastRoot);
+
+  let lazyHellModule = null;
+  let lazyHellModulePromise = null;
+  let activeLazyHellInstance = null;
+  let activeLazyHellId = '';
+
+  function disposeActiveLazyHell() {
+    if (activeLazyHellInstance) {
+      activeLazyHellInstance.dispose();
+      activeLazyHellInstance = null;
+      activeLazyHellId = '';
+    }
+  }
+
+  async function ensureHellDimensionReady(dimId = 'hell-caldera') {
+    if (!isLazyHellDimension(dimId)) return true;
+    if (lazyHellModule) return true;
+    if (!lazyHellModulePromise) {
+      lazyHellModulePromise = import('../engine/hell-dimensions.js')
+        .then((mod) => {
+          lazyHellModule = mod;
+          return mod;
+        })
+        .catch((err) => {
+          lazyHellModulePromise = null;
+          throw err;
+        });
+    }
+    await lazyHellModulePromise;
+    return true;
+  }
+
+  function mountSingleLazyHellDimension(dimId, { portalCount = 5, hellDepth = 1 } = {}) {
+    if (!lazyHellModule || !isLazyHellDimension(dimId)) return;
+    // Selalu bersihkan dimensi Neraka sebelumnya via dispose() penuh sebelum membangun dimensi/lapisan baru!
+    disposeActiveLazyHell();
+    activeLazyHellInstance = lazyHellModule.createSingleHellDimension(dimId, {
+      decorRoot: lazyHellDecorRoot,
+      raycastRoot: lazyHellRaycastRoot,
+      portalCount,
+      hellDepth,
+      registerInteractive: registerVoidInteractive,
+      createFloatingSignSprite,
+      createPortalSwirlTexture,
+      createSoftParticleTexture,
+    });
+    activeLazyHellId = dimId;
+  }
 
   // 2 Pad Sigil Lantai di jembatan Barat & Timur (+4 detik, cooldown 14d)
   [
@@ -2852,6 +3018,7 @@ export function createVoidChaseScenes() {
 
   let activeArena = '';
   let activeHeavenView = 'plaza';
+  let activeHellDimension = 'hell-caldera';
   let activeLayerIndex = 0;
   let hunterSpeed = 3.25;
   let spawnGraceTimer = 0;
@@ -2904,6 +3071,9 @@ export function createVoidChaseScenes() {
     activeArena = '';
     fortressGroup.visible = false;
     hellGroup.visible = false;
+    lazyHellDecorRoot.visible = false;
+    lazyHellRaycastRoot.visible = false;
+    disposeActiveLazyHell();
     heavenRootGroup.visible = false;
     heavenClassicHorizonGroup.visible = false;
     lazyHeavenDecorRoot.visible = false;
@@ -3024,7 +3194,15 @@ export function createVoidChaseScenes() {
 
   function setActiveArena(
     arenaId,
-    { layerIndex = 0, shiftCount = 0, heavenView = 'plaza', isIntroStare = false } = {}
+    {
+      layerIndex = 0,
+      shiftCount = 0,
+      heavenView = 'plaza',
+      hellDimension = 'hell-caldera',
+      hellDepth = 1,
+      hellPortalCount = 5,
+      isIntroStare = false,
+    } = {}
   ) {
     hideAll();
     if (!VOID_ARENA_CAMERA_CONFIGS[arenaId]) return null;
@@ -3051,15 +3229,23 @@ export function createVoidChaseScenes() {
     }
 
     if (arenaId === 'void-hell') {
-      hellGroup.visible = true;
-      scene.background = new THREE.Color(0x220604);
-      scene.fog = new THREE.FogExp2(0x280805, 0.024);
-      hemiLight.color.setHex(0xfb923c);
+      const cleanHellDim = HELL_DIMENSION_META[hellDimension] ? hellDimension : 'hell-caldera';
+      const isLazyHell = isLazyHellDimension(cleanHellDim);
+      activeHellDimension = cleanHellDim;
+
+      scene.background = new THREE.Color(
+        cleanHellDim === 'hell-eye' ? 0x160307 : cleanHellDim === 'hell-tsunami' ? 0x1d0405 : 0x220604
+      );
+      scene.fog = new THREE.FogExp2(
+        cleanHellDim === 'hell-eye' ? 0x24050a : cleanHellDim === 'hell-tsunami' ? 0x2b0708 : 0x280805,
+        cleanHellDim === 'hell-tsunami' ? 0.014 : cleanHellDim === 'hell-eye' ? 0.015 : cleanHellDim === 'hell-shrinking' ? 0.016 : 0.024
+      );
+      hemiLight.color.setHex(cleanHellDim === 'hell-tsunami' ? 0xfca5a5 : 0xfb923c);
       hemiLight.groundColor.setHex(0x9a3412);
-      hemiLight.intensity = 0.92;
-      ambientLight.intensity = 0.38;
+      hemiLight.intensity = isLazyHell ? 1.02 : 0.92;
+      ambientLight.intensity = 0.4;
       dirLight.color.setHex(0xfdba74);
-      dirLight.intensity = 0.65;
+      dirLight.intensity = isLazyHell ? 0.78 : 0.65;
       pulseLightA.visible = true;
       pulseLightA.color.setHex(0xf97316);
       pulseLightB.visible = true;
@@ -3068,13 +3254,48 @@ export function createVoidChaseScenes() {
       pionRingMat.color.setHex(0xfb923c);
       stepTrail.setColor(0xfb923c);
 
+      if (isLazyHell) {
+        hellGroup.visible = false;
+        lazyHellDecorRoot.visible = true;
+        lazyHellRaycastRoot.visible = true;
+        voidHunter.root.visible = false;
+        spawnGraceTimer = 0;
+        lastHunterDistance = Infinity;
+        if (lazyHellModule) {
+          mountSingleLazyHellDimension(cleanHellDim, {
+            portalCount: hellPortalCount,
+            hellDepth,
+          });
+        } else {
+          disposeActiveLazyHell();
+          ensureHellDimensionReady(cleanHellDim)
+            .then(() => {
+              if (activeArena === 'void-hell' && activeHellDimension === cleanHellDim) {
+                mountSingleLazyHellDimension(cleanHellDim, {
+                  portalCount: hellPortalCount,
+                  hellDepth,
+                });
+              }
+            })
+            .catch(() => {});
+        }
+        return HELL_DIMENSION_META[cleanHellDim].camera;
+      }
+
+      // Neraka Utama (Jurang Kawah Lava klasik) dengan jumlah portal bertingkat sesuai `hellDepth`
+      hellGroup.visible = true;
+      lazyHellDecorRoot.visible = false;
+      lazyHellRaycastRoot.visible = false;
+      disposeActiveLazyHell();
+      syncHellCalderaPortals(hellPortalCount);
+
       voidHunter.root.visible = true;
       voidHunter.setArenaTint('void-hell');
       voidHunter.root.position.set(0, 0, -18.5);
       hunterSpeed = Math.min(4.45, 3.65 + shiftCount * 0.12);
       spawnGraceTimer = 1.9;
       lastHunterDistance = 36;
-      return VOID_ARENA_CAMERA_CONFIGS['void-hell'];
+      return HELL_DIMENSION_META['hell-caldera'].camera;
     }
 
     if (arenaId === 'void-heaven') {
@@ -3185,16 +3406,32 @@ export function createVoidChaseScenes() {
   function update(
     elapsed,
     delta = 0.016,
-    { isIdle = false, chasePaused = false, introActive = false } = {}
+    {
+      isIdle = false,
+      chasePaused = false,
+      introActive = false,
+      timerRatio = 1,
+      maxTimerSec = 40,
+      hellDepth = 1,
+    } = {}
   ) {
     stepTrail.update(delta);
 
     if (!activeArena) {
       resetCameraShake();
-      return { caught: false, hunterDistance: Infinity };
+      return {
+        caught: false,
+        hunterDistance: Infinity,
+        hazardTriggered: false,
+        hazardReason: '',
+        hazardIntensity: 0,
+        hazardWarningText: '',
+        dynamicWalkRadius: 0,
+      };
     }
 
     const dt = Math.min(delta, 0.12);
+    let lazyHellResult = null;
 
     // Update cooldown Pad Sigil Lantai
     if (!chasePaused && !introActive) {
@@ -3263,6 +3500,40 @@ export function createVoidChaseScenes() {
       }
 
       voidHunter.updateVisual(elapsed, dt, isIdle, { isIntroStare: introActive });
+    } else if (
+      activeArena === 'void-hell' &&
+      isLazyHellDimension(activeHellDimension) &&
+      activeLazyHellInstance
+    ) {
+      lazyHellResult = activeLazyHellInstance.update(elapsed, dt, {
+        isIdle,
+        chasePaused,
+        cameraPosition: camera.position,
+        timerRatio,
+        maxTimerSec,
+        hellDepth,
+      });
+      if (lazyHellResult) {
+        if (Number.isFinite(lazyHellResult.stalkerDistance)) {
+          lastHunterDistance = lazyHellResult.stalkerDistance;
+        }
+        if (
+          !chasePaused &&
+          (lazyHellResult.hazardIntensity > 0.52 ||
+            lazyHellResult.stalkerDistance < VOID_SHAKE_DISTANCE_METERS)
+        ) {
+          const shakeFactor = Math.max(
+            Math.max(0, (lazyHellResult.hazardIntensity - 0.45) * 1.4),
+            lazyHellResult.stalkerDistance < VOID_SHAKE_DISTANCE_METERS
+              ? 1 - lazyHellResult.stalkerDistance / VOID_SHAKE_DISTANCE_METERS
+              : 0
+          );
+          camera.rotation.z = Math.sin(elapsed * 42) * 0.014 * Math.min(1, shakeFactor);
+          isShakeActive = true;
+        } else {
+          resetCameraShake();
+        }
+      }
     } else {
       lastHunterDistance = Infinity;
       resetCameraShake();
@@ -3277,7 +3548,7 @@ export function createVoidChaseScenes() {
         pulseLightB.intensity = (1.45 + Math.cos(elapsed * 6.2) * 0.32) * flickerMul;
       }
 
-      if (activeArena === 'void-hell') {
+      if (activeArena === 'void-hell' && !isLazyHellDimension(activeHellDimension)) {
         const posAttr = emberGeom.getAttribute('position');
         for (let i = 0; i < EMBER_COUNT; i += 1) {
           let y = posAttr.getY(i) + emberSpeeds[i] * dt;
@@ -3395,6 +3666,11 @@ export function createVoidChaseScenes() {
     return {
       caught,
       hunterDistance: lastHunterDistance,
+      hazardTriggered: Boolean(lazyHellResult?.hazardTriggered),
+      hazardReason: lazyHellResult?.hazardReason || '',
+      hazardIntensity: lazyHellResult?.hazardIntensity || 0,
+      hazardWarningText: lazyHellResult?.hazardWarningText || '',
+      dynamicWalkRadius: lazyHellResult?.dynamicWalkRadius || 0,
     };
   }
 
@@ -3407,6 +3683,9 @@ export function createVoidChaseScenes() {
   function dispose() {
     window.removeEventListener('resize', handleResize);
     hideAll();
+    disposeActiveLazyHell();
+    lazyHellModule = null;
+    lazyHellModulePromise = null;
     disposeActiveLazyHeaven();
     lazyHeavenModule = null;
     lazyHeavenModulePromise = null;
@@ -3446,6 +3725,7 @@ export function createVoidChaseScenes() {
     setActiveArena,
     setHeavenSubView,
     ensureHeavenViewReady,
+    ensureHellDimensionReady,
     applyShiftDisorientation,
     activateFloorSigilPad,
     triggerEyeFlare: voidHunter.triggerEyeFlare,
@@ -3453,6 +3733,7 @@ export function createVoidChaseScenes() {
     resetCameraShake,
     getActiveArena: () => activeArena,
     getActiveHeavenView: () => activeHeavenView,
+    getActiveHellDimension: () => activeHellDimension,
     getHunterDistance: () => lastHunterDistance,
     setPlayerPionPosition,
     spawnStepTrail: stepTrail.spawn,

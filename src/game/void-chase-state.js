@@ -174,6 +174,62 @@ export const HEAVEN_VIEW_IDS = Object.freeze([
   'heaven-wind',
 ]);
 
+// 4 Dimensi Neraka Gelombang 1 (Fase v2.9.5): Neraka Utama + 3 Dimensi Lazy-Load
+export const HELL_DIMENSION_IDS = Object.freeze([
+  'hell-caldera',
+  'hell-tsunami',
+  'hell-eye',
+  'hell-shrinking',
+]);
+
+export const LAZY_HELL_DIMENSION_IDS = Object.freeze([
+  'hell-tsunami',
+  'hell-eye',
+  'hell-shrinking',
+]);
+
+export const HELL_MAX_TOTAL_PORTALS = 10;
+
+export function isLazyHellDimension(dimId) {
+  return LAZY_HELL_DIMENSION_IDS.includes(dimId);
+}
+
+/**
+ * Hukum Eskalasi Probabilitas Portal Bertingkat Sesuai Kedalaman Neraka (`hellDepth` — v2.9.5):
+ * - Tepat 1 Portal Keluar (`'escape'`)
+ * - Tepat 1 Portal Surga (`'heaven'`)
+ * - `2 + hellDepth` Portal Loop / Neraka Lebih Dalam (`'hell_loop'`), dibatasi maks. 8
+ *   sehingga total portal berkisar 5 (Depth 1 → 1/5 = 20%) hingga maks. 10 (Depth 6+ → 1/10 = 10%).
+ */
+export function getHellPortalComposition(hellDepth = 1) {
+  const depth = Math.max(1, Math.floor(Number(hellDepth) || 1));
+  const escapeCount = 1;
+  const heavenCount = 1;
+  const maxLoop = Math.max(1, HELL_MAX_TOTAL_PORTALS - escapeCount - heavenCount);
+  const loopCount = Math.min(maxLoop, 2 + depth);
+  const total = escapeCount + heavenCount + loopCount;
+  const escapeChance = escapeCount / total;
+  return {
+    depth,
+    escapeCount,
+    heavenCount,
+    loopCount,
+    total,
+    escapeChance,
+    escapeChancePct: Math.round(escapeChance * 1000) / 10,
+    escapeFraction: `1/${total}`,
+  };
+}
+
+export function buildHellPortalRoles(hellDepth = 1) {
+  const comp = getHellPortalComposition(hellDepth);
+  const roles = ['escape', 'heaven'];
+  for (let i = 0; i < comp.loopCount; i += 1) {
+    roles.push('hell_loop');
+  }
+  return shuffleArray(roles);
+}
+
 const SESSION_STORAGE_KEY = 'rumah_memori_void_chase_v26';
 
 // 9 Portal di Benteng Void Hunter (5 geser ruang Void, 2 Neraka, 1 Surga langka, 1 Keluar Asli)
@@ -186,21 +242,6 @@ const FORTRESS_BASE_ROLES = Object.freeze([
   'hell',
   'hell',
   'heaven',
-  'escape',
-]);
-
-// 11 Portal di Dimensi Neraka — jauh lebih kejam & menyesatkan (8 putar balik Neraka, 2 lempar balik Benteng, 1 Keluar Asli)
-const HELL_BASE_ROLES = Object.freeze([
-  'decoy',
-  'decoy',
-  'decoy',
-  'decoy',
-  'decoy',
-  'decoy',
-  'decoy',
-  'decoy',
-  'fortress',
-  'fortress',
   'escape',
 ]);
 
@@ -285,12 +326,15 @@ function createIdleState() {
     voidLayerIndex: 0, // 0 = Hijau Obsidian, 1 = Ungu Pekat, 2 = Hampa Abu-Abu
     heavenView: 'plaza', // 'plaza' | 'clouds' | 'mirror' | 'colonnade' | 'heaven-light' | 'heaven-sage' | 'heaven-wind'
     lastHeavenDimensionId: '',
+    hellDepth: 0, // 0 di luar Neraka; mulai 1 saat pertama masuk Neraka, +1 tiap jatuh ke Portal Loop
+    hellDimension: 'hell-caldera', // 'hell-caldera' | 'hell-tsunami' | 'hell-eye' | 'hell-shrinking'
+    lastHellDimensionId: '',
     heavenClueUnlocked: false, // Eksklusif 1× per Suaka hanya jika sempat masuk Dimensi Surga (`void-heaven`)
     hasSeenEscapeGuide: false,
     activeYantraTarget: null,
     lastYantraLocationId: '',
     fortressPortals: shuffleArray(FORTRESS_BASE_ROLES),
-    hellPortals: shuffleArray(HELL_BASE_ROLES),
+    hellPortals: buildHellPortalRoles(1),
     portalShuffleCount: 0,
     canClaimSpotlight: false,
     startedAt: 0,
@@ -324,6 +368,18 @@ function readStateFromSession() {
         ? getEscapeTimerForLives(lives || VOID_MAX_LIVES)
         : getShrinkingTimerCap(shiftCount);
 
+    const resolvedHellDepth =
+      phase === 'hell' ? Math.max(1, Math.floor(Number(parsed.hellDepth) || 1)) : 0;
+    const expectedHellCount = getHellPortalComposition(Math.max(1, resolvedHellDepth || 1)).total;
+    const parsedHellPortals = Array.isArray(parsed.hellPortals)
+      ? parsed.hellPortals.map((r) => (r === 'decoy' || r === 'fortress' ? 'hell_loop' : r))
+      : null;
+    const hasValidHellPortals =
+      Array.isArray(parsedHellPortals) &&
+      parsedHellPortals.length === expectedHellCount &&
+      parsedHellPortals.includes('escape') &&
+      parsedHellPortals.includes('heaven');
+
     return {
       active,
       phase: active ? phase : phase === 'victory' ? 'victory' : 'idle',
@@ -342,6 +398,13 @@ function readStateFromSession() {
       lastHeavenDimensionId: HEAVEN_PRIMARY_DIMENSION_IDS.includes(parsed.lastHeavenDimensionId)
         ? parsed.lastHeavenDimensionId
         : '',
+      hellDepth: resolvedHellDepth,
+      hellDimension: HELL_DIMENSION_IDS.includes(parsed.hellDimension)
+        ? parsed.hellDimension
+        : 'hell-caldera',
+      lastHellDimensionId: HELL_DIMENSION_IDS.includes(parsed.lastHellDimensionId)
+        ? parsed.lastHellDimensionId
+        : '',
       heavenClueUnlocked: Boolean(parsed.heavenClueUnlocked),
       hasSeenEscapeGuide: Boolean(parsed.hasSeenEscapeGuide),
       activeYantraTarget: parsed.activeYantraTarget || null,
@@ -350,10 +413,7 @@ function readStateFromSession() {
         Array.isArray(parsed.fortressPortals) && parsed.fortressPortals.length === FORTRESS_BASE_ROLES.length
           ? parsed.fortressPortals
           : shuffleArray(FORTRESS_BASE_ROLES),
-      hellPortals:
-        Array.isArray(parsed.hellPortals) && parsed.hellPortals.length === HELL_BASE_ROLES.length
-          ? parsed.hellPortals
-          : shuffleArray(HELL_BASE_ROLES),
+      hellPortals: hasValidHellPortals ? parsedHellPortals : buildHellPortalRoles(resolvedHellDepth || 1),
       portalShuffleCount: Number(parsed.portalShuffleCount) || 0,
       canClaimSpotlight: Boolean(parsed.canClaimSpotlight),
       startedAt: Number(parsed.startedAt) || 0,
@@ -402,6 +462,9 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
         ? Math.max(0, Math.min(1, state.timerSec / state.maxTimerSec))
         : 1;
 
+    const activeHellDepth = state.phase === 'hell' ? Math.max(1, state.hellDepth || 1) : 0;
+    const hellComposition = getHellPortalComposition(Math.max(1, activeHellDepth || 1));
+
     return {
       active: state.active,
       phase: state.phase,
@@ -425,6 +488,10 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
       voidLayerName: VOID_LAYER_LABELS[state.voidLayerIndex] || VOID_LAYER_LABELS[0],
       heavenView: state.heavenView,
       lastHeavenDimensionId: state.lastHeavenDimensionId,
+      hellDepth: activeHellDepth,
+      hellDimension: state.hellDimension,
+      lastHellDimensionId: state.lastHellDimensionId,
+      hellPortalComposition: hellComposition,
       heavenClueUnlocked: Boolean(state.heavenClueUnlocked),
       hasSeenEscapeGuide: state.hasSeenEscapeGuide,
       isHeaven,
@@ -439,6 +506,18 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
   }
 
   /**
+   * Memilih secara acak (tanpa mengulang langsung dimensi sebelumnya) salah satu dari
+   * 4 Dimensi Neraka Gelombang 1 (`hell-caldera`, `hell-tsunami`, `hell-eye`, `hell-shrinking`).
+   */
+  function pickNextHellDimension(excludeId = '') {
+    const blocked =
+      excludeId || state.lastHellDimensionId || (state.phase === 'hell' ? state.hellDimension : '');
+    const candidates = HELL_DIMENSION_IDS.filter((id) => id !== blocked);
+    const pool = candidates.length > 0 ? candidates : HELL_DIMENSION_IDS;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
+  /**
    * Memulai atau mereset sesi Tahap 3 di fase pilihan (default: `'fortress'` dengan 3 nyawa penuh,
    * 3.5d intimidasi pembuka, batas awal 40d, & 0 pergeseran).
    */
@@ -448,13 +527,17 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
     lives = null,
     resetYantra = true,
     heavenView = 'plaza',
+    hellDimension = '',
+    hellDepth = null,
     skipIntro = false,
+    skipSeal = false,
     heavenClueUnlocked = null,
   } = {}) {
     const targetPhase = ['fortress', 'hell', 'heaven', 'escape_world'].includes(phase)
       ? phase
       : 'fortress';
     const isEscape = targetPhase === 'escape_world';
+    const isHellTarget = targetPhase === 'hell';
     const resolvedLives =
       lives !== null && lives !== undefined
         ? Math.max(1, Math.min(VOID_MAX_LIVES, Math.round(Number(lives) || VOID_MAX_LIVES)))
@@ -475,6 +558,14 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
           : resetYantra || resetLives
             ? false
             : Boolean(state.heavenClueUnlocked);
+    const resolvedHellDepth = isHellTarget
+      ? Math.max(1, Math.floor(Number(hellDepth) || 1))
+      : 0;
+    const resolvedHellDim = isHellTarget
+      ? HELL_DIMENSION_IDS.includes(hellDimension)
+        ? hellDimension
+        : pickNextHellDimension()
+      : 'hell-caldera';
 
     state = {
       ...state,
@@ -488,16 +579,19 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
       maxTimerSec: nextCap,
       timerPaused: targetPhase === 'heaven',
       introRemainingSec: nextIntro,
-      chaseElapsedSec: 0,
+      chaseElapsedSec: skipSeal ? VOID_SEAL_DURATION_SEC : 0,
       voidShiftCount: 0,
       voidLayerIndex: 0,
       heavenView: HEAVEN_VIEW_IDS.includes(heavenView) ? heavenView : 'plaza',
+      hellDepth: resolvedHellDepth,
+      hellDimension: resolvedHellDim,
+      lastHellDimensionId: isHellTarget ? resolvedHellDim : state.lastHellDimensionId,
       heavenClueUnlocked: resolvedHeavenClue,
       hasSeenEscapeGuide: resetYantra ? false : state.hasSeenEscapeGuide,
       activeYantraTarget: nextTarget,
       lastYantraLocationId: nextTarget?.locationId || state.lastYantraLocationId,
       fortressPortals: shuffleArray(FORTRESS_BASE_ROLES),
-      hellPortals: shuffleArray(HELL_BASE_ROLES),
+      hellPortals: buildHellPortalRoles(Math.max(1, resolvedHellDepth || 1)),
       portalShuffleCount: state.portalShuffleCount + 1,
       canClaimSpotlight: false,
       startedAt: state.startedAt || Date.now(),
@@ -513,7 +607,14 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
    */
   function enterArena(
     arenaPhase,
-    { resetTimer = false, heavenView = 'plaza', withIntro = false, incrementShift = false } = {}
+    {
+      resetTimer = false,
+      heavenView = 'plaza',
+      hellDimension = '',
+      hellDepth = null,
+      withIntro = false,
+      incrementShift = false,
+    } = {}
   ) {
     if (!['fortress', 'hell', 'heaven'].includes(arenaPhase)) return getSnapshot();
 
@@ -523,6 +624,8 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
         resetLives: true,
         resetYantra: true,
         heavenView,
+        hellDimension,
+        hellDepth,
         skipIntro: !withIntro && arenaPhase !== 'fortress',
       });
     }
@@ -535,12 +638,11 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
     let nextTimerSec = state.timerSec;
     let nextMaxTimerSec = state.maxTimerSec;
     if (resetTimer || incrementShift || nextTimerSec <= 0) {
-      nextTimerSec = capForShift;
-      nextMaxTimerSec = capForShift;
+      nextTimerSec = arenaPhase === 'hell' ? Math.max(25, capForShift) : capForShift;
+      nextMaxTimerSec = nextTimerSec;
     } else if (arenaPhase === 'hell' && state.phase === 'fortress') {
-      // Dilempar dari Benteng ke Neraka: timer menyusut sesuai jumlah pergeseran saat ini
-      nextTimerSec = Math.min(Math.max(state.timerSec, 18), capForShift);
-      nextMaxTimerSec = capForShift;
+      nextTimerSec = Math.max(25, capForShift);
+      nextMaxTimerSec = nextTimerSec;
     } else if (arenaPhase === 'fortress' && state.phase === 'hell') {
       nextTimerSec = capForShift;
       nextMaxTimerSec = capForShift;
@@ -550,6 +652,21 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
     const nextLastHeavenDim = HEAVEN_PRIMARY_DIMENSION_IDS.includes(resolvedHeavenView)
       ? resolvedHeavenView
       : state.lastHeavenDimensionId;
+
+    const isHell = arenaPhase === 'hell';
+    const nextHellDepth = isHell
+      ? hellDepth !== null && hellDepth !== undefined
+        ? Math.max(1, Math.floor(Number(hellDepth) || 1))
+        : state.phase === 'hell'
+          ? Math.max(1, state.hellDepth || 1)
+          : 1
+      : 0;
+    const nextHellDim = isHell
+      ? HELL_DIMENSION_IDS.includes(hellDimension)
+        ? hellDimension
+        : pickNextHellDimension()
+      : 'hell-caldera';
+
     state = {
       ...state,
       active: true,
@@ -561,17 +678,62 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
       voidShiftCount: nextShiftCount,
       heavenView: arenaPhase === 'heaven' ? resolvedHeavenView : state.heavenView,
       lastHeavenDimensionId: arenaPhase === 'heaven' ? nextLastHeavenDim : state.lastHeavenDimensionId,
+      hellDepth: nextHellDepth,
+      hellDimension: nextHellDim,
+      lastHellDimensionId: isHell ? nextHellDim : state.lastHellDimensionId,
       heavenClueUnlocked: arenaPhase === 'heaven' ? true : Boolean(state.heavenClueUnlocked),
       activeYantraTarget: nextTarget,
       lastYantraLocationId: nextTarget?.locationId || state.lastYantraLocationId,
       fortressPortals:
         arenaPhase === 'fortress' ? shuffleArray(FORTRESS_BASE_ROLES) : state.fortressPortals,
-      hellPortals:
-        arenaPhase === 'hell' ? shuffleArray(HELL_BASE_ROLES) : state.hellPortals,
+      hellPortals: isHell ? buildHellPortalRoles(nextHellDepth) : state.hellPortals,
       portalShuffleCount: state.portalShuffleCount + 1,
     };
     lastSessionSaveSec = Math.ceil(state.timerSec);
     persistAndNotify(`enter-${arenaPhase}`);
+    return getSnapshot();
+  }
+
+  /**
+   * Terjun ke lapisan Neraka lebih dalam (`hellDepth + 1` — Fase v2.9.5):
+   * - Memutar ke dimensi Neraka acak baru (tanpa mengulang langsung dimensi aktif).
+   * - Memperluas jumlah portal sesuai hukum eskalasi (`1 Keluar + 1 Surga + min(8, 2 + depth) Loop`).
+   * - Menyusutkan batas waktu secara bertahap (min. 22d di dimensi bahaya agar tetap adil).
+   */
+  function descendHellDepth({ targetDimension = '', skipSeal = false } = {}) {
+    const nextDepth = state.phase === 'hell' ? Math.max(1, (state.hellDepth || 1) + 1) : 1;
+    const nextShiftCount = state.voidShiftCount + 1;
+    const rawCap = getShrinkingTimerCap(nextShiftCount);
+    const nextCap = Math.max(22, rawCap);
+    const nextDim = HELL_DIMENSION_IDS.includes(targetDimension)
+      ? targetDimension
+      : pickNextHellDimension(state.hellDimension);
+    const nextTarget =
+      state.activeYantraTarget || pickRandomYantraTarget(state.lastYantraLocationId);
+
+    state = {
+      ...state,
+      active: true,
+      phase: 'hell',
+      lives: Math.max(1, state.lives || VOID_MAX_LIVES),
+      hellDepth: nextDepth,
+      hellDimension: nextDim,
+      lastHellDimensionId: nextDim,
+      voidShiftCount: nextShiftCount,
+      timerSec: nextCap,
+      maxTimerSec: nextCap,
+      timerPaused: false,
+      introRemainingSec: 0,
+      chaseElapsedSec: skipSeal
+        ? Math.max(state.chaseElapsedSec, VOID_SEAL_DURATION_SEC)
+        : state.chaseElapsedSec,
+      activeYantraTarget: nextTarget,
+      lastYantraLocationId: nextTarget?.locationId || state.lastYantraLocationId,
+      hellPortals: buildHellPortalRoles(nextDepth),
+      portalShuffleCount: state.portalShuffleCount + 1,
+    };
+    lastSessionSaveSec = Math.ceil(state.timerSec);
+    persistAndNotify('hell-descend');
     return getSnapshot();
   }
 
@@ -599,7 +761,9 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
       fortressPortals:
         arenaPhase === 'fortress' ? shuffleArray(FORTRESS_BASE_ROLES) : state.fortressPortals,
       hellPortals:
-        arenaPhase === 'hell' ? shuffleArray(HELL_BASE_ROLES) : state.hellPortals,
+        arenaPhase === 'hell'
+          ? buildHellPortalRoles(Math.max(1, state.hellDepth || 1))
+          : state.hellPortals,
       portalShuffleCount: state.portalShuffleCount + 1,
     };
     lastSessionSaveSec = Math.ceil(state.timerSec);
@@ -689,6 +853,7 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
       maxTimerSec: escapeCap,
       timerPaused: shouldShowGuide,
       introRemainingSec: 0,
+      hellDepth: 0,
       heavenClueUnlocked: nextHeavenClue,
       activeYantraTarget: nextTarget,
       lastYantraLocationId: nextTarget?.locationId || state.lastYantraLocationId,
@@ -733,6 +898,7 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
       chaseElapsedSec: 0,
       voidShiftCount: 0,
       voidLayerIndex: 0,
+      hellDepth: 0,
       heavenClueUnlocked: false,
       hasSeenEscapeGuide: !shouldShowGuide,
       activeYantraTarget: nextTarget,
@@ -775,6 +941,7 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
       chaseElapsedSec: 0,
       voidShiftCount: 0,
       voidLayerIndex: 0,
+      hellDepth: 0,
       heavenClueUnlocked: false,
       hasSeenEscapeGuide: true,
       activeYantraTarget: nextTarget,
@@ -811,11 +978,11 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
     const isSealed = state.chaseElapsedSec < VOID_SEAL_DURATION_SEC;
 
     if (arenaPhase === 'hell') {
-      const raw = state.hellPortals[idx % state.hellPortals.length] || 'decoy';
+      const raw = state.hellPortals[idx % state.hellPortals.length] || 'hell_loop';
       if (raw === 'escape' && isSealed) {
-        return 'decoy';
+        return 'hell_loop';
       }
-      return raw;
+      return raw === 'decoy' || raw === 'fortress' ? 'hell_loop' : raw;
     }
 
     const raw = state.fortressPortals[idx % state.fortressPortals.length] || 'shift';
@@ -921,10 +1088,11 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
         chaseElapsedSec: 0,
         voidShiftCount: 0,
         voidLayerIndex: 0,
+        hellDepth: 0,
         heavenClueUnlocked: false,
         // Probabilitas 100% sama tanpa pity boost
         fortressPortals: shuffleArray(FORTRESS_BASE_ROLES),
-        hellPortals: shuffleArray(HELL_BASE_ROLES),
+        hellPortals: buildHellPortalRoles(1),
         portalShuffleCount: state.portalShuffleCount + 1,
       };
       lastSessionSaveSec = Math.ceil(state.timerSec);
@@ -1072,6 +1240,7 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
       timerSec: escapeCap,
       maxTimerSec: escapeCap,
       timerPaused: true,
+      hellDepth: 0,
       heavenClueUnlocked: false,
       canClaimSpotlight: true,
       completedAt: Date.now(),
@@ -1084,6 +1253,8 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
     getSnapshot,
     startChase,
     enterArena,
+    descendHellDepth,
+    pickNextHellDimension,
     applyVoidShift,
     applySigilTimeBonus,
     pickNextHeavenDimension,

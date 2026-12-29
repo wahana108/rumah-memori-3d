@@ -951,7 +951,30 @@ export function setupControls({
   }
 
   function setZoneConfig(nextConfig) {
-    customZoneConfig = nextConfig || null;
+    customZoneConfig = nextConfig ? { ...nextConfig } : null;
+  }
+
+  function setDynamicWalkRadius(nextRadius) {
+    if (!customZoneConfig) return;
+    const clampedRadius = Math.max(0, Number(nextRadius) || 0);
+    if (Math.abs((customZoneConfig.walkRadius || 0) - clampedRadius) < 0.001) return;
+    customZoneConfig.walkRadius = clampedRadius;
+    if (clampedRadius > 0 && moveTarget && viewMode === 'walk') {
+      const ox = customZoneConfig.walkCenter?.x || 0;
+      const oz = customZoneConfig.walkCenter?.z || 0;
+      const dx = moveTarget.x - ox;
+      const dz = moveTarget.z - oz;
+      const dist = Math.hypot(dx, dz);
+      if (dist > clampedRadius && dist > 0.0001) {
+        const s = clampedRadius / dist;
+        moveTarget.x = ox + dx * s;
+        moveTarget.z = oz + dz * s;
+        if (tapMarker && tapMarker.visible) {
+          tapMarker.position.x = moveTarget.x;
+          tapMarker.position.z = moveTarget.z;
+        }
+      }
+    }
   }
 
   function setNavigationMode(nextNavMode) {
@@ -1248,6 +1271,7 @@ export function setupControls({
       ) {
         camera.position.x = clampedPos.x;
         camera.position.z = clampedPos.z;
+        onUpdatePlayerPosition(camera.position.x, camera.position.z, false, getCurrentFloorBaseY());
       }
     }
 
@@ -1356,6 +1380,7 @@ export function setupControls({
     setThemeProfile,
     setGarageColliderActive,
     setZoneConfig,
+    setDynamicWalkRadius,
     setPose,
     zoomIn,
     zoomOut,

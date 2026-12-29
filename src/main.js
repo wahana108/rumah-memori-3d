@@ -202,7 +202,9 @@ import { createVoidChaseController } from './game/void-chase-state.js';
 import {
   createVoidChaseScenes,
   HEAVEN_SUBVIEW_META,
+  HELL_DIMENSION_META,
   isLazyHeavenDimension,
+  isLazyHellDimension,
 } from './game/void-chase-scenes.js';
 import { createVoidChaseAudioEngine } from './game/void-chase-audio.js';
 import {
@@ -1654,7 +1656,10 @@ function getActiveTreasureStageTarget() {
  *   sebagai pemicu masuk Mode Game saat diklik.
  * - Perburuan 3 Benda Harta Karun & Void Hunter dibersihkan & disembunyikan 100%.
  */
+let voidArenaEnterSeq = 0;
+
 function exitToDefaultNormalMode({ returnToPapuaIfInArena = true, toastMessage = '' } = {}) {
+  voidArenaEnterSeq += 1;
   const wasInVoidArena = isVoidArenaStage();
   hasClosedVictoryModal = false;
   escapeAtmosphere.restoreAll();
@@ -1800,17 +1805,23 @@ function setGameHudMode(nextActive, { toast = '' } = {}) {
 
 let lastVoidHudUpdateMs = 0;
 
-function computeVoidChaseUrgency(snap, hunterDistance = Infinity) {
+function computeVoidChaseUrgency(snap, hunterDistance = Infinity, hazardIntensity = 0) {
   if (!snap?.active || snap.phase === 'heaven') return 0;
   const timeUrgency = Math.max(0, Math.min(1, 1 - (snap.timerRatio ?? 1)));
   const proxUrgency =
     Number.isFinite(hunterDistance) && hunterDistance < 14
       ? Math.max(0, Math.min(1, 1 - hunterDistance / 14))
       : 0;
-  return Math.max(timeUrgency, proxUrgency);
+  const hazardUrgency =
+    snap.phase === 'hell' ? Math.max(0, Math.min(1, Number(hazardIntensity) || 0)) : 0;
+  return Math.max(timeUrgency, proxUrgency, hazardUrgency);
 }
 
-function syncVoidChaseAudioState(snap = voidChase.getSnapshot(), hunterDistance = Infinity) {
+function syncVoidChaseAudioState(
+  snap = voidChase.getSnapshot(),
+  hunterDistance = Infinity,
+  hazardIntensity = 0
+) {
   const isBlocked = Boolean(document.hidden || isModalOpen());
   if (!snap?.active) {
     voidChaseAudio.stopAll();
@@ -1822,7 +1833,7 @@ function syncVoidChaseAudioState(snap = voidChase.getSnapshot(), hunterDistance 
     phase: snap.phase,
     blocked: isBlocked,
     introHold: Boolean(snap.isIntroActive),
-    urgency: computeVoidChaseUrgency(snap, hunterDistance),
+    urgency: computeVoidChaseUrgency(snap, hunterDistance, hazardIntensity),
   });
 }
 
@@ -1841,7 +1852,9 @@ function syncNorthLandmarkAndWeather() {
       : '';
 
   const isIsolatedStandaloneStage =
-    activeStage === 'rest-dimension' || activeStage === 'basement-labyrinth';
+    activeStage === 'rest-dimension' ||
+    activeStage === 'basement-labyrinth' ||
+    isVoidArenaStage();
 
   activeWeatherState = isIsolatedStandaloneStage
     ? {
@@ -1992,18 +2005,24 @@ function syncVoidChaseVisuals() {
   }
 
   const hunterDist = isVoidArenaStage() ? voidChaseScenes.getHunterDistance() : Infinity;
+  const hellMetaForHud =
+    snap.phase === 'hell'
+      ? HELL_DIMENSION_META[snap.hellDimension] || HELL_DIMENSION_META['hell-caldera']
+      : null;
   voidChaseHud.updateHud(snap, {
     hunterDistance: hunterDist,
     escapeAtmosphereMode: escapeMode,
+    hellDimShortTitle: hellMetaForHud?.shortTitle || '',
   });
   syncNorthLandmarkAndWeather();
   syncVoidChaseAudioState(snap, hunterDist);
   syncGameHudModeUI();
 }
 
-let voidArenaEnterSeq = 0;
-
-function enterVoidArenaSync(arenaStage, { toastMessage = '', heavenView = '' } = {}) {
+function enterVoidArenaSync(
+  arenaStage,
+  { toastMessage = '', heavenView = '', hellDimension = '' } = {}
+) {
   setHoverHintText(null);
   voidChaseRaycaster?.clearHover?.();
   escapeAtmosphere.restoreAll();
@@ -2013,10 +2032,16 @@ function enterVoidArenaSync(arenaStage, { toastMessage = '', heavenView = '' } =
   weatherVeil.sync({ allowed: false, pausedByEscape: false, effectiveType: 'cerah' });
   ambientAudio.setWeatherRainActive(false);
   const snap = voidChase.getSnapshot();
+  const resolvedHellDim = hellDimension || snap.hellDimension || 'hell-caldera';
+  const hellPortalCount =
+    snap.hellPortals?.length || snap.hellPortalComposition?.total || 5;
   const camCfg = voidChaseScenes.setActiveArena(arenaStage, {
     layerIndex: snap.voidLayerIndex,
     shiftCount: snap.voidShiftCount,
     heavenView: heavenView || snap.heavenView || 'plaza',
+    hellDimension: resolvedHellDim,
+    hellDepth: Math.max(1, snap.hellDepth || 1),
+    hellPortalCount,
     isIntroStare: arenaStage === 'void-fortress' && snap.isIntroActive,
   });
   if (!camCfg) return;
@@ -2052,10 +2077,14 @@ function enterVoidArenaSync(arenaStage, { toastMessage = '', heavenView = '' } =
   }
 }
 
-function enterVoidArena(arenaStage, { toastMessage = '', heavenView = '' } = {}) {
+function enterVoidArena(
+  arenaStage,
+  { toastMessage = '', heavenView = '', hellDimension = '' } = {}
+) {
   const seq = ++voidArenaEnterSeq;
   const snap = voidChase.getSnapshot();
   const resolvedHeavenView = heavenView || snap.heavenView || 'plaza';
+  const resolvedHellDim = hellDimension || snap.hellDimension || 'hell-caldera';
 
   if (arenaStage === 'void-heaven' && isLazyHeavenDimension(resolvedHeavenView)) {
     voidChaseScenes
@@ -2076,7 +2105,29 @@ function enterVoidArena(arenaStage, { toastMessage = '', heavenView = '' } = {})
     return;
   }
 
-  enterVoidArenaSync(arenaStage, { toastMessage, heavenView: resolvedHeavenView });
+  if (arenaStage === 'void-hell' && isLazyHellDimension(resolvedHellDim)) {
+    voidChaseScenes
+      .ensureHellDimensionReady(resolvedHellDim)
+      .then(() => {
+        if (seq !== voidArenaEnterSeq) return;
+        enterVoidArenaSync(arenaStage, { toastMessage, hellDimension: resolvedHellDim });
+      })
+      .catch((err) => {
+        console.error('Gagal memuat modul lazy Dimensi Neraka:', err);
+        if (seq !== voidArenaEnterSeq) return;
+        enterVoidArenaSync('void-hell', {
+          hellDimension: 'hell-caldera',
+          toastMessage: '⚠️ Gagal memuat dimensi Neraka on-demand, beralih ke Neraka Utama.',
+        });
+      });
+    return;
+  }
+
+  enterVoidArenaSync(arenaStage, {
+    toastMessage,
+    heavenView: resolvedHeavenView,
+    hellDimension: resolvedHellDim,
+  });
 }
 
 function startOrEnterVoidFortress({ resetRun = true } = {}) {
@@ -2204,10 +2255,27 @@ function handleSelectVoidPortal(doorIndex, data) {
   if (role === 'hell') {
     voidChaseAudio.playPortalShift({ toHeaven: false });
     voidChaseHud.triggerFlash('damage');
-    voidChase.enterArena('hell', { incrementShift: true });
+    const nextSnap = voidChase.enterArena('hell', { incrementShift: true });
+    const hellMeta =
+      HELL_DIMENSION_META[nextSnap.hellDimension] || HELL_DIMENSION_META['hell-caldera'];
+    const comp = nextSnap.hellPortalComposition;
     enterVoidArena('void-hell', {
-      toastMessage:
-        '🔥 Nasib Sial! Portal melemparmu ke Dimensi Neraka — Labirin Bara! 11 portal menyesatkan & Void Hunter memburu aktif!',
+      hellDimension: nextSnap.hellDimension,
+      toastMessage: `${hellMeta.emoji} Nasib Sial! Terlempar ke ${hellMeta.title} (Lapisan #${nextSnap.hellDepth} • ${comp.total} Portal, peluang keluar ${comp.escapeFraction})!`,
+    });
+    return;
+  }
+
+  if (role === 'hell_loop' || (arenaPhase === 'hell' && (role === 'decoy' || role === 'fortress'))) {
+    voidChaseAudio.playPortalShift({ toHeaven: false });
+    voidChaseHud.triggerFlash('damage');
+    const nextSnap = voidChase.descendHellDepth();
+    const hellMeta =
+      HELL_DIMENSION_META[nextSnap.hellDimension] || HELL_DIMENSION_META['hell-caldera'];
+    const comp = nextSnap.hellPortalComposition;
+    enterVoidArena('void-hell', {
+      hellDimension: nextSnap.hellDimension,
+      toastMessage: `${hellMeta.emoji} Portal Jebakan! Terjun ke Lapisan #${nextSnap.hellDepth} — ${hellMeta.shortTitle} (${comp.total} Portal, peluang keluar ${comp.escapeFraction})!`,
     });
     return;
   }
@@ -2385,9 +2453,16 @@ function handleVoidChaseFailure(reason = 'caught') {
   voidChaseAudio.playLifeLost();
 
   if (!res.gameOver) {
-    const causeLabel = reason === 'timeout' ? 'Waktu Habis' : 'Tertangkap Void Hunter';
+    const causeMap = {
+      timeout: 'Waktu Habis',
+      tsunami: '🌊 Tertelan Gelombang Tsunami Merah',
+      eye_beam: '👁 Terpanggang Sorot Mata Pengintai',
+      stalker: '🌋 Tertangkap Bayangan Bara',
+      caught: 'Tertangkap Void Hunter',
+    };
+    const causeLabel = causeMap[reason] || causeMap.caught;
     enterVoidArena('void-fortress', {
-      toastMessage: `💀 ${causeLabel}! Sisa Nyawa: ${res.remainingLives}/3 — Kembali ke Benteng Void Hunter (peta pintu diacak ulang).`,
+      toastMessage: `💀 ${causeLabel}! Sisa Nyawa: ${res.remainingLives}/3 — Kembali ke Benteng Void Hunter (hellDepth direset ke 0 & pintu diacak ulang).`,
     });
     return;
   }
@@ -3500,7 +3575,13 @@ function syncStageUI() {
       activeStage === 'void-heaven'
         ? '<p><strong class="text-white">✨ Dimensi Surga — Suaka Cahaya (Waktu Jeda):</strong> WASD / Panah • Drag menoleh • Tap lantai • Void Hunter tidak dapat masuk</p><p><strong class="text-white">Jelajah Damai:</strong> Kunjungi <strong>3 Pemandangan Putih</strong> (Awan, Cermin, Serambi), baca <strong>📜 Prasasti</strong>, atau keluar lewat <strong>✨ Gerbang Cahaya</strong></p>'
         : activeStage === 'void-hell'
-          ? '<p><strong class="text-white">🔥 Dimensi Neraka — Labirin Bara (0 Petunjuk):</strong> WASD / Panah • Drag menoleh • Tap lantai untuk berlari cepat menghindari Void Hunter!</p><p><strong class="text-white">11 Portal Mistik Berliku:</strong> Hanya 1 portal lolos ke dunia normal; 2 Sigil Lantai (+4d) membantu mengecoh Void Hunter</p>'
+          ? (() => {
+              const vcSnap = voidChase.getSnapshot();
+              const hellMeta =
+                HELL_DIMENSION_META[vcSnap.hellDimension] || HELL_DIMENSION_META['hell-caldera'];
+              const comp = vcSnap.hellPortalComposition;
+              return `<p><strong class="text-white">${hellMeta.emoji} ${hellMeta.shortTitle} — Lapisan #${vcSnap.hellDepth || 1} (0 Petunjuk):</strong> WASD / Panah • Drag menoleh • Tap lantai untuk menghindar!</p><p><strong class="text-white">${comp.total} Portal Bertingkat (${comp.escapeFraction} Keluar • 1 Surga • ${comp.loopCount} Loop):</strong> ${hellMeta.subtitle}</p>`;
+            })()
           : '<p><strong class="text-white">🎭 Benteng Void Hunter (Tahap 3 • 0 Petunjuk):</strong> WASD / Panah • Drag menoleh • Tap lantai untuk menghindar dari Void Hunter!</p><p><strong class="text-white">9 Portal Mistik &amp; 4 Sigil Lantai (+6d):</strong> Waspadai pergeseran ruang Void yang menyusutkan waktu (40→32→25→19→15d)</p>';
     controlsHintEl.innerHTML = isRestDim
       ? '<p><strong class="text-white">🕊️ Dimensi Peristirahatan (Ruang Jeda Sunyi):</strong> WASD / Panah • Drag menoleh • Tap lantai • Zoom −/+</p><p><strong class="text-white">Eksplorasi Hening:</strong> Klik <strong>9 Tugu Prasasti Sunyi</strong> untuk membaca pengingat, atau melangkah ke <strong>Gerbang Keluar</strong> saat sudah siap</p>'
@@ -3927,19 +4008,27 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
     const heavenMeta = isHeaven
       ? HEAVEN_SUBVIEW_META[vcSnap.heavenView] || HEAVEN_SUBVIEW_META.plaza
       : null;
+    const hellMeta = isHell
+      ? HELL_DIMENSION_META[vcSnap.hellDimension] || HELL_DIMENSION_META['hell-caldera']
+      : null;
+    const hellComp = vcSnap.hellPortalComposition;
 
     if (houseEmblemEl) {
-      houseEmblemEl.textContent = isHeaven ? heavenMeta.emoji : isHell ? '🔥' : '🎭';
+      houseEmblemEl.textContent = isHeaven
+        ? heavenMeta.emoji
+        : isHell
+          ? hellMeta.emoji
+          : '🎭';
     }
     houseTitleEl.textContent = isHeaven
       ? heavenMeta.title
       : isHell
-        ? 'Dimensi Neraka — Labirin Bara'
+        ? `${hellMeta.shortTitle} — Lapisan #${vcSnap.hellDepth || 1}`
         : `Benteng Void Hunter — ${vcSnap.voidLayerName}`;
     houseSubtitleEl.textContent = isHeaven
       ? heavenMeta.subtitle
       : isHell
-        ? `Tahap 3 • Labirin Bara • 11 Portal Mistik (0 Petunjuk) • Batas ${vcSnap.currentTimerCapSec}d`
+        ? `${hellMeta.subtitle} • ${hellComp.total} Portal (${hellComp.escapeFraction}) • Batas ${Math.round(vcSnap.maxTimerSec || 40)}d`
         : `Tahap 3 • 9 Portal Mistik • 4 Sigil Lantai (+6d) • Batas ${vcSnap.currentTimerCapSec}d`;
     houseStatusDotEl.className = isHeaven
       ? 'h-2 w-2 shrink-0 rounded-full bg-amber-300'
@@ -8290,17 +8379,64 @@ async function openAdminPanelModal() {
         anomalyHunt.setAdminTestPreset('void_gate_unlocked');
         startOrEnterVoidFortress({ resetRun: true });
       },
-      onEnterVoidHell() {
+      onEnterVoidHell(dimId = 'hell-caldera') {
         hasClosedVictoryModal = false;
         anomalyHunt.setAdminTestPreset('void_gate_unlocked');
-        voidChase.startChase({ phase: 'hell', resetLives: true, resetYantra: true });
+        const cleanDim = HELL_DIMENSION_META[dimId] ? dimId : 'hell-caldera';
+        const prevSnap = voidChase.getSnapshot();
+        const preservedDepth =
+          prevSnap.active && prevSnap.phase === 'hell'
+            ? Math.max(1, prevSnap.hellDepth || 1)
+            : 1;
+        const nextSnap = voidChase.startChase({
+          phase: 'hell',
+          resetLives: true,
+          resetYantra: true,
+          hellDimension: cleanDim,
+          hellDepth: preservedDepth,
+          skipSeal: true,
+        });
+        const meta = HELL_DIMENSION_META[cleanDim];
+        const comp = nextSnap.hellPortalComposition;
         setGameHudMode(true);
         voidChaseHud.triggerFlash('damage');
         voidChaseAudio.playPortalShift({ toHeaven: false });
         enterVoidArena('void-hell', {
-          toastMessage:
-            '🔥 Admin Uji Dimensi Neraka — Jurang Kawah Lava! Jembatan obsidian retak, 11 portal mistik menyesatkan, 2 Sigil Lantai (+4d), & Void Hunter memburu aktif.',
+          hellDimension: cleanDim,
+          toastMessage: `${meta.emoji} Admin Uji ${meta.title} • Lapisan #${nextSnap.hellDepth} • ${comp.total} Portal (1 Keluar + 1 Surga + ${comp.loopCount} Loop • ${comp.escapeChancePct}%).`,
         });
+      },
+      onIncrementVoidHellDepth() {
+        hasClosedVictoryModal = false;
+        anomalyHunt.setAdminTestPreset('void_gate_unlocked');
+        const nextSnap = voidChase.descendHellDepth({ skipSeal: true });
+        const meta =
+          HELL_DIMENSION_META[nextSnap.hellDimension] || HELL_DIMENSION_META['hell-caldera'];
+        const comp = nextSnap.hellPortalComposition;
+        setGameHudMode(true);
+        voidChaseHud.triggerFlash('damage');
+        voidChaseAudio.playPortalShift({ toHeaven: false });
+        enterVoidArena('void-hell', {
+          hellDimension: nextSnap.hellDimension,
+          toastMessage: `⬇ Eskalasi Kedalaman! Lapisan #${nextSnap.hellDepth} → ${meta.emoji} ${meta.shortTitle} • ${comp.total} Portal (1 Keluar + 1 Surga + ${comp.loopCount} Loop • Peluang ${comp.escapeFraction} / ${comp.escapeChancePct}%).`,
+        });
+      },
+      onExitVoidHellToNormal() {
+        voidArenaEnterSeq += 1;
+        voidChase.surrenderAndStop();
+        escapeAtmosphere.restoreAll();
+        voidChaseAudio.stopAll();
+        voidChaseScenes.hideAll();
+        voidChaseHud.clearAllVisuals();
+        setGameHudMode(false);
+        navigateToDemoModel(DEFAULT_THEME_ID, 'tropis-modern', { pushReturnHistory: false });
+        syncHouseVisualsAndHUD();
+        syncVoidChaseVisuals();
+        wakeRenderer({ forceRender: true });
+        showToast(
+          '🚪 Keluar dari Dimensi Neraka — hellDepth direset ke 0 & dimensi dibersihkan penuh (dispose).',
+          'info'
+        );
       },
       onEnterVoidHeaven(viewId = 'plaza') {
         hasClosedVictoryModal = false;
@@ -9200,7 +9336,13 @@ function renderActiveSceneOnce(delta, elapsed, { isIdle = false } = {}) {
       isIdle: activeStage === 'void-heaven' && isIdle,
       chasePaused: isModalOpen(),
       introActive: Boolean(vcSnap.isIntroActive),
+      timerRatio: vcSnap.timerRatio,
+      maxTimerSec: vcSnap.maxTimerSec,
+      hellDepth: vcSnap.hellDepth || 1,
     });
+    if (activeStage === 'void-hell' && voidArenaResult?.dynamicWalkRadius > 0) {
+      voidChaseControls.setDynamicWalkRadius(voidArenaResult.dynamicWalkRadius);
+    }
     renderer.render(voidChaseScenes.scene, voidChaseScenes.camera);
   } else if (activeStage === 'papua-monument') {
     papuaMonumentControls.update(delta);
@@ -9351,8 +9493,8 @@ function animate(now = performance.now()) {
 
   // 4. Loop Tahap 3 Terisolasi — 0% dijalankan saat `chaseSnapBefore.active === false`!
   if (chaseSnapBefore.active) {
-    if (voidArenaResult?.caught) {
-      handleVoidChaseFailure('caught');
+    if (voidArenaResult?.caught || voidArenaResult?.hazardTriggered) {
+      handleVoidChaseFailure(voidArenaResult.hazardReason || 'caught');
     } else {
       const tickRes = voidChase.tickTimer(delta, { externallyPaused: false });
       if (tickRes.introJustEnded) {
@@ -9371,11 +9513,19 @@ function animate(now = performance.now()) {
         lastVoidHudUpdateMs = now;
         const latestSnap = voidChase.getSnapshot();
         const hunterDist = voidArenaResult?.hunterDistance ?? Infinity;
+        const hellHazardIntensity = voidArenaResult?.hazardIntensity || 0;
+        const hellMetaForHud =
+          latestSnap.phase === 'hell'
+            ? HELL_DIMENSION_META[latestSnap.hellDimension] || HELL_DIMENSION_META['hell-caldera']
+            : null;
         voidChaseHud.updateHud(latestSnap, {
           hunterDistance: hunterDist,
           escapeAtmosphereMode: escapeAtmosphere.getEffectiveMode(),
+          hellHazardIntensity,
+          hellHazardWarningText: voidArenaResult?.hazardWarningText || '',
+          hellDimShortTitle: hellMetaForHud?.shortTitle || '',
         });
-        syncVoidChaseAudioState(latestSnap, hunterDist);
+        syncVoidChaseAudioState(latestSnap, hunterDist, hellHazardIntensity);
         if (!gameHudMode) {
           syncReenterGamePill(latestSnap, anomalyHunt.getSnapshot(), null);
         }
