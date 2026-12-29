@@ -20,6 +20,7 @@ import {
   DEFAULT_THEME_ID,
   applyRoomDoorThemeStyle,
   buildThemeEnvironments,
+  createBalloonStripeTexture,
   createInteractiveRoomDoor,
   getThemeConfig,
   isInlandStandardHouseModel,
@@ -201,6 +202,22 @@ export const THEME_FLOOR3_PROFILES = Object.freeze({
     ]),
     colliders: Object.freeze([]),
     isPressurizedIndoor: true,
+  }),
+  'balon-angkasa': Object.freeze({
+    id: 'balon-angkasa',
+    title: 'Dek Pembakar & Observasi Balon 360°',
+    shortTitle: 'Dek Pembakar 360°',
+    emoji: '🎈',
+    surfaceY: 8.3,
+    eyeHeight: 9.95,
+    spawnPosition: new THREE.Vector3(0, 9.95, -1.55),
+    spawnYaw: 0,
+    walkBounds: Object.freeze({ minX: -5.45, maxX: 5.45, minZ: -8.95, maxZ: -0.55 }),
+    circleColliders: Object.freeze([Object.freeze({ x: 0, z: -4.75, radius: 1.95 })]),
+    colliders: Object.freeze([
+      Object.freeze({ minX: 2.75, maxX: 4.55, minZ: -2.65, maxZ: -0.88 }),
+    ]),
+    isPressurizedIndoor: false,
   }),
 });
 
@@ -8868,6 +8885,1470 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
 
   house.add(spaceStationGroup);
 
+  // =========================================================================
+  // ARSITEKTUR TERPADU 3 LANTAI `balon-angkasa` — RUMAH BALON UDARA MODERN (Fase v2.9.7)
+  // - Lantai 1: Gondola Utama Modern (panel kayu ringan, rangka kuningan hangat, sabuk
+  //   aerodinamis putih-krem, kaca melengkung panoramik, kantong ballast, sirip penyeimbang,
+  //   lampu navigasi langit, & 8 kabel suspensi silinder 0 THREE.Line hingga cincin mulut balon)
+  // - Lantai 2: Galeri Anti-Terkungkung (2 Pintu Kamar + Portal Jelajah Lt. 2 + Tabung Turun +
+  //   Tangga Naik Dek Atas) + Ruang & Konsol Kendali Balon berjendela panoramik (Roda Kemudi,
+  //   Panel Instrumen Altimeter/Kompas/Suhu CanvasTexture, Tabung Bahan Bakar + Pipa Vertikal,
+  //   & Tuas Katup Pembakar Interaktif `balloon-burner-lever`)
+  // - Lantai 3: Dek Atas Terbuka 360° Berpagar (`y = 8.30`, `isCameraIndoors() === false`)
+  //   + Menara Tungku Pembakar Api Tengah berkerangkeng pelindung + Nyala Api Berlapis & Bara
+  //   + Tuas Katup Pembakar Lt. 3 + Balon Udara Raksasa bermulut terbuka (puncak y = 31.66 ->
+  //   sinkron presisi `roof-beacon` `baseY = 31.70`) + Palka Turun Lt. 2
+  // =========================================================================
+  const balloonAirshipGroup = new THREE.Group();
+  balloonAirshipGroup.name = 'balon-angkasa-modern-airship';
+  balloonAirshipGroup.visible = false;
+
+  const trackBalloonDisp = (item) => {
+    if (item && typeof item.dispose === 'function') houseDisposables.push(item);
+    return item;
+  };
+
+  // Tekstur panel kayu ringan modern + sabuk krem-putih aerodinamis + paku keling kuningan
+  const balloonHullCanvas = document.createElement('canvas');
+  balloonHullCanvas.width = 256;
+  balloonHullCanvas.height = 256;
+  const bhCtx = balloonHullCanvas.getContext('2d');
+  bhCtx.fillStyle = '#f6efe2';
+  bhCtx.fillRect(0, 0, 256, 256);
+  // Panel kayu birch hangat pada paruh bawah & pelat aerodinamis putih-krem pada paruh atas
+  bhCtx.fillStyle = '#c89b6d';
+  bhCtx.fillRect(0, 136, 256, 120);
+  for (let px = 0; px < 256; px += 32) {
+    bhCtx.fillStyle = px % 64 === 0 ? 'rgba(120, 74, 40, 0.16)' : 'rgba(255, 248, 232, 0.12)';
+    bhCtx.fillRect(px, 136, 30, 120);
+    bhCtx.fillStyle = 'rgba(92, 56, 28, 0.35)';
+    bhCtx.fillRect(px, 136, 2, 120);
+  }
+  // Sabuk kuningan-emas & garis sambungan pelat aerodinamis
+  bhCtx.fillStyle = '#d97706';
+  bhCtx.fillRect(0, 124, 256, 14);
+  bhCtx.fillStyle = '#fde68a';
+  bhCtx.fillRect(0, 128, 256, 4);
+  bhCtx.strokeStyle = 'rgba(100, 116, 139, 0.35)';
+  bhCtx.lineWidth = 2;
+  for (let col = 0; col < 4; col += 1) {
+    bhCtx.strokeRect(col * 64 + 1, 4, 62, 116);
+  }
+  bhCtx.fillStyle = '#b45309';
+  for (let rv = 16; rv < 256; rv += 32) {
+    bhCtx.beginPath();
+    bhCtx.arc(rv, 131, 2.4, 0, Math.PI * 2);
+    bhCtx.fill();
+  }
+  const balloonHullTex = trackBalloonDisp(new THREE.CanvasTexture(balloonHullCanvas));
+  balloonHullTex.colorSpace = THREE.SRGBColorSpace;
+  balloonHullTex.wrapS = THREE.RepeatWrapping;
+  balloonHullTex.wrapT = THREE.RepeatWrapping;
+  balloonHullTex.repeat.set(3, 2);
+
+  // Tekstur dek papan kayu ringan modern (Lantai 1, 2, & Dek Atas Lantai 3)
+  const balloonDeckCanvas = document.createElement('canvas');
+  balloonDeckCanvas.width = 256;
+  balloonDeckCanvas.height = 256;
+  const bdCtx = balloonDeckCanvas.getContext('2d');
+  bdCtx.fillStyle = '#d9b88c';
+  bdCtx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 10; i += 1) {
+    const px = i * 25.6;
+    bdCtx.fillStyle = i % 2 === 0 ? 'rgba(139, 90, 43, 0.14)' : 'rgba(255, 250, 235, 0.12)';
+    bdCtx.fillRect(px, 0, 24, 256);
+    bdCtx.fillStyle = 'rgba(92, 58, 30, 0.34)';
+    bdCtx.fillRect(px, 0, 2, 256);
+    const seamY = ((i * 67) % 210) + 20;
+    bdCtx.fillRect(px, seamY, 25.6, 2);
+  }
+  const balloonDeckTex = trackBalloonDisp(new THREE.CanvasTexture(balloonDeckCanvas));
+  balloonDeckTex.colorSpace = THREE.SRGBColorSpace;
+  balloonDeckTex.wrapS = THREE.RepeatWrapping;
+  balloonDeckTex.wrapT = THREE.RepeatWrapping;
+  balloonDeckTex.repeat.set(4, 3);
+
+  // Tekstur Panel Instrumen Kendali Balon (Altimeter, Kompas Angin, & Pengukur Suhu Pembakar Dinamis)
+  const balloonConsoleCanvas = document.createElement('canvas');
+  balloonConsoleCanvas.width = 512;
+  balloonConsoleCanvas.height = 192;
+  const bcCtx = balloonConsoleCanvas.getContext('2d');
+  const balloonConsoleTex = trackBalloonDisp(new THREE.CanvasTexture(balloonConsoleCanvas));
+  balloonConsoleTex.colorSpace = THREE.SRGBColorSpace;
+
+  function drawBalloonInstrumentPanel(isFullBoost = false) {
+    bcCtx.fillStyle = '#0f172a';
+    bcCtx.fillRect(0, 0, 512, 192);
+    bcCtx.strokeStyle = isFullBoost ? '#f97316' : '#f59e0b';
+    bcCtx.lineWidth = 4;
+    bcCtx.strokeRect(6, 6, 500, 180);
+
+    // 1) Altimeter Kiri
+    const altX = 88;
+    const dialY = 96;
+    bcCtx.fillStyle = '#1e293b';
+    bcCtx.beginPath();
+    bcCtx.arc(altX, dialY, 56, 0, Math.PI * 2);
+    bcCtx.fill();
+    bcCtx.strokeStyle = '#38bdf8';
+    bcCtx.lineWidth = 3;
+    bcCtx.stroke();
+    bcCtx.strokeStyle = '#fde047';
+    bcCtx.lineWidth = 3;
+    bcCtx.beginPath();
+    bcCtx.moveTo(altX, dialY);
+    const altAng = isFullBoost ? -0.42 : -1.25;
+    bcCtx.lineTo(altX + Math.cos(altAng) * 40, dialY + Math.sin(altAng) * 40);
+    bcCtx.stroke();
+    bcCtx.fillStyle = '#e0f2fe';
+    bcCtx.font = '700 13px monospace';
+    bcCtx.textAlign = 'center';
+    bcCtx.fillText('ALTIMETER', altX, 30);
+    bcCtx.fillStyle = '#7dd3fc';
+    bcCtx.fillText(isFullBoost ? '1,420 M ▲' : '1,280 M', altX, 174);
+
+    // 2) Kompas Angin Tengah
+    const cmpX = 248;
+    bcCtx.fillStyle = '#1e293b';
+    bcCtx.beginPath();
+    bcCtx.arc(cmpX, dialY, 56, 0, Math.PI * 2);
+    bcCtx.fill();
+    bcCtx.strokeStyle = '#fbbf24';
+    bcCtx.lineWidth = 3;
+    bcCtx.stroke();
+    bcCtx.fillStyle = '#f8fafc';
+    bcCtx.font = '800 13px sans-serif';
+    bcCtx.fillText('U', cmpX, dialY - 38);
+    bcCtx.fillText('S', cmpX, dialY + 48);
+    bcCtx.fillText('B', cmpX - 42, dialY + 5);
+    bcCtx.fillText('T', cmpX + 42, dialY + 5);
+    // Jarum kompas merah-emas
+    bcCtx.fillStyle = '#ef4444';
+    bcCtx.beginPath();
+    bcCtx.moveTo(cmpX, dialY - 28);
+    bcCtx.lineTo(cmpX - 8, dialY);
+    bcCtx.lineTo(cmpX + 8, dialY);
+    bcCtx.closePath();
+    bcCtx.fill();
+    bcCtx.fillStyle = '#94a3b8';
+    bcCtx.beginPath();
+    bcCtx.moveTo(cmpX, dialY + 28);
+    bcCtx.lineTo(cmpX - 7, dialY);
+    bcCtx.lineTo(cmpX + 7, dialY);
+    bcCtx.closePath();
+    bcCtx.fill();
+    bcCtx.fillStyle = '#fde68a';
+    bcCtx.font = '700 13px monospace';
+    bcCtx.fillText('KOMPAS ANGIN', cmpX, 30);
+    bcCtx.fillStyle = '#34d399';
+    bcCtx.fillText('ANGIN 12 KT', cmpX, 174);
+
+    // 3) Pengukur Suhu Balon & Daya Pembakar Kanan
+    bcCtx.fillStyle = isFullBoost ? '#fb923c' : '#fde047';
+    bcCtx.font = '800 15px system-ui, sans-serif';
+    bcCtx.textAlign = 'left';
+    bcCtx.fillText('SUHU BALON', 332, 36);
+    bcCtx.fillStyle = '#1e293b';
+    bcCtx.fillRect(332, 50, 156, 28);
+    const barGrad = bcCtx.createLinearGradient(332, 50, 488, 50);
+    barGrad.addColorStop(0, '#f59e0b');
+    barGrad.addColorStop(1, isFullBoost ? '#ef4444' : '#fb923c');
+    bcCtx.fillStyle = barGrad;
+    bcCtx.fillRect(336, 54, isFullBoost ? 146 : 88, 20);
+    bcCtx.strokeStyle = '#94a3b8';
+    bcCtx.lineWidth = 2;
+    bcCtx.strokeRect(332, 50, 156, 28);
+
+    bcCtx.fillStyle = '#f8fafc';
+    bcCtx.font = '800 22px monospace';
+    bcCtx.fillText(isFullBoost ? '195°C 🔥' : '115°C', 332, 112);
+
+    bcCtx.fillStyle = isFullBoost ? '#f97316' : '#38bdf8';
+    bcCtx.font = '700 14px system-ui, sans-serif';
+    bcCtx.fillText(isFullBoost ? '🚀 DORONG PENUH' : '🔥 API STABIL', 332, 142);
+    bcCtx.fillStyle = '#cbd5e1';
+    bcCtx.font = '600 13px system-ui, sans-serif';
+    bcCtx.fillText(isFullBoost ? 'MODE: NAIK CEPAT' : 'MODE: MELAYANG', 332, 168);
+
+    balloonConsoleTex.needsUpdate = true;
+  }
+  drawBalloonInstrumentPanel(false);
+
+  // Material terpadu Gondola Balon Modern
+  const balloonHullMat = trackBalloonDisp(
+    new THREE.MeshStandardMaterial({
+      map: balloonHullTex,
+      roughness: 0.52,
+      metalness: 0.14,
+    })
+  );
+  const balloonDeckMat = trackBalloonDisp(
+    new THREE.MeshStandardMaterial({
+      map: balloonDeckTex,
+      roughness: 0.68,
+      metalness: 0.05,
+    })
+  );
+  const balloonCreamMat = trackBalloonDisp(
+    new THREE.MeshStandardMaterial({ color: 0xf8f3e7, roughness: 0.44, metalness: 0.12 })
+  );
+  const balloonWoodMat = trackBalloonDisp(
+    new THREE.MeshStandardMaterial({ color: 0x9c6639, roughness: 0.62 })
+  );
+  const balloonDarkWoodMat = trackBalloonDisp(
+    new THREE.MeshStandardMaterial({ color: 0x5c361a, roughness: 0.68 })
+  );
+  const balloonBrassMat = trackBalloonDisp(
+    new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.28, metalness: 0.66 })
+  );
+  const balloonCopperPipeMat = trackBalloonDisp(
+    new THREE.MeshStandardMaterial({ color: 0xc26a3d, roughness: 0.3, metalness: 0.64 })
+  );
+  const balloonSteelMat = trackBalloonDisp(
+    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.58 })
+  );
+  const balloonFinRedMat = trackBalloonDisp(
+    new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.46, metalness: 0.12 })
+  );
+  const balloonRunnerMat = trackBalloonDisp(
+    new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.58, metalness: 0.16 })
+  );
+  const balloonGlassGlowMat = trackBalloonDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0xbfe3ff,
+      emissive: 0xfbbf24,
+      emissiveIntensity: 0.28,
+      roughness: 0.14,
+      metalness: 0.18,
+    })
+  );
+  const balloonPanoramicGlassMat = trackBalloonDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0xdbeafe,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.1,
+      transparent: true,
+      opacity: 0.22,
+      roughness: 0.08,
+      metalness: 0.12,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+  const balloonConsoleScreenMat = trackBalloonDisp(
+    new THREE.MeshStandardMaterial({
+      map: balloonConsoleTex,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.34,
+      roughness: 0.22,
+    })
+  );
+  const balloonNavRedMat = trackBalloonDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0xfca5a5,
+      emissive: 0xef4444,
+      emissiveIntensity: 0.85,
+      roughness: 0.2,
+    })
+  );
+  const balloonNavGreenMat = trackBalloonDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0x86efac,
+      emissive: 0x22c55e,
+      emissiveIntensity: 0.85,
+      roughness: 0.2,
+    })
+  );
+  const balloonNavAmberMat = trackBalloonDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.92,
+      roughness: 0.2,
+    })
+  );
+  const balloonLeverStatusMat = trackBalloonDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.95,
+      roughness: 0.2,
+    })
+  );
+
+  // Helper silinder antar 2 titik (untuk kabel suspensi / rigging struts & penyangga, 0 THREE.Line!)
+  const addBalloonStrutBetween = (parent, p1, p2, rTop, rBot, mat, radialSegs = 6) => {
+    const len = p1.distanceTo(p2);
+    if (len < 0.01) return null;
+    const mesh = new THREE.Mesh(
+      trackBalloonDisp(new THREE.CylinderGeometry(rTop, rBot, len, radialSegs)),
+      mat
+    );
+    mesh.position.copy(p1).lerp(p2, 0.5);
+    mesh.quaternion.setFromUnitVectors(
+      new THREE.Vector3(0, 1, 0),
+      p2.clone().sub(p1).normalize()
+    );
+    parent.add(mesh);
+    return mesh;
+  };
+
+  // -------------------------------------------------------------------------
+  // 1) LANTAI 1 — LAMBUNG GONDOLA MODERN & EKSTERIOR AERODINAMIS (`y = 0..8.1`)
+  // -------------------------------------------------------------------------
+  // Pelat lantai Gondola Lt. 1 (`houseFloor` & `rug` disembunyikan -> 0 z-fighting!)
+  const balloonLt1Floor = new THREE.Mesh(
+    trackBalloonDisp(new THREE.BoxGeometry(12.2, 0.1, 10.2)),
+    balloonDeckMat
+  );
+  balloonLt1Floor.position.set(0, 0.0, -4.4);
+  balloonLt1Floor.userData.walkable = true;
+  balloonAirshipGroup.add(balloonLt1Floor);
+  walkableObjects.push(balloonLt1Floor);
+
+  // Strip jalur karpet kuningan-kayu Lt. 1 (top y = 0.080 -> +30 mm bersih di atas 0.050!)
+  const balloonLt1Strip = new THREE.Mesh(
+    trackBalloonDisp(new THREE.BoxGeometry(1.56, 0.036, 7.2)),
+    balloonRunnerMat
+  );
+  balloonLt1Strip.position.set(0, 0.062, -4.6);
+  balloonLt1Strip.userData.walkable = true;
+  balloonAirshipGroup.add(balloonLt1Strip);
+  walkableObjects.push(balloonLt1Strip);
+
+  // Selubung luar gondola modern (terpisah +25 mm dari dinding standar `±6.175` / `-9.675` / `+0.175` -> 0 z-fighting!)
+  [-6.24, 6.24].forEach((sx) => {
+    const sideShell = new THREE.Mesh(
+      trackBalloonDisp(new THREE.BoxGeometry(0.08, 8.08, 9.96)),
+      balloonHullMat
+    );
+    sideShell.position.set(sx, 4.04, -4.75);
+    balloonAirshipGroup.add(sideShell);
+  });
+  const balloonBackShell = new THREE.Mesh(
+    trackBalloonDisp(new THREE.BoxGeometry(12.56, 8.08, 0.08)),
+    balloonHullMat
+  );
+  balloonBackShell.position.set(0, 4.04, -9.74);
+  balloonAirshipGroup.add(balloonBackShell);
+
+  // Fasad depan gondola: kiri/kanan pintu Lt. 1 + spandrel tengah + pilar tepi Lt. 2 + transom atas
+  // (bukaan pintu Lt. 1 `x:-1.95..1.95, y:0..3.12` & jendela panoramik Lt. 2 `x:-4.13..4.13, y:5.16..7.20` 100% terbuka!)
+  [-4.12, 4.12].forEach((fx) => {
+    const lowerFront = new THREE.Mesh(
+      trackBalloonDisp(new THREE.BoxGeometry(4.32, 4.16, 0.08)),
+      balloonHullMat
+    );
+    lowerFront.position.set(fx, 2.08, 0.24);
+    balloonAirshipGroup.add(lowerFront);
+  });
+  const frontMidSpandrel = new THREE.Mesh(
+    trackBalloonDisp(new THREE.BoxGeometry(12.56, 1.06, 0.08)),
+    balloonCreamMat
+  );
+  frontMidSpandrel.position.set(0, 4.65, 0.24);
+  balloonAirshipGroup.add(frontMidSpandrel);
+  const frontDoorHeaderClad = new THREE.Mesh(
+    trackBalloonDisp(new THREE.BoxGeometry(3.98, 1.02, 0.08)),
+    balloonCreamMat
+  );
+  frontDoorHeaderClad.position.set(0, 3.63, 0.24);
+  balloonAirshipGroup.add(frontDoorHeaderClad);
+  [-5.21, 5.21].forEach((fx) => {
+    const upperPier = new THREE.Mesh(
+      trackBalloonDisp(new THREE.BoxGeometry(2.14, 2.1, 0.08)),
+      balloonCreamMat
+    );
+    upperPier.position.set(fx, 6.2, 0.24);
+    balloonAirshipGroup.add(upperPier);
+  });
+  const frontUpperTransom = new THREE.Mesh(
+    trackBalloonDisp(new THREE.BoxGeometry(12.56, 0.88, 0.08)),
+    balloonCreamMat
+  );
+  frontUpperTransom.position.set(0, 7.64, 0.24);
+  balloonAirshipGroup.add(frontUpperTransom);
+
+  // Sabuk pelat aerodinamis putih-krem & rangka kuningan keliling gondola (berongga, 0 tembus interior)
+  addExteriorPerimeterBandTo(balloonAirshipGroup, 0.24, 0.34, 0.16, balloonDarkWoodMat, {
+    frontGapHalfX: 2.02,
+  });
+  addExteriorPerimeterBandTo(balloonAirshipGroup, 4.14, 0.28, 0.2, balloonCreamMat);
+  addExteriorPerimeterBandTo(balloonAirshipGroup, 4.32, 0.09, 0.24, balloonBrassMat);
+  addExteriorPerimeterBandTo(balloonAirshipGroup, 8.08, 0.28, 0.22, balloonCreamMat);
+  addExteriorPerimeterBandTo(balloonAirshipGroup, 8.24, 0.1, 0.26, balloonBrassMat);
+
+  // 4 Pilar sudut kuningan-kayu melengkung membulatkan siluet kotak gondola
+  [
+    [-6.26, 0.24],
+    [6.26, 0.24],
+    [-6.26, -9.74],
+    [6.26, -9.74],
+  ].forEach(([cx, cz]) => {
+    const cornerPost = new THREE.Mesh(
+      trackBalloonDisp(new THREE.CylinderGeometry(0.28, 0.34, 8.16, 10)),
+      balloonWoodMat
+    );
+    cornerPost.position.set(cx, 4.08, cz);
+    balloonAirshipGroup.add(cornerPost);
+
+    [0.6, 4.18, 7.92].forEach((ry) => {
+      const collar = new THREE.Mesh(
+        trackBalloonDisp(new THREE.TorusGeometry(0.32, 0.055, 6, 12)),
+        balloonBrassMat
+      );
+      collar.rotation.x = Math.PI / 2;
+      collar.position.set(cx, ry, cz);
+      balloonAirshipGroup.add(collar);
+    });
+  });
+
+  // Sabuk sponson aerodinamis melengkung di sisi Barat & Timur (menggantung di y = 3.2..5.0 -> jalan keliling Lt. 1 100% lega!)
+  [-1, 1].forEach((dir) => {
+    const sponson = new THREE.Mesh(
+      trackBalloonDisp(new THREE.CylinderGeometry(0.42, 0.42, 8.8, 12)),
+      balloonCreamMat
+    );
+    sponson.rotation.x = Math.PI / 2;
+    sponson.scale.set(0.65, 1.0, 1.35);
+    sponson.position.set(dir * 6.46, 4.18, -4.75);
+    balloonAirshipGroup.add(sponson);
+
+    // Ujung kerucut depan-belakang sponson aerodinamis
+    [-9.15, -0.35].forEach((ez) => {
+      const cap = new THREE.Mesh(
+        trackBalloonDisp(new THREE.ConeGeometry(0.42, 0.92, 10)),
+        balloonBrassMat
+      );
+      cap.rotation.x = ez < -4 ? -Math.PI / 2 : Math.PI / 2;
+      cap.scale.set(0.65, 1, 1.35);
+      cap.position.set(dir * 6.46, 4.18, ez + (ez < -4 ? -0.46 : 0.46));
+      balloonAirshipGroup.add(cap);
+    });
+  });
+
+  // Jendela Kaca Melengkung Panoramik Gondola (Lt. 1 depan/samping/belakang & Lt. 2 samping/belakang)
+  const addGondolaArchedWindow = (x, y, z, rotY = 0, w = 1.65, h = 1.18) => {
+    const wg = new THREE.Group();
+    wg.position.set(x, y, z);
+    wg.rotation.y = rotY;
+    const frameRect = new THREE.Mesh(
+      trackBalloonDisp(new THREE.BoxGeometry(w + 0.2, h + 0.16, 0.1)),
+      balloonBrassMat
+    );
+    wg.add(frameRect);
+    const glassRect = new THREE.Mesh(
+      trackBalloonDisp(new THREE.BoxGeometry(w, h, 0.13)),
+      balloonGlassGlowMat
+    );
+    wg.add(glassRect);
+    const topArch = new THREE.Mesh(
+      trackBalloonDisp(new THREE.TorusGeometry(w * 0.5, 0.075, 6, 14, Math.PI)),
+      balloonBrassMat
+    );
+    topArch.position.set(0, h * 0.48, 0.02);
+    topArch.scale.set(1, 0.42, 1);
+    wg.add(topArch);
+    const archGlass = new THREE.Mesh(
+      trackBalloonDisp(new THREE.CircleGeometry(w * 0.47, 14, 0, Math.PI)),
+      balloonGlassGlowMat
+    );
+    archGlass.position.set(0, h * 0.48, 0.07);
+    archGlass.scale.set(1, 0.4, 1);
+    wg.add(archGlass);
+    balloonAirshipGroup.add(wg);
+  };
+  // Jendela Lt. 1 (depan kiri/kanan, samping kiri/kanan, & belakang)
+  addGondolaArchedWindow(-3.95, 2.1, 0.28, 0, 1.72, 1.16);
+  addGondolaArchedWindow(3.95, 2.1, 0.28, 0, 1.72, 1.16);
+  addGondolaArchedWindow(-6.3, 2.12, -2.8, -Math.PI / 2, 1.75, 1.18);
+  addGondolaArchedWindow(-6.3, 2.12, -6.7, -Math.PI / 2, 1.75, 1.18);
+  addGondolaArchedWindow(6.3, 2.12, -2.8, Math.PI / 2, 1.75, 1.18);
+  addGondolaArchedWindow(6.3, 2.12, -6.7, Math.PI / 2, 1.75, 1.18);
+  addGondolaArchedWindow(-2.6, 2.15, -9.8, Math.PI, 1.95, 1.2);
+  addGondolaArchedWindow(2.6, 2.15, -9.8, Math.PI, 1.95, 1.2);
+  // Jendela Lt. 2 (samping di luar posisi pintu kamar z=-4.8 & belakang di luar portal jelajah x=0)
+  addGondolaArchedWindow(-6.3, 6.08, -2.05, -Math.PI / 2, 1.65, 1.12);
+  addGondolaArchedWindow(-6.3, 6.08, -7.45, -Math.PI / 2, 1.65, 1.12);
+  addGondolaArchedWindow(6.3, 6.08, -2.05, Math.PI / 2, 1.65, 1.12);
+  addGondolaArchedWindow(6.3, 6.08, -7.45, Math.PI / 2, 1.65, 1.12);
+  addGondolaArchedWindow(-3.45, 6.08, -9.8, Math.PI, 1.85, 1.14);
+  addGondolaArchedWindow(3.45, 6.08, -9.8, Math.PI, 1.85, 1.14);
+
+  // 6 Kantong Pemberat (Ballast Pods) rapi di sepanjang sisi bawah lambung gondola (x = ±6.52 -> bebas jalur jalan x = ±8.6!)
+  [-6.52, 6.52].forEach((bx) => {
+    [-1.65, -4.75, -7.85].forEach((bz) => {
+      const podGroup = new THREE.Group();
+      podGroup.position.set(bx, 1.05, bz);
+      const podBag = new THREE.Mesh(
+        trackBalloonDisp(new THREE.CylinderGeometry(0.22, 0.28, 0.72, 10)),
+        balloonCreamMat
+      );
+      podGroup.add(podBag);
+      const podBand = new THREE.Mesh(
+        trackBalloonDisp(new THREE.TorusGeometry(0.25, 0.035, 6, 12)),
+        balloonBrassMat
+      );
+      podBand.rotation.x = Math.PI / 2;
+      podBand.position.y = 0.14;
+      podGroup.add(podBand);
+      const podCap = new THREE.Mesh(
+        trackBalloonDisp(new THREE.SphereGeometry(0.22, 8, 6)),
+        balloonDarkWoodMat
+      );
+      podCap.position.y = 0.36;
+      podGroup.add(podCap);
+      const podMount = new THREE.Mesh(
+        trackBalloonDisp(new THREE.BoxGeometry(0.32, 0.09, 0.12)),
+        balloonBrassMat
+      );
+      podMount.position.set(bx < 0 ? 0.16 : -0.16, 0.42, 0);
+      podGroup.add(podMount);
+      balloonAirshipGroup.add(podGroup);
+    });
+  });
+
+  // Sirip Penyeimbang Udara (Aerodynamic Stabilizer Fins) di sisi belakang atas gondola (y = 6.1 -> jauh di atas kepala Lt. 1!)
+  [-1, 1].forEach((dir) => {
+    const finGroup = new THREE.Group();
+    finGroup.position.set(dir * 5.25, 6.1, -9.82);
+    finGroup.rotation.y = dir * 0.22;
+    const finBlade = new THREE.Mesh(
+      trackBalloonDisp(new THREE.BoxGeometry(0.14, 1.95, 1.85)),
+      balloonCreamMat
+    );
+    finBlade.position.set(0, 0, -0.92);
+    finGroup.add(finBlade);
+    const finStripe = new THREE.Mesh(
+      trackBalloonDisp(new THREE.BoxGeometry(0.17, 0.42, 1.72)),
+      balloonFinRedMat
+    );
+    finStripe.position.set(0, 0.45, -0.92);
+    finGroup.add(finStripe);
+    const finEdge = new THREE.Mesh(
+      trackBalloonDisp(new THREE.BoxGeometry(0.18, 2.02, 0.14)),
+      balloonBrassMat
+    );
+    finEdge.position.set(0, 0, -1.84);
+    finGroup.add(finEdge);
+    balloonAirshipGroup.add(finGroup);
+  });
+
+  // Lampu Navigasi Langit (Port Merah -X, Starboard Hijau +X, & Suar Kuning Depan/Belakang — patuh Smart Eco Mode)
+  const navLightSpecs = [
+    { x: -6.68, y: 4.18, z: -0.65, mat: balloonNavRedMat },
+    { x: 6.68, y: 4.18, z: -0.65, mat: balloonNavGreenMat },
+    { x: -6.58, y: 8.26, z: -0.05, mat: balloonNavRedMat },
+    { x: 6.58, y: 8.26, z: -0.05, mat: balloonNavGreenMat },
+    { x: -6.58, y: 8.26, z: -9.45, mat: balloonNavAmberMat },
+    { x: 6.58, y: 8.26, z: -9.45, mat: balloonNavAmberMat },
+  ];
+  navLightSpecs.forEach(({ x, y, z, mat }) => {
+    const arm = new THREE.Mesh(
+      trackBalloonDisp(new THREE.BoxGeometry(0.36, 0.08, 0.08)),
+      balloonBrassMat
+    );
+    arm.position.set(x > 0 ? x - 0.18 : x + 0.18, y, z);
+    balloonAirshipGroup.add(arm);
+    const lamp = new THREE.Mesh(trackBalloonDisp(new THREE.OctahedronGeometry(0.16, 0)), mat);
+    lamp.position.set(x, y + 0.14, z);
+    balloonAirshipGroup.add(lamp);
+  });
+
+  // -------------------------------------------------------------------------
+  // 2) LANTAI 2 — GALERI ANTI-TERKUNGKUNG & KONSOL KENDALI KEMUDI / NYALA API (`y = 4.20`)
+  // -------------------------------------------------------------------------
+  // Dinding depan Lantai 2 khusus gondola berjendela kaca panoramik lebar menghadap cakrawala awan
+  const addBalloonLt2FrontWall = (w, h, d, x, y, z, mat) => {
+    const mesh = new THREE.Mesh(trackBalloonDisp(new THREE.BoxGeometry(w, h, d)), mat);
+    mesh.position.set(x, y, z);
+    balloonAirshipGroup.add(mesh);
+    obstacleObjects.push(mesh);
+    return mesh;
+  };
+  addBalloonLt2FrontWall(12.35, 0.96, 0.35, 0, 4.68, 0, wallMat);
+  addBalloonLt2FrontWall(12.35, 0.66, 0.35, 0, 7.53, 0, wallMat);
+  addBalloonLt2FrontWall(2.05, 2.04, 0.35, -5.15, 6.18, 0, wallMat);
+  addBalloonLt2FrontWall(2.05, 2.04, 0.35, 5.15, 6.18, 0, wallMat);
+  // Kaca panoramik transparan lebar (x: -4.12..+4.12, y: 5.16..7.20) + mullion kuningan melengkung
+  const lt2PanoramicGlass = addBalloonLt2FrontWall(
+    8.24,
+    2.02,
+    0.06,
+    0,
+    6.18,
+    0.04,
+    balloonPanoramicGlassMat
+  );
+  void lt2PanoramicGlass;
+  [-4.12, -2.06, 0, 2.06, 4.12].forEach((mx) => {
+    const mullion = new THREE.Mesh(
+      trackBalloonDisp(new THREE.BoxGeometry(0.1, 2.06, 0.18)),
+      balloonBrassMat
+    );
+    mullion.position.set(mx, 6.18, 0.04);
+    balloonAirshipGroup.add(mullion);
+  });
+  const lt2WindowSill = new THREE.Mesh(
+    trackBalloonDisp(new THREE.BoxGeometry(8.56, 0.12, 0.44)),
+    balloonDarkWoodMat
+  );
+  lt2WindowSill.position.set(0, 5.16, 0.04);
+  balloonAirshipGroup.add(lt2WindowSill);
+
+  // Lantai Galeri Lantai 2 (`floor2Deck` & `floor2Rug` disembunyikan -> 0 z-fighting!)
+  const balloonLt2Floor = new THREE.Mesh(
+    trackBalloonDisp(new THREE.BoxGeometry(11.64, 0.1, 9.14)),
+    balloonDeckMat
+  );
+  balloonLt2Floor.position.set(0, 4.15, -4.75);
+  balloonLt2Floor.userData.walkable = true;
+  balloonAirshipGroup.add(balloonLt2Floor);
+  walkableObjects.push(balloonLt2Floor);
+
+  // Jalur aksen lantai Lt. 2 dipisah non-tumpang-tindih (top y = 4.230 -> +30 mm bersih di atas 4.200!)
+  const balloonLt2StripNS = new THREE.Mesh(
+    trackBalloonDisp(new THREE.BoxGeometry(1.52, 0.036, 6.2)),
+    balloonRunnerMat
+  );
+  balloonLt2StripNS.position.set(0, 4.212, -4.85);
+  balloonLt2StripNS.userData.walkable = true;
+  balloonAirshipGroup.add(balloonLt2StripNS);
+  walkableObjects.push(balloonLt2StripNS);
+
+  [-2.98, 2.98].forEach((wx) => {
+    const stripEW = new THREE.Mesh(
+      trackBalloonDisp(new THREE.BoxGeometry(4.24, 0.036, 1.32)),
+      balloonRunnerMat
+    );
+    stripEW.position.set(wx, 4.212, -4.8);
+    stripEW.userData.walkable = true;
+    balloonAirshipGroup.add(stripEW);
+    walkableObjects.push(stripEW);
+  });
+
+  // Lampu cove kuningan hangat di plafon Lt. 2
+  [-3.85, 3.85].forEach((cx) => {
+    const cove = new THREE.Mesh(
+      trackBalloonDisp(new THREE.BoxGeometry(0.14, 0.06, 7.6)),
+      balloonNavAmberMat
+    );
+    cove.position.set(cx, 7.72, -4.75);
+    balloonAirshipGroup.add(cove);
+  });
+
+  // KONSOL KENDALI BALON & PENGATUR NYALA API di jendela panoramik depan Lt. 2 (x = 0, y = 4.20, z = -0.82)
+  const airshipConsoleGroup = new THREE.Group();
+  airshipConsoleGroup.position.set(0, 4.2, -0.82);
+
+  const consoleDesk = new THREE.Mesh(
+    trackBalloonDisp(new THREE.BoxGeometry(3.48, 0.96, 0.78)),
+    balloonDarkWoodMat
+  );
+  consoleDesk.position.set(0, 0.48, 0);
+  airshipConsoleGroup.add(consoleDesk);
+
+  const consoleTopRim = new THREE.Mesh(
+    trackBalloonDisp(new THREE.BoxGeometry(3.58, 0.08, 0.86)),
+    balloonBrassMat
+  );
+  consoleTopRim.position.set(0, 0.98, 0);
+  airshipConsoleGroup.add(consoleTopRim);
+
+  // Panel instrumen miring menghadap pemain (-Z) berisi Altimeter, Kompas Angin, & Pengukur Suhu Balon
+  const panelHood = new THREE.Mesh(
+    trackBalloonDisp(new THREE.BoxGeometry(1.96, 0.68, 0.14)),
+    balloonSteelMat
+  );
+  panelHood.position.set(-0.56, 1.24, 0.16);
+  panelHood.rotation.x = 0.42;
+  airshipConsoleGroup.add(panelHood);
+
+  const panelFace = new THREE.Mesh(
+    trackBalloonDisp(new THREE.PlaneGeometry(1.86, 0.62)),
+    balloonConsoleScreenMat
+  );
+  panelFace.position.set(-0.56, 1.27, 0.08);
+  panelFace.rotation.y = Math.PI;
+  panelFace.rotation.x = -0.42;
+  airshipConsoleGroup.add(panelFace);
+
+  // Roda Kemudi Sirip Udara (Sky Rudder Wheel) di tengah konsol menghadap pemain (-Z)
+  const rudderPedestal = new THREE.Mesh(
+    trackBalloonDisp(new THREE.CylinderGeometry(0.14, 0.22, 0.44, 10)),
+    balloonBrassMat
+  );
+  rudderPedestal.position.set(0.42, 1.18, -0.18);
+  airshipConsoleGroup.add(rudderPedestal);
+
+  const balloonRudderWheelPivot = new THREE.Group();
+  balloonRudderWheelPivot.position.set(0.42, 1.38, -0.34);
+  balloonRudderWheelPivot.rotation.x = -0.24;
+
+  const rudderOuterRing = new THREE.Mesh(
+    trackBalloonDisp(new THREE.TorusGeometry(0.38, 0.044, 8, 20)),
+    balloonWoodMat
+  );
+  balloonRudderWheelPivot.add(rudderOuterRing);
+  const rudderInnerRing = new THREE.Mesh(
+    trackBalloonDisp(new THREE.TorusGeometry(0.22, 0.025, 6, 16)),
+    balloonBrassMat
+  );
+  balloonRudderWheelPivot.add(rudderInnerRing);
+  const rudderHub = new THREE.Mesh(
+    trackBalloonDisp(new THREE.CylinderGeometry(0.085, 0.085, 0.12, 10)),
+    balloonBrassMat
+  );
+  rudderHub.rotation.x = Math.PI / 2;
+  balloonRudderWheelPivot.add(rudderHub);
+  const rudderSpokeGeo = trackBalloonDisp(new THREE.CylinderGeometry(0.02, 0.022, 0.92, 6));
+  for (let rs = 0; rs < 4; rs += 1) {
+    const sp = new THREE.Mesh(rudderSpokeGeo, balloonBrassMat);
+    sp.rotation.z = (rs * Math.PI) / 4;
+    balloonRudderWheelPivot.add(sp);
+  }
+  airshipConsoleGroup.add(balloonRudderWheelPivot);
+
+  // Sepasang Tabung Bahan Bakar Bertekanan di kiri & kanan konsol + pipa vertikal & saluran atas menuju tungku Lt. 3!
+  [-1.56, 1.56].forEach((tx) => {
+    const tankBody = new THREE.Mesh(
+      trackBalloonDisp(new THREE.CylinderGeometry(0.22, 0.22, 1.24, 12)),
+      balloonCopperPipeMat
+    );
+    tankBody.position.set(tx, 0.66, 0.12);
+    airshipConsoleGroup.add(tankBody);
+    const tankDome = new THREE.Mesh(
+      trackBalloonDisp(new THREE.SphereGeometry(0.22, 10, 8)),
+      balloonBrassMat
+    );
+    tankDome.position.set(tx, 1.28, 0.12);
+    airshipConsoleGroup.add(tankDome);
+    // Pipa tekanan vertikal naik menembus plafon menuju saluran tungku tengah Lt. 3
+    const vertPipe = new THREE.Mesh(
+      trackBalloonDisp(new THREE.CylinderGeometry(0.052, 0.052, 2.38, 8)),
+      balloonCopperPipeMat
+    );
+    vertPipe.position.set(tx, 2.48, 0.12);
+    airshipConsoleGroup.add(vertPipe);
+  });
+  // Pipa manifold atas di bawah plafon Lt. 2 (y = 7.62) menyalurkan bahan bakar dari konsol depan ke pusat tungku tengah (0, 7.86, -4.75)
+  const ceilingHeaderPipe = new THREE.Mesh(
+    trackBalloonDisp(new THREE.CylinderGeometry(0.055, 0.055, 3.22, 8)),
+    balloonCopperPipeMat
+  );
+  ceilingHeaderPipe.rotation.z = Math.PI / 2;
+  ceilingHeaderPipe.position.set(0, 7.62, -0.7);
+  balloonAirshipGroup.add(ceilingHeaderPipe);
+
+  const ceilingFeedPipe = new THREE.Mesh(
+    trackBalloonDisp(new THREE.CylinderGeometry(0.068, 0.068, 4.12, 8)),
+    balloonCopperPipeMat
+  );
+  ceilingFeedPipe.rotation.x = Math.PI / 2;
+  ceilingFeedPipe.position.set(0, 7.62, -2.72);
+  balloonAirshipGroup.add(ceilingFeedPipe);
+
+  const ceilingRiseStub = new THREE.Mesh(
+    trackBalloonDisp(new THREE.CylinderGeometry(0.11, 0.11, 0.56, 8)),
+    balloonBrassMat
+  );
+  ceilingRiseStub.position.set(0, 7.84, -4.75);
+  balloonAirshipGroup.add(ceilingRiseStub);
+
+  balloonAirshipGroup.add(airshipConsoleGroup);
+
+  // Helper pembangun Tuas Katup Pembakar Interaktif (`balloon-burner-lever`, dipakai di Lt. 2 & Lt. 3)
+  const balloonLeverHandlePivots = [];
+  const balloonLeverLabelSprites = [];
+  const buildBurnerValveLever = ({
+    id,
+    position,
+    rotationY = 0,
+    isInterior = true,
+    phase = 1.3,
+  }) => {
+    const leverGroup = new THREE.Group();
+    leverGroup.position.copy(position);
+    leverGroup.rotation.y = rotationY;
+
+    const quadrantBase = new THREE.Mesh(
+      trackBalloonDisp(new THREE.BoxGeometry(0.32, 0.28, 0.36)),
+      balloonSteelMat
+    );
+    quadrantBase.position.y = 0.14;
+    leverGroup.add(quadrantBase);
+
+    const statusGem = new THREE.Mesh(
+      trackBalloonDisp(new THREE.OctahedronGeometry(0.09, 0)),
+      balloonLeverStatusMat
+    );
+    statusGem.position.set(0, 0.32, -0.14);
+    leverGroup.add(statusGem);
+
+    const handlePivot = new THREE.Group();
+    handlePivot.position.set(0, 0.24, 0);
+    handlePivot.rotation.x = 0.28; // Posisi awal: Api Stabil
+
+    const handleShaft = new THREE.Mesh(
+      trackBalloonDisp(new THREE.CylinderGeometry(0.028, 0.032, 0.54, 8)),
+      balloonBrassMat
+    );
+    handleShaft.position.y = 0.27;
+    handlePivot.add(handleShaft);
+
+    const handleGrip = new THREE.Mesh(
+      trackBalloonDisp(new THREE.CylinderGeometry(0.055, 0.055, 0.24, 8)),
+      balloonFinRedMat
+    );
+    handleGrip.rotation.z = Math.PI / 2;
+    handleGrip.position.y = 0.54;
+    handlePivot.add(handleGrip);
+
+    leverGroup.add(handlePivot);
+    balloonLeverHandlePivots.push(handlePivot);
+
+    // Hitbox luas DoubleSide ramah layar sentuh HP & klik PC
+    const leverHitbox = new THREE.Mesh(
+      trackBalloonDisp(new THREE.BoxGeometry(1.18, 1.35, 1.18)),
+      invisibleDoubleHitboxMat
+    );
+    leverHitbox.position.y = 0.62;
+    leverGroup.add(leverHitbox);
+
+    const leverLabel = createFloatingLabel('🔥 Tuas Api: Stabil (Klik)', '#fbbf24');
+    leverLabel.position.set(0, 1.24, 0);
+    leverLabel.scale.set(2.75, 0.56, 1);
+    leverLabel.userData.baseY = 1.24;
+    leverLabel.userData.phase = phase;
+    leverGroup.add(leverLabel);
+    floatingSprites.push(leverLabel);
+    balloonLeverLabelSprites.push(leverLabel);
+
+    const registered = registerInteractiveGroup(leverGroup, {
+      id,
+      type: 'balloon-burner-lever',
+      label: '🔥 Tuas Katup Pembakar Balon (Klik: Stabil ↔ Dorong Penuh)',
+      highlightColor: 0xf97316,
+      isInterior,
+    });
+    registered.userData.labelSprite = leverLabel;
+    balloonAirshipGroup.add(registered);
+    interactiveObjects.push(registered);
+    return registered;
+  };
+
+  // Tuas Katup Pembakar #1 di Konsol Kendali Lantai 2 (kanan roda kemudi)
+  const balloonBurnerLeverLt2 = buildBurnerValveLever({
+    id: 'balloon-burner-lever-lt2',
+    position: new THREE.Vector3(1.06, 5.18, -0.94),
+    rotationY: 0,
+    isInterior: true,
+    phase: 1.3,
+  });
+
+  // Tangga Naik ke Dek Atas Pembakar 360° (`naik-atap-rumah`) di sudut depan-kanan Lt. 2 (3.65, 4.20, -1.75)
+  const balloonNaikDeckGroup = new THREE.Group();
+  balloonNaikDeckGroup.position.set(3.65, 4.2, -1.75);
+
+  const bLadderBase = new THREE.Mesh(
+    trackBalloonDisp(new THREE.CylinderGeometry(0.82, 0.92, 0.12, 10)),
+    balloonDarkWoodMat
+  );
+  bLadderBase.position.y = 0.06;
+  balloonNaikDeckGroup.add(bLadderBase);
+
+  const bRungGeo = trackBalloonDisp(new THREE.BoxGeometry(0.98, 0.08, 0.18));
+  for (let r = 0; r < 7; r += 1) {
+    const rung = new THREE.Mesh(bRungGeo, balloonWoodMat);
+    rung.position.set(0, 0.42 + r * 0.42, -0.35 + r * 0.09);
+    balloonNaikDeckGroup.add(rung);
+  }
+  [-0.52, 0.52].forEach((rx) => {
+    const rail = new THREE.Mesh(
+      trackBalloonDisp(new THREE.CylinderGeometry(0.045, 0.045, 3.28, 8)),
+      balloonBrassMat
+    );
+    rail.position.set(rx, 1.66, -0.08);
+    rail.rotation.x = 0.2;
+    balloonNaikDeckGroup.add(rail);
+  });
+  const bTopHatchRing = new THREE.Mesh(
+    trackBalloonDisp(new THREE.TorusGeometry(0.76, 0.09, 6, 12)),
+    balloonBrassMat
+  );
+  bTopHatchRing.rotation.x = Math.PI / 2;
+  bTopHatchRing.position.set(0, 3.52, 0.12);
+  balloonNaikDeckGroup.add(bTopHatchRing);
+
+  const bHatchBeam = new THREE.Mesh(
+    trackBalloonDisp(new THREE.CylinderGeometry(0.52, 0.82, 3.3, 10, 1, true)),
+    trackBalloonDisp(
+      new THREE.MeshBasicMaterial({
+        color: 0xfbbf24,
+        transparent: true,
+        opacity: 0.11,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    )
+  );
+  bHatchBeam.position.set(0, 1.82, 0.08);
+  balloonNaikDeckGroup.add(bHatchBeam);
+
+  const bNaikHitbox = new THREE.Mesh(
+    trackBalloonDisp(new THREE.BoxGeometry(2.05, 3.35, 1.95)),
+    invisibleDoubleHitboxMat
+  );
+  bNaikHitbox.position.set(0, 1.72, 0.05);
+  balloonNaikDeckGroup.add(bNaikHitbox);
+
+  const bNaikLabel = createFloatingLabel('🔥 Naik ke Dek Atas 360° (Lt. 3)', '#fbbf24');
+  bNaikLabel.position.set(0, 2.94, -0.45);
+  bNaikLabel.scale.set(3.25, 0.66, 1);
+  bNaikLabel.userData.baseY = 2.94;
+  bNaikLabel.userData.phase = 2.1;
+  balloonNaikDeckGroup.add(bNaikLabel);
+  floatingSprites.push(bNaikLabel);
+
+  const balloonNaikDeckPortal = registerInteractiveGroup(balloonNaikDeckGroup, {
+    id: 'naik-atap-rumah',
+    type: 'vertical',
+    label: '🎈 Naik ke Dek Pembakar & Observasi Balon 360° (Lantai 3)',
+    highlightColor: 0xfbbf24,
+    isInterior: true,
+  });
+  balloonNaikDeckPortal.userData.labelSprite = bNaikLabel;
+  balloonAirshipGroup.add(balloonNaikDeckPortal);
+  interactiveObjects.push(balloonNaikDeckPortal);
+
+  // Portal Jelajah Lantai 2 (`portal-lt2-jelajah` — 0 Read Firestore baru) di pusat utara Lt. 2 (0, 4.20, -8.58)
+  const balloonExploreGroup = new THREE.Group();
+  balloonExploreGroup.position.set(0, 4.2, -8.58);
+  const bExplorePedestal = new THREE.Mesh(
+    trackBalloonDisp(new THREE.CylinderGeometry(1.22, 1.38, 0.16, 10)),
+    balloonDarkWoodMat
+  );
+  bExplorePedestal.position.y = 0.08;
+  balloonExploreGroup.add(bExplorePedestal);
+  const bExploreOuterRing = new THREE.Mesh(
+    trackBalloonDisp(new THREE.TorusGeometry(1.06, 0.085, 8, 24)),
+    balloonBrassMat
+  );
+  bExploreOuterRing.position.y = 1.46;
+  balloonExploreGroup.add(bExploreOuterRing);
+  const bExploreInnerRing = new THREE.Mesh(
+    trackBalloonDisp(new THREE.TorusGeometry(0.78, 0.045, 8, 24)),
+    lt2PortalCyanMat
+  );
+  bExploreInnerRing.position.y = 1.46;
+  balloonExploreGroup.add(bExploreInnerRing);
+  const bExploreDisc = new THREE.Mesh(
+    trackBalloonDisp(new THREE.CircleGeometry(0.95, 24)),
+    lt2PortalDiscMat
+  );
+  bExploreDisc.position.y = 1.46;
+  balloonExploreGroup.add(bExploreDisc);
+  const bExploreCore = new THREE.Mesh(
+    trackBalloonDisp(new THREE.OctahedronGeometry(0.24, 0)),
+    balloonBrassMat
+  );
+  bExploreCore.position.y = 1.46;
+  balloonExploreGroup.add(bExploreCore);
+  const bExploreHitbox = new THREE.Mesh(
+    trackBalloonDisp(new THREE.BoxGeometry(2.55, 2.85, 0.98)),
+    invisibleDoubleHitboxMat
+  );
+  bExploreHitbox.position.set(0, 1.44, 0.08);
+  balloonExploreGroup.add(bExploreHitbox);
+  const bExploreLabel = createFloatingLabel('🌀 Portal Jelajah Acak / Publik', '#38bdf8');
+  bExploreLabel.position.set(0, 3.02, 0.14);
+  bExploreLabel.scale.set(3.25, 0.66, 1);
+  bExploreLabel.userData.baseY = 3.02;
+  bExploreLabel.userData.phase = 3.2;
+  balloonExploreGroup.add(bExploreLabel);
+  floatingSprites.push(bExploreLabel);
+
+  const balloonExplorePortal = registerInteractiveGroup(balloonExploreGroup, {
+    id: 'portal-lt2-jelajah',
+    type: 'lt2-explore-portal',
+    label: '🌀 Portal Jelajah Lantai 2 — Lompat Acak / Rumah Publik (0 Biaya DB)',
+    highlightColor: 0x38bdf8,
+    isInterior: true,
+  });
+  balloonExplorePortal.userData.labelSprite = bExploreLabel;
+  balloonExplorePortal.userData.innerRing = bExploreInnerRing;
+  balloonExplorePortal.userData.coreMesh = bExploreCore;
+  balloonAirshipGroup.add(balloonExplorePortal);
+  interactiveObjects.push(balloonExplorePortal);
+
+  // -------------------------------------------------------------------------
+  // 3) LANTAI 3 — DEK ATAS TERBUKA 360° BERPAGAR & TUNGKU PEMBAKAR API TENGAH (`y = 8.30`)
+  // -------------------------------------------------------------------------
+  const balloonLt3Y = 8.3;
+  const balloonLt3Deck = new THREE.Mesh(
+    trackBalloonDisp(new THREE.BoxGeometry(12.6, 0.16, 10.1)),
+    balloonDeckMat
+  );
+  balloonLt3Deck.position.set(0, balloonLt3Y - 0.08, -4.75);
+  balloonLt3Deck.userData.walkable = true;
+  balloonAirshipGroup.add(balloonLt3Deck);
+  walkableObjects.push(balloonLt3Deck);
+  obstacleObjects.push(balloonLt3Deck);
+
+  // 4 Strip bingkai kayu-kuningan tepi Dek Atas non-tumpang-tindih (top y = 8.330 -> +30 mm bersih di atas 8.300!)
+  [
+    { x: 0, z: -9.45, w: 12.0, d: 0.24 },
+    { x: 0, z: -0.05, w: 12.0, d: 0.24 },
+    { x: -5.88, z: -4.75, w: 0.24, d: 9.12 },
+    { x: 5.88, z: -4.75, w: 0.24, d: 9.12 },
+  ].forEach(({ x, z, w, d }) => {
+    const border = new THREE.Mesh(
+      trackBalloonDisp(new THREE.BoxGeometry(w, 0.036, d)),
+      balloonRunnerMat
+    );
+    border.position.set(x, balloonLt3Y + 0.012, z);
+    border.userData.walkable = true;
+    balloonAirshipGroup.add(border);
+    walkableObjects.push(border);
+  });
+
+  // Pagar Pengaman Keliling Tinggi 360° (height = 1.12m) di seluruh tepi Dek Atas Lantai 3
+  addRectangularRooftopRailing(balloonAirshipGroup, {
+    minX: -6.16,
+    maxX: 6.16,
+    minZ: -9.66,
+    maxZ: 0.16,
+    baseY: balloonLt3Y,
+    height: 1.12,
+    postMat: balloonDarkWoodMat,
+    railMat: balloonBrassMat,
+    glassMat: balloonPanoramicGlassMat,
+  });
+
+  // 4 Tiang Lentera Sudut Dek Atas 360°
+  [
+    [-6.16, 0.16],
+    [6.16, 0.16],
+    [-6.16, -9.66],
+    [6.16, -9.66],
+  ].forEach(([lx, lz]) => {
+    const lPost = new THREE.Mesh(
+      trackBalloonDisp(new THREE.CylinderGeometry(0.06, 0.08, 1.56, 8)),
+      balloonBrassMat
+    );
+    lPost.position.set(lx, balloonLt3Y + 0.78, lz);
+    balloonAirshipGroup.add(lPost);
+    const lOrb = new THREE.Mesh(
+      trackBalloonDisp(new THREE.OctahedronGeometry(0.18, 0)),
+      balloonNavAmberMat
+    );
+    lOrb.position.set(lx, balloonLt3Y + 1.66, lz);
+    balloonAirshipGroup.add(lOrb);
+  });
+
+  // MENARA TUNGKU PEMBAKAR API GANDA DI PUSAT DEK ATAS (0, 8.30, -4.75)
+  const centralBurnerGroup = new THREE.Group();
+  centralBurnerGroup.position.set(0, balloonLt3Y, -4.75);
+
+  // Alas tahan api oktagonal (top +0.18 m di atas dek)
+  const burnerHearth = new THREE.Mesh(
+    trackBalloonDisp(new THREE.CylinderGeometry(1.56, 1.68, 0.18, 12)),
+    balloonSteelMat
+  );
+  burnerHearth.position.y = 0.09;
+  centralBurnerGroup.add(burnerHearth);
+
+  const burnerHearthRim = new THREE.Mesh(
+    trackBalloonDisp(new THREE.TorusGeometry(1.58, 0.065, 8, 24)),
+    balloonBrassMat
+  );
+  burnerHearthRim.rotation.x = Math.PI / 2;
+  burnerHearthRim.position.y = 0.19;
+  centralBurnerGroup.add(burnerHearthRim);
+
+  // Kerangkeng / Pagar Pelindung Melingkar (radius 1.62m, selaras circle collider radius 1.95m!)
+  [0.56, 1.08].forEach((ry) => {
+    const cageRing = new THREE.Mesh(
+      trackBalloonDisp(new THREE.TorusGeometry(1.62, 0.042, 6, 24)),
+      balloonBrassMat
+    );
+    cageRing.rotation.x = Math.PI / 2;
+    cageRing.position.y = ry;
+    centralBurnerGroup.add(cageRing);
+  });
+  for (let cp = 0; cp < 8; cp += 1) {
+    const ang = (cp / 8) * Math.PI * 2;
+    const post = new THREE.Mesh(
+      trackBalloonDisp(new THREE.CylinderGeometry(0.036, 0.042, 1.08, 6)),
+      balloonSteelMat
+    );
+    post.position.set(Math.cos(ang) * 1.62, 0.54, Math.sin(ang) * 1.62);
+    centralBurnerGroup.add(post);
+  }
+
+  // Pipa bahan bakar pusat & 4 kaki menara rangka pembakar ganda
+  const mainFuelColumn = new THREE.Mesh(
+    trackBalloonDisp(new THREE.CylinderGeometry(0.14, 0.18, 2.25, 10)),
+    balloonCopperPipeMat
+  );
+  mainFuelColumn.position.y = 1.24;
+  centralBurnerGroup.add(mainFuelColumn);
+
+  const burnerPlatform = new THREE.Mesh(
+    trackBalloonDisp(new THREE.CylinderGeometry(0.88, 0.96, 0.16, 12)),
+    balloonSteelMat
+  );
+  burnerPlatform.position.y = 2.28;
+  centralBurnerGroup.add(burnerPlatform);
+
+  for (let leg = 0; leg < 4; leg += 1) {
+    const a = (leg / 4) * Math.PI * 2 + Math.PI / 4;
+    addBalloonStrutBetween(
+      centralBurnerGroup,
+      new THREE.Vector3(Math.cos(a) * 1.15, 0.16, Math.sin(a) * 1.15),
+      new THREE.Vector3(Math.cos(a) * 0.72, 2.28, Math.sin(a) * 0.72),
+      0.055,
+      0.072,
+      balloonSteelMat
+    );
+  }
+
+  // Rakitan Pembakar Ganda (Double Burner Assembly): 2 koil pelindung panas + 2 nosel kuningan mengarah lurus ke atas!
+  [-0.34, 0.34].forEach((nx) => {
+    const coilOuter = new THREE.Mesh(
+      trackBalloonDisp(new THREE.CylinderGeometry(0.28, 0.24, 0.44, 12, 1, true)),
+      balloonSteelMat
+    );
+    coilOuter.position.set(nx, 2.52, 0);
+    centralBurnerGroup.add(coilOuter);
+
+    const coilRim = new THREE.Mesh(
+      trackBalloonDisp(new THREE.TorusGeometry(0.28, 0.036, 6, 14)),
+      balloonBrassMat
+    );
+    coilRim.rotation.x = Math.PI / 2;
+    coilRim.position.set(nx, 2.74, 0);
+    centralBurnerGroup.add(coilRim);
+
+    const nozzle = new THREE.Mesh(
+      trackBalloonDisp(new THREE.CylinderGeometry(0.12, 0.18, 0.22, 10)),
+      balloonBrassMat
+    );
+    nozzle.position.set(nx, 2.46, 0);
+    centralBurnerGroup.add(nozzle);
+  });
+
+  // Nyala Api Prosedural Berlapis (inti biru-putih + lidah api kuning-oranye + selubung pijar)
+  const burnerFlameRoot = new THREE.Group();
+  burnerFlameRoot.position.set(0, 2.66, 0);
+
+  const flameCoreMat = trackBalloonDisp(
+    new THREE.MeshBasicMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.94,
+    })
+  );
+  const flameMidMat = trackBalloonDisp(
+    new THREE.MeshBasicMaterial({
+      color: 0xfacc15,
+      transparent: true,
+      opacity: 0.86,
+    })
+  );
+  const flameOuterMat = trackBalloonDisp(
+    new THREE.MeshBasicMaterial({
+      color: 0xf97316,
+      transparent: true,
+      opacity: 0.36,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    })
+  );
+
+  const flameCores = [];
+  const flameTongues = [];
+  [-0.34, 0.34].forEach((nx) => {
+    const coreCone = new THREE.Mesh(trackBalloonDisp(new THREE.ConeGeometry(0.14, 0.95, 8)), flameCoreMat);
+    coreCone.position.set(nx, 0.48, 0);
+    burnerFlameRoot.add(coreCone);
+    flameCores.push(coreCone);
+
+    const midCone = new THREE.Mesh(trackBalloonDisp(new THREE.ConeGeometry(0.27, 1.85, 10)), flameMidMat);
+    midCone.position.set(nx, 0.92, 0);
+    burnerFlameRoot.add(midCone);
+    flameTongues.push(midCone);
+  });
+
+  const mergedOuterPlume = new THREE.Mesh(
+    trackBalloonDisp(new THREE.ConeGeometry(0.66, 3.05, 12, 1, true)),
+    flameOuterMat
+  );
+  mergedOuterPlume.position.set(0, 1.52, 0);
+  burnerFlameRoot.add(mergedOuterPlume);
+  centralBurnerGroup.add(burnerFlameRoot);
+
+  // Partikel Bara Hangat Naik ke Mulut Balon (THREE.Points pooled, 0 alokasi GC di loop update, patuh Smart Eco)
+  const EMBER_COUNT = 28;
+  const emberPositions = new Float32Array(EMBER_COUNT * 3);
+  const emberSpeeds = new Float32Array(EMBER_COUNT);
+  const emberPhases = new Float32Array(EMBER_COUNT);
+  for (let ei = 0; ei < EMBER_COUNT; ei += 1) {
+    const a = (ei / EMBER_COUNT) * Math.PI * 2;
+    const rad = 0.14 + (ei % 5) * 0.11;
+    emberPositions[ei * 3] = Math.cos(a) * rad;
+    emberPositions[ei * 3 + 1] = 2.75 + (ei / EMBER_COUNT) * 5.2;
+    emberPositions[ei * 3 + 2] = Math.sin(a) * rad;
+    emberSpeeds[ei] = 1.65 + (ei % 4) * 0.45;
+    emberPhases[ei] = ei * 0.95;
+  }
+  const balloonEmberGeo = trackBalloonDisp(new THREE.BufferGeometry());
+  balloonEmberGeo.setAttribute('position', new THREE.BufferAttribute(emberPositions, 3));
+  const balloonEmberMat = trackBalloonDisp(
+    new THREE.PointsMaterial({
+      color: 0xfde047,
+      size: 0.22,
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    })
+  );
+  const balloonEmbers = new THREE.Points(balloonEmberGeo, balloonEmberMat);
+  centralBurnerGroup.add(balloonEmbers);
+
+  // Lampu pijar hangat dari tungku api menerangi Dek Atas & memantul ke mulut bawah balon
+  const balloonBurnerLight = new THREE.PointLight(0xff9426, 2.2, 24);
+  balloonBurnerLight.position.set(0, 4.3, 0);
+  centralBurnerGroup.add(balloonBurnerLight);
+
+  balloonAirshipGroup.add(centralBurnerGroup);
+
+  // Pedestal Katup Pembakar #2 di sisi Selatan Tungku Tengah Lt. 3 (x = 0, y = 8.30, z = -3.02 -> tepat di depan pemain!)
+  const lt3ValvePedestal = new THREE.Mesh(
+    trackBalloonDisp(new THREE.BoxGeometry(0.46, 0.96, 0.42)),
+    balloonSteelMat
+  );
+  lt3ValvePedestal.position.set(0, balloonLt3Y + 0.48, -3.02);
+  balloonAirshipGroup.add(lt3ValvePedestal);
+
+  const balloonBurnerLeverLt3 = buildBurnerValveLever({
+    id: 'balloon-burner-lever-lt3',
+    position: new THREE.Vector3(0, balloonLt3Y + 0.96, -3.02),
+    rotationY: Math.PI,
+    isInterior: false,
+    phase: 2.7,
+  });
+
+  // Palka Turun Lt. 2 di Dek Atas 360° (`turun-atap-rumah` di x = 3.65, y = 8.30, z = -1.75)
+  addRooftopHatchDownTo(balloonAirshipGroup, {
+    position: new THREE.Vector3(3.65, balloonLt3Y, -1.75),
+    frameMat: balloonDarkWoodMat,
+    glowMat: balloonNavAmberMat,
+    accentHex: 0xfbbf24,
+    labelAccent: '#fbbf24',
+    labelText: '⬇️ Turun ke Lt. 2',
+    interactiveLabel: '⬇️ Turun ke Galeri & Ruang Kendali Balon (Lantai 2)',
+    flush: true,
+  });
+
+  // -------------------------------------------------------------------------
+  // 4) BALON UDARA RAKSASA BERMULUT TERBUKA & 8 KABEL SUSPENSI SILINDER (0 THREE.Line)
+  // Pusat bola (0, 22.80, -4.75), skala Y = 1.15 -> puncak bola 31.08, ujung finial tepat y = 31.66!
+  // Sinkron presisi dengan `roof-beacon` `baseY = 31.70` (+4 cm di atas puncak balon).
+  // -------------------------------------------------------------------------
+  const balloonAxisZ = -4.75;
+  const balloonThroatY = 14.2;
+  const balloonThroatRadius = 2.68;
+
+  // Cincin pangkal beban mulut balon (y = 14.20 -> +4.25m lega di atas mata pemain Lt. 3!)
+  const throatLoadRing = new THREE.Mesh(
+    trackBalloonDisp(new THREE.TorusGeometry(balloonThroatRadius, 0.16, 8, 24)),
+    balloonBrassMat
+  );
+  throatLoadRing.rotation.x = Math.PI / 2;
+  throatLoadRing.position.set(0, balloonThroatY, balloonAxisZ);
+  balloonAirshipGroup.add(throatLoadRing);
+
+  const throatInnerFrameRing = new THREE.Mesh(
+    trackBalloonDisp(new THREE.TorusGeometry(balloonThroatRadius - 0.22, 0.06, 6, 20)),
+    balloonSteelMat
+  );
+  throatInnerFrameRing.rotation.x = Math.PI / 2;
+  throatInnerFrameRing.position.set(0, balloonThroatY + 0.08, balloonAxisZ);
+  balloonAirshipGroup.add(throatInnerFrameRing);
+
+  // 8 Kabel Suspensi / Tiang Penyangga Beban Silinder (rigging struts, 0 THREE.Line!)
+  // Mengikat kokoh dari sudut lambung gondola Lt. 1/2 (y = 4.22) -> naik melewati tepi pagar Dek Atas (y = 9.42) -> Cincin Pangkal Balon (y = 14.20)
+  const riggingAnchors = [
+    [-6.16, -0.05],
+    [6.16, -0.05],
+    [-6.16, -9.45],
+    [6.16, -9.45],
+    [-6.26, -4.75],
+    [6.26, -4.75],
+    [-2.45, -9.66],
+    [2.45, -9.66],
+  ];
+  riggingAnchors.forEach(([ax, az]) => {
+    const dx = ax;
+    const dz = az - balloonAxisZ;
+    const ang = Math.atan2(dz, dx);
+    const pHull = new THREE.Vector3(ax, 4.22, az);
+    const pDeckPost = new THREE.Vector3(ax, 9.42, az);
+    const pThroat = new THREE.Vector3(
+      Math.cos(ang) * balloonThroatRadius,
+      balloonThroatY,
+      balloonAxisZ + Math.sin(ang) * balloonThroatRadius
+    );
+    // Bagian bawah (gondola -> pagar dek atas)
+    addBalloonStrutBetween(balloonAirshipGroup, pHull, pDeckPost, 0.068, 0.078, balloonBrassMat);
+    // Bagian atas diagonal (tepi luar dek atas -> cincin pangkal mulut balon, 0 memotong area jalan Lt. 3!)
+    addBalloonStrutBetween(balloonAirshipGroup, pDeckPost, pThroat, 0.056, 0.068, balloonBrassMat);
+  });
+
+  // Grup Kubah Balon Raksasa (bermulut terbuka sehingga cahaya api dari Lt. 3 tampak memanaskan rongga dalam balon!)
+  const balloonEnvelopePivot = new THREE.Group();
+  balloonEnvelopePivot.position.set(0, 22.8, balloonAxisZ);
+
+  const giantBalloonTex = trackBalloonDisp(createBalloonStripeTexture());
+  const giantEnvelopeMat = trackBalloonDisp(
+    new THREE.MeshStandardMaterial({
+      map: giantBalloonTex,
+      roughness: 0.54,
+      metalness: 0.06,
+      side: THREE.FrontSide,
+    })
+  );
+  // Lapisan dalam balon berpendar hangat oranye-emas (memantulkan panas api pembakar tengah!)
+  const balloonInnerGlowMat = trackBalloonDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0xffedd5,
+      emissive: 0xff7b1a,
+      emissiveIntensity: 0.72,
+      roughness: 0.65,
+      side: THREE.BackSide,
+    })
+  );
+  const balloonThroatSkirtMat = trackBalloonDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0xfef3c7,
+      emissive: 0xf97316,
+      emissiveIntensity: 0.42,
+      roughness: 0.6,
+      side: THREE.DoubleSide,
+    })
+  );
+
+  // Kubah balon utama terbuka di bagian bawah (thetaLength = 0.76 * PI -> bibir bawah tepat di local y = -6.036, r = 4.928)
+  const giantEnvelopeOuter = new THREE.Mesh(
+    trackBalloonDisp(new THREE.SphereGeometry(7.2, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.76)),
+    giantEnvelopeMat
+  );
+  giantEnvelopeOuter.scale.set(1.0, 1.15, 1.0);
+  balloonEnvelopePivot.add(giantEnvelopeOuter);
+
+  const giantEnvelopeInner = new THREE.Mesh(
+    trackBalloonDisp(new THREE.SphereGeometry(7.04, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.76)),
+    balloonInnerGlowMat
+  );
+  giantEnvelopeInner.scale.set(1.0, 1.15, 1.0);
+  balloonEnvelopePivot.add(giantEnvelopeInner);
+
+  // Sabuk cincin kuningan pemanis di ekuator balon
+  const balloonEquatorBelt = new THREE.Mesh(
+    trackBalloonDisp(new THREE.TorusGeometry(7.26, 0.14, 8, 28)),
+    balloonBrassMat
+  );
+  balloonEquatorBelt.rotation.x = Math.PI / 2;
+  balloonEnvelopePivot.add(balloonEquatorBelt);
+
+  // Rok mulut bawah balon terbuka (throat skirt) menyambung mulus dari cincin beban (local y = -8.60) ke bibir kubah (local y = -6.02)
+  const giantThroatSkirt = new THREE.Mesh(
+    trackBalloonDisp(new THREE.CylinderGeometry(4.94, balloonThroatRadius, 2.58, 24, 1, true)),
+    balloonThroatSkirtMat
+  );
+  giantThroatSkirt.position.y = -7.31;
+  balloonEnvelopePivot.add(giantThroatSkirt);
+
+  // Mahkota puncak & finial kuningan balon (top bola = 22.80 + 8.28 = 31.08; ujung finial tepat di world y = 31.66!)
+  const balloonCrownCap = new THREE.Mesh(
+    trackBalloonDisp(new THREE.CylinderGeometry(1.15, 1.52, 0.16, 16)),
+    balloonBrassMat
+  );
+  balloonCrownCap.position.y = 8.32;
+  balloonEnvelopePivot.add(balloonCrownCap);
+
+  const balloonCrownFinial = new THREE.Mesh(
+    trackBalloonDisp(new THREE.ConeGeometry(0.24, 0.46, 8)),
+    balloonBrassMat
+  );
+  balloonCrownFinial.position.y = 8.63; // 22.80 + 8.63 + 0.23 = 31.66 tepat!
+  balloonEnvelopePivot.add(balloonCrownFinial);
+
+  balloonAirshipGroup.add(balloonEnvelopePivot);
+
+  // State & kontrol sistem nyala api pembakar balon (`stabil` <-> `dorong`, 0 DB, 100% prosedural)
+  let balloonBurnerFullBoost = false;
+
+  function applyBalloonBurnerVisuals(isFullBoost) {
+    balloonBurnerFullBoost = Boolean(isFullBoost);
+    drawBalloonInstrumentPanel(balloonBurnerFullBoost);
+
+    // Putar kedua tuas katup (Lt. 2 & Lt. 3) serempak
+    const leverTilt = balloonBurnerFullBoost ? -0.46 : 0.28;
+    for (const pivot of balloonLeverHandlePivots) {
+      pivot.rotation.x = leverTilt;
+    }
+
+    // Perbarui warna indikator status tuas & bahan api
+    balloonLeverStatusMat.color.setHex(balloonBurnerFullBoost ? 0xfca5a5 : 0xfef08a);
+    balloonLeverStatusMat.emissive.setHex(balloonBurnerFullBoost ? 0xef4444 : 0xf59e0b);
+    balloonLeverStatusMat.emissiveIntensity = balloonBurnerFullBoost ? 1.45 : 0.95;
+
+    balloonConsoleScreenMat.emissive.setHex(balloonBurnerFullBoost ? 0xf97316 : 0xf59e0b);
+    balloonConsoleScreenMat.emissiveIntensity = balloonBurnerFullBoost ? 0.56 : 0.34;
+
+    balloonInnerGlowMat.emissiveIntensity = balloonBurnerFullBoost ? 1.35 : 0.72;
+    balloonThroatSkirtMat.emissiveIntensity = balloonBurnerFullBoost ? 0.88 : 0.42;
+    balloonBurnerLight.intensity = balloonBurnerFullBoost ? 4.0 : 2.2;
+    balloonEmberMat.size = balloonBurnerFullBoost ? 0.29 : 0.21;
+
+    // Skala dasar nyala api langsung berubah seketika (terlihat bahkan saat Smart Eco idle!)
+    const flameYScale = balloonBurnerFullBoost ? 1.52 : 0.92;
+    const flameXZScale = balloonBurnerFullBoost ? 1.28 : 0.94;
+    burnerFlameRoot.scale.set(flameXZScale, flameYScale, flameXZScale);
+
+    // Perbarui teks label kedua tuas (dispose tekstur lama agar 0 memory leak)
+    const labelText = balloonBurnerFullBoost
+      ? '🚀 Tuas Api: Dorong Penuh'
+      : '🔥 Tuas Api: Stabil (Melayang)';
+    const labelAccent = balloonBurnerFullBoost ? '#fb923c' : '#fbbf24';
+    for (const sp of balloonLeverLabelSprites) {
+      if (sp?.material) {
+        const prevMap = sp.material.map;
+        sp.material.map = createFloatingLabelTexture(labelText, labelAccent);
+        sp.material.needsUpdate = true;
+        prevMap?.dispose();
+      }
+    }
+  }
+
+  function getBalloonBurnerState() {
+    return {
+      mode: balloonBurnerFullBoost ? 'dorong' : 'stabil',
+      isFullBoost: balloonBurnerFullBoost,
+      tempC: balloonBurnerFullBoost ? 195 : 115,
+      label: balloonBurnerFullBoost ? '🚀 Api Dorong Penuh (Naik)' : '🔥 Api Stabil (Melayang)',
+    };
+  }
+
+  function toggleBalloonBurnerMode() {
+    applyBalloonBurnerVisuals(!balloonBurnerFullBoost);
+    return getBalloonBurnerState();
+  }
+
+  house.add(balloonAirshipGroup);
+
   // Plafon Lantai 2 & Atap solid utuh di atas Lantai 2 (y: 7.78..7.94, bebas tumpang tindih dengan lis eksterior)
   const loftCeiling = new THREE.Mesh(
     new THREE.BoxGeometry(12.2, 0.16, 9.7),
@@ -9239,6 +10720,29 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
     spaceGalleyIntPortal,
     spaceShuttleExtPortal,
     spaceShuttleIntPortal,
+    balloonAirshipGroup,
+    balloonNaikDeckPortal,
+    balloonExplorePortal,
+    balloonBurnerLeverLt2,
+    balloonBurnerLeverLt3,
+    balloonRudderWheelPivot,
+    burnerFlameRoot,
+    flameCores,
+    flameTongues,
+    mergedOuterPlume,
+    balloonEmberGeo,
+    emberSpeeds,
+    emberPhases,
+    balloonBurnerLight,
+    balloonInnerGlowMat,
+    balloonThroatSkirtMat,
+    balloonEnvelopePivot,
+    balloonGlassGlowMat,
+    balloonNavRedMat,
+    balloonNavGreenMat,
+    balloonNavAmberMat,
+    getBalloonBurnerState,
+    toggleBalloonBurnerMode,
     emblemSignMat,
     glassMat,
     studioGlassMat,
@@ -11700,6 +13204,29 @@ export function createHouseScene(container) {
     spaceGalleyIntPortal,
     spaceShuttleExtPortal,
     spaceShuttleIntPortal,
+    balloonAirshipGroup,
+    balloonNaikDeckPortal,
+    balloonExplorePortal,
+    balloonBurnerLeverLt2,
+    balloonBurnerLeverLt3,
+    balloonRudderWheelPivot,
+    burnerFlameRoot,
+    flameCores,
+    flameTongues,
+    mergedOuterPlume,
+    balloonEmberGeo,
+    emberSpeeds,
+    emberPhases,
+    balloonBurnerLight,
+    balloonInnerGlowMat,
+    balloonThroatSkirtMat,
+    balloonEnvelopePivot,
+    balloonGlassGlowMat,
+    balloonNavRedMat,
+    balloonNavGreenMat,
+    balloonNavAmberMat,
+    getBalloonBurnerState,
+    toggleBalloonBurnerMode,
     emblemSignMat,
     glassMat,
     studioGlassMat,
@@ -12024,6 +13551,71 @@ export function createHouseScene(container) {
       spaceNavAmberMat.emissiveIntensity = 0.45 + Math.pow(blinkWave, 2) * 1.15;
     }
 
+    // Animasi Rumah Balon Udara Modern 3 Lantai (Portal Lt. 2, nyala api berlapis, bara hangat,
+    // pantulan cahaya mulut balon, roda kemudi, & lampu navigasi langit — patuh penuh Smart Eco Mode)
+    if (balloonAirshipGroup.visible && !isIdle) {
+      if (balloonExplorePortal.userData.innerRing) {
+        balloonExplorePortal.userData.innerRing.rotation.z = -elapsedTime * 0.9;
+        balloonExplorePortal.userData.innerRing.rotation.y = Math.sin(elapsedTime * 1.15) * 0.26;
+      }
+      if (balloonExplorePortal.userData.coreMesh) {
+        balloonExplorePortal.userData.coreMesh.rotation.y = elapsedTime * 1.45;
+        balloonExplorePortal.userData.coreMesh.position.y = 1.46 + Math.sin(elapsedTime * 2.3) * 0.08;
+      }
+
+      const bState = getBalloonBurnerState();
+      const boost = bState.isFullBoost;
+      const flickerFreq = boost ? 16.0 : 9.2;
+      const flickerAmp = boost ? 0.22 : 0.12;
+      const baseYScale = boost ? 1.52 : 0.92;
+      const baseXZScale = boost ? 1.28 : 0.94;
+      const fWave = Math.sin(elapsedTime * flickerFreq) * 0.65 + Math.sin(elapsedTime * (flickerFreq * 1.73)) * 0.35;
+
+      burnerFlameRoot.scale.set(
+        baseXZScale * (1 + fWave * 0.08),
+        baseYScale * (1 + fWave * flickerAmp),
+        baseXZScale * (1 - fWave * 0.06)
+      );
+      for (let fi = 0; fi < flameCores.length; fi += 1) {
+        const phaseF = fi * 1.7;
+        flameCores[fi].scale.y = 1 + Math.sin(elapsedTime * (flickerFreq * 1.2) + phaseF) * 0.16;
+        flameTongues[fi].scale.y = 1 + Math.cos(elapsedTime * flickerFreq + phaseF) * 0.18;
+      }
+      mergedOuterPlume.rotation.y = elapsedTime * (boost ? 3.2 : 1.5);
+
+      // Pantulan cahaya hangat ke mulut bawah & rongga dalam balon
+      const glowPulse = Math.sin(elapsedTime * (boost ? 7.5 : 3.8)) * (boost ? 0.2 : 0.1);
+      balloonInnerGlowMat.emissiveIntensity = (boost ? 1.35 : 0.72) + glowPulse;
+      balloonThroatSkirtMat.emissiveIntensity = (boost ? 0.88 : 0.42) + glowPulse * 0.65;
+      balloonBurnerLight.intensity = (boost ? 4.0 : 2.2) + glowPulse * 1.6;
+
+      // Napas elastis tipis kubah balon (hanya skala X/Z <= 0.6%, puncak Y tetap terkunci di 31.66m!)
+      const breathe = 1 + Math.sin(elapsedTime * (boost ? 2.4 : 1.2)) * (boost ? 0.006 : 0.003);
+      balloonEnvelopePivot.scale.set(breathe, 1, breathe);
+
+      // Partikel bara hangat naik vertikal dari nosel ke mulut balon (0 alokasi objek baru)
+      const eAttr = balloonEmberGeo.getAttribute('position');
+      if (eAttr && emberSpeeds && emberPhases) {
+        const dtE = Math.min(delta, 0.1);
+        const speedMul = boost ? 1.75 : 1.0;
+        for (let ei = 0; ei < emberSpeeds.length; ei += 1) {
+          let ey = eAttr.getY(ei) + emberSpeeds[ei] * speedMul * dtE;
+          if (ey > 7.95) ey = 2.75;
+          const progress = (ey - 2.75) / 5.2;
+          const spreadR = 0.16 + progress * (boost ? 0.95 : 0.62);
+          const swirlA = emberPhases[ei] + elapsedTime * (boost ? 2.1 : 1.1);
+          eAttr.setXYZ(ei, Math.cos(swirlA) * spreadR, ey, Math.sin(swirlA) * spreadR);
+        }
+        eAttr.needsUpdate = true;
+      }
+
+      // Gerak halus roda kemudi & kedipan lampu navigasi langit
+      balloonRudderWheelPivot.rotation.z = Math.sin(elapsedTime * 0.65) * 0.16;
+      const bNavWave = 0.5 + 0.5 * Math.sin(elapsedTime * 1.8);
+      balloonNavRedMat.emissiveIntensity = 0.52 + bNavWave * 0.85;
+      balloonNavGreenMat.emissiveIntensity = 0.52 + (1 - bNavWave) * 0.85;
+    }
+
     // Animasi Portal Kembali pada rumah bertema khusus
     if (returnPortal.visible && returnPortal.userData.coreMesh) {
       returnPortal.userData.coreMesh.rotation.y = elapsedTime * 1.8;
@@ -12152,6 +13744,12 @@ export function createHouseScene(container) {
       if (shipStarboardGreenLanternMat) shipStarboardGreenLanternMat.emissiveIntensity = 0.72;
       if (shipMastBeaconMat) shipMastBeaconMat.emissiveIntensity = 0.82;
       if (shipConsoleGlowMat) shipConsoleGlowMat.emissiveIntensity = 0.65;
+      if (balloonGlassGlowMat) {
+        balloonGlassGlowMat.color.setHex(0xbfe3ff);
+        balloonGlassGlowMat.emissive.setHex(0xfbbf24);
+        balloonGlassGlowMat.emissiveIntensity = 0.28;
+      }
+      if (balloonNavAmberMat) balloonNavAmberMat.emissiveIntensity = 0.92;
       if (rooftopWarmStripMat) rooftopWarmStripMat.emissiveIntensity = 0.72;
       if (lt2CoveLightMat) lt2CoveLightMat.emissiveIntensity = 0.78;
       if (lt2PortalCyanMat) lt2PortalCyanMat.emissiveIntensity = 0.9;
@@ -12207,6 +13805,12 @@ export function createHouseScene(container) {
     if (shipStarboardGreenLanternMat) shipStarboardGreenLanternMat.emissiveIntensity = 1.05 + f * 1.15;
     if (shipMastBeaconMat) shipMastBeaconMat.emissiveIntensity = 1.0 + f * 0.95;
     if (shipConsoleGlowMat) shipConsoleGlowMat.emissiveIntensity = 0.85 + f * 0.65;
+    if (balloonGlassGlowMat) {
+      balloonGlassGlowMat.color.setHex(0xfef3c7);
+      balloonGlassGlowMat.emissive.setHex(0xf59e0b);
+      balloonGlassGlowMat.emissiveIntensity = 0.42 + f * 0.62;
+    }
+    if (balloonNavAmberMat) balloonNavAmberMat.emissiveIntensity = 1.1 + f * 0.95;
     if (rooftopWarmStripMat) rooftopWarmStripMat.emissiveIntensity = 0.95 + f * 0.85;
     if (lt2CoveLightMat) lt2CoveLightMat.emissiveIntensity = 0.9 + f * 0.55;
     if (lt2PortalCyanMat) lt2PortalCyanMat.emissiveIntensity = 1.05 + f * 0.55;
@@ -12762,26 +14366,30 @@ export function createHouseScene(container) {
     castleFenceMerlonsGroup.visible = isCastleStandard;
 
     // Seluruh 7 model Rumah Standar memiliki siluet atap khususnya sendiri; `perahu-laut` melepas atap tertutup menjadi Upper Deck 360° (v2.9.0);
-    // `bawah-air` (kompleks tabung & kubah bertekanan) dan `luar-angkasa` (stasiun habitat orbital + kupola) 100% bebas atap & jendela rumah darat (v2.9.2).
+    // `bawah-air` (kompleks tabung & kubah bertekanan), `luar-angkasa` (stasiun habitat orbital + kupola — v2.9.2),
+    // dan `balon-angkasa` (Gondola Balon Udara Modern 3 Lantai — v2.9.7) 100% bebas atap, pelat lantai, karpet, & jendela rumah darat standar.
     const isPerahuLaut = !hideHouse && envTheme.id === 'perahu-laut';
     const isUnderwater = !hideHouse && envTheme.id === 'bawah-air';
     const isSpaceStation = !hideHouse && envTheme.id === 'luar-angkasa';
-    baseRoof.visible = !hideHouse && !isSpaceStation && !isUnderwater && !isPerahuLaut && !isStandardHome;
-    standardHouseWindowsGroup.visible = !isUnderwater && !isSpaceStation;
+    const isBalonAngkasa = !hideHouse && envTheme.id === 'balon-angkasa';
+    baseRoof.visible =
+      !hideHouse && !isSpaceStation && !isUnderwater && !isPerahuLaut && !isBalonAngkasa && !isStandardHome;
+    standardHouseWindowsGroup.visible = !isUnderwater && !isSpaceStation && !isBalonAngkasa;
     // Sembunyikan pelat lantai & karpet standar rumah saat dek tematik aktif -> 0 bidang koplanar & 0 z-fighting di Lt. 1–2!
-    houseFloor.visible = !isUnderwater && !isSpaceStation;
+    houseFloor.visible = !isUnderwater && !isSpaceStation && !isBalonAngkasa;
     // Sembunyikan porchFloor dasar pada `studio-bengkel` agar 0 bidang koplanar dengan `castlePorchDeck` (v2.9.3)
     porchFloor.visible = !isCastleStandard;
-    floor2Deck.visible = !isUnderwater && !isSpaceStation;
-    rug.visible = !isUnderwater && !isSpaceStation;
-    floor2Rug.visible = !isUnderwater && !isSpaceStation;
-    floor2FrontSolidWall.visible = !isPerahuLaut;
-    floor2FrontWindowGroup.visible = !isPerahuLaut && !isUnderwater && !isSpaceStation;
+    floor2Deck.visible = !isUnderwater && !isSpaceStation && !isBalonAngkasa;
+    rug.visible = !isUnderwater && !isSpaceStation && !isBalonAngkasa;
+    floor2Rug.visible = !isUnderwater && !isSpaceStation && !isBalonAngkasa;
+    floor2FrontSolidWall.visible = !isPerahuLaut && !isBalonAngkasa;
+    floor2FrontWindowGroup.visible = !isPerahuLaut && !isUnderwater && !isSpaceStation && !isBalonAngkasa;
     standardFloor2GalleryGroup.visible = isStandardHome;
     shipSuperstructureGroup.visible = isPerahuLaut;
     underwaterHabitatGroup.visible = isUnderwater;
     spaceStationGroup.visible = isSpaceStation;
     spaceOrbitalExteriorGroup.visible = isSpaceStation && resolvedModelId === 'kubah-bulan';
+    balloonAirshipGroup.visible = isBalonAngkasa;
     // v2.9.3: Khusus `tropis-modern`, pasang papan identitas di muka fasad balkon cantilever depan
     // (y=4.42, z=2.24, scale 0.94×0.78 -> Y 3.858..4.982, Z 2.17..2.31, +4.5cm di depan balconyDeck z=2.125)
     // agar 100% utuh, jelas terbaca, & bebas terpotong atap/balkon dari jarak dekat maupun jauh.
@@ -12791,26 +14399,30 @@ export function createHouseScene(container) {
         ? 3.22
         : isUnderwater || isSpaceStation
           ? 4.18
-          : isTropisStandard
-            ? 4.42
-            : 3.88,
-      isUnderwater || isSpaceStation ? 3.48 : isTropisStandard ? 2.24 : 0.26
+          : isBalonAngkasa
+            ? 3.88
+            : isTropisStandard
+              ? 4.42
+              : 3.88,
+      isUnderwater || isSpaceStation ? 3.48 : isBalonAngkasa ? 0.38 : isTropisStandard ? 2.24 : 0.26
     );
     houseSignBoard.scale.set(
-      isUnderwater || isSpaceStation ? 0.92 : isTropisStandard ? 0.94 : 1,
+      isUnderwater || isSpaceStation ? 0.92 : isBalonAngkasa ? 0.94 : isTropisStandard ? 0.94 : 1,
       isPerahuLaut
         ? 0.86
         : isUnderwater || isSpaceStation
           ? 0.8
-          : isTropisStandard
-            ? 0.78
-            : 1,
+          : isBalonAngkasa
+            ? 0.82
+            : isTropisStandard
+              ? 0.78
+              : 1,
       1
     );
     turunLantai1Portal.position.set(
-      isPerahuLaut ? -4.1 : isStandardHome || isUnderwater || isSpaceStation ? -3.85 : 0,
+      isPerahuLaut ? -4.1 : isStandardHome || isUnderwater || isSpaceStation || isBalonAngkasa ? -3.85 : 0,
       4.2,
-      isPerahuLaut || isStandardHome || isUnderwater || isSpaceStation ? -1.65 : -1.4
+      isPerahuLaut || isStandardHome || isUnderwater || isSpaceStation || isBalonAngkasa ? -1.65 : -1.4
     );
     if (naikAtapPortal?.userData) {
       const rooftopMeta = getHouseRooftopProfile(resolvedModelId);
@@ -13490,6 +15102,7 @@ export function createHouseScene(container) {
     underwaterHabitatGroup.visible = false;
     spaceStationGroup.visible = false;
     spaceOrbitalExteriorGroup.visible = false;
+    balloonAirshipGroup.visible = false;
     houseSignBoard.position.set(0, 3.88, 0.26);
     houseSignBoard.scale.set(1, 1, 1);
     turunLantai1Portal.position.set(0, 4.2, -1.4);
@@ -13559,6 +15172,8 @@ export function createHouseScene(container) {
     setIslandNavPortals: islandNavPortals.configure,
     setNorthLandmark: northMegastructure.setLandmark,
     setWeatherEffect: weatherEffect.setWeather,
+    getBalloonBurnerState,
+    toggleBalloonBurnerMode,
     updateVisuals,
     dispose() {
       clearMuralTimeout();
@@ -13604,6 +15219,10 @@ export function createHouseScene(container) {
       spaceGalleyIntPortal?.userData?.labelSprite?.material?.map?.dispose();
       spaceShuttleExtPortal?.userData?.labelSprite?.material?.map?.dispose();
       spaceShuttleIntPortal?.userData?.labelSprite?.material?.map?.dispose();
+      balloonNaikDeckPortal?.userData?.labelSprite?.material?.map?.dispose();
+      balloonExplorePortal?.userData?.labelSprite?.material?.map?.dispose();
+      balloonBurnerLeverLt2?.userData?.labelSprite?.material?.map?.dispose();
+      balloonBurnerLeverLt3?.userData?.labelSprite?.material?.map?.dispose();
       rooftopDownPortals.forEach((p) => p?.userData?.labelSprite?.material?.map?.dispose());
       kitchenDoorPortal?.userData?.labelSprite?.material?.map?.dispose();
       kitchenInnerDoorPortal?.userData?.labelSprite?.material?.map?.dispose();

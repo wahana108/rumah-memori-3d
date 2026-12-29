@@ -57,7 +57,8 @@ export const ENVIRONMENT_THEMES = Object.freeze([
     label: 'Rumah Balon Angkasa',
     shortLabel: 'Balon Angkasa',
     emoji: '🎈',
-    description: 'Platform rumah melayang di langit luas dengan balon udara besar dan hamparan awan.',
+    description:
+      'Rumah Balon Udara Modern 3 Lantai — Gondola fungsional Lt. 1, Ruang Kendali Kemudi & Nyala Api Lt. 2, serta Dek Atas Terbuka 360° dengan Tungku Api Tengah.',
     demoName: 'Rumah Demo Balon Angkasa',
     badgeClass: 'border-sky-400/40 bg-sky-500/15 text-sky-200',
     accentHex: '#38bdf8',
@@ -80,11 +81,13 @@ export const ENVIRONMENT_THEMES = Object.freeze([
     treasureAnchors: [
       { id: 'balon-dek-kiri', position: [-8.6, 0.02, 6.2], areaLabel: 'tepi kiri dek melayang menghadap awan', mountStyle: 'ground' },
       { id: 'balon-dek-kanan', position: [8.6, 0.02, 1.8], areaLabel: 'tepi kanan dek balon dekat pagar balustrade udara', mountStyle: 'ground' },
-      { id: 'balon-balkon-belakang', position: [0.0, 0.02, -12.3], areaLabel: 'balkon langit belakang kabin dekat pagar keranjang', mountStyle: 'ground' },
+      { id: 'balon-balkon-belakang', position: [0.0, 0.02, -12.3], areaLabel: 'balkon langit belakang gondola dekat pagar keranjang', mountStyle: 'ground' },
       { id: 'balon-sudut-belakang-kiri', position: [-8.9, 0.02, -11.8], areaLabel: 'sudut kiri belakang dek langit menghadap hamparan awan', mountStyle: 'ground' },
-      { id: 'balon-koridor-kanan-belakang', position: [8.9, 0.02, -6.5], areaLabel: 'koridor kanan dek udara di samping dinding kabin', mountStyle: 'ground' },
-      { id: 'balon-ruang-dalam', position: [-4.2, 0.06, -3.4], areaLabel: 'sudut kiri dalam ruang kabin balon', mountStyle: 'ground' },
-      { id: 'balon-loteng', position: [3.5, 4.2, -6.2], areaLabel: 'sudut kanan loteng Lantai 2', mountStyle: 'ground' },
+      { id: 'balon-koridor-kanan-belakang', position: [8.9, 0.02, -6.5], areaLabel: 'koridor kanan dek udara di samping lambung gondola', mountStyle: 'ground' },
+      { id: 'balon-ruang-dalam', position: [-4.2, 0.06, -3.4], areaLabel: 'sudut kiri dalam ruang Gondola Lantai 1', mountStyle: 'ground' },
+      { id: 'balon-loteng', position: [3.5, 4.24, -6.2], areaLabel: 'sudut kanan Galeri Lantai 2 Gondola Balon', mountStyle: 'ground' },
+      { id: 'balon-ruang-kendali', position: [-2.4, 4.24, -1.2], areaLabel: 'sisi kiri Konsol Kendali Kemudi & Nyala Api Lantai 2', mountStyle: 'ground' },
+      { id: 'balon-dek-atas-utara', position: [0.0, 8.34, -7.8], areaLabel: 'Dek Atas Terbuka 360° Lantai 3 di sisi utara Tungku Api Tengah', mountStyle: 'ground' },
       { id: 'balon-skywalk-kanan', position: [14.8, 0.04, -5.8], areaLabel: 'jembatan langit (skywalk) luar pagar sisi kanan di atas awan', mountStyle: 'ground' },
       { id: 'balon-skywalk-belakang', position: [-3.8, 0.04, -17.7], areaLabel: 'jembatan langit (skywalk) luar pagar di belakang balon udara', mountStyle: 'ground' },
       { id: 'balon-udara-melayang', position: [-10.4, 4.2, 7.2], areaLabel: 'melayang di luar tepi kiri dek bersama balon mini', mountStyle: 'balloon' },
@@ -948,24 +951,31 @@ export function updateRoomDoorVisual(doorGroup, { isPrivate = false, canOpen = t
 /**
  * Tekstur belang warna-warni prosedural untuk balon udara (Zero-Upload).
  */
-function createBalloonStripeTexture() {
+export function createBalloonStripeTexture() {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
 
-  const stripes = ['#f43f5e', '#fef3c7', '#0ea5e9', '#fbbf24', '#10b981', '#fef3c7', '#8b5cf6', '#f97316'];
+  // Panel gore balon udara modern (merah koral, krem hangat, biru langit, emas, zamrud, krem, nila, oranye senja)
+  const stripes = ['#e11d48', '#fef3c7', '#0284c7', '#f59e0b', '#059669', '#fef3c7', '#4f46e5', '#ea580c'];
   const stripeW = canvas.width / stripes.length;
   stripes.forEach((color, idx) => {
     ctx.fillStyle = color;
     ctx.fillRect(idx * stripeW, 0, stripeW + 1, canvas.height);
+    // Garis jahitan gore halus vertikal
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.24)';
+    ctx.fillRect(idx * stripeW, 0, 2, canvas.height);
   });
 
-  // Sabuk dekoratif horizontal di tengah balon
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.24)';
-  ctx.fillRect(0, canvas.height * 0.44, canvas.width, 26);
-  ctx.fillStyle = '#fef08a';
-  ctx.fillRect(0, canvas.height * 0.47, canvas.width, 10);
+  // Sabuk dekoratif horizontal utama & garis jahitan melintang balon modern
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+  ctx.fillRect(0, canvas.height * 0.42, canvas.width, 30);
+  ctx.fillStyle = '#fde047';
+  ctx.fillRect(0, canvas.height * 0.46, canvas.width, 10);
+  ctx.fillStyle = '#fffbeb';
+  ctx.fillRect(0, canvas.height * 0.22, canvas.width, 5);
+  ctx.fillRect(0, canvas.height * 0.72, canvas.width, 6);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -1599,16 +1609,17 @@ function buildThemeOuterLoop({
     });
     const cloudPodMat = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
 
-    // 4 sisi cincin jembatan langit / skywalk ringan (walkable)
-    addWalkableSlab(-sideCenterX, -0.18, midZ, stripWidth, 0.32, totalDepth, woodMat);
-    addWalkableSlab(sideCenterX, -0.18, midZ, stripWidth, 0.32, totalDepth, woodMat);
+    // 4 sisi cincin jembatan langit / skywalk ringan (walkable, bebas tumpang tindih sudut -> 0 z-fighting!)
+    const sideInnerDepth = Math.max(1.0, totalDepth - stripWidth * 2);
+    addWalkableSlab(-sideCenterX, -0.18, midZ, stripWidth, 0.32, sideInnerDepth, woodMat);
+    addWalkableSlab(sideCenterX, -0.18, midZ, stripWidth, 0.32, sideInnerDepth, woodMat);
     addWalkableSlab(0, -0.18, frontCenterZ, totalWidth, 0.32, stripWidth, woodMat);
     addWalkableSlab(0, -0.18, backCenterZ, totalWidth, 0.32, stripWidth, woodMat);
 
-    // Lis kayu-kuningan sepanjang tepi luar & dalam skywalk
+    // Lis kayu-kuningan sepanjang tepi luar skywalk (bebas tumpang tindih sudut)
     [
-      [-outerHalfX + 0.08, midZ, 0.14, totalDepth],
-      [outerHalfX - 0.08, midZ, 0.14, totalDepth],
+      [-outerHalfX + 0.08, midZ, 0.14, totalDepth - 0.3],
+      [outerHalfX - 0.08, midZ, 0.14, totalDepth - 0.3],
       [0, outerFrontZ - 0.08, totalWidth, 0.14],
       [0, outerBackZ + 0.08, totalWidth, 0.14],
     ].forEach(([cx, cz, cw, cd]) => {
@@ -1945,7 +1956,6 @@ function buildBalonAngkasaEnvironment(walkableObjects, interactiveObjects, regis
   group.add(underHull);
 
   // Pagar keranjang & balustrade udara keliling 360° dengan bukaan gerbang depan menuju skywalk luar
-  const ropeMat = new THREE.MeshLambertMaterial({ color: 0xfef3c7 });
   group.add(
     buildThemePerimeterRailing({
       minX: -11.55,
@@ -1993,85 +2003,24 @@ function buildBalonAngkasaEnvironment(walkableObjects, interactiveObjects, regis
     group.add(lantern);
   });
 
-  // Jalur papan dek masuk & keliling 360° mengelilingi kabin (walkable)
+  // Jalur papan dek masuk & keliling 360° mengelilingi gondola (walkable, 0 z-fighting & bebas tumpang tindih sudut/lantai gondola)
   const deckPathMat = new THREE.MeshLambertMaterial({ color: 0xe2c799 });
   [
-    [0, 6.2, 2.8, 12.6],
+    [0, 6.62, 2.8, 11.8],
     [0, -12.1, 19.6, 2.4],
-    [-8.6, -4.6, 2.4, 17.2],
-    [8.6, -4.6, 2.4, 17.2],
+    [-8.6, -3.98, 2.4, 13.8],
+    [8.6, -3.98, 2.4, 13.8],
   ].forEach(([px, pz, pw, pd]) => {
-    const p = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.05, pd), deckPathMat);
-    p.position.set(px, 0.0, pz);
+    const p = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.06, pd), deckPathMat);
+    p.position.set(px, 0.005, pz);
     p.userData.walkable = true;
     group.add(p);
     walkableObjects.push(p);
   });
 
-  // Balon Udara Raksasa di atas atap Lantai 2 rumah (mengayun halus di animasi)
-  const balloonPivot = new THREE.Group();
-  balloonPivot.position.set(0, 18.8, -4.6);
-
-  const balloonTex = createBalloonStripeTexture();
-  const envelopeMat = new THREE.MeshStandardMaterial({
-    map: balloonTex,
-    roughness: 0.55,
-  });
-  const envelope = new THREE.Mesh(new THREE.SphereGeometry(6.8, 20, 14), envelopeMat);
-  envelope.scale.set(1.0, 1.18, 1.0);
-  balloonPivot.add(envelope);
-
-  const skirt = new THREE.Mesh(
-    new THREE.ConeGeometry(4.1, 4.4, 16, 1, true),
-    new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.65, side: THREE.DoubleSide })
-  );
-  skirt.rotation.x = Math.PI;
-  skirt.position.y = -6.2;
-  balloonPivot.add(skirt);
-
-  // Burner bercahaya hangat di mulut balon
-  const burnerRing = new THREE.Mesh(
-    new THREE.TorusGeometry(1.45, 0.14, 8, 20),
-    new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.45 })
-  );
-  burnerRing.rotation.x = Math.PI / 2;
-  burnerRing.position.y = -8.1;
-  balloonPivot.add(burnerRing);
-
-  const burnerFlame = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.62, 0),
-    new THREE.MeshStandardMaterial({
-      color: 0xfef08a,
-      emissive: 0xf97316,
-      emissiveIntensity: 1.1,
-      roughness: 0.2,
-    })
-  );
-  burnerFlame.position.y = -7.6;
-  burnerFlame.scale.set(0.85, 1.35, 0.85);
-  balloonPivot.add(burnerFlame);
-
-  // 4 Tali penarik dari mulut balon ke sudut atap rumah
-  const cableTargets = [
-    [-5.2, -10.8, 4.2],
-    [5.2, -10.8, 4.2],
-    [-5.2, -10.8, -4.2],
-    [5.2, -10.8, -4.2],
-  ];
-  cableTargets.forEach(([tx, ty, tz]) => {
-    const start = new THREE.Vector3(tx * 0.25, -8.1, tz * 0.25);
-    const end = new THREE.Vector3(tx, ty, tz);
-    const len = start.distanceTo(end);
-    const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, len, 5), ropeMat);
-    cable.position.copy(start).lerp(end, 0.5);
-    cable.quaternion.setFromUnitVectors(
-      new THREE.Vector3(0, 1, 0),
-      end.clone().sub(start).normalize()
-    );
-    balloonPivot.add(cable);
-  });
-
-  group.add(balloonPivot);
+  // Catatan v2.9.7: Struktur Gondola Modern 3 Lantai, kabel suspensi silinder (rigging struts),
+  // Tungku Pembakar Api Tengah Lt. 3, & Balon Udara Raksasa bermulut terbuka terintegrasi penuh
+  // di `balloonAirshipGroup` (`src/engine/scene.js`) agar selaras presisi dengan sistem nyala api & `roof-beacon`.
 
   // Lantai awan luas di bawah platform
   const cloudFloor = new THREE.Mesh(
@@ -2285,10 +2234,6 @@ function buildBalonAngkasaEnvironment(walkableObjects, interactiveObjects, regis
   return {
     group,
     update(elapsedTime, _delta, { isIdle = false } = {}) {
-      balloonPivot.position.y = 18.8 + Math.sin(elapsedTime * 1.1) * 0.35;
-      balloonPivot.rotation.z = Math.sin(elapsedTime * 0.7) * 0.025;
-      burnerFlame.scale.y = 1.2 + Math.sin(elapsedTime * 8.0) * 0.22;
-
       airshipVisual.position.y = Math.sin(elapsedTime * 0.95) * 0.55;
       airshipProp.rotation.z = elapsedTime * 8.5;
 
@@ -2321,7 +2266,6 @@ function buildBalonAngkasaEnvironment(walkableObjects, interactiveObjects, regis
       }
     },
     dispose() {
-      balloonTex.dispose();
       airshipLabel.material?.map?.dispose();
       balonNeighborDisposables.forEach((d) => d.dispose());
     },

@@ -102,6 +102,7 @@ export function setupRaycaster({
   onSelectRoom = () => {},
   onSelectVertical = () => {},
   onSelectLt2ExplorePortal = () => {},
+  onSelectBalloonBurner = () => {},
   onSelectSpot = () => {},
   onSelectSpotTheme = () => {},
   onSelectSpotPin = () => {},
@@ -363,6 +364,8 @@ export function setupRaycaster({
         onSelectVertical(interactiveId);
       } else if (interactiveType === 'lt2-explore-portal') {
         onSelectLt2ExplorePortal(interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'balloon-burner-lever') {
+        onSelectBalloonBurner(interactiveId, interactiveGroup.userData);
       } else if (interactiveType === 'spot') {
         onSelectSpot(interactiveGroup.userData.targetSpotId || interactiveId, interactiveGroup.userData);
       } else if (interactiveType === 'spot-theme') {

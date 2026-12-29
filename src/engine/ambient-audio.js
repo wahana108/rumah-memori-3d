@@ -804,6 +804,79 @@ export function createProceduralAudioEngine({
     }
   }
 
+  /**
+   * Efek suara semburan pembakar balon udara prosedural singkat (Web Audio API murni,
+   * 0 aset eksternal, hanya bunyi saat audio aktif & tidak suspended — Fase v2.9.7).
+   */
+  function playBalloonBurnerWhoosh(isFullBoost = false) {
+    if (!isAudioRunning() || !breezeBuffer) return;
+
+    const now = audioCtx.currentTime;
+    const duration = isFullBoost ? 0.92 : 0.56;
+    const peakGain = isFullBoost ? 0.16 : 0.095;
+
+    try {
+      const noiseSrc = audioCtx.createBufferSource();
+      noiseSrc.buffer = breezeBuffer;
+      noiseSrc.loop = false;
+
+      const bandFilter = audioCtx.createBiquadFilter();
+      bandFilter.type = 'bandpass';
+      bandFilter.frequency.setValueAtTime(isFullBoost ? 290 : 210, now);
+      bandFilter.frequency.exponentialRampToValueAtTime(isFullBoost ? 640 : 420, now + duration * 0.35);
+      bandFilter.frequency.exponentialRampToValueAtTime(180, now + duration);
+      bandFilter.Q.setValueAtTime(1.15, now);
+
+      const whooshGain = audioCtx.createGain();
+      whooshGain.gain.setValueAtTime(0.0001, now);
+      whooshGain.gain.linearRampToValueAtTime(peakGain, now + 0.08);
+      whooshGain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+      noiseSrc.connect(bandFilter);
+      bandFilter.connect(whooshGain);
+      whooshGain.connect(masterGain);
+
+      // Sub-desis rendah propana singkat
+      const rumbleOsc = audioCtx.createOscillator();
+      rumbleOsc.type = 'triangle';
+      rumbleOsc.frequency.setValueAtTime(isFullBoost ? 86 : 64, now);
+      rumbleOsc.frequency.exponentialRampToValueAtTime(48, now + duration);
+
+      const rumbleGain = audioCtx.createGain();
+      rumbleGain.gain.setValueAtTime(0.0001, now);
+      rumbleGain.gain.linearRampToValueAtTime(isFullBoost ? 0.055 : 0.032, now + 0.07);
+      rumbleGain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+      rumbleOsc.connect(rumbleGain);
+      rumbleGain.connect(masterGain);
+
+      noiseSrc.onended = () => {
+        try {
+          noiseSrc.disconnect();
+          bandFilter.disconnect();
+          whooshGain.disconnect();
+        } catch {
+          // Abaikan
+        }
+      };
+      rumbleOsc.onended = () => {
+        try {
+          rumbleOsc.disconnect();
+          rumbleGain.disconnect();
+        } catch {
+          // Abaikan
+        }
+      };
+
+      noiseSrc.start(now);
+      noiseSrc.stop(now + duration + 0.03);
+      rumbleOsc.start(now);
+      rumbleOsc.stop(now + duration + 0.03);
+    } catch {
+      // Abaikan diam-diam bila AudioContext sedang transisi
+    }
+  }
+
   return {
     toggle,
     setEnabled,
@@ -813,6 +886,7 @@ export function createProceduralAudioEngine({
     setWeatherRainActive,
     playFootstep,
     playAnomalyChime,
+    playBalloonBurnerWhoosh,
     notifyUserActivity,
     setDocumentHidden,
     setModalBlocked,

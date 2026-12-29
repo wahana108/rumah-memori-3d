@@ -74,6 +74,13 @@ const STANDARD_FLOOR2_COLLIDERS = Object.freeze([
   { minX: -4.62, maxX: -3.08, minZ: -2.42, maxZ: -0.88 },
 ]);
 
+// Kolisi Lantai 2 Galeri & Ruang Kendali Balon pada `balon-angkasa` (v2.9.7)
+const BALLOON_FLOOR2_COLLIDERS = Object.freeze([
+  ...STANDARD_FLOOR2_COLLIDERS,
+  // Konsol Kendali Balon, Roda Kemudi, & Tabung Bahan Bakar di jendela panoramik depan Lt. 2
+  { minX: -1.95, maxX: 1.95, minZ: -1.55, maxZ: -0.2 },
+]);
+
 const WALL_COLLIDERS = [...STANDARD_FENCE_COLLIDERS, ...HOUSE_CABIN_COLLIDERS];
 
 // Kolisi garasi samping (hanya aktif saat garasi Rumah Standar tampil, menyisakan koridor luas x: 10.6..13.4)
@@ -363,7 +370,7 @@ export function setupControls({
     if (customZoneConfig) return Boolean(customZoneConfig.isIndoor);
     if (floorLevel === 3) {
       // Kubah Observasi `bawah-air` & Kupola Antariksa `luar-angkasa` adalah ruang kaca bertekanan tertutup;
-      // Upper Deck `perahu-laut` & 7 Teras Atap rumah standar terbuka penuh di udara luar.
+      // Upper Deck `perahu-laut`, Dek Pembakar 360° `balon-angkasa`, & 7 Teras Atap rumah standar terbuka penuh di udara luar.
       return activeThemeProfile === 'bawah-air' || activeThemeProfile === 'luar-angkasa';
     }
     if (navigationMode === 'basement' || floorLevel === 2) return true;
@@ -442,7 +449,11 @@ export function setupControls({
     if (activeThemeProfile === 'standar') {
       return getHouseRooftopProfile(activeHouseModel);
     }
-    if (activeThemeProfile === 'bawah-air' || activeThemeProfile === 'luar-angkasa') {
+    if (
+      activeThemeProfile === 'bawah-air' ||
+      activeThemeProfile === 'luar-angkasa' ||
+      activeThemeProfile === 'balon-angkasa'
+    ) {
       return getThemeFloor3Profile(activeThemeProfile);
     }
     return null;
@@ -454,7 +465,8 @@ export function setupControls({
       activeThemeProfile === 'perahu-laut' ||
       activeThemeProfile === 'standar' ||
       activeThemeProfile === 'bawah-air' ||
-      activeThemeProfile === 'luar-angkasa'
+      activeThemeProfile === 'luar-angkasa' ||
+      activeThemeProfile === 'balon-angkasa'
     );
   }
 
@@ -605,6 +617,9 @@ export function setupControls({
     if (floorLevel === 2) {
       if (activeThemeProfile === 'perahu-laut') {
         return isBlockedByBoxes(x, z, SHIP_FLOOR2_COLLIDERS);
+      }
+      if (activeThemeProfile === 'balon-angkasa') {
+        return isBlockedByBoxes(x, z, BALLOON_FLOOR2_COLLIDERS);
       }
       if (
         activeThemeProfile === 'standar' ||
@@ -924,7 +939,8 @@ export function setupControls({
         prevFloor === 3 &&
         (activeThemeProfile === 'standar' ||
           activeThemeProfile === 'bawah-air' ||
-          activeThemeProfile === 'luar-angkasa')
+          activeThemeProfile === 'luar-angkasa' ||
+          activeThemeProfile === 'balon-angkasa')
       ) {
         targetPos = WORLD_CONFIG.floor2RooftopReturnPosition.clone();
         targetYaw = 0.35; // Menghadap tengah galeri/kabin Lantai 2 & Portal Jelajah Utara
@@ -1007,7 +1023,8 @@ export function setupControls({
       resolved === 'perahu-laut' ||
       resolved === 'standar' ||
       resolved === 'bawah-air' ||
-      resolved === 'luar-angkasa';
+      resolved === 'luar-angkasa' ||
+      resolved === 'balon-angkasa';
 
     if ((navigationMode === 'basement' && floorLevel !== 1) || (floorLevel === 3 && !resolvedSupportsFloor3)) {
       floorLevel = 1;

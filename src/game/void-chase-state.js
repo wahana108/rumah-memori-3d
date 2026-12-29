@@ -113,6 +113,14 @@ function resolveRoofBeaconCoords(parentLocationId, { houseModel = '' } = {}) {
       hintText: '🚀 Masuk ke Lantai 2 stasiun orbital lalu buka Kabin Publik untuk klik Suaka Yantra!',
     };
   }
+  if (parentLocationId === 'theme:balon-angkasa') {
+    return {
+      // Tepat +4 cm di atas puncak mahkota finial Balon Udara Raksasa (y = 31.66 + 0.04 = 31.70)
+      // sehingga pilar sinar tidak pernah menembus balon maupun Dek Pembakar Lantai 3 (y = 8.30)
+      roofPosition: [0, 31.7, -4.75],
+      hintText: '🎈 Masuk ke Lantai 2 Gondola Balon lalu buka Kamar Publik untuk klik Suaka Yantra!',
+    };
+  }
   if (parentLocationId === 'showcase:sawah-kebun') {
     return {
       roofPosition: [0, HOUSE_MODEL_ROOF_BASE_Y['sawah-kebun'], -4.75],

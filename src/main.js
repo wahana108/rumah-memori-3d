@@ -807,6 +807,7 @@ const {
   setIslandNavPortals: setBuildingIslandNavPortals,
   setNorthLandmark: setBuildingNorthLandmark,
   setWeatherEffect: setBuildingWeatherEffect,
+  toggleBalloonBurnerMode,
   updateVisuals: updateBuildingVisuals,
 } = createHouseScene(container);
 
@@ -4394,7 +4395,9 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
         : currentFloorLevel === 3
           ? activeThemeId === 'perahu-laut'
             ? ' • Upper Deck 360°'
-            : activeThemeId === 'bawah-air' || activeThemeId === 'luar-angkasa'
+            : activeThemeId === 'bawah-air' ||
+                activeThemeId === 'luar-angkasa' ||
+                activeThemeId === 'balon-angkasa'
               ? ` • ${getThemeFloor3Profile(activeThemeId).emoji} ${getThemeFloor3Profile(activeThemeId).title} (Lt. 3)`
               : ` • ${getHouseRooftopProfile(activeResolvedHouseModel).title} (Lt. 3)`
           : currentFloorLevel === 2
@@ -4404,7 +4407,9 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
                 ? ' • Kabin Bertekanan Lt. 2'
                 : activeThemeId === 'luar-angkasa'
                   ? ' • Kabin Orbital Lt. 2'
-                  : ' • Galeri Lantai 2'
+                  : activeThemeId === 'balon-angkasa'
+                    ? ' • Galeri & Ruang Kendali Balon Lt. 2'
+                    : ' • Galeri Lantai 2'
             : ''
       : '';
   const locLabel =
@@ -6793,7 +6798,9 @@ function syncFloorUI(floor) {
               ? 'Turun dari Kubah Observasi 360° ke Kabin Bertekanan Lt. 2'
               : getActiveThemeId() === 'luar-angkasa'
                 ? 'Turun dari Kupola Antariksa 360° ke Kabin Orbital Lt. 2'
-                : 'Turun kembali ke Galeri Lantai 2'
+                : getActiveThemeId() === 'balon-angkasa'
+                  ? 'Turun dari Dek Pembakar & Observasi Balon 360° ke Ruang Kendali Lt. 2'
+                  : 'Turun kembali ke Galeri Lantai 2'
           : 'Turun kembali ke Lantai 1';
     }
   }
@@ -7277,9 +7284,11 @@ const buildingRaycaster = setupRaycaster({
             ? '🫧 Naik ke Kabin Bertekanan Lt. 2 — tersedia 2 Kamar, Portal Jelajah, & Palka ke Kubah Observasi 360°!'
             : activeTheme === 'luar-angkasa'
               ? '🚀 Naik ke Kabin Orbital Lt. 2 — tersedia 2 Kamar, Portal Jelajah, & Palka ke Kupola Antariksa 360°!'
-              : activeTheme === DEFAULT_THEME_ID && activeTerritoryId === 'rumah'
-                ? '⬆️ Naik ke Galeri Lantai 2 — tersedia 2 Kamar, Tangga Rahasia Atap 360°, & Portal Jelajah!'
-                : '⬆️ Meluncur naik ke Lantai 2 (Loteng)...',
+              : activeTheme === 'balon-angkasa'
+                ? '🎈 Naik ke Galeri & Ruang Kendali Balon Lt. 2 — atur Tuas Pembakar Api, Portal Jelajah, atau naik ke Dek Atas 360°!'
+                : activeTheme === DEFAULT_THEME_ID && activeTerritoryId === 'rumah'
+                  ? '⬆️ Naik ke Galeri Lantai 2 — tersedia 2 Kamar, Tangga Rahasia Atap 360°, & Portal Jelajah!'
+                  : '⬆️ Meluncur naik ke Lantai 2 (Loteng)...',
         'info'
       );
     } else if (actionId === 'turun-lantai1') {
@@ -7304,6 +7313,11 @@ const buildingRaycaster = setupRaycaster({
           '🚀 Naik ke Kupola Observasi Antariksa 360° (Lantai 3) — nikmati panorama kosmos, panel surya, & 4 satelit tetangga!',
           'success'
         );
+      } else if (activeTheme === 'balon-angkasa') {
+        showToast(
+          '🎈 Naik ke Dek Pembakar & Observasi Balon 360° (Lantai 3) — kelilingi Tungku Api Tengah & dongak melihat mulut balon raksasa di atas!',
+          'success'
+        );
       } else {
         const resolvedModel = resolveHouseModel(
           activeTheme,
@@ -7323,13 +7337,26 @@ const buildingRaycaster = setupRaycaster({
           ? '⬇️ Turun kembali ke Kabin Bertekanan Lantai 2.'
           : activeTheme === 'luar-angkasa'
             ? '⬇️ Turun kembali ke Kabin Orbital Lantai 2.'
-            : '⬇️ Turun kembali ke Galeri Lantai 2.',
+            : activeTheme === 'balon-angkasa'
+              ? '⬇️ Turun kembali ke Galeri & Ruang Kendali Balon Lantai 2.'
+              : '⬇️ Turun kembali ke Galeri Lantai 2.',
         'info'
       );
     }
   },
   onSelectLt2ExplorePortal() {
     handleSelectLt2ExplorePortal();
+  },
+  onSelectBalloonBurner() {
+    const burner = toggleBalloonBurnerMode();
+    ambientAudio.playBalloonBurnerWhoosh(burner.isFullBoost);
+    wakeRenderer({ forceRender: true });
+    showToast(
+      burner.isFullBoost
+        ? '🚀 Pembakar Balon: Api Dorong Penuh (Naik) — suhu 195°C, semburan tungku & pendaran mulut balon meningkat!'
+        : '🔥 Pembakar Balon: Api Stabil (Melayang) — suhu 115°C, nyala tungku tenang seimbang.',
+      burner.isFullBoost ? 'success' : 'info'
+    );
   },
   onSelectRoom(roomId) {
     // Seluruh pintu ruang publik/privat di ke-5 tema (Lantai 2 + Lorong Basement) masuk ke interior tematiknya
@@ -8975,7 +9002,9 @@ gameFloorDownButton?.addEventListener('click', () => {
           ? '⬇️ Turun kembali ke Kabin Bertekanan Lantai 2.'
           : activeTheme === 'luar-angkasa'
             ? '⬇️ Turun kembali ke Kabin Orbital Lantai 2.'
-            : '⬇️ Turun kembali ke Galeri Lantai 2.',
+            : activeTheme === 'balon-angkasa'
+              ? '⬇️ Turun kembali ke Galeri & Ruang Kendali Balon Lantai 2.'
+              : '⬇️ Turun kembali ke Galeri Lantai 2.',
       'info'
     );
     return;
@@ -9140,7 +9169,9 @@ floorDownButton?.addEventListener('click', () => {
           ? '⬇️ Turun kembali ke Kabin Bertekanan Lantai 2.'
           : activeTheme === 'luar-angkasa'
             ? '⬇️ Turun kembali ke Kabin Orbital Lantai 2.'
-            : '⬇️ Turun kembali ke Galeri Lantai 2.',
+            : activeTheme === 'balon-angkasa'
+              ? '⬇️ Turun kembali ke Galeri & Ruang Kendali Balon Lantai 2.'
+              : '⬇️ Turun kembali ke Galeri Lantai 2.',
       'info'
     );
     return;
