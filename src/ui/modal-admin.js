@@ -134,6 +134,7 @@ export function openModalAdmin({
   treasureDebug = null,
   gameDebug = null,
   environmentDebug = null,
+  explorationDebug = null,
   onHouseCreated = () => {},
   onUserTierUpdated = () => {},
   onFeaturedConfigUpdated = () => {},
@@ -157,6 +158,7 @@ export function openModalAdmin({
   let currentTreasureDebug = treasureDebug;
   let currentGameDebug = gameDebug;
   let currentEnvDebug = environmentDebug;
+  let currentExplorationDebug = explorationDebug;
   let isGameTestExpanded = false;
   let draftDemoSlug = currentFeatured.demoHouseSlug || '';
   let draftHelpUrl = currentFeatured.helpUrl || '';
@@ -695,6 +697,115 @@ export function openModalAdmin({
                   ${escapeHtml(selectedWeatherOpt.emoji)} ${escapeHtml(selectedWeatherOpt.label)}
                 </span>
                 ${weatherStatusBadge}
+              </div>
+            </div>
+          </section>`;
+                })()
+              : ''
+          }
+
+          ${
+            currentExplorationDebug?.getSnapshot
+              ? (() => {
+                  const expSnap = currentExplorationDebug.getSnapshot();
+                  const shard = expSnap.shard || null;
+                  const coordText =
+                    Array.isArray(shard?.position) && shard.position.length === 3
+                      ? `(${shard.position.map((n) => Number(n).toFixed(1)).join(', ')})`
+                      : '—';
+                  const cooldownText =
+                    expSnap.basementLabyrinthCooldown > 0
+                      ? `Cooldown aktif (sisa ${expSnap.basementLabyrinthCooldown} kunjungan)`
+                      : 'Siap (0 cooldown)';
+                  const nextChanceText = expSnap.gameModeActive
+                    ? '0% (Mode Game Aktif)'
+                    : expSnap.basementLabyrinthCooldown > 0
+                      ? '0% (Cooldown)'
+                      : `${expSnap.nextTriggerChancePercent}% di kunjungan berikutnya`;
+
+                  return `<!-- 1c-3. Uji Eksplorasi Sunyi & Labirin (v2.9.4 • Terpisah dari Game Utama • Lazy-Load • 0 DB) -->
+          <section class="space-y-3 rounded-2xl border border-indigo-400/35 bg-indigo-950/20 p-3.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h3 class="text-xs font-bold uppercase tracking-wider text-indigo-200">
+                🧭 Uji Eksplorasi Sunyi &amp; Labirin (v2.9.4)
+              </h3>
+              <span class="rounded-full border border-indigo-400/35 bg-indigo-500/15 px-2 py-0.5 text-[10px] font-semibold text-indigo-200">
+                Terpisah dari Game • Lazy-Load
+              </span>
+            </div>
+
+            <!-- Sub-blok 1: Dimensi Peristirahatan & Benda Mikro Tersamar -->
+            <div class="space-y-2 rounded-xl border border-white/10 bg-slate-950/65 p-3 text-[11px] leading-relaxed text-slate-200">
+              <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <span class="font-bold text-amber-200">🕊️ Dimensi Peristirahatan &amp; Benda Mikro Tersamar</span>
+                <span class="rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                  expSnap.gameModeActive
+                    ? 'border-rose-400/50 bg-rose-500/20 text-rose-100'
+                    : 'border-emerald-400/45 bg-emerald-500/15 text-emerald-100'
+                }">
+                  ${expSnap.gameModeActive ? '🚫 Nonaktif saat Mode Game ON' : '✨ Aktif di Dimensi Maluku'}
+                </span>
+              </div>
+              <div>
+                <strong class="text-sky-200">Target Dimensi Maluku:</strong>
+                ${escapeHtml(shard?.dimensionEmoji || '✨')} <strong>${escapeHtml(shard?.dimensionName || '-')}</strong>
+                • <span class="text-slate-300">${escapeHtml(shard?.plateauLabel || '-')}</span>
+              </div>
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-slate-300">
+                <span>Koordinat: <code class="font-mono text-amber-200">${escapeHtml(coordText)}</code></span>
+                <span>Kamuflase: <strong class="text-indigo-200">${escapeHtml(shard?.camouflageLabel || '-')}</strong></span>
+              </div>
+              <div class="flex flex-wrap gap-1.5 pt-1">
+                <button
+                  id="btn-admin-exp-jump-shard"
+                  type="button"
+                  class="cursor-pointer rounded-lg border border-sky-400/55 bg-sky-500/20 px-2.5 py-1.5 text-[11px] font-bold text-sky-100 transition hover:bg-sky-500/30 active:scale-95"
+                >
+                  🔍 Lompat ke Dimensi Benda Tersamar
+                </button>
+                <button
+                  id="btn-admin-exp-enter-rest"
+                  type="button"
+                  class="cursor-pointer rounded-lg border border-amber-300/60 bg-amber-500/20 px-2.5 py-1.5 text-[11px] font-bold text-amber-100 transition hover:bg-amber-500/30 active:scale-95"
+                >
+                  🕊 Masuk Langsung Dimensi Peristirahatan
+                </button>
+              </div>
+            </div>
+
+            <!-- Sub-blok 2: Kejutan Labirin Bawah Tanah -->
+            <div class="space-y-2 rounded-xl border border-white/10 bg-slate-950/65 p-3 text-[11px] leading-relaxed text-slate-200">
+              <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <span class="font-bold text-orange-200">🧱 Labirin Bawah Tanah (Kejutan Basement)</span>
+                <span class="rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                  expSnap.gameModeActive
+                    ? 'border-rose-400/50 bg-rose-500/20 text-rose-100'
+                    : expSnap.basementLabyrinthCooldown > 0
+                      ? 'border-amber-400/45 bg-amber-500/15 text-amber-100'
+                      : 'border-emerald-400/45 bg-emerald-500/15 text-emerald-100'
+                }">
+                  ${escapeHtml(expSnap.gameModeActive ? '🚫 Nonaktif (Mode Game ON)' : cooldownText)}
+                </span>
+              </div>
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-slate-300">
+                <span>Streak Basement: <strong class="font-mono text-white">${escapeHtml(String(expSnap.basementVisitStreak))}</strong></span>
+                <span>Peluang Berikutnya: <strong class="font-mono text-amber-200">${escapeHtml(nextChanceText)}</strong></span>
+              </div>
+              <div class="flex flex-wrap gap-1.5 pt-1">
+                <button
+                  id="btn-admin-exp-enter-labyrinth"
+                  type="button"
+                  class="cursor-pointer rounded-lg border border-orange-400/55 bg-orange-500/20 px-2.5 py-1.5 text-[11px] font-bold text-orange-100 transition hover:bg-orange-500/30 active:scale-95"
+                >
+                  🧱 Masuk Langsung Labirin Bawah Tanah
+                </button>
+                <button
+                  id="btn-admin-exp-reset-reroll"
+                  type="button"
+                  class="cursor-pointer rounded-lg border border-emerald-400/50 bg-emerald-500/15 px-2.5 py-1.5 text-[11px] font-bold text-emerald-100 transition hover:bg-emerald-500/25 active:scale-95"
+                >
+                  🔄 Reset Cooldown &amp; Acak Ulang Benda
+                </button>
               </div>
             </div>
           </section>`;
@@ -2440,6 +2551,33 @@ export function openModalAdmin({
           onToast(feedbackMsg, 'info');
           render();
         });
+      });
+
+      dialog.querySelector('#btn-admin-exp-jump-shard')?.addEventListener('click', () => {
+        if (typeof currentExplorationDebug?.onJumpToShardDimension !== 'function') return;
+        dialog.close();
+        currentExplorationDebug.onJumpToShardDimension();
+      });
+
+      dialog.querySelector('#btn-admin-exp-enter-rest')?.addEventListener('click', () => {
+        if (typeof currentExplorationDebug?.onEnterRestDimension !== 'function') return;
+        dialog.close();
+        currentExplorationDebug.onEnterRestDimension();
+      });
+
+      dialog.querySelector('#btn-admin-exp-enter-labyrinth')?.addEventListener('click', () => {
+        if (typeof currentExplorationDebug?.onEnterBasementLabyrinth !== 'function') return;
+        dialog.close();
+        currentExplorationDebug.onEnterBasementLabyrinth();
+      });
+
+      dialog.querySelector('#btn-admin-exp-reset-reroll')?.addEventListener('click', () => {
+        if (typeof currentExplorationDebug?.onResetCooldownAndReroll !== 'function') return;
+        currentExplorationDebug.onResetCooldownAndReroll();
+        feedbackMsg =
+          '🔄 Cooldown & streak Labirin direset ke 0, dan Benda Mikro Tersamar diacak ulang di 5 Dimensi Maluku.';
+        feedbackTone = 'success';
+        render();
       });
 
       const gameDetailsEl = dialog.querySelector('#details-admin-game-test');

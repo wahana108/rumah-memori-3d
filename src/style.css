@@ -89,6 +89,36 @@ body.game-active:not(.game-hud-mode):not(.hud-hidden) #void-chase-hud {
   display: none !important;
 }
 
+/* Isolasi Mutlak Dimensi Peristirahatan (v2.9.4 — 0 HUD game, 0 timer, 0 skor, 0 kejaran) */
+body.rest-dimension-mode #hud-top-game-slot,
+body.rest-dimension-mode #anomaly-hud-wrap,
+body.rest-dimension-mode #void-chase-hud,
+body.rest-dimension-mode #btn-open-treasure,
+body.rest-dimension-mode #btn-toggle-island,
+body.rest-dimension-mode #btn-open-nusantara,
+body.rest-dimension-mode #btn-open-jelajah,
+body.rest-dimension-mode #btn-cycle-time,
+body.rest-dimension-mode #btn-cycle-weather,
+body.rest-dimension-mode #labyrinth-hud-bar {
+  display: none !important;
+}
+
+/* Isolasi Mutlak Labirin Bawah Tanah (v2.9.4 — HUD minimalis khusus labirin, 0 HUD game/platform) */
+body.labyrinth-mode #hud-top-bar,
+body.labyrinth-mode #hud-top-game-slot,
+body.labyrinth-mode #anomaly-hud-wrap,
+body.labyrinth-mode #void-chase-hud,
+body.labyrinth-mode #btn-toggle-view,
+body.labyrinth-mode #btn-cycle-time,
+body.labyrinth-mode #btn-cycle-weather,
+body.labyrinth-mode #rest-stele-card {
+  display: none !important;
+}
+
+body.labyrinth-mode:not(.hud-hidden) #labyrinth-hud-bar {
+  display: flex !important;
+}
+
 /* Transisi halus saat Smart Focus Mode (Hide/Show HUD Kontekstual — v2.6.1) */
 [data-hud-panel] {
   transition:

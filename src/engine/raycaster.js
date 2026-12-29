@@ -121,6 +121,10 @@ export function setupRaycaster({
   onSelectDimensionPad = () => {},
   onSelectDimensionSkyPortal = () => {},
   onSelectDimensionExit = () => {},
+  onSelectDimensionRestShard = () => {},
+  onSelectRestStele = () => {},
+  onSelectRestExit = () => {},
+  onSelectLabyrinthDoor = () => {},
   onSelectTreasure = () => {},
   onSelectGameAnomaly = () => {},
   onSelectGameYantra = () => {},
@@ -400,6 +404,14 @@ export function setupRaycaster({
         onSelectDimensionSkyPortal(interactiveId, interactiveGroup.userData);
       } else if (interactiveType === 'dimension-exit') {
         onSelectDimensionExit(interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'dimension-rest-shard') {
+        onSelectDimensionRestShard(interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'rest-stele') {
+        onSelectRestStele(interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'rest-exit') {
+        onSelectRestExit(interactiveId, interactiveGroup.userData);
+      } else if (interactiveType === 'labyrinth-door') {
+        onSelectLabyrinthDoor(interactiveGroup.userData.doorIndex, interactiveGroup.userData);
       } else if (
         interactiveType === 'treasure-stage1' ||
         interactiveType === 'treasure-stage2' ||

@@ -37,6 +37,86 @@ export const DIMENSION_IDS = Object.freeze([
   'maluku-eter',
 ]);
 
+// Kandidat titik tersembunyi & palet kamuflase Benda Mikro Tersamar per Dimensi Maluku (Fase v2.9.4 — 0 DB)
+// Seluruh koordinat jauh dari pandangan langsung titik spawn (0, 1.7, 4.6 menghadap -Z) namun tetap dapat dijangkau & diketuk.
+export const HIDDEN_REST_SHARD_SPECS = Object.freeze({
+  'maluku-tanah': Object.freeze({
+    camouflageLabel: 'Cokelat-Batu Samar',
+    colorHex: 0x6b4528,
+    emissiveHex: 0x78350f,
+    emissiveIntensity: 0.16,
+    opacity: 0.66,
+    roughness: 0.78,
+    radius: 0.14,
+    spots: Object.freeze([
+      Object.freeze({ id: 'tanah-rear-west', plateauId: 'center', plateauLabel: 'Dataran Tengah (Tepi Barat Laut)', position: [-5.5, 0.24, -4.6] }),
+      Object.freeze({ id: 'tanah-pin-edge', plateauId: 'north-pin', plateauLabel: 'Dataran Pin (Tepi Timur Laut)', position: [3.35, 0.22, -26.8] }),
+      Object.freeze({ id: 'tanah-obs-south', plateauId: 'west-observe', plateauLabel: 'Dataran Observasi (Tepi Selatan)', position: [-26.6, 0.22, 3.15] }),
+      Object.freeze({ id: 'tanah-foot-north', plateauId: 'east-footprints', plateauLabel: 'Dataran Jejak (Tepi Utara)', position: [26.8, 0.24, -3.1] }),
+    ]),
+  }),
+  'maluku-air': Object.freeze({
+    camouflageLabel: 'Biru-Jernih Samar',
+    colorHex: 0x38bdf8,
+    emissiveHex: 0x0e7490,
+    emissiveIntensity: 0.18,
+    opacity: 0.52,
+    roughness: 0.22,
+    radius: 0.13,
+    spots: Object.freeze([
+      Object.freeze({ id: 'air-rear-east', plateauId: 'center', plateauLabel: 'Dataran Tengah (Tepi Tenggara)', position: [5.4, 0.22, 4.7] }),
+      Object.freeze({ id: 'air-foot-south', plateauId: 'east-footprints', plateauLabel: 'Dataran Jejak (Tepi Selatan)', position: [26.7, 0.23, 3.25] }),
+      Object.freeze({ id: 'air-obs-north', plateauId: 'west-observe', plateauLabel: 'Dataran Observasi (Tepi Utara)', position: [-26.7, 0.24, -3.2] }),
+      Object.freeze({ id: 'air-exit-west', plateauId: 'south-exit', plateauLabel: 'Dataran Gerbang (Tepi Barat)', position: [-3.4, 0.22, 26.8] }),
+    ]),
+  }),
+  'maluku-api': Object.freeze({
+    camouflageLabel: 'Bara-Redup Samar',
+    colorHex: 0x6e1b14,
+    emissiveHex: 0x9a3412,
+    emissiveIntensity: 0.22,
+    opacity: 0.68,
+    roughness: 0.58,
+    radius: 0.14,
+    spots: Object.freeze([
+      Object.freeze({ id: 'api-rear-west', plateauId: 'center', plateauLabel: 'Dataran Tengah (Tepi Barat Daya)', position: [-5.35, 0.23, 4.75] }),
+      Object.freeze({ id: 'api-pin-west', plateauId: 'north-pin', plateauLabel: 'Dataran Pin (Tepi Barat Laut)', position: [-3.4, 0.22, -26.7] }),
+      Object.freeze({ id: 'api-exit-east', plateauId: 'south-exit', plateauLabel: 'Dataran Gerbang (Tepi Timur)', position: [3.45, 0.23, 26.7] }),
+      Object.freeze({ id: 'api-foot-north', plateauId: 'east-footprints', plateauLabel: 'Dataran Jejak (Tepi Utara)', position: [26.6, 0.22, -3.3] }),
+    ]),
+  }),
+  'maluku-angin': Object.freeze({
+    camouflageLabel: 'Putih-Awan Samar',
+    colorHex: 0xe2e8f0,
+    emissiveHex: 0xbae6fd,
+    emissiveIntensity: 0.14,
+    opacity: 0.5,
+    roughness: 0.34,
+    radius: 0.13,
+    spots: Object.freeze([
+      Object.freeze({ id: 'angin-rear-east', plateauId: 'center', plateauLabel: 'Dataran Tengah (Tepi Timur Laut)', position: [5.5, 0.24, -4.55] }),
+      Object.freeze({ id: 'angin-obs-south', plateauId: 'west-observe', plateauLabel: 'Dataran Observasi (Tepi Selatan)', position: [-26.5, 0.23, 3.35] }),
+      Object.freeze({ id: 'angin-pin-east', plateauId: 'north-pin', plateauLabel: 'Dataran Pin (Tepi Timur)', position: [3.45, 0.24, -26.6] }),
+      Object.freeze({ id: 'angin-exit-west', plateauId: 'south-exit', plateauLabel: 'Dataran Gerbang (Tepi Barat)', position: [-3.3, 0.22, 26.9] }),
+    ]),
+  }),
+  'maluku-eter': Object.freeze({
+    camouflageLabel: 'Ungu-Gelap Samar',
+    colorHex: 0x32175c,
+    emissiveHex: 0x581c87,
+    emissiveIntensity: 0.22,
+    opacity: 0.64,
+    roughness: 0.3,
+    radius: 0.15,
+    spots: Object.freeze([
+      Object.freeze({ id: 'eter-rear-west', plateauId: 'center', plateauLabel: 'Dataran Tengah (Tepi Barat Laut)', position: [-5.45, 0.24, -4.65] }),
+      Object.freeze({ id: 'eter-foot-south', plateauId: 'east-footprints', plateauLabel: 'Dataran Jejak (Tepi Selatan)', position: [26.8, 0.23, 3.2] }),
+      Object.freeze({ id: 'eter-pin-west', plateauId: 'north-pin', plateauLabel: 'Dataran Pin (Tepi Barat)', position: [-3.35, 0.24, -26.8] }),
+      Object.freeze({ id: 'eter-obs-north', plateauId: 'west-observe', plateauLabel: 'Dataran Observasi (Tepi Utara)', position: [-26.75, 0.23, -3.1] }),
+    ]),
+  }),
+});
+
 // Definisi 5 dataran terbang terpisah total (jarak pusat 24.5m -> celah ruang hampa ~10.3m, 0 jembatan)
 const PLATEAU_LAYOUT = Object.freeze({
   center: Object.freeze({
@@ -2221,9 +2301,145 @@ export function createDimensionScene() {
     { prefix: 'dimension' }
   );
 
+  // Benda Mikro Tersamar menuju Dimensi Peristirahatan (v2.9.4 — 1 dimensi & 1 titik acak per sesi, 0 DB)
+  const restShardGroup = new THREE.Group();
+  restShardGroup.name = 'hidden-rest-micro-shard';
+  const restShardGeo = new THREE.OctahedronGeometry(0.14, 0);
+  const restShardMat = new THREE.MeshStandardMaterial({
+    color: 0x6b4528,
+    emissive: 0x78350f,
+    emissiveIntensity: 0.16,
+    transparent: true,
+    opacity: 0.64,
+    roughness: 0.6,
+    metalness: 0.12,
+  });
+  const restShardMesh = new THREE.Mesh(restShardGeo, restShardMat);
+  restShardMesh.scale.set(0.84, 1.32, 0.84);
+  restShardGroup.add(restShardMesh);
+
+  // Cincin pendar mikro ultra-samar agar tetap tersamar menyatu palet latar
+  const restShardWhisperGeo = new THREE.RingGeometry(0.14, 0.21, 14);
+  const restShardWhisperMat = new THREE.MeshBasicMaterial({
+    color: 0x6b4528,
+    transparent: true,
+    opacity: 0.12,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const restShardWhisper = new THREE.Mesh(restShardWhisperGeo, restShardWhisperMat);
+  restShardWhisper.rotation.x = -Math.PI / 2;
+  restShardWhisper.position.y = -0.15;
+  restShardGroup.add(restShardWhisper);
+
+  // Hitbox transparan DoubleSide lega (~0.42 m) ramah layar sentuh HP walau visualnya mikro
+  const restShardHitboxGeo = new THREE.SphereGeometry(0.42, 10, 8);
+  const restShardHitboxMat = new THREE.MeshBasicMaterial({
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const restShardHitbox = new THREE.Mesh(restShardHitboxGeo, restShardHitboxMat);
+  restShardGroup.add(restShardHitbox);
+
+  registerDimensionInteractive(restShardGroup, {
+    id: 'dimension-rest-micro-shard',
+    type: 'dimension-rest-shard',
+    label: '✧ Serpihan Sunyi Tersamar',
+    highlightColor: 0xfef3c7,
+  });
+  restShardGroup.visible = false;
+  scene.add(restShardGroup);
+  interactiveObjects.push(restShardGroup);
+
   let activeDimensionId = '';
   let activePlateauId = 'center';
   let isTopView = false;
+  let restShardAllowed = true;
+  let restShardPlacement = null;
+
+  function applyRestShardStyleAndVisibility() {
+    if (!restShardPlacement) {
+      restShardGroup.visible = false;
+      return;
+    }
+    const spec = HIDDEN_REST_SHARD_SPECS[restShardPlacement.dimensionId];
+    if (!spec) {
+      restShardGroup.visible = false;
+      return;
+    }
+
+    const scaleRatio = (spec.radius || 0.14) / 0.14;
+    restShardMesh.scale.set(0.84 * scaleRatio, 1.32 * scaleRatio, 0.84 * scaleRatio);
+    restShardMat.color.setHex(spec.colorHex);
+    restShardMat.emissive.setHex(spec.emissiveHex);
+    restShardMat.emissiveIntensity = spec.emissiveIntensity;
+    restShardMat.opacity = spec.opacity;
+    restShardMat.roughness = spec.roughness;
+    restShardWhisperMat.color.setHex(spec.colorHex);
+    restShardMesh.userData.baseEmissive = new THREE.Color(spec.emissiveHex);
+    restShardMesh.userData.baseEmissiveIntensity = spec.emissiveIntensity;
+
+    const [sx, sy, sz] = restShardPlacement.spot.position;
+    restShardGroup.position.set(sx, sy, sz);
+    restShardGroup.userData.targetDimensionId = restShardPlacement.dimensionId;
+    restShardGroup.userData.plateauId = restShardPlacement.spot.plateauId;
+    restShardGroup.visible = Boolean(
+      restShardAllowed && activeDimensionId && activeDimensionId === restShardPlacement.dimensionId
+    );
+  }
+
+  function rerollRestShard({ avoidPrevious = true } = {}) {
+    const prevKey = restShardPlacement
+      ? `${restShardPlacement.dimensionId}:${restShardPlacement.spot.id}`
+      : '';
+    let chosenDimId = DIMENSION_IDS[Math.floor(Math.random() * DIMENSION_IDS.length)];
+    let spec = HIDDEN_REST_SHARD_SPECS[chosenDimId];
+    let chosenSpot = spec.spots[Math.floor(Math.random() * spec.spots.length)];
+
+    if (avoidPrevious && prevKey && `${chosenDimId}:${chosenSpot.id}` === prevKey) {
+      const altDims = DIMENSION_IDS.filter((id) => id !== restShardPlacement.dimensionId);
+      chosenDimId = altDims[Math.floor(Math.random() * altDims.length)] || chosenDimId;
+      spec = HIDDEN_REST_SHARD_SPECS[chosenDimId];
+      chosenSpot = spec.spots[Math.floor(Math.random() * spec.spots.length)];
+    }
+
+    restShardPlacement = {
+      dimensionId: chosenDimId,
+      spot: chosenSpot,
+      camouflageLabel: spec.camouflageLabel,
+      radius: spec.radius,
+    };
+    applyRestShardStyleAndVisibility();
+    return getRestShardInfo();
+  }
+
+  function setRestShardAllowed(allowed) {
+    restShardAllowed = Boolean(allowed);
+    applyRestShardStyleAndVisibility();
+  }
+
+  function getRestShardInfo() {
+    if (!restShardPlacement) return null;
+    const cfg = DIMENSION_CONFIGS[restShardPlacement.dimensionId];
+    return {
+      dimensionId: restShardPlacement.dimensionId,
+      dimensionName: cfg?.name || restShardPlacement.dimensionId,
+      dimensionEmoji: cfg?.emoji || '✨',
+      plateauId: restShardPlacement.spot.plateauId,
+      plateauLabel: restShardPlacement.spot.plateauLabel,
+      spotId: restShardPlacement.spot.id,
+      position: [...restShardPlacement.spot.position],
+      camouflageLabel: restShardPlacement.camouflageLabel,
+      radius: restShardPlacement.radius,
+      allowed: restShardAllowed,
+      visible: restShardGroup.visible,
+    };
+  }
+
+  // Acak 1 dimensi target & 1 titik tersembunyi untuk sesi ini (0 DB)
+  rerollRestShard({ avoidPrevious: false });
 
   function applyPionStyle(droneView) {
     const ud = playerPion.userData;
@@ -2282,6 +2498,7 @@ export function createDimensionScene() {
     tapMarker.visible = false;
 
     applyAtmosphere(cfg);
+    applyRestShardStyleAndVisibility();
     return cfg;
   }
 
@@ -2323,6 +2540,7 @@ export function createDimensionScene() {
     anomalyProp.setDisplay({ visible: false });
     yantraProp.setDisplay({ visible: false });
     islandNavPortals.configure({ visible: false });
+    restShardGroup.visible = false;
   }
 
   function setTopViewMode(isTop) {
@@ -2369,6 +2587,11 @@ export function createDimensionScene() {
     anomalyProp.update(elapsedTime, { isIdle });
     yantraProp.update(elapsedTime, { isIdle });
 
+    if (restShardGroup.visible) {
+      restShardMesh.rotation.y = elapsedTime * 0.45;
+      restShardMesh.position.y = Math.sin(elapsedTime * 1.45) * 0.032;
+    }
+
     if (tapMarker.visible) {
       const pulse = 1 + Math.sin(elapsedTime * 6) * 0.14;
       tapMarker.scale.set(pulse, 1, pulse);
@@ -2403,6 +2626,12 @@ export function createDimensionScene() {
     anomalyProp.dispose();
     yantraProp.dispose();
     islandNavPortals.dispose();
+    restShardGeo.dispose();
+    restShardMat.dispose();
+    restShardWhisperGeo.dispose();
+    restShardWhisperMat.dispose();
+    restShardHitboxGeo.dispose();
+    restShardHitboxMat.dispose();
   }
 
   return {
@@ -2435,6 +2664,9 @@ export function createDimensionScene() {
     setYantraDisplay: yantraProp.setDisplay,
     getYantraWorldPosition: yantraProp.getWorldPosition,
     setIslandNavPortals: islandNavPortals.configure,
+    setRestShardAllowed,
+    rerollRestShard,
+    getRestShardInfo,
     hideAll,
     update,
     dispose,

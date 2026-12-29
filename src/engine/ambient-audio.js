@@ -53,13 +53,16 @@ function resolveAmbientProfile(ctx) {
   const isIndoor = Boolean(ctx?.isIndoor);
   const isTopView = Boolean(ctx?.isTopView);
 
-  // Mode Atas, Interior tertutup, Peta Pulau 3D, Monumen Papua, Arena Void Hunter, & Dunia Kosmos NTT tetap hening tenang (0 burung di luar angkasa/benteng)
+  // Mode Atas, Interior tertutup, Peta Pulau 3D, Monumen Papua, Arena Void Hunter, Dunia Kosmos NTT,
+  // Dimensi Peristirahatan, & Labirin Bawah Tanah tetap bebas suara burung/jangkrik Bumi
   if (
     isTopView ||
     stage === 'interior' ||
     stage === 'island' ||
     stage === 'cosmos' ||
     stage === 'papua-monument' ||
+    stage === 'rest-dimension' ||
+    stage === 'basement-labyrinth' ||
     stage.startsWith('void-')
   ) {
     return 'silent';

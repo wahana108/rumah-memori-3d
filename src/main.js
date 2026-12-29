@@ -281,6 +281,17 @@ const gameStandardButton = document.getElementById('btn-game-standard');
 const gameSurrenderButton = document.getElementById('btn-game-surrender');
 const gameAdminButton = document.getElementById('btn-game-admin');
 
+// Elemen HUD Minimalis Labirin Bawah Tanah & Kartu Prasasti Dimensi Peristirahatan (v2.9.4)
+const labyrinthHudBarEl = document.getElementById('labyrinth-hud-bar');
+const labyrinthDepthLabelEl = document.getElementById('labyrinth-depth-label');
+const labyrinthSurrenderButton = document.getElementById('btn-labyrinth-surrender');
+const restSteleCardEl = document.getElementById('rest-stele-card');
+const restSteleEmojiEl = document.getElementById('rest-stele-emoji');
+const restSteleRegionEl = document.getElementById('rest-stele-region');
+const restSteleTitleEl = document.getElementById('rest-stele-title');
+const restStelePoemEl = document.getElementById('rest-stele-poem');
+const closeRestSteleButton = document.getElementById('btn-close-rest-stele');
+
 const hudPanels = Array.from(document.querySelectorAll('[data-hud-panel]'));
 
 const ICON_EYE_OPEN =
@@ -318,8 +329,24 @@ let featuredConfig = getCachedFeaturedConfig();
 let treasureProgress = loadTreasureProgress();
 let currentHuntPlan = resolveCycleHuntPlan({ publicHouses: [], featuredConfig });
 let hasPreloadedPublicCache = false;
-let activeStage = 'building'; // 'building' | 'island' | 'spot' | 'interior' | 'facility' | 'cosmos' | 'dimension' | 'papua-monument' | 'void-fortress' | 'void-hell' | 'void-heaven'
+let activeStage = 'building'; // 'building' | 'island' | 'spot' | 'interior' | 'facility' | 'cosmos' | 'dimension' | 'papua-monument' | 'void-fortress' | 'void-hell' | 'void-heaven' | 'rest-dimension' | 'basement-labyrinth'
 let activeIslandId = DEFAULT_ISLAND_ID; // 'bali' | 'jawa' | 'kalimantan' | 'sulawesi' | 'nusa-tenggara' | 'maluku' | 'sumatra' | 'papua'
+
+// State On-Demand (Lazy-Load) Dimensi Peristirahatan & Labirin Bawah Tanah (v2.9.4 — 0 Biaya DB)
+const BASEMENT_LABYRINTH_COOLDOWN_VISITS = 4;
+let restDimensionInstance = null;
+let restDimensionControls = null;
+let restDimensionRaycaster = null;
+let restDimensionReturnSnapshot = null;
+let restDimensionEnterSeq = 0;
+
+let basementLabyrinthInstance = null;
+let basementLabyrinthControls = null;
+let basementLabyrinthRaycaster = null;
+let basementLabyrinthReturnSnapshot = null;
+let basementLabyrinthEnterSeq = 0;
+let basementVisitStreak = 0;
+let basementLabyrinthCooldown = 0;
 let activeSpotId = ''; // '' | 'spot-dermaga' | 'spot-kapal-selam' | 'spot-airship'
 let activeFacilityId = ''; // '' | 'bali-sekolah' | 'bali-pasar' | 'bali-balai-latihan' | 'sulawesi-bengkel'
 let activeCosmosId = ''; // '' | 'ntt-roket' | 'ntt-planet-alien' | 'ntt-dataran-terbang' | 'ntt-pangkalan-orbit'
@@ -491,6 +518,8 @@ function getActiveStageViewMode() {
   if (activeStage === 'cosmos') return cosmosControls?.getViewMode?.() || 'walk';
   if (activeStage === 'dimension') return dimensionControls?.getViewMode?.() || 'walk';
   if (activeStage === 'papua-monument') return papuaMonumentControls?.getViewMode?.() || 'walk';
+  if (activeStage === 'rest-dimension') return restDimensionControls?.getViewMode?.() || 'walk';
+  if (activeStage === 'basement-labyrinth') return 'walk';
   if (isVoidArenaStage()) return voidChaseControls?.getViewMode?.() || 'walk';
   if (activeStage === 'spot') return spotControls?.getViewMode?.() || 'walk';
   if (activeStage === 'building') return controls?.getViewMode?.() || 'walk';
@@ -555,6 +584,92 @@ const isPapuaMonumentInputBlocked = () => isModalOpen() || activeStage !== 'papu
 const isVoidArenaStage = () =>
   activeStage === 'void-fortress' || activeStage === 'void-hell' || activeStage === 'void-heaven';
 const isVoidArenaInputBlocked = () => isModalOpen() || !isVoidArenaStage();
+const isRestDimensionStage = () => activeStage === 'rest-dimension';
+const isRestDimensionInputBlocked = () => isModalOpen() || activeStage !== 'rest-dimension';
+const isBasementLabyrinthStage = () => activeStage === 'basement-labyrinth';
+const isBasementLabyrinthInputBlocked = () => isModalOpen() || activeStage !== 'basement-labyrinth';
+
+function hideRestSteleCard() {
+  if (!restSteleCardEl) return;
+  restSteleCardEl.classList.add('hidden');
+}
+
+function showRestSteleCard(stele) {
+  if (!restSteleCardEl || !stele) return;
+  if (restSteleEmojiEl) restSteleEmojiEl.textContent = stele.emoji || '🪨';
+  if (restSteleRegionEl) restSteleRegionEl.textContent = stele.regionTag || 'Prasasti Sunyi';
+  if (restSteleTitleEl) restSteleTitleEl.textContent = stele.title || 'Jejak Dunia Memori';
+  if (restStelePoemEl) restStelePoemEl.textContent = stele.poem || '';
+  restSteleCardEl.classList.remove('hidden');
+}
+
+function disposeRestDimension() {
+  restDimensionEnterSeq += 1;
+  hideRestSteleCard();
+  if (restDimensionRaycaster) {
+    restDimensionRaycaster.dispose();
+    restDimensionRaycaster = null;
+  }
+  if (restDimensionControls) {
+    restDimensionControls.dispose();
+    restDimensionControls = null;
+  }
+  if (restDimensionInstance) {
+    restDimensionInstance.dispose();
+    restDimensionInstance = null;
+  }
+  document.body.classList.remove('rest-dimension-mode');
+}
+
+function disposeBasementLabyrinth() {
+  basementLabyrinthEnterSeq += 1;
+  if (basementLabyrinthRaycaster) {
+    basementLabyrinthRaycaster.dispose();
+    basementLabyrinthRaycaster = null;
+  }
+  if (basementLabyrinthControls) {
+    basementLabyrinthControls.dispose();
+    basementLabyrinthControls = null;
+  }
+  if (basementLabyrinthInstance) {
+    basementLabyrinthInstance.dispose();
+    basementLabyrinthInstance = null;
+  }
+  document.body.classList.remove('labyrinth-mode');
+  if (labyrinthHudBarEl) {
+    labyrinthHudBarEl.classList.add('hidden');
+    labyrinthHudBarEl.classList.remove('flex');
+  }
+}
+
+function updateLabyrinthDepthHud(depth = 1) {
+  if (labyrinthDepthLabelEl) {
+    labyrinthDepthLabelEl.textContent = `🧱 Labirin Bawah Tanah — Lorong #${Math.max(1, Math.floor(depth))}`;
+  }
+}
+
+function syncBasementLabyrinthAudioState({ isIdle = false } = {}) {
+  if (!basementLabyrinthInstance) return;
+  const paused = Boolean(
+    document.hidden || isModalOpen() || isIdle || activeStage !== 'basement-labyrinth'
+  );
+  basementLabyrinthInstance.syncAudio({
+    enabled: ambientAudio.isEnabled(),
+    paused,
+  });
+}
+
+function getBasementLabyrinthTriggerChance(streak) {
+  const s = Math.max(0, Math.floor(Number(streak) || 0));
+  if (s < 3) return 0;
+  if (s === 3) return 0.25;
+  if (s === 4) return 0.45;
+  return 0.65;
+}
+
+function resetBasementVisitStreak() {
+  basementVisitStreak = 0;
+}
 
 const isCurrentUserOwner = () =>
   Boolean(
@@ -1669,6 +1784,8 @@ function syncGameHudModeUI({ localSignal = null } = {}) {
 
   syncReenterGamePill(vcSnap, ahSnap, localSignal);
   syncFocusInertState();
+  // Isolasi Benda Mikro Tersamar di 5 Dimensi Maluku: hanya aktif saat Mode Game utama OFF
+  dimensions?.setRestShardAllowed?.(!active && !vcSnap?.active);
 }
 
 function setGameHudMode(nextActive, { toast = '' } = {}) {
@@ -1723,16 +1840,29 @@ function syncNorthLandmarkAndWeather() {
       ? resolveHouseModel(activeThemeId, currentHouse?.houseModel || demoModelOverride || '')
       : '';
 
-  activeWeatherState = resolveEffectiveWeather({
-    mode: weatherMode,
-    stage: activeStage,
-    themeId: activeThemeId,
-    houseModel: activeHouseModel,
-    spotId: activeStage === 'spot' ? activeSpotId : '',
-    isEscapeWorld: isEscapeWorldActive,
-  });
+  const isIsolatedStandaloneStage =
+    activeStage === 'rest-dimension' || activeStage === 'basement-labyrinth';
 
-  const canShowWeather = Boolean(activeWeatherState.allowed && !activeWeatherState.pausedByEscape);
+  activeWeatherState = isIsolatedStandaloneStage
+    ? {
+        mode: weatherMode,
+        allowed: false,
+        pausedByEscape: false,
+        reason: 'isolated_dimension',
+        effectiveType: 'cerah',
+      }
+    : resolveEffectiveWeather({
+        mode: weatherMode,
+        stage: activeStage,
+        themeId: activeThemeId,
+        houseModel: activeHouseModel,
+        spotId: activeStage === 'spot' ? activeSpotId : '',
+        isEscapeWorld: isEscapeWorldActive,
+      });
+
+  const canShowWeather = Boolean(
+    !isIsolatedStandaloneStage && activeWeatherState.allowed && !activeWeatherState.pausedByEscape
+  );
   const weatherType = activeWeatherState.effectiveType;
 
   setBuildingWeatherEffect({
@@ -2380,6 +2510,7 @@ function jumpToGuaBasementAnomalyForAdmin() {
   setGameHudMode(true);
   navigateToDemoTheme('gua-basement', {
     pushReturnHistory: true,
+    skipLabyrinthCheck: true,
     originIslandId: 'kalimantan',
   });
   syncAnomalyHuntVisuals();
@@ -3185,6 +3316,8 @@ function syncStageUI() {
   const isDimension = activeStage === 'dimension';
   const isPapuaMonument = activeStage === 'papua-monument';
   const isVoidArena = isVoidArenaStage();
+  const isRestDim = isRestDimensionStage();
+  const isLabyrinth = isBasementLabyrinthStage();
   const territory = getTerritoryConfig(activeTerritoryId);
   const spotCfg = activeSpotId ? getSpotConfig(activeSpotId) : null;
   const facCfg = activeFacilityId ? getFacilityConfig(activeFacilityId) : null;
@@ -3297,7 +3430,11 @@ function syncStageUI() {
   islandControlsBar?.classList.toggle('flex', isIsland);
 
   if (resetButton) {
-    resetButton.title = isInterior
+    resetButton.title = isRestDim
+      ? 'Kembalikan sudut kamera ke pelataran awal Dimensi Peristirahatan'
+      : isLabyrinth
+        ? 'Kembalikan posisi ke ambang masuk lorong batu'
+      : isInterior
       ? 'Kembalikan kamera ke posisi awal ruangan interior'
       : isVoidArena
         ? 'Kembalikan sudut kamera ke posisi awal arena'
@@ -3314,7 +3451,11 @@ function syncStageUI() {
                 : 'Kembalikan kamera ke depan gerbang';
   }
   if (resetPosLabelEl) {
-    resetPosLabelEl.textContent = isInterior
+    resetPosLabelEl.textContent = isRestDim
+      ? 'Reset Posisi'
+      : isLabyrinth
+        ? 'Reset Lorong'
+      : isInterior
       ? 'Reset Posisi Ruangan'
       : isVoidArena
         ? 'Reset Posisi Arena'
@@ -3361,7 +3502,11 @@ function syncStageUI() {
         : activeStage === 'void-hell'
           ? '<p><strong class="text-white">🔥 Dimensi Neraka — Labirin Bara (0 Petunjuk):</strong> WASD / Panah • Drag menoleh • Tap lantai untuk berlari cepat menghindari Void Hunter!</p><p><strong class="text-white">11 Portal Mistik Berliku:</strong> Hanya 1 portal lolos ke dunia normal; 2 Sigil Lantai (+4d) membantu mengecoh Void Hunter</p>'
           : '<p><strong class="text-white">🎭 Benteng Void Hunter (Tahap 3 • 0 Petunjuk):</strong> WASD / Panah • Drag menoleh • Tap lantai untuk menghindar dari Void Hunter!</p><p><strong class="text-white">9 Portal Mistik &amp; 4 Sigil Lantai (+6d):</strong> Waspadai pergeseran ruang Void yang menyusutkan waktu (40→32→25→19→15d)</p>';
-    controlsHintEl.innerHTML = isIsland
+    controlsHintEl.innerHTML = isRestDim
+      ? '<p><strong class="text-white">🕊️ Dimensi Peristirahatan (Ruang Jeda Sunyi):</strong> WASD / Panah • Drag menoleh • Tap lantai • Zoom −/+</p><p><strong class="text-white">Eksplorasi Hening:</strong> Klik <strong>9 Tugu Prasasti Sunyi</strong> untuk membaca pengingat, atau melangkah ke <strong>Gerbang Keluar</strong> saat sudah siap</p>'
+      : isLabyrinth
+        ? '<p><strong class="text-white">🧱 Labirin Bawah Tanah:</strong> WASD / Panah • Drag menoleh • Tap lantai untuk menelusuri lorong batu</p><p><strong class="text-white">Cari Jalan Keluar:</strong> Pilih salah satu <strong>Pintu Lorong Batu</strong> (hanya 1 Jalan Keluar Sejati), atau tekan <strong>🏳 Menyerah</strong> di HUD atas</p>'
+      : isIsland
       ? `<p><strong class="text-white">${islandCfg.name} (${islandCfg.regionTag}):</strong> Drag untuk putar • Scroll / Cubit 2 jari / +/- untuk zoom</p><p><strong class="text-white">${islandCfg.landmarks.length} ${islandCfg.layoutMode === 'elements-5' ? 'Dimensi Elemen' : islandCfg.layoutMode === 'papua-game' ? 'Wilayah Game Papua' : 'Konsep Pulau'}:</strong> Klik landmark (${landmarkNames}) • Gunakan <strong>🗺️ Peta Nusantara</strong> untuk pindah pulau</p>`
       : isInterior
         ? isRoomInterior ||
@@ -3685,6 +3830,89 @@ function syncHouseVisualsAndHUD(loadingLabel = null) {
 
   // Pastikan seluruh grup Interior 3D tersembunyi saat berada di Rumah, Pulau, Fasilitas, Kosmos, Dimensi, Monumen Papua, Arena Void, atau Spot
   interiors.hideAll();
+
+  if (isRestDimensionStage()) {
+    spots.hideAll();
+    facilities.hideAll();
+    cosmos.hideAll();
+    dimensions.hideAll();
+    voidChaseScenes.hideAll();
+    voidChaseRaycaster?.clearHover?.();
+    resetThemeForIsland();
+
+    document.body.classList.add('rest-dimension-mode');
+    document.body.classList.remove('labyrinth-mode');
+    if (labyrinthHudBarEl) {
+      labyrinthHudBarEl.classList.add('hidden');
+      labyrinthHudBarEl.classList.remove('flex');
+    }
+
+    if (houseEmblemEl) houseEmblemEl.textContent = '🕊️';
+    houseTitleEl.textContent = 'Dimensi Peristirahatan';
+    houseSubtitleEl.textContent = 'Ruang Jeda Sunyi • Tanpa Waktu • Tanpa Kejaran';
+    houseStatusDotEl.className = 'h-2 w-2 shrink-0 rounded-full bg-amber-200';
+
+    if (floorDownButton) {
+      floorDownButton.classList.add('hidden');
+      floorDownButton.classList.remove('flex');
+    }
+    syncViewModeUI(restDimensionControls?.getViewMode?.() || 'walk');
+
+    if (returnThemeButton) {
+      returnThemeButton.classList.remove('hidden');
+      returnThemeButton.classList.add('flex');
+      if (returnThemeLabel) {
+        returnThemeLabel.textContent = 'Kembali';
+      }
+    }
+    document.title = '🕊️ Dimensi Peristirahatan — Rumah Memori 3D';
+
+    syncStageUI();
+    syncNorthLandmarkAndWeather();
+    syncAmbientAudioContext({ isIndoor: false });
+    wakeRenderer({ forceRender: true });
+    return;
+  }
+
+  if (isBasementLabyrinthStage()) {
+    spots.hideAll();
+    facilities.hideAll();
+    cosmos.hideAll();
+    dimensions.hideAll();
+    voidChaseScenes.hideAll();
+    voidChaseRaycaster?.clearHover?.();
+    resetThemeForIsland();
+
+    document.body.classList.remove('rest-dimension-mode');
+    document.body.classList.add('labyrinth-mode');
+    hideRestSteleCard();
+    const labState = basementLabyrinthInstance?.getState?.() || { depth: 1 };
+    updateLabyrinthDepthHud(labState.depth);
+
+    if (floorDownButton) {
+      floorDownButton.classList.add('hidden');
+      floorDownButton.classList.remove('flex');
+    }
+    document.title = `🧱 Labirin Bawah Tanah — Lorong #${labState.depth} — Rumah Memori 3D`;
+
+    syncStageUI();
+    syncNorthLandmarkAndWeather();
+    syncAmbientAudioContext({ isIndoor: true });
+    syncBasementLabyrinthAudioState({ isIdle: false });
+    wakeRenderer({ forceRender: true });
+    return;
+  }
+
+  // Isolasi penuh: bersihkan body class & instance lazy saat berada di luar Dimensi Peristirahatan / Labirin
+  document.body.classList.remove('rest-dimension-mode');
+  document.body.classList.remove('labyrinth-mode');
+  hideRestSteleCard();
+  if (restDimensionInstance) {
+    disposeRestDimension();
+  }
+  if (basementLabyrinthInstance) {
+    disposeBasementLabyrinth();
+  }
 
   if (isVoidArenaStage()) {
     spots.hideAll();
@@ -4152,6 +4380,12 @@ function setActiveStage(nextStage) {
   if (nextStage !== 'void-fortress' && nextStage !== 'void-hell' && nextStage !== 'void-heaven') {
     voidChaseScenes.hideAll();
   }
+  if (nextStage !== 'rest-dimension' && restDimensionInstance) {
+    disposeRestDimension();
+  }
+  if (nextStage !== 'basement-labyrinth' && basementLabyrinthInstance) {
+    disposeBasementLabyrinth();
+  }
   activeStage = nextStage;
   setHoverHintText(null);
   buildingRaycaster.clearHover();
@@ -4443,6 +4677,7 @@ function buildRouteUrl({
 }
 
 function navigateToIsland(islandId = activeIslandId, { pushReturnHistory = false } = {}) {
+  resetBasementVisitStreak();
   const nextIslandId = normalizeActiveIslandId(islandId);
   const islandCfg = getActiveIslandConfig(nextIslandId);
 
@@ -4709,8 +4944,12 @@ async function loadHouseFromUrl() {
     activeStage === 'facility' ||
     activeStage === 'cosmos' ||
     activeStage === 'dimension' ||
-    activeStage === 'papua-monument'
+    activeStage === 'papua-monument' ||
+    activeStage === 'rest-dimension' ||
+    activeStage === 'basement-labyrinth'
   ) {
+    if (restDimensionInstance) disposeRestDimension();
+    if (basementLabyrinthInstance) disposeBasementLabyrinth();
     activeStage = 'building';
   }
 
@@ -4849,6 +5088,7 @@ function navigateToDimension(
   dimensionId,
   { pushReturnHistory = true, toastMessage = '' } = {}
 ) {
+  resetBasementVisitStreak();
   const dimCfg = getDimensionConfig(dimensionId);
   if (!dimCfg) return;
 
@@ -4911,6 +5151,7 @@ function navigateToDimension(
   dimensionRaycaster.clearHover();
 
   escapeAtmosphere.restoreAll();
+  dimensions.setRestShardAllowed(!isGameSessionActive() && !voidChase.getSnapshot().active);
   dimensions.setActiveDimension(dimCfg.id);
   dimensionControls.setZoneConfig(dimCfg.camera);
   dimensionControls.resetPosition();
@@ -4988,6 +5229,7 @@ function navigateToRandomWorldFromDimension() {
 }
 
 function navigateToCosmos(cosmosId, { pushReturnHistory = true, toastMessage = '' } = {}) {
+  resetBasementVisitStreak();
   const cosmosCfg = getCosmosConfig(cosmosId);
   if (!cosmosCfg) return;
 
@@ -5044,6 +5286,7 @@ function navigateToFacility(
   facilityId,
   { pushReturnHistory = true, useCorridorPose = false, toastMessage = '' } = {}
 ) {
+  resetBasementVisitStreak();
   const facCfg = getFacilityConfig(facilityId);
   if (!facCfg) return;
 
@@ -5151,6 +5394,7 @@ function enterSchoolFacilityInterior(templateId) {
 }
 
 function navigateToSpot(spotId, { pushReturnHistory = true, originIslandId = '' } = {}) {
+  resetBasementVisitStreak();
   const spotCfg = getSpotConfig(spotId);
   if (!spotCfg) return;
 
@@ -5238,9 +5482,22 @@ function navigateToHouseSlug(slug, { pushReturnHistory = false } = {}) {
 
 function navigateToDemoTheme(
   themeId,
-  { pushReturnHistory = true, originIslandId = '', silent = false } = {}
+  { pushReturnHistory = true, originIslandId = '', silent = false, skipLabyrinthCheck = false } = {}
 ) {
   const cleanTheme = normalizeThemeId(themeId);
+  if (cleanTheme === 'gua-basement') {
+    if (
+      !skipLabyrinthCheck &&
+      maybeTriggerBasementLabyrinth({
+        source: 'gua-basement-theme',
+        returnSnapshot: getCurrentRouteSnapshot(),
+      })
+    ) {
+      return;
+    }
+  } else {
+    resetBasementVisitStreak();
+  }
   if (originIslandId && isValidActiveIslandId(originIslandId)) {
     activeIslandId = normalizeActiveIslandId(originIslandId);
   } else if (cleanTheme === 'perahu-laut' || cleanTheme === 'bawah-air') {
@@ -5292,6 +5549,7 @@ function navigateToDemoModel(
   houseModel = '',
   { pushReturnHistory = true, originIslandId = '', silent = false } = {}
 ) {
+  resetBasementVisitStreak();
   const cleanTheme = normalizeThemeId(themeId);
   const resolvedModel = resolveHouseModel(cleanTheme, houseModel);
   escapeAtmosphere.restoreAll();
@@ -5765,6 +6023,17 @@ function enterRoomInterior(rawRoomId) {
   }
 
   const activeThemeId = getActiveThemeId();
+  // Pemicu Kejutan Labirin Bawah Tanah (v2.9.4): kunjungan ruang basement publik berulang
+  if (roomId.startsWith('basement-') && privacy !== 'private') {
+    if (
+      maybeTriggerBasementLabyrinth({
+        source: 'basement-public-room',
+        returnSnapshot: getCurrentRouteSnapshot(),
+      })
+    ) {
+      return;
+    }
+  }
   // Di wilayah Sekolah, pintu publik Lantai 2 diarahkan ke Ruang Kelas 3D (`interior-kelas`)
   const resolvedTemplateId = roomId.startsWith('basement-')
     ? 'interior-gua'
@@ -6093,6 +6362,21 @@ function navigateViaSecretTunnel(targetId, data = null) {
   const node = getSecretTunnelNode(resolvedId);
   if (!node) return;
 
+  // Pemicu Kejutan Labirin Bawah Tanah (v2.9.4): transisi antar-cabang terowongan basement
+  const isFromBasement =
+    (activeStage === 'building' && getActiveThemeId() === 'gua-basement') ||
+    (activeStage === 'interior' && activeInteriorContext?.templateId === 'interior-gua');
+  if (resolvedId === 'gua-basement' || isFromBasement) {
+    if (
+      maybeTriggerBasementLabyrinth({
+        source: 'secret-tunnel-basement',
+        returnSnapshot: getCurrentRouteSnapshot(),
+      })
+    ) {
+      return;
+    }
+  }
+
   const sym = getSpotSymbol(node.spotSymbolId);
   const icon = sym?.icon || '🚪';
 
@@ -6113,6 +6397,7 @@ function navigateViaSecretTunnel(targetId, data = null) {
       pushReturnHistory: false,
       originIslandId: node.islandId,
       silent: true,
+      skipLabyrinthCheck: true,
     });
     showToast(
       `${icon} Melintasi Terowongan Rahasia → ${node.name} (${node.islandLabel}).`,
@@ -6200,6 +6485,16 @@ function exitActiveInterior() {
 }
 
 function navigateReturnFromTheme() {
+  if (isRestDimensionStage()) {
+    exitRestDimension();
+    return;
+  }
+
+  if (isBasementLabyrinthStage()) {
+    exitBasementLabyrinth({ surrendered: true });
+    return;
+  }
+
   if (activeStage === 'interior') {
     exitActiveInterior();
     return;
@@ -7348,6 +7643,14 @@ const dimensionRaycaster = setupRaycaster({
   onSelectDimensionExit() {
     navigateReturnFromTheme();
   },
+  onSelectDimensionRestShard() {
+    // Syarat mutlak: Benda Mikro Tersamar hanya aktif saat Mode Game utama OFF
+    if (isGameSessionActive() || voidChase.getSnapshot().active) return;
+    enterRestDimension({
+      returnSnapshot: getCurrentRouteSnapshot(),
+      toastMessage: '🕊️ Serpihan sunyi membawamu sejenak ke Dimensi Peristirahatan.',
+    });
+  },
   onSelectTreasure(interactiveType) {
     handleSelectTreasureObject(interactiveType);
   },
@@ -7452,6 +7755,351 @@ const voidChaseRaycaster = setupRaycaster({
   },
 });
 
+/* ============================================================================
+ * Dimensi Peristirahatan & Kejutan Labirin Bawah Tanah (Lazy-Load v2.9.4)
+ * - 100% terpisah dari game utama (0 timer, 0 skor, 0 kejaran, 0 cuaca/Megastruktur).
+ * - Dimuat on-demand via `import()` dinamis & dibersihkan penuh lewat `dispose()`.
+ * ============================================================================ */
+
+function restoreSnapshotAfterStandaloneDimension(snapshot, { fallbackToast = '' } = {}) {
+  const snap = snapshot && typeof snapshot === 'object' ? snapshot : null;
+  if (snap?.stage === 'dimension' && isValidDimensionId(snap.dimensi)) {
+    navigateToDimension(snap.dimensi, {
+      pushReturnHistory: false,
+      toastMessage: fallbackToast || '🕊️ Kembali ke Dimensi Elemen Maluku.',
+    });
+    return;
+  }
+  if (snap?.stage === 'cosmos' && isValidCosmosId(snap.kosmos)) {
+    navigateToCosmos(snap.kosmos, {
+      pushReturnHistory: false,
+      toastMessage: fallbackToast,
+    });
+    return;
+  }
+  if (snap?.stage === 'facility' && isValidFacilityId(snap.fasilitas)) {
+    navigateToFacility(snap.fasilitas, {
+      pushReturnHistory: false,
+      toastMessage: fallbackToast,
+    });
+    return;
+  }
+  if (snap?.stage === 'spot' && isValidSpotId(snap.spot)) {
+    navigateToSpot(snap.spot, { pushReturnHistory: false });
+    if (fallbackToast) showToast(fallbackToast, 'info');
+    return;
+  }
+  if (snap?.stage === 'island') {
+    navigateToIsland(normalizeActiveIslandId(snap.pulau || DEFAULT_ISLAND_ID), {
+      pushReturnHistory: false,
+    });
+    if (fallbackToast) showToast(fallbackToast, 'info');
+    return;
+  }
+  if (snap?.slug) {
+    navigateToHouseSlug(snap.slug, { pushReturnHistory: false });
+    if (fallbackToast) showToast(fallbackToast, 'info');
+    return;
+  }
+  if (snap?.demoTema && isValidThemeId(snap.demoTema) && snap.demoTema !== 'gua-basement') {
+    if (snap.demoModel) {
+      navigateToDemoModel(snap.demoTema, snap.demoModel, {
+        pushReturnHistory: false,
+        silent: Boolean(fallbackToast),
+      });
+    } else {
+      navigateToDemoTheme(snap.demoTema, {
+        pushReturnHistory: false,
+        silent: Boolean(fallbackToast),
+        skipLabyrinthCheck: true,
+      });
+    }
+    if (fallbackToast) showToast(fallbackToast, 'info');
+    return;
+  }
+
+  // Fallback aman kembali ke permukaan dunia normal (Rumah Minimalis Modern)
+  navigateToDemoModel(DEFAULT_THEME_ID, 'tropis-modern', {
+    pushReturnHistory: false,
+    silent: true,
+  });
+  if (fallbackToast) {
+    showToast(fallbackToast, 'info');
+  }
+}
+
+async function enterRestDimension({ returnSnapshot = null, toastMessage = '' } = {}) {
+  if (isRestDimensionStage()) return;
+  const seq = ++restDimensionEnterSeq;
+  const savedOrigin = returnSnapshot || getCurrentRouteSnapshot();
+
+  // Bersihkan instance labirin jika sebelumnya aktif
+  if (basementLabyrinthInstance) {
+    disposeBasementLabyrinth();
+  }
+
+  try {
+    const mod = await import('./engine/rest-dimension.js');
+    if (seq !== restDimensionEnterSeq) return;
+
+    disposeRestDimension();
+    restDimensionEnterSeq = seq;
+    restDimensionReturnSnapshot = savedOrigin;
+
+    const built = mod.createRestDimensionScene();
+    restDimensionInstance = built;
+
+    restDimensionControls = setupControls({
+      camera: built.camera,
+      domElement: renderer.domElement,
+      tapMarker: built.tapMarker,
+      isBlockedByUI: isRestDimensionInputBlocked,
+      onModeChange(mode) {
+        const isTop = mode === 'drone' || mode === 'top';
+        built.setTopViewMode(isTop);
+        if (isRestDimensionStage()) {
+          ambientAudio.setContext({ isTopView: isTop });
+          syncViewModeUI(mode);
+          wakeRenderer({ forceRender: true });
+        }
+      },
+      onUpdatePlayerPosition: built.setPlayerPionPosition,
+      onSpawnStepTrail: built.spawnStepTrail,
+      onClearStepTrail: built.clearStepTrail,
+      onFootstep() {
+        ambientAudio.playFootstep({ isIndoor: false });
+      },
+    });
+    restDimensionControls.setZoneConfig(built.cameraConfig);
+    restDimensionControls.resetPosition();
+
+    restDimensionRaycaster = setupRaycaster({
+      camera: built.camera,
+      domElement: renderer.domElement,
+      interactiveObjects: built.interactiveObjects,
+      walkableObjects: built.walkableObjects,
+      obstacleObjects: built.obstacleObjects,
+      isBlockedByUI: isRestDimensionInputBlocked,
+      onSelectRestStele(_id, data) {
+        if (data?.steleData) {
+          showRestSteleCard(data.steleData);
+        }
+      },
+      onSelectRestExit() {
+        exitRestDimension();
+      },
+      onTapFloor(point) {
+        hideRestSteleCard();
+        restDimensionControls?.moveTo(point);
+      },
+      onHoverChange(label) {
+        setHoverHintText(label ? `Klik: ${label}` : null);
+      },
+    });
+
+    activeInteriorContext = null;
+    interiors.hideAll();
+    spots.hideAll();
+    facilities.hideAll();
+    cosmos.hideAll();
+    dimensions.hideAll();
+    voidChaseScenes.hideAll();
+    escapeAtmosphere.restoreAll();
+    resetThemeForIsland();
+
+    activeStage = 'rest-dimension';
+    setHoverHintText(null);
+    buildingRaycaster.clearHover();
+    island.clearHover();
+    spotRaycaster.clearHover();
+    interiorRaycaster.clearHover();
+    facilityRaycaster.clearHover();
+    cosmosRaycaster.clearHover();
+    dimensionRaycaster.clearHover();
+    papuaMonumentRaycaster.clearHover();
+    voidChaseRaycaster.clearHover();
+
+    syncHouseVisualsAndHUD();
+    wakeRenderer({ forceRender: true });
+
+    if (toastMessage) {
+      showToast(toastMessage, 'info');
+    }
+  } catch (err) {
+    console.error('Gagal memuat modul lazy Dimensi Peristirahatan:', err);
+    showToast('⚠️ Gagal memuat Dimensi Peristirahatan.', 'error');
+  }
+}
+
+function exitRestDimension() {
+  const savedOrigin = restDimensionReturnSnapshot;
+  restDimensionReturnSnapshot = null;
+  disposeRestDimension();
+  // Acak ulang lokasi Benda Mikro Tersamar untuk sesi eksplorasi berikutnya (0 DB)
+  dimensions.rerollRestShard({ avoidPrevious: true });
+  activeStage = 'building';
+  restoreSnapshotAfterStandaloneDimension(savedOrigin, {
+    fallbackToast: '🕊️ Anda kembali dengan tenang ke Dunia Memori.',
+  });
+}
+
+async function enterBasementLabyrinth({ returnSnapshot = null, toastMessage = '' } = {}) {
+  if (isBasementLabyrinthStage()) return;
+  const seq = ++basementLabyrinthEnterSeq;
+  const savedOrigin = returnSnapshot || getCurrentRouteSnapshot();
+
+  if (restDimensionInstance) {
+    disposeRestDimension();
+  }
+
+  try {
+    const mod = await import('./engine/basement-labyrinth.js');
+    if (seq !== basementLabyrinthEnterSeq) return;
+
+    disposeBasementLabyrinth();
+    basementLabyrinthEnterSeq = seq;
+    basementLabyrinthReturnSnapshot = savedOrigin;
+
+    const built = mod.createBasementLabyrinthScene();
+    basementLabyrinthInstance = built;
+
+    basementLabyrinthControls = setupControls({
+      camera: built.camera,
+      domElement: renderer.domElement,
+      tapMarker: built.tapMarker,
+      isBlockedByUI: isBasementLabyrinthInputBlocked,
+      onSpawnStepTrail: built.spawnStepTrail,
+      onClearStepTrail: built.clearStepTrail,
+      onFootstep() {
+        ambientAudio.playFootstep({ isIndoor: true });
+      },
+    });
+    basementLabyrinthControls.setZoneConfig(built.initialRoom.cameraConfig);
+    basementLabyrinthControls.resetPosition();
+
+    basementLabyrinthRaycaster = setupRaycaster({
+      camera: built.camera,
+      domElement: renderer.domElement,
+      interactiveObjects: built.interactiveObjects,
+      walkableObjects: built.walkableObjects,
+      obstacleObjects: built.obstacleObjects,
+      isBlockedByUI: isBasementLabyrinthInputBlocked,
+      onSelectLabyrinthDoor(doorIndex) {
+        if (!basementLabyrinthInstance) return;
+        const result = basementLabyrinthInstance.evaluateDoorChoice(doorIndex);
+        if (result.isTrueExit) {
+          exitBasementLabyrinth({
+            surrendered: false,
+            toastMessage:
+              '🌤️ Anda menemukan Jalan Keluar Sejati dari Labirin Bawah Tanah! Kembali lega ke permukaan.',
+          });
+          return;
+        }
+        const nextRoom = basementLabyrinthInstance.configureRoom(result.depth + 1, {
+          avoidSamePreset: true,
+        });
+        basementLabyrinthControls?.setZoneConfig(nextRoom.cameraConfig);
+        basementLabyrinthControls?.resetPosition();
+        updateLabyrinthDepthHud(nextRoom.depth);
+        document.title = `🧱 Labirin Bawah Tanah — Lorong #${nextRoom.depth} — Rumah Memori 3D`;
+        showToast(
+          `🧱 Lorong #${nextRoom.depth} — Pintu batu itu membawamu semakin dalam ke cabang lorong lain…`,
+          'info'
+        );
+        wakeRenderer({ forceRender: true });
+      },
+      onTapFloor(point) {
+        basementLabyrinthControls?.moveTo(point);
+      },
+      onHoverChange(label) {
+        setHoverHintText(label ? `Klik: ${label}` : null);
+      },
+    });
+
+    activeInteriorContext = null;
+    interiors.hideAll();
+    spots.hideAll();
+    facilities.hideAll();
+    cosmos.hideAll();
+    dimensions.hideAll();
+    voidChaseScenes.hideAll();
+    escapeAtmosphere.restoreAll();
+    resetThemeForIsland();
+
+    activeStage = 'basement-labyrinth';
+    setHoverHintText(null);
+    buildingRaycaster.clearHover();
+    island.clearHover();
+    spotRaycaster.clearHover();
+    interiorRaycaster.clearHover();
+    facilityRaycaster.clearHover();
+    cosmosRaycaster.clearHover();
+    dimensionRaycaster.clearHover();
+    papuaMonumentRaycaster.clearHover();
+    voidChaseRaycaster.clearHover();
+
+    syncHouseVisualsAndHUD();
+    wakeRenderer({ forceRender: true });
+
+    showToast(
+      toastMessage || 'Lorong di bawah terasa semakin dalam… jalan pulang menghilang.',
+      'info'
+    );
+  } catch (err) {
+    console.error('Gagal memuat modul lazy Labirin Bawah Tanah:', err);
+    showToast('⚠️ Gagal memuat Labirin Bawah Tanah.', 'error');
+  }
+}
+
+function exitBasementLabyrinth({ surrendered = false, toastMessage = '' } = {}) {
+  const savedOrigin = basementLabyrinthReturnSnapshot;
+  basementLabyrinthReturnSnapshot = null;
+  disposeBasementLabyrinth();
+  // Aktifkan cooldown aman (4 kunjungan basement) & reset streak agar tidak mengganggu
+  basementVisitStreak = 0;
+  basementLabyrinthCooldown = BASEMENT_LABYRINTH_COOLDOWN_VISITS;
+  activeStage = 'building';
+
+  const msg =
+    toastMessage ||
+    (surrendered
+      ? '🏳 Anda kembali aman ke permukaan dari Labirin Bawah Tanah.'
+      : '🌤️ Anda berhasil keluar dari Labirin Bawah Tanah!');
+
+  // Jika asal sebelumnya adalah gua-basement, pulangkan lega ke permukaan dunia normal (standar)
+  const safeTarget =
+    savedOrigin?.demoTema === 'gua-basement' ? null : savedOrigin;
+  restoreSnapshotAfterStandaloneDimension(safeTarget, { fallbackToast: msg });
+}
+
+function maybeTriggerBasementLabyrinth({ returnSnapshot = null } = {}) {
+  // Guardrail 1: NONAKTIF 100% jika Mode Game utama / escape_world aktif
+  if (isGameSessionActive() || voidChase.getSnapshot().active) {
+    return false;
+  }
+  // Guardrail 2: Jangan memicu saat sudah berada di dimensi tersendiri atau arena void
+  if (isRestDimensionStage() || isBasementLabyrinthStage() || isVoidArenaStage()) {
+    return false;
+  }
+  // Guardrail 3: Hormati masa cooldown aman pasca-keluar/menyerah (4 kunjungan basement)
+  if (basementLabyrinthCooldown > 0) {
+    basementLabyrinthCooldown = Math.max(0, basementLabyrinthCooldown - 1);
+    return false;
+  }
+
+  basementVisitStreak += 1;
+  const triggerChance = getBasementLabyrinthTriggerChance(basementVisitStreak);
+  if (triggerChance > 0 && Math.random() < triggerChance) {
+    basementVisitStreak = 0;
+    enterBasementLabyrinth({
+      returnSnapshot: returnSnapshot || getCurrentRouteSnapshot(),
+      toastMessage: 'Lorong di bawah terasa semakin dalam… jalan pulang menghilang.',
+    });
+    return true;
+  }
+  return false;
+}
+
 async function openAdminPanelModal() {
   await ensurePublicHousesCachedOnce();
   syncTreasureState();
@@ -7490,6 +8138,78 @@ async function openAdminPanelModal() {
         weatherMode = saveWeatherMode(nextMode);
         syncNorthLandmarkAndWeather();
         wakeRenderer({ forceRender: true });
+      },
+    },
+    explorationDebug: {
+      getSnapshot() {
+        const gameActive = isGameSessionActive() || Boolean(voidChase.getSnapshot().active);
+        dimensions.setRestShardAllowed(!gameActive);
+        const shard = dimensions.getRestShardInfo();
+        const nextStreak = basementLabyrinthCooldown > 0 ? 0 : basementVisitStreak + 1;
+        return {
+          gameModeActive: gameActive,
+          shard,
+          basementVisitStreak,
+          basementLabyrinthCooldown,
+          nextTriggerChancePercent: Math.round(getBasementLabyrinthTriggerChance(nextStreak) * 100),
+          isInRestDimension: isRestDimensionStage(),
+          isInBasementLabyrinth: isBasementLabyrinthStage(),
+        };
+      },
+      onJumpToShardDimension() {
+        const shard = dimensions.getRestShardInfo();
+        if (!shard) return;
+        const dimCfg = getDimensionConfig(shard.dimensionId);
+        if (!dimCfg) return;
+        if (isGameSessionActive() || voidChase.getSnapshot().active) {
+          showToast(
+            '⚠️ Mode Game sedang aktif — Benda Mikro Tersamar disembunyikan otomatis. Keluar ke Mode Normal untuk mengujinya.',
+            'info'
+          );
+        }
+        navigateToDimension(shard.dimensionId, {
+          pushReturnHistory: activeStage !== 'dimension',
+          toastMessage: `🔍 Melompat ke ${dimCfg.emoji} ${dimCfg.name} — cari serpihan tersamar (${shard.camouflageLabel}) di ${shard.plateauLabel}!`,
+        });
+        if (shard.plateauId && shard.plateauId !== 'center') {
+          const plat = dimensions.setActivePlateau(shard.plateauId);
+          dimensionControls.setZoneConfig({
+            ...dimCfg.camera,
+            walkBounds: plat.walkBounds,
+            colliders: plat.colliders,
+          });
+          dimensionControls.setPose({
+            position: plat.landingPos,
+            yaw: plat.landingYaw,
+            pitch: -0.04,
+          });
+          if (houseSubtitleEl) {
+            houseSubtitleEl.textContent = `📍 ${plat.label} • ${dimCfg.subtitle}`;
+          }
+          wakeRenderer({ forceRender: true });
+        }
+      },
+      onEnterRestDimension() {
+        enterRestDimension({
+          returnSnapshot: getCurrentRouteSnapshot(),
+          toastMessage: '🕊️ Admin Uji Langsung Dimensi Peristirahatan (Lazy-Load • 0 Atribut Game).',
+        });
+      },
+      onEnterBasementLabyrinth() {
+        enterBasementLabyrinth({
+          returnSnapshot: getCurrentRouteSnapshot(),
+          toastMessage: '🧱 Admin Uji Langsung Labirin Bawah Tanah (Lazy-Load • Terpisah dari Game Utama).',
+        });
+      },
+      onResetCooldownAndReroll() {
+        basementVisitStreak = 0;
+        basementLabyrinthCooldown = 0;
+        const nextShard = dimensions.rerollRestShard({ avoidPrevious: true });
+        wakeRenderer({ forceRender: true });
+        showToast(
+          `🔄 Cooldown & streak Labirin direset; Benda Tersamar diacak ke ${nextShard?.dimensionEmoji || '✨'} ${nextShard?.dimensionName || 'Maluku'} (${nextShard?.plateauLabel || ''}).`,
+          'success'
+        );
       },
     },
     gameDebug: {
@@ -8072,8 +8792,24 @@ function handleToggleProceduralAudio() {
   }
 }
 
-toggleAudioButton?.addEventListener('click', handleToggleProceduralAudio);
-gameAudioButton?.addEventListener('click', handleToggleProceduralAudio);
+toggleAudioButton?.addEventListener('click', () => {
+  handleToggleProceduralAudio();
+  syncBasementLabyrinthAudioState({ isIdle: false });
+});
+gameAudioButton?.addEventListener('click', () => {
+  handleToggleProceduralAudio();
+  syncBasementLabyrinthAudioState({ isIdle: false });
+});
+
+// Event HUD Khusus Dimensi Peristirahatan & Labirin Bawah Tanah (v2.9.4)
+closeRestSteleButton?.addEventListener('click', () => {
+  hideRestSteleCard();
+});
+
+labyrinthSurrenderButton?.addEventListener('click', () => {
+  if (!isBasementLabyrinthStage()) return;
+  exitBasementLabyrinth({ surrendered: true });
+});
 
 // Event Bar Navigasi Inti Mode Game & Pil Balik Mode Game (v2.6.1)
 gameMapButton?.addEventListener('click', () => {
@@ -8155,6 +8891,17 @@ toggleIslandButton?.addEventListener('click', () => {
     );
     return;
   }
+  if (isRestDimensionStage()) {
+    exitRestDimension();
+    return;
+  }
+  if (isBasementLabyrinthStage()) {
+    showToast(
+      '🧱 Anda sedang di dalam Labirin Bawah Tanah! Cari pintu keluar atau tekan 🏳 Menyerah di HUD atas.',
+      'info'
+    );
+    return;
+  }
   if (activeStage === 'island') {
     if (activeSpotId && isValidSpotId(activeSpotId)) {
       navigateToSpot(activeSpotId, { pushReturnHistory: false });
@@ -8178,6 +8925,13 @@ openNusantaraButton?.addEventListener('click', () => {
   if (isVoidArenaStage()) {
     showToast(
       '🎭 Anda sedang di dalam arena Void Hunter! Temukan pintu portal keluar atau tekan 🏳 Menyerah di HUD.',
+      'info'
+    );
+    return;
+  }
+  if (isBasementLabyrinthStage()) {
+    showToast(
+      '🧱 Anda sedang di dalam Labirin Bawah Tanah! Tekan 🏳 Menyerah di HUD atas untuk kembali ke permukaan.',
       'info'
     );
     return;
@@ -8206,7 +8960,11 @@ returnThemeButton?.addEventListener('click', () => {
 });
 
 toggleViewButton?.addEventListener('click', () => {
-  if (activeStage === 'interior') {
+  if (isRestDimensionStage()) {
+    restDimensionControls?.toggleViewMode();
+  } else if (isBasementLabyrinthStage()) {
+    showToast('🧱 Mode Atas tidak tersedia di dalam lorong batu Labirin Bawah Tanah.', 'info');
+  } else if (activeStage === 'interior') {
     interiorControls.toggleViewMode();
   } else if (isVoidArenaStage()) {
     if (activeStage === 'void-heaven') {
@@ -8252,7 +9010,11 @@ floorDownButton?.addEventListener('click', () => {
 
 buildingZoomInButton?.addEventListener('click', () => {
   const fovState =
-    activeStage === 'interior'
+    isRestDimensionStage()
+      ? restDimensionControls?.zoomIn()
+      : isBasementLabyrinthStage()
+        ? basementLabyrinthControls?.zoomIn()
+      : activeStage === 'interior'
       ? interiorControls.zoomIn()
       : isVoidArenaStage()
         ? voidChaseControls.zoomIn()
@@ -8274,7 +9036,11 @@ buildingZoomInButton?.addEventListener('click', () => {
 
 buildingZoomOutButton?.addEventListener('click', () => {
   const fovState =
-    activeStage === 'interior'
+    isRestDimensionStage()
+      ? restDimensionControls?.zoomOut()
+      : isBasementLabyrinthStage()
+        ? basementLabyrinthControls?.zoomOut()
+      : activeStage === 'interior'
       ? interiorControls.zoomOut()
       : isVoidArenaStage()
         ? voidChaseControls.zoomOut()
@@ -8300,7 +9066,11 @@ buildingZoomOutButton?.addEventListener('click', () => {
 });
 
 resetButton?.addEventListener('click', () => {
-  if (activeStage === 'interior') {
+  if (isRestDimensionStage()) {
+    restDimensionControls?.resetPosition();
+  } else if (isBasementLabyrinthStage()) {
+    basementLabyrinthControls?.resetPosition();
+  } else if (activeStage === 'interior') {
     interiorControls.resetPosition();
   } else if (isVoidArenaStage()) {
     voidChaseControls.resetPosition();
@@ -8365,6 +9135,8 @@ window.addEventListener('popstate', () => {
 function getActiveStageCamera() {
   if (activeStage === 'island') return island.camera;
   if (activeStage === 'interior') return interiors.camera;
+  if (isRestDimensionStage() && restDimensionInstance) return restDimensionInstance.camera;
+  if (isBasementLabyrinthStage() && basementLabyrinthInstance) return basementLabyrinthInstance.camera;
   if (isVoidArenaStage()) return voidChaseScenes.camera;
   if (activeStage === 'papua-monument') return papuaMonument.camera;
   if (activeStage === 'dimension') return dimensions.camera;
@@ -8381,6 +9153,8 @@ function getCameraPoseSignature(cam) {
 
 function isAnyCameraMoving() {
   if (activeStage === 'building' && controls.isMoving()) return true;
+  if (isRestDimensionStage() && restDimensionControls?.isMoving()) return true;
+  if (isBasementLabyrinthStage() && basementLabyrinthControls?.isMoving()) return true;
   if (isVoidArenaStage() && voidChaseControls.isMoving()) return true;
   if (activeStage === 'papua-monument' && papuaMonumentControls.isMoving()) return true;
   if (activeStage === 'dimension' && dimensionControls.isMoving()) return true;
@@ -8404,6 +9178,21 @@ function renderActiveSceneOnce(delta, elapsed, { isIdle = false } = {}) {
       isWalking: interiorControls.isWalking(),
     });
     renderer.render(interiors.scene, interiors.camera);
+  } else if (isRestDimensionStage() && restDimensionInstance) {
+    restDimensionControls?.update(delta);
+    restDimensionInstance.update(elapsed, delta, {
+      isIdle,
+      isWalking: Boolean(restDimensionControls?.isWalking()),
+    });
+    renderer.render(restDimensionInstance.scene, restDimensionInstance.camera);
+  } else if (isBasementLabyrinthStage() && basementLabyrinthInstance) {
+    basementLabyrinthControls?.update(delta);
+    basementLabyrinthInstance.update(elapsed, delta, {
+      isIdle,
+      isWalking: Boolean(basementLabyrinthControls?.isWalking()),
+    });
+    syncBasementLabyrinthAudioState({ isIdle });
+    renderer.render(basementLabyrinthInstance.scene, basementLabyrinthInstance.camera);
   } else if (isVoidArenaStage()) {
     voidChaseControls.update(delta);
     const vcSnap = voidChase.getSnapshot();
@@ -8500,6 +9289,7 @@ function animate(now = performance.now()) {
   if (document.hidden) {
     ambientAudio.setDocumentHidden(true);
     syncVoidChaseAudioState();
+    syncBasementLabyrinthAudioState({ isIdle: true });
     return;
   }
 
@@ -8509,6 +9299,7 @@ function animate(now = performance.now()) {
     ambientAudio.setModalBlocked(true);
     anomalyHud.setEcoPaused(true);
     syncVoidChaseAudioState();
+    syncBasementLabyrinthAudioState({ isIdle: true });
     scheduleModalResumeCheck();
     return;
   }
@@ -8614,6 +9405,7 @@ document.addEventListener(
   () => {
     ambientAudio.setModalBlocked(isModalOpen());
     syncVoidChaseAudioState();
+    syncBasementLabyrinthAudioState({ isIdle: false });
     wakeRenderer({ forceRender: true });
   },
   true
@@ -8623,6 +9415,7 @@ document.addEventListener(
 document.addEventListener('visibilitychange', () => {
   ambientAudio.setDocumentHidden(document.hidden);
   syncVoidChaseAudioState();
+  syncBasementLabyrinthAudioState({ isIdle: document.hidden });
   if (document.hidden) {
     if (rafId) {
       cancelAnimationFrame(rafId);
