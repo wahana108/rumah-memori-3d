@@ -1214,7 +1214,7 @@ export function openModalAdmin({
                 <div class="mt-2 rounded-lg border border-orange-400/40 bg-red-950/35 p-2.5">
                   <div class="mb-1.5 flex flex-wrap items-center justify-between gap-1.5">
                     <p class="text-[10px] font-bold uppercase tracking-wider text-orange-200">
-                      🔥 Uji Instan Neraka Gelombang 1 &amp; Eskalasi Portal (v2.9.5)
+                      🔥 Uji Instan 6 Dimensi Neraka &amp; Eskalasi Portal (v2.9.6)
                     </p>
                     <span class="rounded-full border border-orange-300/50 bg-orange-500/20 px-2 py-0.5 font-mono text-[10px] font-bold text-orange-100">
                       Depth=${escapeHtml(String(voidSnap.hellDepth || 0))} • ${escapeHtml(String(voidSnap.hellPortalComposition?.total || 5))} Portal (${escapeHtml(String(voidSnap.hellPortalComposition?.escapeFraction || '1/5'))} / ${escapeHtml(String(voidSnap.hellPortalComposition?.escapeChancePct || 20))}%)
@@ -1260,6 +1260,20 @@ export function openModalAdmin({
                       class="cursor-pointer rounded-lg border border-amber-400/65 bg-amber-600/25 px-2.5 py-1.5 text-[11px] font-bold text-amber-50 transition hover:bg-amber-600/35 active:scale-95"
                     >
                       🌋 Dataran Menyusut
+                    </button>
+                    <button
+                      id="btn-admin-void-hell-freefall"
+                      type="button"
+                      class="cursor-pointer rounded-lg border border-rose-300/65 bg-rose-950/75 px-2.5 py-1.5 text-[11px] font-bold text-rose-100 transition hover:bg-rose-900/75 active:scale-95"
+                    >
+                      🕳 Terjun Bebas Lahar
+                    </button>
+                    <button
+                      id="btn-admin-void-hell-titan"
+                      type="button"
+                      class="cursor-pointer rounded-lg border border-purple-400/70 bg-purple-950/70 px-2.5 py-1.5 text-[11px] font-bold text-purple-100 transition hover:bg-purple-900/75 active:scale-95"
+                    >
+                      👹 Titan Penjaga Neraka
                     </button>
                     <button
                       id="btn-admin-void-hell-depth-plus"
@@ -2757,6 +2771,18 @@ export function openModalAdmin({
         if (typeof currentGameDebug?.onEnterVoidHell !== 'function') return;
         dialog.close();
         currentGameDebug.onEnterVoidHell('hell-shrinking');
+      });
+
+      dialog.querySelector('#btn-admin-void-hell-freefall')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onEnterVoidHell !== 'function') return;
+        dialog.close();
+        currentGameDebug.onEnterVoidHell('hell-freefall');
+      });
+
+      dialog.querySelector('#btn-admin-void-hell-titan')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onEnterVoidHell !== 'function') return;
+        dialog.close();
+        currentGameDebug.onEnterVoidHell('hell-titan');
       });
 
       dialog.querySelector('#btn-admin-void-hell-depth-plus')?.addEventListener('click', () => {

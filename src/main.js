@@ -2067,6 +2067,7 @@ function enterVoidArenaSync(
   voidChaseRaycaster.clearHover();
 
   voidChaseControls.setZoneConfig(camCfg);
+  voidChaseControls.setDynamicWalkRadius(camCfg.walkRadius || 0);
   voidChaseControls.resetPosition();
   syncHouseVisualsAndHUD();
   syncVoidChaseVisuals();
@@ -2458,6 +2459,10 @@ function handleVoidChaseFailure(reason = 'caught') {
       tsunami: '🌊 Tertelan Gelombang Tsunami Merah',
       eye_beam: '👁 Terpanggang Sorot Mata Pengintai',
       stalker: '🌋 Tertangkap Bayangan Bara',
+      freefall_lava: '🕳 Jatuh ke Lautan Lahar Terjun Bebas',
+      wraith: '👻 Disergap Kawanan Bayangan Hitam',
+      titan_minion: '🔥 Ditangkap Kawanan Pengejar Titan',
+      titan_loom: '👹 Dilahap Titan Penjaga Neraka Kolosal',
       caught: 'Tertangkap Void Hunter',
     };
     const causeLabel = causeMap[reason] || causeMap.caught;
@@ -9508,7 +9513,17 @@ function animate(now = performance.now()) {
         syncVoidChaseAudioState(postIntroSnap, voidArenaResult?.hunterDistance ?? Infinity);
         showToast('👁️ Mata Void Hunter menyala tajam — LARI! Cari portal dimensi!', 'error');
       } else if (tickRes.expired) {
-        handleVoidChaseFailure('timeout');
+        const expiredReason =
+          chaseSnapBefore.phase === 'hell'
+            ? chaseSnapBefore.hellDimension === 'hell-freefall'
+              ? 'freefall_lava'
+              : chaseSnapBefore.hellDimension === 'hell-titan'
+                ? 'titan_loom'
+                : chaseSnapBefore.hellDimension === 'hell-tsunami'
+                  ? 'tsunami'
+                  : 'timeout'
+            : 'timeout';
+        handleVoidChaseFailure(expiredReason);
       } else if (now - lastVoidHudUpdateMs >= 120) {
         lastVoidHudUpdateMs = now;
         const latestSnap = voidChase.getSnapshot();

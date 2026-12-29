@@ -174,18 +174,22 @@ export const HEAVEN_VIEW_IDS = Object.freeze([
   'heaven-wind',
 ]);
 
-// 4 Dimensi Neraka Gelombang 1 (Fase v2.9.5): Neraka Utama + 3 Dimensi Lazy-Load
+// 6 Dimensi Neraka Terpadu (Gelombang 1 v2.9.5 + Gelombang 2 v2.9.6): Neraka Utama + 5 Dimensi Lazy-Load
 export const HELL_DIMENSION_IDS = Object.freeze([
   'hell-caldera',
   'hell-tsunami',
   'hell-eye',
   'hell-shrinking',
+  'hell-freefall',
+  'hell-titan',
 ]);
 
 export const LAZY_HELL_DIMENSION_IDS = Object.freeze([
   'hell-tsunami',
   'hell-eye',
   'hell-shrinking',
+  'hell-freefall',
+  'hell-titan',
 ]);
 
 export const HELL_MAX_TOTAL_PORTALS = 10;
@@ -327,7 +331,7 @@ function createIdleState() {
     heavenView: 'plaza', // 'plaza' | 'clouds' | 'mirror' | 'colonnade' | 'heaven-light' | 'heaven-sage' | 'heaven-wind'
     lastHeavenDimensionId: '',
     hellDepth: 0, // 0 di luar Neraka; mulai 1 saat pertama masuk Neraka, +1 tiap jatuh ke Portal Loop
-    hellDimension: 'hell-caldera', // 'hell-caldera' | 'hell-tsunami' | 'hell-eye' | 'hell-shrinking'
+    hellDimension: 'hell-caldera', // 'hell-caldera' | 'hell-tsunami' | 'hell-eye' | 'hell-shrinking' | 'hell-freefall' | 'hell-titan'
     lastHellDimensionId: '',
     heavenClueUnlocked: false, // Eksklusif 1× per Suaka hanya jika sempat masuk Dimensi Surga (`void-heaven`)
     hasSeenEscapeGuide: false,
@@ -507,7 +511,7 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
 
   /**
    * Memilih secara acak (tanpa mengulang langsung dimensi sebelumnya) salah satu dari
-   * 4 Dimensi Neraka Gelombang 1 (`hell-caldera`, `hell-tsunami`, `hell-eye`, `hell-shrinking`).
+   * 6 Dimensi Neraka (`hell-caldera`, `hell-tsunami`, `hell-eye`, `hell-shrinking`, `hell-freefall`, `hell-titan`).
    */
   function pickNextHellDimension(excludeId = '') {
     const blocked =

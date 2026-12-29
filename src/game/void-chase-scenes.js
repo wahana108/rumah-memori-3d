@@ -305,6 +305,46 @@ export const HELL_DIMENSION_META = Object.freeze({
       colliders: Object.freeze([]),
     }),
   }),
+  'hell-freefall': Object.freeze({
+    id: 'hell-freefall',
+    emoji: '🕳️',
+    title: 'Dimensi Neraka — Terjun Bebas Lahar & Bayangan Hitam',
+    shortTitle: 'Terjun Bebas Lahar',
+    subtitle: 'Jatuh di Sumur Jurang • Dasar Lahar Kian Mendekat & 4 Bayangan Hitam Memburu',
+    camera: Object.freeze({
+      startPosition: new THREE.Vector3(0, 1.7, 9.2),
+      startYaw: 0,
+      startPitch: -0.14,
+      eyeHeight: 1.7,
+      walkBounds: Object.freeze({ minX: -14.8, maxX: 14.8, minZ: -14.8, maxZ: 14.8 }),
+      walkRadius: 14.2,
+      dronePosition: new THREE.Vector3(0, 22.0, 22.0),
+      droneYaw: 0,
+      dronePitch: -0.72,
+      droneBounds: Object.freeze({ minX: -24, maxX: 24, minZ: -24, maxZ: 24 }),
+      colliders: Object.freeze([]),
+    }),
+  }),
+  'hell-titan': Object.freeze({
+    id: 'hell-titan',
+    emoji: '👹',
+    title: 'Dimensi Neraka — Titan Penjaga Neraka Kolosal',
+    shortTitle: 'Titan Penjaga Neraka',
+    subtitle: 'Final Boss Kosmis Menjulang di Horizon Utara • Hindari Kawanan Pengejar Titan',
+    camera: Object.freeze({
+      startPosition: new THREE.Vector3(0, 1.7, 13.5),
+      startYaw: 0,
+      startPitch: 0.16,
+      eyeHeight: 1.7,
+      walkBounds: Object.freeze({ minX: -19.6, maxX: 19.6, minZ: -19.6, maxZ: 19.6 }),
+      walkRadius: 19.2,
+      dronePosition: new THREE.Vector3(0, 25.0, 29.0),
+      droneYaw: 0,
+      dronePitch: -0.56,
+      droneBounds: Object.freeze({ minX: -32, maxX: 32, minZ: -32, maxZ: 32 }),
+      colliders: Object.freeze([]),
+    }),
+  }),
 });
 
 export const VOID_ARENA_CAMERA_CONFIGS = Object.freeze({
@@ -1969,7 +2009,7 @@ export function createVoidChaseScenes() {
     }
   }
 
-  // --- 2B. Host Lazy-Load untuk 3 Dimensi Neraka Baru Gelombang 1 (`src/engine/hell-dimensions.js` — v2.9.5) ---
+  // --- 2B. Host Lazy-Load untuk 5 Dimensi Neraka (Gelombang 1 v2.9.5 + Gelombang 2 v2.9.6: `src/engine/hell-dimensions.js`) ---
   // `lazyHellRaycastRoot` didaftarkan pada `walkableObjects` sejak awal agar `voidChaseRaycaster`
   // langsung menangkap lantai & portal dimensi lazy tanpa rebuild raycaster.
   const lazyHellDecorRoot = new THREE.Group();
@@ -3234,13 +3274,45 @@ export function createVoidChaseScenes() {
       activeHellDimension = cleanHellDim;
 
       scene.background = new THREE.Color(
-        cleanHellDim === 'hell-eye' ? 0x160307 : cleanHellDim === 'hell-tsunami' ? 0x1d0405 : 0x220604
+        cleanHellDim === 'hell-titan'
+          ? 0x12030d
+          : cleanHellDim === 'hell-freefall'
+            ? 0x100205
+            : cleanHellDim === 'hell-eye'
+              ? 0x160307
+              : cleanHellDim === 'hell-tsunami'
+                ? 0x1d0405
+                : 0x220604
       );
       scene.fog = new THREE.FogExp2(
-        cleanHellDim === 'hell-eye' ? 0x24050a : cleanHellDim === 'hell-tsunami' ? 0x2b0708 : 0x280805,
-        cleanHellDim === 'hell-tsunami' ? 0.014 : cleanHellDim === 'hell-eye' ? 0.015 : cleanHellDim === 'hell-shrinking' ? 0.016 : 0.024
+        cleanHellDim === 'hell-titan'
+          ? 0x220512
+          : cleanHellDim === 'hell-freefall'
+            ? 0x1f0407
+            : cleanHellDim === 'hell-eye'
+              ? 0x24050a
+              : cleanHellDim === 'hell-tsunami'
+                ? 0x2b0708
+                : 0x280805,
+        cleanHellDim === 'hell-titan'
+          ? 0.0085
+          : cleanHellDim === 'hell-freefall'
+            ? 0.0125
+            : cleanHellDim === 'hell-tsunami'
+              ? 0.014
+              : cleanHellDim === 'hell-eye'
+                ? 0.015
+                : cleanHellDim === 'hell-shrinking'
+                  ? 0.016
+                  : 0.024
       );
-      hemiLight.color.setHex(cleanHellDim === 'hell-tsunami' ? 0xfca5a5 : 0xfb923c);
+      hemiLight.color.setHex(
+        cleanHellDim === 'hell-tsunami'
+          ? 0xfca5a5
+          : cleanHellDim === 'hell-titan'
+            ? 0xfda4af
+            : 0xfb923c
+      );
       hemiLight.groundColor.setHex(0x9a3412);
       hemiLight.intensity = isLazyHell ? 1.02 : 0.92;
       ambientLight.intensity = 0.4;

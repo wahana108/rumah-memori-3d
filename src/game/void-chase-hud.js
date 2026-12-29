@@ -434,6 +434,10 @@ export function createVoidChaseHud({
       tsunami: 'Gelombang Tsunami Merah menggulung seluruh dataran karang Neraka.',
       eye_beam: 'Anda terlalu lama terkunci di dalam sorot Mata Kolosal Pengintai.',
       stalker: 'Bayangan Bara menangkap Anda di atas dataran lahar yang menyusut.',
+      freefall_lava: 'Anda menghantam lautan lahar mendidih di dasar jurang Terjun Bebas.',
+      wraith: 'Kawanan Bayangan Hitam menyergap Anda di tengah jurang Terjun Bebas.',
+      titan_minion: 'Kawanan entitas pengejar dari tubuh Titan Penjaga Neraka menangkap Anda.',
+      titan_loom: 'Titan Penjaga Neraka mencapai ukuran penuh dan melahap seluruh pelataran obsidian.',
       caught: 'Sosok Void Hunter berhasil menyergap Anda.',
     };
     const causeText = causeMap[reason] || causeMap.caught;

@@ -1,12 +1,12 @@
 /**
- * 3 Dimensi Neraka Baru Gelombang 1 Berbasis Lazy-Load (`import()` dinamis — Fase v2.9.5).
+ * 5 Dimensi Neraka Berbasis Lazy-Load (`import()` dinamis — Gelombang 1 v2.9.5 & Gelombang 2 v2.9.6).
  *
  * Modul ini dipisahkan menjadi *lazy chunk* tersendiri saat `npm run build` dan hanya membangun
  * **1 dimensi aktif pada satu waktu** lewat `createSingleHellDimension(dimensionId, deps)`.
  * Saat pemain berpindah ke Dimensi Neraka lain, masuk Surga, lolos ke dunia normal, atau keluar,
  * dimensi sebelumnya dibersihkan tuntas lewat `dispose()` terlebih dahulu agar 0 *memory leak*.
  *
- * 3 Dimensi Neraka Baru Gelombang 1:
+ * 5 Dimensi Neraka Lazy-Load (melengkapi Neraka Utama `hell-caldera` menjadi 6 Dimensi Neraka):
  * 1. `hell-tsunami`   — 🌊 Lautan Tsunami Merah (*Red Tsunami Hell*):
  *    Hamparan laut merah-bara menyala di bawah langit bara dengan pijakan karang gelap tempat
  *    portal bertingkat tersebar; dinding gelombang tsunami merah-bara raksasa melengkung merayap
@@ -20,10 +20,22 @@
  *    Pulau batu obsidian dikelilingi lautan lahar mendidih yang radius pijakan visual & batas
  *    kolisi jalannya (`controls.js`) menyusut sinkron secara bertahap sementara portal-portal
  *    bergeser ke radius aman dan entitas pengejar bayangan bara (*low-poly*) terus memburu pemain.
+ * 4. `hell-freefall`  — 🕳 Terjun Bebas Lahar & Bayangan Hitam (*Abyssal Freefall Hell*):
+ *    Pemain melayang di atas cincin pijakan batu apung & udara transparan di tengah sumur jurang
+ *    sementara lapisan dinding batu jurang & pita percikan bara/angin vertikal (mesh pipih,
+ *    BUKAN `THREE.Line`) meluncur cepat ke atas (*seamless vertical wrap*), lautan lahar & taring
+ *    batu dasar jurang kian naik mendekat (`freefall_lava`), dan 4 bayangan hitam melayang ala
+ *    *Dementor* mengejar pemain (`wraith`).
+ * 5. `hell-titan`     — 👹 Titan Penjaga Neraka Kolosal (*Colossal Hell Titan — Gaya Galactus*):
+ *    Final Boss raksasa kosmis bermahkota tanduk bersayap simetris, mata kosmis menyala tajam,
+ *    dan rahang tungku berpijar menjulang di cakrawala Utara (`-Z`) yang kian membesar & mendekat
+ *    sambil menatap pemain (`titan_loom`), sembari *object pool* tetap 4–6 entitas pengejar
+ *    *low-poly* meluncur keluar langsung dari mulut & bahu Titan lalu memburu pemain (`titan_minion`).
  *
  * Standar Wajib Anti-Bug:
  * - 0 aset 3D/gambar/audio eksternal (100% Three.js + Canvas prosedural).
  * - 0 `THREE.Line` kaku, hitbox `THREE.DoubleSide` ramah sentuh HP & PC.
+ * - 0 alokasi objek/mesh baru di loop `update()` (*object pooling* ramah 60 FPS HP).
  * - Patuh penuh *Smart Eco Mode* (`isIdle` / `chasePaused`: seluruh animasi & bahaya berhenti aman).
  * - `dispose()` membersihkan 100% geometri, material, tekstur, & node scene tanpa *memory leak*.
  */
@@ -32,6 +44,7 @@ import * as THREE from 'three';
 
 const ROMAN_LABELS = Object.freeze(['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']);
 const CATCH_DISTANCE_METERS = 1.85;
+const TITAN_MINION_CATCH_DISTANCE = 1.8;
 const SHAKE_DISTANCE_METERS = 6.0;
 
 function createHellSkyGradientTexture(stops) {
@@ -276,6 +289,117 @@ function createBoilingLavaTexture() {
   return tex;
 }
 
+function createAbyssShaftWallTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+
+  // Lapisan batu basal jurang gelap dengan guratan vertikal & retakan bara
+  const baseGrad = ctx.createLinearGradient(0, 0, 0, 512);
+  baseGrad.addColorStop(0.0, '#120608');
+  baseGrad.addColorStop(0.5, '#1e0b0d');
+  baseGrad.addColorStop(1.0, '#120608');
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Guratan vertikal cadas jurang agar ilusi terjun bebas sangat terasa
+  for (let i = 0; i < 46; i += 1) {
+    const x = (i / 46) * 512;
+    const w = 8 + (i % 5) * 6;
+    ctx.fillStyle =
+      i % 4 === 0
+        ? 'rgba(54, 15, 16, 0.58)'
+        : i % 2 === 0
+          ? 'rgba(10, 3, 5, 0.72)'
+          : 'rgba(82, 22, 18, 0.32)';
+    ctx.fillRect(x, 0, w, 512);
+  }
+
+  // Retakan urat magma menyala memanjang
+  for (let i = 0; i < 18; i += 1) {
+    const sx = ((i * 73) % 480) + 16;
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(249, 115, 22, 0.65)' : 'rgba(239, 68, 68, 0.52)';
+    ctx.lineWidth = i % 3 === 0 ? 3.2 : 1.8;
+    ctx.beginPath();
+    ctx.moveTo(sx, 0);
+    for (let step = 1; step <= 8; step += 1) {
+      const py = (step / 8) * 512;
+      const px = sx + Math.sin(step * 1.4 + i) * 14;
+      ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(6, 1);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createWindStreakTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 32;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, 32, 128);
+
+  const grad = ctx.createLinearGradient(0, 0, 0, 128);
+  grad.addColorStop(0.0, 'rgba(255, 237, 213, 0)');
+  grad.addColorStop(0.24, 'rgba(251, 146, 60, 0.55)');
+  grad.addColorStop(0.5, 'rgba(254, 240, 138, 0.92)');
+  grad.addColorStop(0.76, 'rgba(239, 68, 68, 0.48)');
+  grad.addColorStop(1.0, 'rgba(127, 29, 29, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(6, 0, 20, 128);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createTitanArmorTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+
+  // Baja kosmis gelap keunguan-obsidian dengan sekat panel & pendar bara tipis
+  const grad = ctx.createLinearGradient(0, 0, 256, 256);
+  grad.addColorStop(0.0, '#16091f');
+  grad.addColorStop(0.5, '#260b24');
+  grad.addColorStop(1.0, '#120614');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+
+  ctx.strokeStyle = 'rgba(249, 115, 22, 0.32)';
+  ctx.lineWidth = 3;
+  for (let i = 0; i < 4; i += 1) {
+    const pos = 32 + i * 64;
+    ctx.strokeRect(10, pos - 24, 236, 48);
+  }
+  ctx.strokeStyle = 'rgba(244, 63, 94, 0.45)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(128, 0);
+  ctx.lineTo(128, 256);
+  ctx.moveTo(0, 128);
+  ctx.lineTo(256, 128);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  tex.needsUpdate = true;
+  return tex;
+}
+
 /**
  * Membangun geometri dinding gelombang tsunami melengkung raksasa (melengkung ke atas dan
  * membusur ke arah pemain seperti puncak ombak yang siap menggulung).
@@ -300,7 +424,7 @@ function createCurvedTsunamiGeometry(width = 108, height = 22, segX = 40, segY =
 }
 
 /**
- * Membangun 1 Dimensi Neraka Gelombang 1 (`'hell-tsunami' | 'hell-eye' | 'hell-shrinking'`)
+ * Membangun 1 Dimensi Neraka Lazy-Load (`'hell-tsunami' | 'hell-eye' | 'hell-shrinking' | 'hell-freefall' | 'hell-titan'`)
  * secara on-demand dengan jumlah portal bertingkat (`5..10`), hitbox `THREE.DoubleSide`,
  * kepatuhan penuh *Smart Eco Mode*, & `dispose()` bersih tanpa *memory leak*.
  */
@@ -1354,6 +1478,1175 @@ export function createSingleHellDimension(
         hazardWarningText,
         dynamicWalkRadius: safeWalkRadius,
         stalkerDistance: dist,
+      };
+    };
+  }
+
+  // =========================================================================
+  // 4. `hell-freefall` — 🕳 TERJUN BEBAS LAHAR & BAYANGAN HITAM (*Abyssal Freefall Hell*)
+  // =========================================================================
+  else if (dimensionId === 'hell-freefall') {
+    const skyTex = track(
+      createHellSkyGradientTexture([
+        [0.0, '#040106'],
+        [0.26, '#140308'],
+        [0.54, '#3d070c'],
+        [0.78, '#991b1b'],
+        [0.92, '#ea580c'],
+        [1.0, '#fde047'],
+      ])
+    );
+    const skyDome = new THREE.Mesh(
+      track(new THREE.SphereGeometry(132, 20, 14)),
+      track(
+        new THREE.MeshBasicMaterial({
+          map: skyTex,
+          side: THREE.BackSide,
+          depthWrite: false,
+          fog: false,
+        })
+      )
+    );
+    decorGroup.add(skyDome);
+
+    // A. Pijakan Cincin Batu Apung & Udara Transparan di Tengah Sumur Jurang
+    // (100% nyaman untuk WASD + Tap-to-Go HP tanpa memutar kamera, sambil memperlihatkan jurang lahar di bawah!)
+    const WALK_DISC_RADIUS = 14.8;
+    const SAFE_WALK_RADIUS = 14.2;
+
+    // Bidang tap-to-go tak terlihat penuh mencakup seluruh lingkaran aman
+    const walkableAirDisc = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(WALK_DISC_RADIUS, WALK_DISC_RADIUS, 0.24, 36)),
+      track(
+        new THREE.MeshBasicMaterial({
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        })
+      )
+    );
+    walkableAirDisc.position.y = -0.12;
+    walkableAirDisc.userData.walkable = true;
+    raycastGroup.add(walkableAirDisc);
+
+    // Visual cincin batu apung melingkar & pusaran angin penahan
+    const floatStoneMat = track(
+      new THREE.MeshStandardMaterial({
+        color: 0x1c1216,
+        emissive: 0x450a0a,
+        emissiveIntensity: 0.34,
+        roughness: 0.78,
+        metalness: 0.2,
+      })
+    );
+    const outerStoneRing = new THREE.Mesh(
+      track(new THREE.TorusGeometry(13.6, 1.35, 7, 30)),
+      floatStoneMat
+    );
+    outerStoneRing.rotation.x = Math.PI / 2;
+    outerStoneRing.scale.set(1, 1, 0.42);
+    outerStoneRing.position.y = -0.28;
+    decorGroup.add(outerStoneRing);
+
+    const innerStoneHub = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(3.4, 2.7, 0.65, 16)),
+      floatStoneMat
+    );
+    innerStoneHub.position.y = -0.34;
+    decorGroup.add(innerStoneHub);
+
+    // 6 jembatan jari-jari batu tipis menghubungkan pusat ke cincin luar agar pijakan terasa nyata
+    const spokeGeo = track(new THREE.BoxGeometry(1.15, 0.28, 10.6));
+    for (let i = 0; i < 6; i += 1) {
+      const a = (i / 6) * Math.PI * 2;
+      const spoke = new THREE.Mesh(spokeGeo, floatStoneMat);
+      spoke.position.set(Math.sin(a) * 8.2, -0.22, Math.cos(a) * 8.2);
+      spoke.rotation.y = a;
+      decorGroup.add(spoke);
+    }
+
+    // Cakram udara transparan berpendar merah-oranye di celah antar jari-jari (tembus pandang ke dasar lahar!)
+    const airCushionMat = track(
+      new THREE.MeshBasicMaterial({
+        color: 0xf97316,
+        transparent: true,
+        opacity: 0.16,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    const airCushionDisc = new THREE.Mesh(track(new THREE.RingGeometry(3.3, 12.6, 36)), airCushionMat);
+    airCushionDisc.rotation.x = -Math.PI / 2;
+    airCushionDisc.position.y = -0.04;
+    decorGroup.add(airCushionDisc);
+
+    const airRingInnerMat = track(
+      new THREE.MeshBasicMaterial({
+        color: 0xfef08a,
+        transparent: true,
+        opacity: 0.48,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    const airRingInner = new THREE.Mesh(track(new THREE.RingGeometry(12.45, 12.85, 42)), airRingInnerMat);
+    airRingInner.rotation.x = -Math.PI / 2;
+    airRingInner.position.y = 0.02;
+    decorGroup.add(airRingInner);
+
+    // B. Lapisan Cincin Dinding Batu Jurang Bertingkat (Meluncur Cepat ke Atas — Seamless Vertical Wrap!)
+    const WALL_RING_COUNT = 6;
+    const WALL_SPACING = 16;
+    const WALL_SPAN = WALL_RING_COUNT * WALL_SPACING; // 96m
+    const WALL_TOP_Y = 48;
+    const abyssWallTex = track(createAbyssShaftWallTexture());
+    const abyssWallMat = track(
+      new THREE.MeshStandardMaterial({
+        map: abyssWallTex,
+        color: 0x3b1214,
+        emissive: 0x7f1d1d,
+        emissiveMap: abyssWallTex,
+        emissiveIntensity: 0.65,
+        roughness: 0.86,
+        side: THREE.BackSide,
+      })
+    );
+    const shaftCylinderGeo = track(new THREE.CylinderGeometry(24.5, 25.5, WALL_SPACING + 0.5, 14, 1, true));
+    const cliffLedgeGeo = track(new THREE.DodecahedronGeometry(2.5, 0));
+    const cliffLedgeMat = track(
+      new THREE.MeshStandardMaterial({
+        color: 0x1a090c,
+        emissive: 0x450a0a,
+        emissiveIntensity: 0.35,
+        roughness: 0.9,
+      })
+    );
+
+    const wallRings = [];
+    for (let i = 0; i < WALL_RING_COUNT; i += 1) {
+      const ringGroup = new THREE.Group();
+      const cyl = new THREE.Mesh(shaftCylinderGeo, abyssWallMat);
+      ringGroup.add(cyl);
+
+      // 4 tonjolan batu tebing per lapisan agar gerakan naik terasa sangat kencang
+      for (let j = 0; j < 4; j += 1) {
+        const a = (j / 4) * Math.PI * 2 + i * 0.55;
+        const ledge = new THREE.Mesh(cliffLedgeGeo, cliffLedgeMat);
+        ledge.position.set(Math.cos(a) * 23.2, (j % 2 === 0 ? -2.8 : 2.8), Math.sin(a) * 23.2);
+        ledge.scale.set(1.5, 0.72 + (j % 3) * 0.25, 1.35);
+        ledge.rotation.set(j * 0.4, a, i * 0.3);
+        ringGroup.add(ledge);
+      }
+
+      ringGroup.position.y = WALL_TOP_Y - WALL_SPAN + i * WALL_SPACING;
+      decorGroup.add(ringGroup);
+      wallRings.push(ringGroup);
+    }
+
+    // C. Garis Percikan Bara / Angin Vertikal (Mesh Pipih Tipis PlaneGeometry — BUKAN THREE.Line!)
+    const STREAK_COUNT = 44;
+    const windStreakTex = track(createWindStreakTexture());
+    const windStreakMat = track(
+      new THREE.MeshBasicMaterial({
+        map: windStreakTex,
+        color: 0xffedd5,
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    const windStreakGeo = track(new THREE.PlaneGeometry(0.18, 6.4));
+    const windStreaks = [];
+    for (let i = 0; i < STREAK_COUNT; i += 1) {
+      const a = (i / STREAK_COUNT) * Math.PI * 2 + (i % 3) * 0.14;
+      const rad = 15.6 + (i % 5) * 1.65;
+      const sx = Math.cos(a) * rad;
+      const sz = Math.sin(a) * rad;
+      const mesh = new THREE.Mesh(windStreakGeo, windStreakMat);
+      mesh.position.set(sx, -38 + ((i * 9.7) % 80), sz);
+      mesh.rotation.y = Math.atan2(-sx, -sz);
+      mesh.scale.set(0.75 + (i % 3) * 0.35, 0.75 + (i % 4) * 0.35, 1);
+      decorGroup.add(mesh);
+      windStreaks.push({
+        mesh,
+        speed: 42 + (i % 5) * 5.2,
+      });
+    }
+
+    // Partikel bara naik super cepat (1 draw call)
+    const SPARK_COUNT = 140;
+    const sparkPos = new Float32Array(SPARK_COUNT * 3);
+    const sparkSpeeds = new Float32Array(SPARK_COUNT);
+    for (let i = 0; i < SPARK_COUNT; i += 1) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 10 + Math.random() * 13.5;
+      sparkPos[i * 3] = Math.cos(a) * r;
+      sparkPos[i * 3 + 1] = -32 + Math.random() * 68;
+      sparkPos[i * 3 + 2] = Math.sin(a) * r;
+      sparkSpeeds[i] = 24 + Math.random() * 18;
+    }
+    const sparkGeom = track(new THREE.BufferGeometry());
+    sparkGeom.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
+    const sparkTex = track(createSoftParticleTexture('rgba(254, 240, 138, 1)', 'rgba(239, 68, 68, 0.78)'));
+    const sparkPoints = new THREE.Points(
+      sparkGeom,
+      track(
+        new THREE.PointsMaterial({
+          map: sparkTex,
+          size: 0.48,
+          transparent: true,
+          opacity: 0.88,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      )
+    );
+    decorGroup.add(sparkPoints);
+
+    // D. Dasar Jurang Lahar Menyala & Taring Batu Dasar yang Kian Mendekat
+    const START_LAVA_Y = -46.0;
+    const END_LAVA_Y = -0.25;
+    const lavaFloorGroup = new THREE.Group();
+    lavaFloorGroup.position.y = START_LAVA_Y;
+    decorGroup.add(lavaFloorGroup);
+
+    const pitLavaTex = track(createBoilingLavaTexture());
+    const pitLavaMat = track(
+      new THREE.MeshStandardMaterial({
+        map: pitLavaTex,
+        color: 0xff5a1f,
+        emissive: 0xea580c,
+        emissiveMap: pitLavaTex,
+        emissiveIntensity: 1.65,
+        roughness: 0.3,
+      })
+    );
+    const pitLavaDisc = new THREE.Mesh(track(new THREE.CircleGeometry(30, 32)), pitLavaMat);
+    pitLavaDisc.rotation.x = -Math.PI / 2;
+    lavaFloorGroup.add(pitLavaDisc);
+
+    const pitGlowMat = track(
+      new THREE.MeshBasicMaterial({
+        color: 0xff3b1f,
+        transparent: true,
+        opacity: 0.34,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    const pitGlowDisc = new THREE.Mesh(track(new THREE.CircleGeometry(24.5, 28)), pitGlowMat);
+    pitGlowDisc.rotation.x = -Math.PI / 2;
+    pitGlowDisc.position.y = 1.4;
+    lavaFloorGroup.add(pitGlowDisc);
+
+    // 14 taring batu obsidian runcing menjulang dari dasar jurang lahar
+    const fangGeo = track(new THREE.ConeGeometry(2.2, 9.2, 5));
+    const fangMat = track(
+      new THREE.MeshStandardMaterial({
+        color: 0x160708,
+        emissive: 0x7c2d12,
+        emissiveIntensity: 0.45,
+        roughness: 0.8,
+      })
+    );
+    for (let i = 0; i < 14; i += 1) {
+      const a = (i / 14) * Math.PI * 2;
+      const rad = i % 3 === 0 ? 7.5 : 14.5 + (i % 4) * 2.1;
+      const fang = new THREE.Mesh(fangGeo, fangMat);
+      fang.position.set(Math.cos(a) * rad, 3.6 + (i % 3) * 0.9, Math.sin(a) * rad);
+      fang.scale.set(0.8 + (i % 3) * 0.25, 0.85 + (i % 4) * 0.22, 0.8 + (i % 3) * 0.25);
+      fang.rotation.y = a;
+      lavaFloorGroup.add(fang);
+    }
+
+    const lavaUnderLight = new THREE.PointLight(0xff3d00, 3.0, 68, 1.05);
+    lavaUnderLight.position.set(0, 4.5, 0);
+    lavaFloorGroup.add(lavaUnderLight);
+
+    // E. Kawanan 4 Bayangan Hitam Melayang (Ala *Dementor*) — Low-Poly & Zero Allocation di update()
+    const WRAITH_COUNT = 4;
+    const wraithCloakMat = track(
+      new THREE.MeshStandardMaterial({
+        color: 0x060409,
+        emissive: 0x1e0712,
+        emissiveIntensity: 0.55,
+        roughness: 0.9,
+        side: THREE.DoubleSide,
+      })
+    );
+    const wraithVoidHoodMat = track(
+      new THREE.MeshBasicMaterial({
+        color: 0x020104,
+      })
+    );
+    const wraithSmokeMat = track(
+      new THREE.MeshBasicMaterial({
+        color: 0x09040d,
+        transparent: true,
+        opacity: 0.54,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    const wraithEyeGlowMat = track(
+      new THREE.MeshBasicMaterial({
+        color: 0xfca5a5,
+      })
+    );
+    const wraithCloakGeo = track(new THREE.ConeGeometry(0.84, 2.55, 7, 1, true));
+    const wraithHoodGeo = track(new THREE.SphereGeometry(0.46, 8, 7));
+    const wraithFaceGeo = track(new THREE.CircleGeometry(0.28, 10));
+    const wraithSleeveGeo = track(new THREE.ConeGeometry(0.23, 1.35, 5));
+    const wraithRibbonGeo = track(new THREE.PlaneGeometry(0.46, 2.15));
+    const wraithEyeGeo = track(new THREE.BoxGeometry(0.09, 0.045, 0.05));
+
+    const wraiths = [];
+    for (let i = 0; i < WRAITH_COUNT; i += 1) {
+      const wGroup = new THREE.Group();
+      wGroup.name = `hell-freefall-wraith-${i}`;
+
+      const cloak = new THREE.Mesh(wraithCloakGeo, wraithCloakMat);
+      cloak.position.y = 1.45;
+      wGroup.add(cloak);
+
+      const hood = new THREE.Mesh(wraithHoodGeo, wraithCloakMat);
+      hood.scale.set(0.92, 1.15, 1.05);
+      hood.position.set(0, 2.75, 0.05);
+      wGroup.add(hood);
+
+      const voidFace = new THREE.Mesh(wraithFaceGeo, wraithVoidHoodMat);
+      voidFace.position.set(0, 2.72, 0.44);
+      wGroup.add(voidFace);
+
+      // Kilau samar dingin di dalam tudung gelap
+      [-0.1, 0.1].forEach((ex) => {
+        const eye = new THREE.Mesh(wraithEyeGeo, wraithEyeGlowMat);
+        eye.position.set(ex, 2.76, 0.46);
+        wGroup.add(eye);
+      });
+
+      // Dua lengan jubah terkoyak terulur ke depan
+      const leftArm = new THREE.Mesh(wraithSleeveGeo, wraithCloakMat);
+      leftArm.position.set(-0.56, 2.08, 0.42);
+      leftArm.rotation.set(1.15, 0, 0.35);
+      wGroup.add(leftArm);
+
+      const rightArm = new THREE.Mesh(wraithSleeveGeo, wraithCloakMat);
+      rightArm.position.set(0.56, 2.08, 0.42);
+      rightArm.rotation.set(1.15, 0, -0.35);
+      wGroup.add(rightArm);
+
+      // 3 pita asap gelap transparan berombak di belakang/bawah
+      const ribbons = [];
+      for (let r = 0; r < 3; r += 1) {
+        const rib = new THREE.Mesh(wraithRibbonGeo, wraithSmokeMat);
+        rib.position.set((r - 1) * 0.36, 0.65 - r * 0.12, -0.32 - (r % 2) * 0.18);
+        wGroup.add(rib);
+        ribbons.push(rib);
+      }
+
+      const startAngle = -Math.PI * 0.78 + (i / WRAITH_COUNT) * Math.PI * 2;
+      const startRad = 15.8 + (i % 2) * 2.0;
+      wGroup.position.set(Math.cos(startAngle) * startRad, 0.8 + (i % 2) * 0.4, Math.sin(startAngle) * startRad);
+      decorGroup.add(wGroup);
+
+      wraiths.push({
+        group: wGroup,
+        ribbons,
+        phase: i * 1.57,
+        flankSign: i % 2 === 0 ? 1 : -1,
+        speed: Math.min(3.65, 2.55 + (i % 3) * 0.22 + hellDepth * 0.1),
+      });
+    }
+
+    // F. 5..10 Portal Bertingkat Melayang Stabil di Sekitar Cincin Pijakan
+    const angleOffset = Math.random() * Math.PI * 2;
+    const portalRadius = 11.8;
+    for (let i = 0; i < clampedPortalCount; i += 1) {
+      const a = angleOffset + (i / clampedPortalCount) * Math.PI * 2;
+      const p = createIdenticalHellPortal(i, {
+        accentHex: '#f87171',
+        prefix: '🕳 Portal Jurang',
+      });
+      p.position.set(Math.cos(a) * portalRadius, 0.12, Math.sin(a) * portalRadius);
+      p.lookAt(0, 0.12, 0);
+      builtPortals[i].angle = a;
+    }
+
+    let lavaProgress = 0;
+    let spawnGrace = 1.85;
+
+    customUpdate = (elapsed, dt, { isIdle, chasePaused, cameraPosition, timerRatio }) => {
+      const camX = cameraPosition?.x ?? 0;
+      const camZ = cameraPosition?.z ?? 9.2;
+
+      if (!chasePaused) {
+        const targetProg = Math.max(0, Math.min(1, 1 - (Number(timerRatio) ?? 1)));
+        lavaProgress = Math.max(lavaProgress, targetProg);
+        if (spawnGrace > 0) spawnGrace = Math.max(0, spawnGrace - dt);
+      }
+
+      // 1. Naikkan dasar lahar mendekati ketinggian pemain
+      const currentLavaY = THREE.MathUtils.lerp(START_LAVA_Y, END_LAVA_Y, lavaProgress);
+      lavaFloorGroup.position.y = currentLavaY;
+      const lavaDistMeters = Math.max(0, 0.1 - currentLavaY);
+
+      if (!isIdle) {
+        // 2. Luncurkan lapisan dinding jurang & pita angin/bara cepat ke atas (*seamless vertical wrap*)
+        const rushSpeed = 28 + lavaProgress * 12;
+        for (let i = 0; i < wallRings.length; i += 1) {
+          const ring = wallRings[i];
+          ring.position.y += rushSpeed * dt;
+          if (ring.position.y > WALL_TOP_Y) {
+            ring.position.y -= WALL_SPAN;
+          }
+        }
+        for (let i = 0; i < windStreaks.length; i += 1) {
+          const st = windStreaks[i];
+          st.mesh.position.y += st.speed * dt;
+          if (st.mesh.position.y > 42) {
+            st.mesh.position.y -= 80;
+          }
+        }
+
+        const posAttr = sparkGeom.getAttribute('position');
+        for (let i = 0; i < SPARK_COUNT; i += 1) {
+          let y = posAttr.getY(i) + sparkSpeeds[i] * dt;
+          if (y > 36) y = -32;
+          posAttr.setY(i, y);
+        }
+        posAttr.needsUpdate = true;
+
+        // Denyut lahar, pendar bawah, & portal melayang
+        pitLavaTex.offset.x = (pitLavaTex.offset.x + dt * 0.05) % 1;
+        pitLavaTex.offset.y = (pitLavaTex.offset.y + dt * 0.04) % 1;
+        pitLavaMat.emissiveIntensity = 1.45 + lavaProgress * 0.7 + Math.sin(elapsed * 3.4) * 0.2;
+        pitGlowMat.opacity = 0.28 + lavaProgress * 0.42 + Math.sin(elapsed * 4.5) * 0.08;
+        lavaUnderLight.intensity = 2.8 + lavaProgress * 4.8 + Math.sin(elapsed * 5.2) * 0.6;
+        airCushionMat.opacity = 0.14 + lavaProgress * 0.16 + Math.sin(elapsed * 4.0) * 0.03;
+
+        for (let i = 0; i < builtPortals.length; i += 1) {
+          const bp = builtPortals[i];
+          bp.group.position.y = 0.12 + Math.sin(elapsed * 2.1 + bp.phase) * 0.12;
+        }
+      }
+
+      // 3. Kawanan Bayangan Hitam (Dementor) meluncur mengejar pemain dari berbagai sisi
+      let minWraithDist = Infinity;
+      for (let i = 0; i < wraiths.length; i += 1) {
+        const w = wraiths[i];
+        const dx = camX - w.group.position.x;
+        const dz = camZ - w.group.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < minWraithDist) minWraithDist = dist;
+
+        w.group.rotation.y = Math.atan2(dx, dz);
+
+        if (!chasePaused && dist > 0.25) {
+          // Saat jauh, sedikit mengapit melingkar; saat dekat, meluncur lurus menyergap
+          const flankStrength = dist > 5.5 ? 0.34 * w.flankSign : 0.08 * w.flankSign;
+          const nx = dx / dist;
+          const nz = dz / dist;
+          const moveX = nx - nz * flankStrength;
+          const moveZ = nz + nx * flankStrength;
+          const mLen = Math.hypot(moveX, moveZ) || 1;
+          const step = Math.min(dist, w.speed * dt);
+          w.group.position.x += (moveX / mLen) * step;
+          w.group.position.z += (moveZ / mLen) * step;
+        }
+
+        if (!isIdle) {
+          w.group.position.y = 0.65 + Math.sin(elapsed * 2.6 + w.phase) * 0.42;
+          for (let r = 0; r < w.ribbons.length; r += 1) {
+            const rib = w.ribbons[r];
+            rib.rotation.x = 0.22 + Math.sin(elapsed * 5.5 + w.phase + r * 1.1) * 0.32;
+            rib.rotation.z = Math.cos(elapsed * 4.2 + w.phase + r) * 0.24;
+          }
+        }
+      }
+
+      const caughtByWraith = !chasePaused && spawnGrace <= 0 && minWraithDist < CATCH_DISTANCE_METERS;
+      const hitLavaFloor = !chasePaused && (lavaProgress >= 0.992 || currentLavaY >= -0.35);
+      const hazardTriggered = caughtByWraith || hitLavaFloor;
+      const hazardReason = caughtByWraith ? 'wraith' : hitLavaFloor ? 'freefall_lava' : '';
+
+      const wraithUrgency =
+        minWraithDist < SHAKE_DISTANCE_METERS
+          ? Math.max(0, 1 - minWraithDist / SHAKE_DISTANCE_METERS)
+          : 0;
+      const hazardIntensity = Math.max(lavaProgress * 0.85, wraithUrgency);
+
+      let hazardWarningText = '';
+      if (minWraithDist < 5.5) {
+        hazardWarningText = `👻 Bayangan Mendekat! (${minWraithDist.toFixed(1)}m) — Lahar ${Math.round(lavaDistMeters)}m di bawah!`;
+      } else if (lavaDistMeters < 16 || lavaProgress > 0.62) {
+        hazardWarningText = `🕳 Lahar Mendekat! (${Math.round(lavaDistMeters)}m di bawah) — Cepat masuk portal!`;
+      } else {
+        hazardWarningText = `🕳 Lahar Mendekat (${Math.round(lavaDistMeters)}m) • Waspada 4 Bayangan Hitam`;
+      }
+
+      return {
+        hazardTriggered,
+        hazardReason,
+        hazardIntensity,
+        hazardWarningText,
+        dynamicWalkRadius: SAFE_WALK_RADIUS,
+        stalkerDistance: Math.min(minWraithDist, Math.max(0.8, lavaDistMeters * 0.35)),
+      };
+    };
+  }
+
+  // =========================================================================
+  // 5. `hell-titan` — 👹 TITAN PENJAGA NERAKA KOLOSAL (*Colossal Hell Titan — Gaya Galactus*)
+  // =========================================================================
+  else if (dimensionId === 'hell-titan') {
+    const skyTex = track(
+      createHellSkyGradientTexture([
+        [0.0, '#050108'],
+        [0.24, '#1b0412'],
+        [0.52, '#4c0712'],
+        [0.76, '#991b1b'],
+        [0.92, '#ea580c'],
+        [1.0, '#fbbf24'],
+      ])
+    );
+    const skyDome = new THREE.Mesh(
+      track(new THREE.SphereGeometry(136, 20, 14)),
+      track(
+        new THREE.MeshBasicMaterial({
+          map: skyTex,
+          side: THREE.BackSide,
+          depthWrite: false,
+          fog: false,
+        })
+      )
+    );
+    decorGroup.add(skyDome);
+
+    // A. Pelataran Obsidian Luas & Parit Lahar Horizon
+    const COURTYARD_RADIUS = 20.6;
+    const SAFE_WALK_RADIUS = 19.2;
+
+    const courtyardMat = track(
+      new THREE.MeshStandardMaterial({
+        color: 0x160c11,
+        emissive: 0x3b0812,
+        emissiveIntensity: 0.3,
+        roughness: 0.62,
+        metalness: 0.28,
+      })
+    );
+    const courtyardMesh = new THREE.Mesh(
+      track(new THREE.CylinderGeometry(COURTYARD_RADIUS, COURTYARD_RADIUS + 2.2, 1.5, 36)),
+      courtyardMat
+    );
+    courtyardMesh.position.y = -0.75;
+    courtyardMesh.userData.walkable = true;
+    raycastGroup.add(courtyardMesh);
+
+    const courtyardRimMat = track(
+      new THREE.MeshBasicMaterial({
+        color: 0xf97316,
+        transparent: true,
+        opacity: 0.56,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    const courtyardRim = new THREE.Mesh(track(new THREE.RingGeometry(19.9, 20.7, 48)), courtyardRimMat);
+    courtyardRim.rotation.x = -Math.PI / 2;
+    courtyardRim.position.y = 0.035;
+    decorGroup.add(courtyardRim);
+
+    const titanLavaTex = track(createBoilingLavaTexture());
+    const titanLavaMat = track(
+      new THREE.MeshStandardMaterial({
+        map: titanLavaTex,
+        color: 0xea580c,
+        emissive: 0xc2410c,
+        emissiveMap: titanLavaTex,
+        emissiveIntensity: 1.25,
+        roughness: 0.36,
+      })
+    );
+    const outerLavaSea = new THREE.Mesh(track(new THREE.RingGeometry(20.4, 118, 42)), titanLavaMat);
+    outerLavaSea.rotation.x = -Math.PI / 2;
+    outerLavaSea.position.y = -1.25;
+    decorGroup.add(outerLavaSea);
+
+    // Tebing bergerigi jauh di sisi Timur/Barat/Selatan saja (koridor Utara -Z 100% terbuka untuk Titan!)
+    const ridgeMat = track(
+      new THREE.MeshStandardMaterial({
+        color: 0x17060a,
+        emissive: 0x3f0a10,
+        emissiveIntensity: 0.24,
+        roughness: 0.88,
+      })
+    );
+    const ridgeGeo = track(new THREE.ConeGeometry(5.8, 19, 5));
+    for (let i = 0; i < 16; i += 1) {
+      const a = (i / 16) * Math.PI * 2;
+      // Kosongkan busur Utara (-PI/2 ± 0.92 rad) agar siluet Titan tak terhalang!
+      const normA = Math.atan2(Math.sin(a), Math.cos(a));
+      if (Math.abs(normA - -Math.PI / 2) < 0.92) continue;
+      const rad = 42 + (i % 3) * 7;
+      const ridge = new THREE.Mesh(ridgeGeo, ridgeMat);
+      ridge.position.set(Math.cos(a) * rad, 7.2 + (i % 3) * 1.8, Math.sin(a) * rad);
+      ridge.rotation.y = a;
+      decorGroup.add(ridge);
+    }
+
+    // B. FINAL BOSS TITAN PENJAGA NERAKA KOLOSAL (Gaya Galactus — Cakrawala Utara `-Z`)
+    const START_TITAN_Z = -74;
+    const END_TITAN_Z = -44;
+    const START_TITAN_Y = -13.0;
+    const END_TITAN_Y = -6.5;
+
+    const titanRoot = new THREE.Group();
+    titanRoot.name = 'hell-titan-colossal-boss';
+    titanRoot.position.set(0, START_TITAN_Y, START_TITAN_Z);
+    titanRoot.scale.setScalar(0.78);
+    decorGroup.add(titanRoot);
+
+    const titanArmorTex = track(createTitanArmorTexture());
+    const titanArmorMat = track(
+      new THREE.MeshStandardMaterial({
+        map: titanArmorTex,
+        color: 0x2a1030,
+        emissive: 0x450a1e,
+        emissiveIntensity: 0.48,
+        roughness: 0.36,
+        metalness: 0.62,
+      })
+    );
+    const titanTrimMat = track(
+      new THREE.MeshStandardMaterial({
+        color: 0xf97316,
+        emissive: 0xdc2626,
+        emissiveIntensity: 1.25,
+        roughness: 0.25,
+        metalness: 0.55,
+      })
+    );
+    const titanFurnaceMat = track(
+      new THREE.MeshBasicMaterial({
+        color: 0xfef08a,
+      })
+    );
+    const titanEyeMat = track(
+      new THREE.MeshBasicMaterial({
+        color: 0xfffbeb,
+      })
+    );
+    const titanHaloMat = track(
+      new THREE.MeshBasicMaterial({
+        color: 0xf97316,
+        transparent: true,
+        opacity: 0.42,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+
+    // Dada & Torso Raksasa Lapis Baja
+    const torso = new THREE.Mesh(track(new THREE.CylinderGeometry(12.2, 16.5, 25, 8)), titanArmorMat);
+    torso.position.y = 12.5;
+    titanRoot.add(torso);
+
+    // Tungku inti dada Titan
+    const chestCore = new THREE.Mesh(track(new THREE.OctahedronGeometry(4.2, 0)), titanTrimMat);
+    chestCore.scale.set(1.1, 1.35, 0.55);
+    chestCore.position.set(0, 17.5, 11.4);
+    titanRoot.add(chestCore);
+
+    // Bahu Lapis Baja Kolosal kiri & kanan (titik luncur entitas bahu!)
+    const pauldronGeo = track(new THREE.BoxGeometry(11.5, 6.2, 10.5));
+    const pauldronSpikeGeo = track(new THREE.ConeGeometry(2.6, 8.5, 4));
+    const shoulderVentL = new THREE.Group();
+    const shoulderVentR = new THREE.Group();
+
+    [-1, 1].forEach((side) => {
+      const pauldron = new THREE.Mesh(pauldronGeo, titanArmorMat);
+      pauldron.position.set(side * 15.8, 22.8, 1.2);
+      pauldron.rotation.z = side * -0.22;
+      titanRoot.add(pauldron);
+
+      const trim = new THREE.Mesh(track(new THREE.BoxGeometry(11.8, 1.1, 10.9)), titanTrimMat);
+      trim.position.set(side * 15.8, 25.8, 1.2);
+      trim.rotation.z = side * -0.22;
+      titanRoot.add(trim);
+
+      const spike = new THREE.Mesh(pauldronSpikeGeo, titanArmorMat);
+      spike.position.set(side * 20.4, 28.4, 1.0);
+      spike.rotation.z = side * -0.46;
+      titanRoot.add(spike);
+
+      const ventGlow = new THREE.Mesh(track(new THREE.CircleGeometry(2.4, 14)), titanFurnaceMat);
+      ventGlow.position.set(side * 14.2, 22.0, 6.6);
+      titanRoot.add(ventGlow);
+
+      const ventAnchor = side < 0 ? shoulderVentL : shoulderVentR;
+      ventAnchor.position.set(side * 14.2, 22.0, 7.2);
+      titanRoot.add(ventAnchor);
+    });
+
+    // Korona Kosmis Berputar di Belakang Kepala Titan
+    const titanCorona = new THREE.Mesh(track(new THREE.TorusGeometry(20.5, 0.55, 6, 36)), titanHaloMat);
+    titanCorona.position.set(0, 31.5, -4.5);
+    titanRoot.add(titanCorona);
+
+    // Kepala & Helm Bersayap Tanduk Runcing Simetris Gaya Galactus (selalu menatap pemain!)
+    const titanHeadPivot = new THREE.Group();
+    titanHeadPivot.position.set(0, 29.8, 2.2);
+    titanRoot.add(titanHeadPivot);
+
+    const headCore = new THREE.Mesh(track(new THREE.CylinderGeometry(6.2, 5.1, 10.8, 6)), titanArmorMat);
+    headCore.position.y = 1.6;
+    titanHeadPivot.add(headCore);
+
+    // Pelindung alis & pipi lapis baja
+    const browPlate = new THREE.Mesh(track(new THREE.BoxGeometry(11.6, 2.2, 7.6)), titanArmorMat);
+    browPlate.position.set(0, 4.6, 1.8);
+    titanHeadPivot.add(browPlate);
+
+    // Jambul tengah mahkota kosmis
+    const crownCrest = new THREE.Mesh(track(new THREE.ConeGeometry(2.2, 11.5, 4)), titanTrimMat);
+    crownCrest.position.set(0, 11.2, 0.8);
+    titanHeadPivot.add(crownCrest);
+
+    // Mahkota / Helm Bersayap Tanduk Runcing Simetris Kiri & Kanan (ikonik gaya Galactus!)
+    const wingHornGeo = track(new THREE.BoxGeometry(3.2, 18.5, 1.6));
+    const wingTipGeo = track(new THREE.ConeGeometry(1.9, 7.8, 4));
+    const cheekFinGeo = track(new THREE.BoxGeometry(1.4, 8.2, 3.8));
+    [-1, 1].forEach((side) => {
+      const wingHorn = new THREE.Mesh(wingHornGeo, titanArmorMat);
+      wingHorn.position.set(side * 9.8, 9.2, 0.2);
+      wingHorn.rotation.z = side * -0.44;
+      titanHeadPivot.add(wingHorn);
+
+      const wingTrim = new THREE.Mesh(track(new THREE.BoxGeometry(0.65, 17.6, 1.9)), titanTrimMat);
+      wingTrim.position.set(side * 8.4, 8.8, 0.45);
+      wingTrim.rotation.z = side * -0.44;
+      titanHeadPivot.add(wingTrim);
+
+      const wingTip = new THREE.Mesh(wingTipGeo, titanTrimMat);
+      wingTip.position.set(side * 14.3, 18.8, 0.2);
+      wingTip.rotation.z = side * -0.44;
+      titanHeadPivot.add(wingTip);
+
+      const cheekFin = new THREE.Mesh(cheekFinGeo, titanArmorMat);
+      cheekFin.position.set(side * 6.4, 1.2, 2.6);
+      cheekFin.rotation.z = side * -0.14;
+      titanHeadPivot.add(cheekFin);
+    });
+
+    // Sepasang Mata Kosmis Menyala Tajam + Halo Additive
+    const eyeFlareGeo = track(new THREE.CircleGeometry(2.0, 14));
+    const eyeBeamHaloMat = track(
+      new THREE.MeshBasicMaterial({
+        color: 0xfef08a,
+        transparent: true,
+        opacity: 0.56,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    const titanEyeHalos = [];
+    [-2.55, 2.55].forEach((ex) => {
+      const eyeSlit = new THREE.Mesh(track(new THREE.BoxGeometry(2.35, 0.82, 0.5)), titanEyeMat);
+      eyeSlit.position.set(ex, 2.85, 5.45);
+      eyeSlit.rotation.z = ex < 0 ? -0.18 : 0.18;
+      titanHeadPivot.add(eyeSlit);
+
+      const halo = new THREE.Mesh(eyeFlareGeo, eyeBeamHaloMat);
+      halo.position.set(ex, 2.85, 5.75);
+      titanHeadPivot.add(halo);
+      titanEyeHalos.push(halo);
+    });
+
+    // Mulut / Rahang Tungku Berpijar Terbuka (titik utama keluarnya kawanan pengejar!)
+    const mouthCavity = new THREE.Mesh(track(new THREE.BoxGeometry(5.6, 3.2, 2.4)), titanFurnaceMat);
+    mouthCavity.position.set(0, -1.65, 4.95);
+    titanHeadPivot.add(mouthCavity);
+
+    const lowerJaw = new THREE.Mesh(track(new THREE.BoxGeometry(7.2, 1.4, 5.4)), titanArmorMat);
+    lowerJaw.position.set(0, -3.55, 3.8);
+    titanHeadPivot.add(lowerJaw);
+
+    // Taring/jeruji tungku di bibir mulut Titan
+    const toothGeo = track(new THREE.ConeGeometry(0.42, 1.25, 4));
+    for (let t = -2; t <= 2; t += 1) {
+      const toothTop = new THREE.Mesh(toothGeo, titanArmorMat);
+      toothTop.position.set(t * 1.15, -0.35, 6.0);
+      toothTop.rotation.x = Math.PI;
+      titanHeadPivot.add(toothTop);
+    }
+
+    const mouthAnchor = new THREE.Group();
+    mouthAnchor.position.set(0, -1.65, 6.2);
+    titanHeadPivot.add(mouthAnchor);
+
+    const titanMouthLight = new THREE.PointLight(0xff5a1f, 5.0, 120, 1.0);
+    titanMouthLight.position.set(0, -1.5, 11.0);
+    titanHeadPivot.add(titanMouthLight);
+
+    // C. OBJECT POOL TETAP 4–6 ENTITAS PENGEJAR DARI MULUT & BAHU TITAN (0 Alokasi di update()!)
+    const MINION_POOL_SIZE = 6;
+    const activeMinionCap = Math.min(MINION_POOL_SIZE, 4 + Math.floor(Math.max(0, hellDepth - 1) / 2));
+
+    const minionBodyMat = track(
+      new THREE.MeshStandardMaterial({
+        color: 0x110509,
+        emissive: 0x7f1d1d,
+        emissiveIntensity: 0.72,
+        roughness: 0.52,
+      })
+    );
+    const minionCoreMat = track(
+      new THREE.MeshStandardMaterial({
+        color: 0xfef08a,
+        emissive: 0xf97316,
+        emissiveIntensity: 1.9,
+        roughness: 0.15,
+      })
+    );
+    const minionWingMat = track(
+      new THREE.MeshBasicMaterial({
+        color: 0xdc2626,
+        transparent: true,
+        opacity: 0.78,
+        side: THREE.DoubleSide,
+      })
+    );
+    const minionRingMat = track(
+      new THREE.MeshBasicMaterial({
+        color: 0xf97316,
+        transparent: true,
+        opacity: 0.5,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+
+    const minionCloakGeo = track(new THREE.ConeGeometry(0.56, 1.52, 6, 1, true));
+    const minionHeadGeo = track(new THREE.OctahedronGeometry(0.42, 0));
+    const minionWingGeo = track(new THREE.PlaneGeometry(1.18, 0.56));
+    const minionGroundRingGeo = track(new THREE.RingGeometry(0.45, 0.92, 16));
+
+    const minionPool = [];
+    for (let i = 0; i < MINION_POOL_SIZE; i += 1) {
+      const mGroup = new THREE.Group();
+      mGroup.name = `hell-titan-minion-${i}`;
+      mGroup.visible = false;
+
+      const body = new THREE.Mesh(minionCloakGeo, minionBodyMat);
+      body.position.y = 0.85;
+      mGroup.add(body);
+
+      const head = new THREE.Mesh(minionHeadGeo, minionCoreMat);
+      head.position.y = 1.82;
+      mGroup.add(head);
+
+      const wingL = new THREE.Group();
+      wingL.position.set(-0.32, 1.48, -0.08);
+      const wingLMesh = new THREE.Mesh(minionWingGeo, minionWingMat);
+      wingLMesh.position.x = -0.58;
+      wingL.add(wingLMesh);
+      mGroup.add(wingL);
+
+      const wingR = new THREE.Group();
+      wingR.position.set(0.32, 1.48, -0.08);
+      const wingRMesh = new THREE.Mesh(minionWingGeo, minionWingMat);
+      wingRMesh.position.x = 0.58;
+      wingR.add(wingRMesh);
+      mGroup.add(wingR);
+
+      const groundRing = new THREE.Mesh(minionGroundRingGeo, minionRingMat);
+      groundRing.rotation.x = -Math.PI / 2;
+      groundRing.position.y = 0.06;
+      mGroup.add(groundRing);
+
+      decorGroup.add(mGroup);
+
+      minionPool.push({
+        group: mGroup,
+        head,
+        wingL,
+        wingR,
+        groundRing,
+        state: 'dormant', // 'dormant' | 'diving' | 'chasing'
+        diveT: 0,
+        diveDuration: 1.35,
+        startX: 0,
+        startY: 20,
+        startZ: -55,
+        landX: 0,
+        landZ: -6,
+        chaseAge: 0,
+        maxChaseAge: 10.5 + (i % 3) * 1.4,
+        cooldown: 0.35 + i * 0.85,
+        phase: i * 1.15,
+        speed: Math.min(4.25, 3.35 + (i % 3) * 0.2 + hellDepth * 0.12),
+      });
+    }
+
+    // Partikel bara vulkanik (1 draw call)
+    const EMBER_COUNT = 140;
+    const emberPos = new Float32Array(EMBER_COUNT * 3);
+    const emberSpeeds = new Float32Array(EMBER_COUNT);
+    for (let i = 0; i < EMBER_COUNT; i += 1) {
+      emberPos[i * 3] = (Math.random() - 0.5) * 58;
+      emberPos[i * 3 + 1] = Math.random() * 26;
+      emberPos[i * 3 + 2] = (Math.random() - 0.5) * 66 - 10;
+      emberSpeeds[i] = 1.2 + Math.random() * 2.4;
+    }
+    const emberGeom = track(new THREE.BufferGeometry());
+    emberGeom.setAttribute('position', new THREE.BufferAttribute(emberPos, 3));
+    const emberTex = track(createSoftParticleTexture('rgba(254, 240, 138, 1)', 'rgba(239, 68, 68, 0.72)'));
+    const emberPoints = new THREE.Points(
+      emberGeom,
+      track(
+        new THREE.PointsMaterial({
+          map: emberTex,
+          size: 0.52,
+          transparent: true,
+          opacity: 0.85,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+        })
+      )
+    );
+    decorGroup.add(emberPoints);
+
+    // D. 5..10 Portal Bertingkat di Sekeliling Pelataran Obsidian (koridor pandang Titan Utara dijaga tetap jelas)
+    const portalStep = (Math.PI * 2) / clampedPortalCount;
+    const baseOffset = -Math.PI / 2 + portalStep * 0.5;
+    const portalRadius = 15.8;
+    for (let i = 0; i < clampedPortalCount; i += 1) {
+      const a = baseOffset + i * portalStep;
+      const p = createIdenticalHellPortal(i, {
+        accentHex: '#f97316',
+        prefix: '👹 Portal Titan',
+      });
+      p.position.set(Math.cos(a) * portalRadius, 0, Math.sin(a) * portalRadius);
+      p.lookAt(0, 0, 0);
+      builtPortals[i].angle = a;
+    }
+
+    // Pre-allocated scratch vectors (0 alokasi per frame di update()!)
+    const tmpMouthWorld = new THREE.Vector3();
+    const tmpShoulderLWorld = new THREE.Vector3();
+    const tmpShoulderRWorld = new THREE.Vector3();
+    let titanProgress = 0;
+    let spawnGrace = 1.85;
+    let mouthFlare = 0;
+    let launchCounter = 0;
+
+    customUpdate = (elapsed, dt, { isIdle, chasePaused, cameraPosition, timerRatio }) => {
+      const camX = cameraPosition?.x ?? 0;
+      const camZ = cameraPosition?.z ?? 13.5;
+
+      if (!chasePaused) {
+        const targetProg = Math.max(0, Math.min(1, 1 - (Number(timerRatio) ?? 1)));
+        titanProgress = Math.max(titanProgress, targetProg);
+        if (spawnGrace > 0) spawnGrace = Math.max(0, spawnGrace - dt);
+        if (mouthFlare > 0) mouthFlare = Math.max(0, mouthFlare - dt * 1.8);
+      }
+
+      // 1. Titan perlahan membesar & mendekat melampaui horizon Utara sambil menatap pemain
+      const titanScale = THREE.MathUtils.lerp(0.78, 1.48, titanProgress);
+      const titanZ = THREE.MathUtils.lerp(START_TITAN_Z, END_TITAN_Z, titanProgress);
+      const titanY = THREE.MathUtils.lerp(START_TITAN_Y, END_TITAN_Y, titanProgress);
+      titanRoot.position.set(0, titanY, titanZ);
+      titanRoot.scale.setScalar(titanScale);
+
+      // Kepala Titan menatap halus mengikuti pergerakan pemain
+      const lookYaw = THREE.MathUtils.clamp(Math.atan2(camX, Math.max(12, camZ - titanZ)), -0.58, 0.58);
+      titanHeadPivot.rotation.y = lookYaw;
+      titanHeadPivot.rotation.x = 0.08 + titanProgress * 0.14;
+
+      if (!isIdle) {
+        titanCorona.rotation.z = elapsed * 0.35;
+        chestCore.rotation.y = elapsed * 1.1;
+        titanLavaTex.offset.x = (titanLavaTex.offset.x + dt * 0.035) % 1;
+        titanLavaTex.offset.y = (titanLavaTex.offset.y + dt * 0.025) % 1;
+        titanMouthLight.intensity = 4.6 + titanProgress * 3.8 + mouthFlare * 5.0 + Math.sin(elapsed * 4.5) * 0.6;
+        const eyePulse = 0.9 + Math.sin(elapsed * 5.2) * 0.16 + titanProgress * 0.25;
+        for (let e = 0; e < titanEyeHalos.length; e += 1) {
+          titanEyeHalos[e].scale.setScalar(eyePulse);
+        }
+
+        const posAttr = emberGeom.getAttribute('position');
+        for (let i = 0; i < EMBER_COUNT; i += 1) {
+          let y = posAttr.getY(i) + emberSpeeds[i] * dt;
+          if (y > 26) y = 0.4;
+          posAttr.setY(i, y);
+        }
+        posAttr.needsUpdate = true;
+      }
+
+      // Perbarui matriks dunia Titan sekali agar titik mulut & bahu 100% akurat untuk peluncuran minion
+      titanRoot.updateMatrixWorld(true);
+      mouthAnchor.getWorldPosition(tmpMouthWorld);
+      shoulderVentL.getWorldPosition(tmpShoulderLWorld);
+      shoulderVentR.getWorldPosition(tmpShoulderRWorld);
+
+      // 2. Daur ulang & gerakkan *Object Pool* kawanan entitas pengejar Titan
+      let minMinionDist = Infinity;
+      let activeMinionCount = 0;
+
+      for (let i = 0; i < activeMinionCap; i += 1) {
+        const m = minionPool[i];
+
+        if (m.state === 'dormant') {
+          if (!chasePaused) {
+            m.cooldown -= dt;
+            if (m.cooldown <= 0) {
+              // Luncurkan langsung dari mulut berpijar (mayoritas) atau bahu kiri/kanan Titan!
+              const sourceRoll = launchCounter % 3;
+              launchCounter += 1;
+              if (sourceRoll === 0) {
+                m.startX = tmpMouthWorld.x;
+                m.startY = tmpMouthWorld.y;
+                m.startZ = tmpMouthWorld.z;
+                mouthFlare = 1.0;
+              } else if (sourceRoll === 1) {
+                m.startX = tmpShoulderLWorld.x;
+                m.startY = tmpShoulderLWorld.y;
+                m.startZ = tmpShoulderLWorld.z;
+              } else {
+                m.startX = tmpShoulderRWorld.x;
+                m.startY = tmpShoulderRWorld.y;
+                m.startZ = tmpShoulderRWorld.z;
+              }
+
+              // Pilih titik pendaratan adil di pelataran obsidian (selalu >= 6.8m dari pemain)
+              const landAngle = -Math.PI / 2 + ((i - activeMinionCap * 0.5) * 0.55) + Math.sin(elapsed + i) * 0.45;
+              const landRad = 7.5 + (i % 3) * 3.2;
+              let lx = Math.cos(landAngle) * landRad;
+              let lz = Math.sin(landAngle) * landRad;
+              const dToCam = Math.hypot(lx - camX, lz - camZ);
+              if (dToCam < 6.8) {
+                lx = -camX * 0.65;
+                lz = Math.min(-4.0, -camZ * 0.55);
+              }
+              m.landX = THREE.MathUtils.clamp(lx, -15.5, 15.5);
+              m.landZ = THREE.MathUtils.clamp(lz, -15.5, 15.5);
+              m.diveT = 0;
+              m.diveDuration = 1.25 + (i % 3) * 0.16;
+              m.chaseAge = 0;
+              m.state = 'diving';
+              m.group.visible = true;
+              m.groundRing.visible = false;
+              m.group.position.set(m.startX, m.startY, m.startZ);
+            }
+          }
+          continue;
+        }
+
+        activeMinionCount += 1;
+
+        if (m.state === 'diving') {
+          if (!chasePaused) {
+            m.diveT = Math.min(1, m.diveT + dt / m.diveDuration);
+          }
+          const t = m.diveT;
+          const easeT = t * t * (3 - 2 * t);
+          const x = THREE.MathUtils.lerp(m.startX, m.landX, easeT);
+          const z = THREE.MathUtils.lerp(m.startZ, m.landZ, easeT);
+          const arcLift = Math.sin(t * Math.PI) * 6.5;
+          const y = THREE.MathUtils.lerp(m.startY, 0.15, easeT) + arcLift;
+          m.group.position.set(x, y, z);
+          m.group.rotation.y = Math.atan2(m.landX - m.startX, m.landZ - m.startZ);
+
+          if (!isIdle) {
+            const flap = Math.sin(elapsed * 16 + m.phase) * 0.72;
+            m.wingL.rotation.z = flap;
+            m.wingR.rotation.z = -flap;
+            m.head.rotation.y = elapsed * 2.6 + m.phase;
+          }
+
+          if (m.diveT >= 1) {
+            m.state = 'chasing';
+            m.group.position.y = 0.08;
+            m.groundRing.visible = true;
+          }
+          continue;
+        }
+
+        // state === 'chasing': memburu pemain di pelataran obsidian
+        const dx = camX - m.group.position.x;
+        const dz = camZ - m.group.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < minMinionDist) minMinionDist = dist;
+
+        m.group.rotation.y = Math.atan2(dx, dz);
+
+        if (!chasePaused) {
+          m.chaseAge += dt;
+          if (dist > 0.25) {
+            const step = Math.min(dist, m.speed * dt);
+            m.group.position.x += (dx / dist) * step;
+            m.group.position.z += (dz / dist) * step;
+          }
+          const mr = Math.hypot(m.group.position.x, m.group.position.z);
+          if (mr > 18.6 && mr > 0.001) {
+            m.group.position.x = (m.group.position.x / mr) * 18.6;
+            m.group.position.z = (m.group.position.z / mr) * 18.6;
+          }
+
+          // Daur ulang minion kembali ke pool setelah masa buru selesai agar gelombang baru keluar dari Titan!
+          if (m.chaseAge >= m.maxChaseAge) {
+            m.state = 'dormant';
+            m.group.visible = false;
+            m.cooldown = 1.35 + (i % 3) * 0.55;
+            continue;
+          }
+        }
+
+        if (!isIdle) {
+          m.group.position.y = 0.12 + Math.sin(elapsed * 6.5 + m.phase) * 0.1;
+          const flap = Math.sin(elapsed * 13 + m.phase) * 0.58;
+          m.wingL.rotation.z = flap;
+          m.wingR.rotation.z = -flap;
+          m.head.rotation.y = elapsed * 2.2 + m.phase;
+        }
+      }
+
+      const caughtByMinion =
+        !chasePaused && spawnGrace <= 0 && minMinionDist < TITAN_MINION_CATCH_DISTANCE;
+      const titanReachedFull = !chasePaused && titanProgress >= 0.992;
+      const hazardTriggered = caughtByMinion || titanReachedFull;
+      const hazardReason = caughtByMinion ? 'titan_minion' : titanReachedFull ? 'titan_loom' : '';
+
+      const minionUrgency =
+        minMinionDist < SHAKE_DISTANCE_METERS
+          ? Math.max(0, 1 - minMinionDist / SHAKE_DISTANCE_METERS)
+          : 0;
+      const hazardIntensity = Math.max(titanProgress * 0.85, minionUrgency);
+
+      let hazardWarningText = '';
+      if (minMinionDist < 6.5) {
+        hazardWarningText = `🔥 Kawanan Titan Memburu! (${minMinionDist.toFixed(1)}m) — Titan ${Math.round(titanProgress * 100)}%`;
+      } else if (titanProgress > 0.65) {
+        hazardWarningText = `👹 Titan Mendekat (${Math.round(titanProgress * 100)}%) — SEGERA MASUK PORTAL!`;
+      } else {
+        hazardWarningText = `👹 Titan Mendekat (${Math.round(titanProgress * 100)}%) • ${activeMinionCount} Kawanan Pengejar`;
+      }
+
+      return {
+        hazardTriggered,
+        hazardReason,
+        hazardIntensity,
+        hazardWarningText,
+        dynamicWalkRadius: SAFE_WALK_RADIUS,
+        stalkerDistance: Math.min(minMinionDist, Math.max(1.2, (1 - titanProgress) * 14)),
       };
     };
   }
