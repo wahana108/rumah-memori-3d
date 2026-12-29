@@ -3081,12 +3081,14 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
     studioBengkelGroup.add(buttressCorbel);
   });
 
-  // Pelat teras batu alam kastil di depan gerbang lengkung (walkable)
+  // Pelat teras batu alam kastil di depan gerbang lengkung (walkable — v2.9.3: top y = 0.170m,
+  // terpisah tegas +30 mm dari porchFloor [yang juga disembunyikan di studio-bengkel], +120 mm dari houseFloor,
+  // +140 mm dari pathway -> 0 bidang koplanar & 0 z-fighting di depan pintu kastil!)
   const castlePorchDeck = new THREE.Mesh(
-    new THREE.BoxGeometry(12.8, 0.14, 2.25),
+    new THREE.BoxGeometry(12.8, 0.17, 2.25),
     castleTrimStoneMat
   );
-  castlePorchDeck.position.set(0, 0.07, 1.12);
+  castlePorchDeck.position.set(0, 0.085, 1.215);
   castlePorchDeck.userData.walkable = true;
   studioBengkelGroup.add(castlePorchDeck);
   walkableObjects.push(castlePorchDeck);
@@ -9191,6 +9193,7 @@ function buildHouse(walkableObjects, obstacleObjects, interactiveObjects, floati
     roofMat,
     baseRoof: roof,
     houseFloor,
+    porchFloor,
     floor2Deck,
     rug,
     floor2Rug,
@@ -11651,6 +11654,7 @@ export function createHouseScene(container) {
     roofMat,
     baseRoof,
     houseFloor,
+    porchFloor,
     floor2Deck,
     rug,
     floor2Rug,
@@ -12744,6 +12748,7 @@ export function createHouseScene(container) {
     standardHorizon.group.visible = !isSpecialEnv && !hasCustomYardModel;
 
     // Pagar luar terbuka bebas z-fighting untuk model berpita dinding bawah menyambung (`pendopo-nusantara`, `sawah-kebun`, `kabin-pegunungan`, `kota-teknologi`, & `oasis-gurun`)
+    const isTropisStandard = isStandardHome && resolvedModelId === 'tropis-modern';
     const isPendopoStandard = isStandardHome && resolvedModelId === 'pendopo-nusantara';
     const isCastleStandard = isStandardHome && resolvedModelId === 'studio-bengkel';
     const isSawahStandard = isStandardHome && resolvedModelId === 'sawah-kebun';
@@ -12765,6 +12770,8 @@ export function createHouseScene(container) {
     standardHouseWindowsGroup.visible = !isUnderwater && !isSpaceStation;
     // Sembunyikan pelat lantai & karpet standar rumah saat dek tematik aktif -> 0 bidang koplanar & 0 z-fighting di Lt. 1–2!
     houseFloor.visible = !isUnderwater && !isSpaceStation;
+    // Sembunyikan porchFloor dasar pada `studio-bengkel` agar 0 bidang koplanar dengan `castlePorchDeck` (v2.9.3)
+    porchFloor.visible = !isCastleStandard;
     floor2Deck.visible = !isUnderwater && !isSpaceStation;
     rug.visible = !isUnderwater && !isSpaceStation;
     floor2Rug.visible = !isUnderwater && !isSpaceStation;
@@ -12775,14 +12782,29 @@ export function createHouseScene(container) {
     underwaterHabitatGroup.visible = isUnderwater;
     spaceStationGroup.visible = isSpaceStation;
     spaceOrbitalExteriorGroup.visible = isSpaceStation && resolvedModelId === 'kubah-bulan';
+    // v2.9.3: Khusus `tropis-modern`, pasang papan identitas di muka fasad balkon cantilever depan
+    // (y=4.42, z=2.24, scale 0.94×0.78 -> Y 3.858..4.982, Z 2.17..2.31, +4.5cm di depan balconyDeck z=2.125)
+    // agar 100% utuh, jelas terbaca, & bebas terpotong atap/balkon dari jarak dekat maupun jauh.
     houseSignBoard.position.set(
       0,
-      isPerahuLaut ? 3.22 : isUnderwater || isSpaceStation ? 4.18 : 3.88,
-      isUnderwater || isSpaceStation ? 3.48 : 0.26
+      isPerahuLaut
+        ? 3.22
+        : isUnderwater || isSpaceStation
+          ? 4.18
+          : isTropisStandard
+            ? 4.42
+            : 3.88,
+      isUnderwater || isSpaceStation ? 3.48 : isTropisStandard ? 2.24 : 0.26
     );
     houseSignBoard.scale.set(
-      isUnderwater || isSpaceStation ? 0.92 : 1,
-      isPerahuLaut ? 0.86 : isUnderwater || isSpaceStation ? 0.8 : 1,
+      isUnderwater || isSpaceStation ? 0.92 : isTropisStandard ? 0.94 : 1,
+      isPerahuLaut
+        ? 0.86
+        : isUnderwater || isSpaceStation
+          ? 0.8
+          : isTropisStandard
+            ? 0.78
+            : 1,
       1
     );
     turunLantai1Portal.position.set(
@@ -13457,6 +13479,7 @@ export function createHouseScene(container) {
     baseRoof.visible = true;
     standardHouseWindowsGroup.visible = true;
     houseFloor.visible = true;
+    porchFloor.visible = true;
     floor2Deck.visible = true;
     rug.visible = true;
     floor2Rug.visible = true;

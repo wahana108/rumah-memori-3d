@@ -199,7 +199,11 @@ import {
 } from './game/anomaly-hunt-state.js';
 import { createAnomalyHud, isModalAnomalyOpen } from './game/anomaly-hud.js';
 import { createVoidChaseController } from './game/void-chase-state.js';
-import { createVoidChaseScenes, HEAVEN_SUBVIEW_META } from './game/void-chase-scenes.js';
+import {
+  createVoidChaseScenes,
+  HEAVEN_SUBVIEW_META,
+  isLazyHeavenDimension,
+} from './game/void-chase-scenes.js';
 import { createVoidChaseAudioEngine } from './game/void-chase-audio.js';
 import {
   createVoidChaseHud,
@@ -1867,7 +1871,11 @@ function syncVoidChaseVisuals() {
   syncGameHudModeUI();
 }
 
-function enterVoidArena(arenaStage, { toastMessage = '', heavenView = '' } = {}) {
+let voidArenaEnterSeq = 0;
+
+function enterVoidArenaSync(arenaStage, { toastMessage = '', heavenView = '' } = {}) {
+  setHoverHintText(null);
+  voidChaseRaycaster?.clearHover?.();
   escapeAtmosphere.restoreAll();
   setBuildingWeatherEffect({ active: false });
   facilities.setWeatherEffect({ active: false });
@@ -1912,6 +1920,33 @@ function enterVoidArena(arenaStage, { toastMessage = '', heavenView = '' } = {})
   if (toastMessage) {
     showToast(toastMessage, 'info');
   }
+}
+
+function enterVoidArena(arenaStage, { toastMessage = '', heavenView = '' } = {}) {
+  const seq = ++voidArenaEnterSeq;
+  const snap = voidChase.getSnapshot();
+  const resolvedHeavenView = heavenView || snap.heavenView || 'plaza';
+
+  if (arenaStage === 'void-heaven' && isLazyHeavenDimension(resolvedHeavenView)) {
+    voidChaseScenes
+      .ensureHeavenViewReady(resolvedHeavenView)
+      .then(() => {
+        if (seq !== voidArenaEnterSeq) return;
+        enterVoidArenaSync(arenaStage, { toastMessage, heavenView: resolvedHeavenView });
+      })
+      .catch((err) => {
+        console.error('Gagal memuat modul lazy Dimensi Surga:', err);
+        if (seq !== voidArenaEnterSeq) return;
+        voidChase.setHeavenView('plaza');
+        enterVoidArenaSync('void-heaven', {
+          heavenView: 'plaza',
+          toastMessage: '⚠️ Gagal memuat dimensi on-demand, beralih ke Surga Utama.',
+        });
+      });
+    return;
+  }
+
+  enterVoidArenaSync(arenaStage, { toastMessage, heavenView: resolvedHeavenView });
 }
 
 function startOrEnterVoidFortress({ resetRun = true } = {}) {
@@ -2048,13 +2083,14 @@ function handleSelectVoidPortal(doorIndex, data) {
   }
 
   if (role === 'heaven') {
+    const nextHeavenView = voidChase.pickNextHeavenDimension();
+    const nextHeavenMeta = HEAVEN_SUBVIEW_META[nextHeavenView] || HEAVEN_SUBVIEW_META.plaza;
     voidChaseAudio.playPortalShift({ toHeaven: true });
     voidChaseHud.triggerFlash('heaven');
-    voidChase.enterArena('heaven', { heavenView: 'plaza' });
+    voidChase.enterArena('heaven', { heavenView: nextHeavenView });
     enterVoidArena('void-heaven', {
-      heavenView: 'plaza',
-      toastMessage:
-        '✨ Anugerah Langka! Anda masuk Dimensi Surga — Waktu JEDA & Void Hunter tidak dapat masuk. Jelajahi 3 pemandangan putih atau baca Prasasti Petunjuk!',
+      heavenView: nextHeavenView,
+      toastMessage: `${nextHeavenMeta.emoji} Anugerah Langka! Anda masuk ${nextHeavenMeta.title} — Waktu JEDA & Void Hunter tidak dapat masuk.`,
     });
     return;
   }
@@ -2122,16 +2158,39 @@ function handleSelectVoidSigilPad(padIndex, data) {
 }
 
 function handleSelectVoidHeavenView(targetView = 'plaza') {
-  const meta = voidChaseScenes.setHeavenSubView(targetView);
-  voidChase.setHeavenView(meta.id);
-  voidChaseAudio.playPortalShift({ toHeaven: true });
-  voidChaseHud.triggerFlash('heaven');
-  voidChaseControls.setZoneConfig(meta.camera);
-  voidChaseControls.resetPosition();
-  syncHouseVisualsAndHUD();
-  syncVoidChaseVisuals();
-  showToast(`${meta.emoji} Memasuki ${meta.title} — Waktu tetap dijeda.`, 'info');
-  wakeRenderer({ forceRender: true });
+  const applyView = () => {
+    // Bersihkan hover raycaster terlebih dahulu sebelum scene Surga lama di-dispose()
+    setHoverHintText(null);
+    voidChaseRaycaster.clearHover();
+    setBuildingWeatherEffect({ active: false });
+    weatherVeil.sync({ allowed: false, pausedByEscape: false, effectiveType: 'cerah' });
+    ambientAudio.setWeatherRainActive(false);
+
+    const meta = voidChaseScenes.setHeavenSubView(targetView);
+    voidChase.setHeavenView(meta.id);
+    voidChaseAudio.playPortalShift({ toHeaven: true });
+    voidChaseHud.triggerFlash('heaven');
+    voidChaseControls.setZoneConfig(meta.camera);
+    voidChaseControls.resetPosition();
+    syncHouseVisualsAndHUD();
+    syncVoidChaseVisuals();
+    showToast(`${meta.emoji} Memasuki ${meta.title} — Waktu tetap dijeda.`, 'info');
+    wakeRenderer({ forceRender: true });
+  };
+  if (isLazyHeavenDimension(targetView)) {
+    const seq = ++voidArenaEnterSeq;
+    voidChaseScenes
+      .ensureHeavenViewReady(targetView)
+      .then(() => {
+        if (seq !== voidArenaEnterSeq) return;
+        applyView();
+      })
+      .catch((err) => {
+        console.error('Gagal berpindah Dimensi Surga:', err);
+      });
+    return;
+  }
+  applyView();
 }
 
 function handleSelectVoidHeavenExit() {
@@ -7541,6 +7600,20 @@ async function openAdminPanelModal() {
           heavenView: cleanView,
           toastMessage: `${meta.emoji} Admin Uji ${meta.title} — Timer JEDA total & Void Hunter tidak dapat masuk.`,
         });
+      },
+      onExitVoidHeavenToNormal() {
+        voidArenaEnterSeq += 1;
+        voidChase.surrenderAndStop();
+        escapeAtmosphere.restoreAll();
+        voidChaseAudio.stopAll();
+        voidChaseScenes.hideAll();
+        voidChaseHud.clearAllVisuals();
+        setGameHudMode(false);
+        navigateToDemoModel(DEFAULT_THEME_ID, 'tropis-modern', { pushReturnHistory: false });
+        syncHouseVisualsAndHUD();
+        syncVoidChaseVisuals();
+        wakeRenderer({ forceRender: true });
+        showToast('🚪 Keluar dari Dimensi Surga kembali ke dunia normal Rumah Memori.', 'info');
       },
       onStartVoidEscapeWorld() {
         hasClosedVictoryModal = false;

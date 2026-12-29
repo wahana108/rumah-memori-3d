@@ -1070,34 +1070,6 @@ export function openModalAdmin({
                     🔥 Uji Dimensi Neraka
                   </button>
                   <button
-                    id="btn-admin-void-heaven"
-                    type="button"
-                    class="cursor-pointer rounded-lg border border-amber-300/60 bg-amber-400/20 px-2.5 py-1.5 text-[11px] font-bold text-amber-100 transition hover:bg-amber-400/30 active:scale-95"
-                  >
-                    ✨ Uji Dimensi Surga (Timer Jeda)
-                  </button>
-                  <button
-                    id="btn-admin-void-heaven-clouds"
-                    type="button"
-                    class="cursor-pointer rounded-lg border border-sky-300/55 bg-sky-400/15 px-2.5 py-1.5 text-[11px] font-bold text-sky-100 transition hover:bg-sky-400/25 active:scale-95"
-                  >
-                    ☁️ Awan Putih
-                  </button>
-                  <button
-                    id="btn-admin-void-heaven-mirror"
-                    type="button"
-                    class="cursor-pointer rounded-lg border border-cyan-300/55 bg-cyan-400/15 px-2.5 py-1.5 text-[11px] font-bold text-cyan-100 transition hover:bg-cyan-400/25 active:scale-95"
-                  >
-                    🪞 Cermin Langit
-                  </button>
-                  <button
-                    id="btn-admin-void-heaven-colonnade"
-                    type="button"
-                    class="cursor-pointer rounded-lg border border-yellow-300/55 bg-yellow-400/15 px-2.5 py-1.5 text-[11px] font-bold text-yellow-100 transition hover:bg-yellow-400/25 active:scale-95"
-                  >
-                    🏛️ Serambi Cahaya
-                  </button>
-                  <button
                     id="btn-admin-void-escape"
                     type="button"
                     class="cursor-pointer rounded-lg border border-teal-300/55 bg-teal-500/20 px-2.5 py-1.5 text-[11px] font-bold text-teal-100 transition hover:bg-teal-500/30 active:scale-95"
@@ -1126,6 +1098,72 @@ export function openModalAdmin({
                   >
                     🏆 Simulasi Menang Tahap 3 (Buka Klaim 27 Jam)
                   </button>
+                </div>
+
+                <div class="mt-2 rounded-lg border border-amber-300/30 bg-amber-500/10 p-2">
+                  <p class="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-200">
+                    🕊️ Uji Instan 4 Dimensi Surga (v2.9.3 — Lazy-Load • Timer Jeda)
+                  </p>
+                  <div class="flex flex-wrap gap-1.5">
+                    <button
+                      id="btn-admin-void-heaven"
+                      type="button"
+                      class="cursor-pointer rounded-lg border border-amber-300/65 bg-amber-400/25 px-2.5 py-1.5 text-[11px] font-bold text-amber-50 transition hover:bg-amber-400/35 active:scale-95"
+                    >
+                      🕊 Surga Utama
+                    </button>
+                    <button
+                      id="btn-admin-void-heaven-light"
+                      type="button"
+                      class="cursor-pointer rounded-lg border border-cyan-300/65 bg-cyan-400/25 px-2.5 py-1.5 text-[11px] font-bold text-cyan-50 transition hover:bg-cyan-400/35 active:scale-95"
+                    >
+                      ✨ Surga Cahaya
+                    </button>
+                    <button
+                      id="btn-admin-void-heaven-sage"
+                      type="button"
+                      class="cursor-pointer rounded-lg border border-slate-200/65 bg-white/20 px-2.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-white/30 active:scale-95"
+                    >
+                      🪷 Surga Pertapa
+                    </button>
+                    <button
+                      id="btn-admin-void-heaven-wind"
+                      type="button"
+                      class="cursor-pointer rounded-lg border border-sky-300/65 bg-sky-400/25 px-2.5 py-1.5 text-[11px] font-bold text-sky-50 transition hover:bg-sky-400/35 active:scale-95"
+                    >
+                      🌬 Surga Angin Bening
+                    </button>
+                    <button
+                      id="btn-admin-void-heaven-exit-normal"
+                      type="button"
+                      class="cursor-pointer rounded-lg border border-rose-300/60 bg-rose-500/25 px-2.5 py-1.5 text-[11px] font-bold text-rose-100 transition hover:bg-rose-500/35 active:scale-95"
+                    >
+                      🚪 Keluar ke Dunia Normal
+                    </button>
+                  </div>
+                  <div class="mt-1.5 flex flex-wrap gap-1.5">
+                    <button
+                      id="btn-admin-void-heaven-clouds"
+                      type="button"
+                      class="cursor-pointer rounded-lg border border-sky-300/45 bg-sky-400/15 px-2 py-1 text-[10px] font-semibold text-sky-100 transition hover:bg-sky-400/25 active:scale-95"
+                    >
+                      ☁️ Awan Putih
+                    </button>
+                    <button
+                      id="btn-admin-void-heaven-mirror"
+                      type="button"
+                      class="cursor-pointer rounded-lg border border-cyan-300/45 bg-cyan-400/15 px-2 py-1 text-[10px] font-semibold text-cyan-100 transition hover:bg-cyan-400/25 active:scale-95"
+                    >
+                      🪞 Cermin Langit
+                    </button>
+                    <button
+                      id="btn-admin-void-heaven-colonnade"
+                      type="button"
+                      class="cursor-pointer rounded-lg border border-yellow-300/45 bg-yellow-400/15 px-2 py-1 text-[10px] font-semibold text-yellow-100 transition hover:bg-yellow-400/25 active:scale-95"
+                    >
+                      🏛️ Serambi Cahaya
+                    </button>
+                  </div>
                 </div>
               </div>`
                   : ''
@@ -2496,6 +2534,30 @@ export function openModalAdmin({
         if (typeof currentGameDebug?.onEnterVoidHeaven !== 'function') return;
         dialog.close();
         currentGameDebug.onEnterVoidHeaven('plaza');
+      });
+
+      dialog.querySelector('#btn-admin-void-heaven-light')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onEnterVoidHeaven !== 'function') return;
+        dialog.close();
+        currentGameDebug.onEnterVoidHeaven('heaven-light');
+      });
+
+      dialog.querySelector('#btn-admin-void-heaven-sage')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onEnterVoidHeaven !== 'function') return;
+        dialog.close();
+        currentGameDebug.onEnterVoidHeaven('heaven-sage');
+      });
+
+      dialog.querySelector('#btn-admin-void-heaven-wind')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onEnterVoidHeaven !== 'function') return;
+        dialog.close();
+        currentGameDebug.onEnterVoidHeaven('heaven-wind');
+      });
+
+      dialog.querySelector('#btn-admin-void-heaven-exit-normal')?.addEventListener('click', () => {
+        if (typeof currentGameDebug?.onExitVoidHeavenToNormal !== 'function') return;
+        dialog.close();
+        currentGameDebug.onExitVoidHeavenToNormal();
       });
 
       dialog.querySelector('#btn-admin-void-heaven-clouds')?.addEventListener('click', () => {

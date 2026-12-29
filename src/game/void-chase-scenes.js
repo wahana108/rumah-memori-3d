@@ -73,12 +73,29 @@ const HEAVEN_COLONNADE_COLLIDERS = Object.freeze([
   Object.freeze({ minX: 4.2, maxX: 6.2, minZ: 4.5, maxZ: 6.5 }),
 ]);
 
+const HEAVEN_SAGE_COLLIDERS = Object.freeze([
+  Object.freeze({ minX: -13.5, maxX: -10.1, minZ: -8.5, maxZ: -5.1 }),
+  Object.freeze({ minX: 10.1, maxX: 13.5, minZ: -8.5, maxZ: -5.1 }),
+  Object.freeze({ minX: -13.5, maxX: -10.1, minZ: 4.1, maxZ: 7.5 }),
+  Object.freeze({ minX: 10.1, maxX: 13.5, minZ: 4.1, maxZ: 7.5 }),
+]);
+
+export const LAZY_HEAVEN_DIMENSION_IDS = Object.freeze([
+  'heaven-light',
+  'heaven-sage',
+  'heaven-wind',
+]);
+
+export function isLazyHeavenDimension(viewId) {
+  return LAZY_HEAVEN_DIMENSION_IDS.includes(viewId);
+}
+
 export const HEAVEN_SUBVIEW_META = Object.freeze({
   plaza: Object.freeze({
     id: 'plaza',
-    emoji: '✨',
-    title: 'Dimensi Surga — Suaka Cahaya',
-    subtitle: 'Pelataran Utama • Waktu Jeda • Prasasti Petunjuk & Gerbang Cahaya Keluar',
+    emoji: '🕊️',
+    title: 'Dimensi Surga — Surga Utama',
+    subtitle: 'Pelataran Suaka Cahaya • Bangau Putih & Teratai • Waktu Jeda',
     camera: Object.freeze({
       startPosition: new THREE.Vector3(0, 1.7, 13.2),
       startYaw: 0,
@@ -144,6 +161,60 @@ export const HEAVEN_SUBVIEW_META = Object.freeze({
       dronePitch: -0.64,
       droneBounds: Object.freeze({ minX: -24, maxX: 24, minZ: -24, maxZ: 24 }),
       colliders: HEAVEN_COLONNADE_COLLIDERS,
+    }),
+  }),
+  'heaven-light': Object.freeze({
+    id: 'heaven-light',
+    emoji: '✨',
+    title: 'Dimensi Cahaya — Surga Cahaya',
+    subtitle: 'Aurora Berlapis & Pilar Cahaya • Waktu Jeda • Void Hunter Tidak Masuk',
+    camera: Object.freeze({
+      startPosition: new THREE.Vector3(0, 1.7, 13.0),
+      startYaw: 0,
+      startPitch: 0.04,
+      eyeHeight: 1.7,
+      walkBounds: Object.freeze({ minX: -16.4, maxX: 16.4, minZ: -15.0, maxZ: 16.4 }),
+      dronePosition: new THREE.Vector3(0, 24.0, 24.0),
+      droneYaw: 0,
+      dronePitch: -0.64,
+      droneBounds: Object.freeze({ minX: -28, maxX: 28, minZ: -28, maxZ: 28 }),
+      colliders: Object.freeze([]),
+    }),
+  }),
+  'heaven-sage': Object.freeze({
+    id: 'heaven-sage',
+    emoji: '🪷',
+    title: 'Dimensi Pertapa — Surga Pertapa',
+    subtitle: 'Monolit Yantra Prisma & Pulau Melayang • Waktu Jeda • Void Hunter Tidak Masuk',
+    camera: Object.freeze({
+      startPosition: new THREE.Vector3(0, 1.7, 12.6),
+      startYaw: 0,
+      startPitch: 0.03,
+      eyeHeight: 1.7,
+      walkBounds: Object.freeze({ minX: -15.2, maxX: 15.2, minZ: -14.8, maxZ: 15.2 }),
+      dronePosition: new THREE.Vector3(0, 24.0, 25.0),
+      droneYaw: 0,
+      dronePitch: -0.64,
+      droneBounds: Object.freeze({ minX: -28, maxX: 28, minZ: -28, maxZ: 28 }),
+      colliders: HEAVEN_SAGE_COLLIDERS,
+    }),
+  }),
+  'heaven-wind': Object.freeze({
+    id: 'heaven-wind',
+    emoji: '🌬️',
+    title: 'Dimensi Angin Bening — Surga Angin Murni',
+    subtitle: 'Langit Awan Luas & Pita Angin Murni • Waktu Jeda • Void Hunter Tidak Masuk',
+    camera: Object.freeze({
+      startPosition: new THREE.Vector3(0, 1.7, 13.6),
+      startYaw: 0,
+      startPitch: 0.02,
+      eyeHeight: 1.7,
+      walkBounds: Object.freeze({ minX: -17.6, maxX: 17.6, minZ: -16.0, maxZ: 17.6 }),
+      dronePosition: new THREE.Vector3(0, 24.0, 25.0),
+      droneYaw: 0,
+      dronePitch: -0.62,
+      droneBounds: Object.freeze({ minX: -30, maxX: 30, minZ: -30, maxZ: 30 }),
+      colliders: Object.freeze([]),
     }),
   }),
 });
@@ -443,19 +514,40 @@ function createMysticYantraTexture(primaryHex = '#5eead4', secondaryHex = '#c084
   return tex;
 }
 
-function createHeavenSkyTexture(topHex = '#fef9c3', midHex = '#e0f2fe', lowHex = '#fef3c7') {
+function createHeavenSkyTexture(topHex = '#fefce8', midHex = '#dbeafe', lowHex = '#fef9c3') {
   const canvas = document.createElement('canvas');
   canvas.width = 16;
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
   const grad = ctx.createLinearGradient(0, 0, 0, 256);
   grad.addColorStop(0.0, topHex);
-  grad.addColorStop(0.32, midHex);
-  grad.addColorStop(0.6, '#ffffff');
-  grad.addColorStop(0.84, lowHex);
-  grad.addColorStop(1.0, '#fde68a');
+  grad.addColorStop(0.28, midHex);
+  grad.addColorStop(0.54, '#f8fcff');
+  grad.addColorStop(0.72, '#ffffff');
+  grad.addColorStop(0.88, lowHex);
+  grad.addColorStop(1.0, '#e0f2fe');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 16, 256);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createHeavenHorizonGlowTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 0, 128);
+  grad.addColorStop(0.0, 'rgba(255, 255, 255, 0)');
+  grad.addColorStop(0.32, 'rgba(254, 249, 195, 0.36)');
+  grad.addColorStop(0.54, 'rgba(255, 255, 255, 0.68)');
+  grad.addColorStop(0.76, 'rgba(224, 242, 254, 0.34)');
+  grad.addColorStop(1.0, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 128);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -1271,7 +1363,12 @@ function createHeavenVistaPortal({ id, targetView, titleText, accentHex = '#f59e
 
   const hitbox = new THREE.Mesh(
     new THREE.BoxGeometry(3.8, 4.6, 2.2),
-    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+    new THREE.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
   );
   hitbox.position.set(0, 2.3, 0.2);
   group.add(hitbox);
@@ -1847,10 +1944,299 @@ export function createVoidChaseScenes() {
   const heavenPortalTex = createPortalSwirlTexture('#ffffff', '#fef08a', '#38bdf8');
   const whitePortalTex = createPortalSwirlTexture('#ffffff', '#e0f2fe', '#fef3c7');
 
+  // --- Pembaruan Panorama Dimensi Surga Utama (v2.9.3): Lapisan Awan Cahaya Bertingkat,
+  // Pendar Horizon Lembut, Kawanan Burung Bangau Putih, & Hamparan Bunga Teratai ---
+  const heavenClassicDisposables = [];
+  const trackHeavenClassic = (res) => {
+    if (res && typeof res.dispose === 'function') heavenClassicDisposables.push(res);
+    return res;
+  };
+
+  const heavenClassicHorizonGroup = new THREE.Group();
+  heavenClassicHorizonGroup.name = 'heaven-classic-horizon-polished';
+  heavenRootGroup.add(heavenClassicHorizonGroup);
+
+  // Pendar horizon lembut 360° yang menyatu mulus dengan kabut langit
+  const heavenHorizonGlowTex = trackHeavenClassic(createHeavenHorizonGlowTexture());
+  const heavenHorizonGlowRing = new THREE.Mesh(
+    trackHeavenClassic(new THREE.CylinderGeometry(102, 108, 30, 40, 1, true)),
+    trackHeavenClassic(
+      new THREE.MeshBasicMaterial({
+        map: heavenHorizonGlowTex,
+        transparent: true,
+        opacity: 0.78,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        fog: false,
+      })
+    )
+  );
+  heavenHorizonGlowRing.position.y = 8.5;
+  heavenClassicHorizonGroup.add(heavenHorizonGlowRing);
+
+  // Lapisan awan cahaya bertingkat di kejauhan (3 tingkat elevasi 360° -> kesan tanpa batas)
+  const distantCloudGeo = trackHeavenClassic(new THREE.SphereGeometry(5.2, 10, 8));
+  const distantCloudWhiteMat = trackHeavenClassic(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: 0xfefce8,
+      emissiveIntensity: 0.42,
+      roughness: 0.85,
+      transparent: true,
+      opacity: 0.9,
+    })
+  );
+  const distantCloudGoldMat = trackHeavenClassic(
+    new THREE.MeshStandardMaterial({
+      color: 0xfffbeb,
+      emissive: 0xfde68a,
+      emissiveIntensity: 0.36,
+      roughness: 0.88,
+      transparent: true,
+      opacity: 0.84,
+    })
+  );
+  const classicHorizonClouds = [];
+  for (let i = 0; i < 27; i += 1) {
+    const tier = i % 3;
+    const angle = (i / 27) * Math.PI * 2 + tier * 0.22;
+    const rad = 52 + tier * 15 + (i % 2) * 5;
+    const baseY = tier === 0 ? 1.5 : tier === 1 ? 10.5 : 20.5;
+    const bank = new THREE.Group();
+    const mat = i % 3 === 1 ? distantCloudGoldMat : distantCloudWhiteMat;
+    const mainPuff = new THREE.Mesh(distantCloudGeo, mat);
+    mainPuff.scale.set(2.3 + tier * 0.55, 0.52 + tier * 0.08, 1.4 + tier * 0.35);
+    bank.add(mainPuff);
+    const sidePuff = new THREE.Mesh(distantCloudGeo, mat);
+    sidePuff.position.set(5.4, 0.9, 1.2);
+    sidePuff.scale.set(1.5, 0.42, 1.05);
+    bank.add(sidePuff);
+    bank.position.set(Math.cos(angle) * rad, baseY, Math.sin(angle) * rad);
+    bank.rotation.y = -angle;
+    heavenClassicHorizonGroup.add(bank);
+    classicHorizonClouds.push({
+      group: bank,
+      angle,
+      rad,
+      baseY,
+      speed: 0.0055 + tier * 0.0022,
+    });
+  }
+
+  // Kawanan Burung Bangau Putih (*low-poly* bersayap lembut yang meluncur tenang di langit/atas air)
+  const craneBodyGeo = trackHeavenClassic(new THREE.ConeGeometry(0.18, 1.05, 6));
+  const craneNeckGeo = trackHeavenClassic(new THREE.CylinderGeometry(0.055, 0.085, 0.62, 6));
+  const craneHeadGeo = trackHeavenClassic(new THREE.SphereGeometry(0.1, 7, 6));
+  const craneBeakGeo = trackHeavenClassic(new THREE.ConeGeometry(0.038, 0.28, 5));
+  const craneWingGeo = trackHeavenClassic(new THREE.BoxGeometry(1.18, 0.04, 0.42));
+  const craneLegGeo = trackHeavenClassic(new THREE.CylinderGeometry(0.022, 0.018, 0.68, 5));
+  const craneWhiteMat = trackHeavenClassic(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: 0xf8fafc,
+      emissiveIntensity: 0.45,
+      roughness: 0.35,
+    })
+  );
+  const craneBeakMat = trackHeavenClassic(
+    new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      emissive: 0xfbbf24,
+      emissiveIntensity: 0.25,
+      roughness: 0.45,
+    })
+  );
+
+  function createLowPolyWhiteCrane(scale = 1) {
+    const bird = new THREE.Group();
+    const body = new THREE.Mesh(craneBodyGeo, craneWhiteMat);
+    body.rotation.x = Math.PI / 2;
+    bird.add(body);
+
+    const neck = new THREE.Mesh(craneNeckGeo, craneWhiteMat);
+    neck.rotation.x = Math.PI / 2 - 0.18;
+    neck.position.set(0, 0.1, 0.68);
+    bird.add(neck);
+
+    const head = new THREE.Mesh(craneHeadGeo, craneWhiteMat);
+    head.position.set(0, 0.16, 0.98);
+    bird.add(head);
+
+    const beak = new THREE.Mesh(craneBeakGeo, craneBeakMat);
+    beak.rotation.x = Math.PI / 2;
+    beak.position.set(0, 0.15, 1.18);
+    bird.add(beak);
+
+    [-0.06, 0.06].forEach((lx) => {
+      const leg = new THREE.Mesh(craneLegGeo, craneBeakMat);
+      leg.rotation.x = Math.PI / 2 + 0.08;
+      leg.position.set(lx, -0.05, -0.78);
+      bird.add(leg);
+    });
+
+    const leftWingPivot = new THREE.Group();
+    leftWingPivot.position.set(-0.14, 0.04, 0.05);
+    const leftWing = new THREE.Mesh(craneWingGeo, craneWhiteMat);
+    leftWing.position.set(-0.58, 0, -0.04);
+    leftWingPivot.add(leftWing);
+    bird.add(leftWingPivot);
+
+    const rightWingPivot = new THREE.Group();
+    rightWingPivot.position.set(0.14, 0.04, 0.05);
+    const rightWing = new THREE.Mesh(craneWingGeo, craneWhiteMat);
+    rightWing.position.set(0.58, 0, -0.04);
+    rightWingPivot.add(rightWing);
+    bird.add(rightWingPivot);
+
+    bird.scale.setScalar(scale);
+    return { group: bird, leftWingPivot, rightWingPivot };
+  }
+
+  const heavenCranes = [];
+  for (let i = 0; i < 10; i += 1) {
+    const isLowWaterSkim = i >= 6;
+    const radius = isLowWaterSkim ? 22 + (i - 6) * 3.8 : 23 + i * 4.4;
+    const baseY = isLowWaterSkim ? 2.4 + (i % 2) * 1.4 : 7.8 + (i % 3) * 3.2;
+    const scale = isLowWaterSkim ? 0.92 : 1.05 + (i % 2) * 0.2;
+    const crane = createLowPolyWhiteCrane(scale);
+    const startAngle = (i / 10) * Math.PI * 2;
+    crane.group.position.set(Math.cos(startAngle) * radius, baseY, Math.sin(startAngle) * radius);
+    heavenClassicHorizonGroup.add(crane.group);
+    heavenCranes.push({
+      ...crane,
+      radius,
+      baseY,
+      startAngle,
+      dir: i % 2 === 0 ? 1 : -1,
+      angularSpeed: (isLowWaterSkim ? 0.14 : 0.095) + (i % 3) * 0.018,
+      flapSpeed: 2.35 + (i % 4) * 0.28,
+      phase: i * 0.92,
+      isLowWaterSkim,
+    });
+  }
+
+  // Helper Bunga Teratai Putih Bercahaya Lembut mengapung di permukaan air
+  const lotusPadGeo = trackHeavenClassic(new THREE.CircleGeometry(0.95, 14));
+  const lotusOuterPetalGeo = trackHeavenClassic(new THREE.ConeGeometry(0.24, 0.62, 5));
+  const lotusInnerPetalGeo = trackHeavenClassic(new THREE.ConeGeometry(0.17, 0.48, 5));
+  const lotusHeartGeo = trackHeavenClassic(new THREE.SphereGeometry(0.16, 8, 6));
+  const lotusPadMat = trackHeavenClassic(
+    new THREE.MeshStandardMaterial({
+      color: 0x86efac,
+      emissive: 0x34d399,
+      emissiveIntensity: 0.22,
+      roughness: 0.68,
+    })
+  );
+  const lotusPetalMat = trackHeavenClassic(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: 0xfef9c3,
+      emissiveIntensity: 0.42,
+      roughness: 0.24,
+    })
+  );
+  const lotusHeartMat = trackHeavenClassic(
+    new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xfbbf24,
+      emissiveIntensity: 0.95,
+      roughness: 0.2,
+    })
+  );
+
+  function createFloatingWhiteLotus(scale = 1) {
+    const lotus = new THREE.Group();
+    const pad = new THREE.Mesh(lotusPadGeo, lotusPadMat);
+    pad.rotation.x = -Math.PI / 2;
+    lotus.add(pad);
+
+    for (let i = 0; i < 7; i += 1) {
+      const a = (i / 7) * Math.PI * 2;
+      const pet = new THREE.Mesh(lotusOuterPetalGeo, lotusPetalMat);
+      pet.position.set(Math.cos(a) * 0.36, 0.16, Math.sin(a) * 0.36);
+      pet.rotation.y = -a + Math.PI / 2;
+      pet.rotation.x = 0.95;
+      lotus.add(pet);
+    }
+    for (let i = 0; i < 5; i += 1) {
+      const a = (i / 5) * Math.PI * 2 + 0.32;
+      const pet = new THREE.Mesh(lotusInnerPetalGeo, lotusPetalMat);
+      pet.position.set(Math.cos(a) * 0.2, 0.22, Math.sin(a) * 0.2);
+      pet.rotation.y = -a + Math.PI / 2;
+      pet.rotation.x = 0.52;
+      lotus.add(pet);
+    }
+    const heart = new THREE.Mesh(lotusHeartGeo, lotusHeartMat);
+    heart.position.y = 0.22;
+    lotus.add(heart);
+
+    lotus.scale.setScalar(scale);
+    return lotus;
+  }
+
+  const floatingHeavenLotuses = [];
+
   // --- 3A. Pelataran Utama Surga (`plaza`) ---
   const heavenPlazaGroup = new THREE.Group();
   heavenPlazaGroup.name = 'heaven-subview-plaza';
   heavenRootGroup.add(heavenPlazaGroup);
+
+  // Permukaan air tenang yang lapang mengelilingi Pelataran Utama (y = -0.34)
+  const plazaWaterMat = trackHeavenClassic(
+    new THREE.MeshStandardMaterial({
+      color: 0xeaf6ff,
+      emissive: 0xdbeafe,
+      emissiveIntensity: 0.28,
+      roughness: 0.08,
+      metalness: 0.42,
+      transparent: true,
+      opacity: 0.92,
+    })
+  );
+  const plazaWaterPlane = new THREE.Mesh(
+    trackHeavenClassic(new THREE.CircleGeometry(118, 40)),
+    plazaWaterMat
+  );
+  plazaWaterPlane.rotation.x = -Math.PI / 2;
+  plazaWaterPlane.position.y = -0.34;
+  heavenPlazaGroup.add(plazaWaterPlane);
+
+  [19.8, 26.5, 35.5].forEach((rr) => {
+    const ripple = new THREE.Mesh(
+      trackHeavenClassic(new THREE.RingGeometry(rr, rr + 0.24, 48)),
+      trackHeavenClassic(
+        new THREE.MeshBasicMaterial({
+          color: 0xffffff,
+          transparent: true,
+          opacity: 0.34,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        })
+      )
+    );
+    ripple.rotation.x = -Math.PI / 2;
+    ripple.position.y = -0.315;
+    heavenPlazaGroup.add(ripple);
+  });
+
+  // 22 bunga teratai putih bercahaya lembut mengapung di sekitar air tenang Pelataran Utama
+  for (let i = 0; i < 22; i += 1) {
+    const angle = (i / 22) * Math.PI * 2 + (i % 2) * 0.14;
+    const rad = 20.6 + (i % 4) * 5.8 + (i % 3) * 1.4;
+    const lotus = createFloatingWhiteLotus(0.9 + (i % 3) * 0.28);
+    lotus.position.set(Math.cos(angle) * rad, -0.31, Math.sin(angle) * rad);
+    lotus.rotation.y = angle * 1.3;
+    heavenPlazaGroup.add(lotus);
+    floatingHeavenLotuses.push({
+      view: 'plaza',
+      group: lotus,
+      baseY: -0.31,
+      baseRotY: lotus.rotation.y,
+      phase: i * 0.73,
+    });
+  }
 
   const heavenFloor = new THREE.Mesh(
     new THREE.CylinderGeometry(18.5, 19.8, 0.45, 36),
@@ -1981,6 +2367,47 @@ export function createVoidChaseScenes() {
     interactiveObjects.push(portal.group);
   });
 
+  // 3 Portal Antar-Surga di Pelataran Surga Utama menuju 3 Dimensi Surga lainnya (v2.9.3)
+  const plazaInterHeavenPortals = [
+    {
+      id: 'plaza-to-heaven-light',
+      targetView: 'heaven-light',
+      title: '✨ Surga Cahaya',
+      pos: [-11.8, 0, -7.8],
+      rotY: Math.PI * 0.34,
+      accent: '#38bdf8',
+    },
+    {
+      id: 'plaza-to-heaven-sage',
+      targetView: 'heaven-sage',
+      title: '🪷 Surga Pertapa',
+      pos: [11.8, 0, -7.8],
+      rotY: -Math.PI * 0.34,
+      accent: '#d97706',
+    },
+    {
+      id: 'plaza-to-heaven-wind',
+      targetView: 'heaven-wind',
+      title: '🌬 Surga Angin Bening',
+      pos: [10.2, 0, 9.5],
+      rotY: -Math.PI / 3,
+      accent: '#0284c7',
+    },
+  ];
+  plazaInterHeavenPortals.forEach((ip) => {
+    const portal = createHeavenVistaPortal({
+      id: ip.id,
+      targetView: ip.targetView,
+      titleText: ip.title,
+      accentHex: ip.accent,
+      portalTex: heavenPortalTex,
+    });
+    portal.group.position.set(...ip.pos);
+    portal.group.rotation.y = ip.rotY;
+    heavenPlazaGroup.add(portal.group);
+    interactiveObjects.push(portal.group);
+  });
+
   // Gerbang Cahaya Keluar (Utara Pelataran Utama)
   const heavenExitGroup = new THREE.Group();
   heavenExitGroup.position.set(0, 0, -14.2);
@@ -2034,7 +2461,12 @@ export function createVoidChaseScenes() {
 
   const heavenExitHitbox = new THREE.Mesh(
     new THREE.BoxGeometry(5.6, 6.4, 2.6),
-    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+    new THREE.MeshBasicMaterial({
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
   );
   heavenExitHitbox.position.set(0, 3.2, 0.4);
   heavenExitGroup.add(heavenExitHitbox);
@@ -2178,6 +2610,23 @@ export function createVoidChaseScenes() {
     heavenMirrorGroup.add(reflect);
   }
 
+  // Tambahan 10 bunga teratai putih bercahaya lembut di tepi luar Danau Cermin Langit Sunyi (v2.9.3)
+  for (let i = 0; i < 10; i += 1) {
+    const angle = (i / 10) * Math.PI * 2 + 0.25;
+    const rad = 17.5 + (i % 3) * 5.2;
+    const lotus = createFloatingWhiteLotus(0.95 + (i % 2) * 0.24);
+    lotus.position.set(Math.cos(angle) * rad, 0.028, Math.sin(angle) * rad);
+    lotus.rotation.y = angle;
+    heavenMirrorGroup.add(lotus);
+    floatingHeavenLotuses.push({
+      view: 'mirror',
+      group: lotus,
+      baseY: 0.028,
+      baseRotY: lotus.rotation.y,
+      phase: i * 0.88 + 1.2,
+    });
+  }
+
   const mirrorReturnPortal = createHeavenVistaPortal({
     id: 'heaven-mirror-return',
     targetView: 'plaza',
@@ -2293,6 +2742,67 @@ export function createVoidChaseScenes() {
     colonnade: heavenColonnadeGroup,
   };
 
+  // --- 3E. Host Lazy-Load untuk 3 Dimensi Surga Baru (`src/engine/heaven-dimensions.js` — v2.9.3) ---
+  // `lazyHeavenRaycastRoot` didaftarkan pada `walkableObjects` sejak inisialisasi agar `voidChaseRaycaster`
+  // langsung menangkap lantai & portal/prasasti dimensi lazy tanpa perlu rebuild raycaster!
+  const lazyHeavenDecorRoot = new THREE.Group();
+  lazyHeavenDecorRoot.name = 'heaven-lazy-dimensions-decor-root';
+  lazyHeavenDecorRoot.visible = false;
+  heavenRootGroup.add(lazyHeavenDecorRoot);
+
+  const lazyHeavenRaycastRoot = new THREE.Group();
+  lazyHeavenRaycastRoot.name = 'heaven-lazy-dimensions-raycast-root';
+  lazyHeavenRaycastRoot.visible = false;
+  heavenRootGroup.add(lazyHeavenRaycastRoot);
+  walkableObjects.push(lazyHeavenRaycastRoot);
+
+  let lazyHeavenModule = null;
+  let lazyHeavenModulePromise = null;
+  let activeLazyHeavenInstance = null;
+  let activeLazyHeavenId = '';
+
+  function disposeActiveLazyHeaven() {
+    if (activeLazyHeavenInstance) {
+      activeLazyHeavenInstance.dispose();
+      activeLazyHeavenInstance = null;
+      activeLazyHeavenId = '';
+    }
+  }
+
+  async function ensureHeavenViewReady(viewId = 'plaza') {
+    if (!isLazyHeavenDimension(viewId)) return true;
+    if (lazyHeavenModule) return true;
+    if (!lazyHeavenModulePromise) {
+      lazyHeavenModulePromise = import('../engine/heaven-dimensions.js')
+        .then((mod) => {
+          lazyHeavenModule = mod;
+          return mod;
+        })
+        .catch((err) => {
+          lazyHeavenModulePromise = null;
+          throw err;
+        });
+    }
+    await lazyHeavenModulePromise;
+    return true;
+  }
+
+  function mountSingleLazyHeavenDimension(viewId) {
+    if (!lazyHeavenModule || !isLazyHeavenDimension(viewId)) return;
+    if (activeLazyHeavenId === viewId && activeLazyHeavenInstance) return;
+    // Bersihkan tuntas dimensi Surga sebelumnya via dispose() sebelum membangun dimensi tujuan (0 memory leak!)
+    disposeActiveLazyHeaven();
+    activeLazyHeavenInstance = lazyHeavenModule.createSingleHeavenDimension(viewId, {
+      decorRoot: lazyHeavenDecorRoot,
+      raycastRoot: lazyHeavenRaycastRoot,
+      registerInteractive: registerVoidInteractive,
+      createFloatingSignSprite,
+      createPortalSwirlTexture,
+      createSoftParticleTexture,
+    });
+    activeLazyHeavenId = viewId;
+  }
+
   /* =========================================================================
    * 4. SOSOK VOID HUNTER + PION 3D + TAP-TO-GO + JEJAK PANAH
    * ========================================================================= */
@@ -2395,6 +2905,10 @@ export function createVoidChaseScenes() {
     fortressGroup.visible = false;
     hellGroup.visible = false;
     heavenRootGroup.visible = false;
+    heavenClassicHorizonGroup.visible = false;
+    lazyHeavenDecorRoot.visible = false;
+    lazyHeavenRaycastRoot.visible = false;
+    disposeActiveLazyHeaven();
     Object.values(heavenSubViewGroups).forEach((g) => {
       g.visible = false;
     });
@@ -2409,23 +2923,100 @@ export function createVoidChaseScenes() {
 
   function setHeavenSubView(viewId = 'plaza') {
     const clean = HEAVEN_SUBVIEW_META[viewId] ? viewId : 'plaza';
+    const isLazy = isLazyHeavenDimension(clean);
     activeHeavenView = clean;
-    Object.entries(heavenSubViewGroups).forEach(([id, grp]) => {
-      grp.visible = id === clean;
-    });
 
-    if (clean === 'clouds') {
+    heavenSkyDome.visible = !isLazy;
+    heavenMotes.visible = !isLazy;
+    heavenClassicHorizonGroup.visible = !isLazy;
+    Object.entries(heavenSubViewGroups).forEach(([id, grp]) => {
+      grp.visible = !isLazy && id === clean;
+    });
+    // Tampilkan burung bangau skimming rendah hanya saat permukaan air tenang tampak (plaza / mirror)
+    if (!isLazy) {
+      for (const crane of heavenCranes) {
+        crane.group.visible = !crane.isLowWaterSkim || clean === 'plaza' || clean === 'mirror';
+      }
+    }
+
+    lazyHeavenDecorRoot.visible = isLazy;
+    lazyHeavenRaycastRoot.visible = isLazy;
+    if (isLazy) {
+      if (lazyHeavenModule) {
+        mountSingleLazyHeavenDimension(clean);
+      } else {
+        // Fallback aman: bersihkan dimensi sebelumnya lalu muat modul dinamis
+        disposeActiveLazyHeaven();
+        ensureHeavenViewReady(clean)
+          .then(() => {
+            if (activeArena === 'void-heaven' && activeHeavenView === clean) {
+              mountSingleLazyHeavenDimension(clean);
+            }
+          })
+          .catch(() => {});
+      }
+    } else {
+      // Kembali ke Surga Utama / sub-vista klasik: dispose tuntas dimensi lazy sebelumnya!
+      disposeActiveLazyHeaven();
+    }
+
+    if (clean === 'heaven-light') {
+      scene.background = new THREE.Color(0xf8fcff);
+      scene.fog = new THREE.FogExp2(0xf5faff, 0.0085);
+      hemiLight.color.setHex(0xffffff);
+      hemiLight.groundColor.setHex(0xfef9c3);
+      hemiLight.intensity = 1.3;
+      dirLight.color.setHex(0xfef08a);
+      dirLight.intensity = 1.05;
+      tapMarkerMat.color.setHex(0x38bdf8);
+      pionRingMat.color.setHex(0x38bdf8);
+      stepTrail.setColor(0x38bdf8);
+    } else if (clean === 'heaven-sage') {
+      scene.background = new THREE.Color(0xfafaf9);
+      scene.fog = new THREE.FogExp2(0xf8fafc, 0.0082);
+      hemiLight.color.setHex(0xffffff);
+      hemiLight.groundColor.setHex(0xf1f5f9);
+      hemiLight.intensity = 1.28;
+      dirLight.color.setHex(0xfffbeb);
+      dirLight.intensity = 0.98;
+      tapMarkerMat.color.setHex(0xd97706);
+      pionRingMat.color.setHex(0xd97706);
+      stepTrail.setColor(0xd97706);
+    } else if (clean === 'heaven-wind') {
+      scene.background = new THREE.Color(0xeaf6ff);
+      scene.fog = new THREE.FogExp2(0xeef8ff, 0.0068);
+      hemiLight.color.setHex(0xf0f9ff);
+      hemiLight.groundColor.setHex(0xffffff);
+      hemiLight.intensity = 1.32;
+      dirLight.color.setHex(0xffffff);
+      dirLight.intensity = 1.02;
+      tapMarkerMat.color.setHex(0x0284c7);
+      pionRingMat.color.setHex(0x0284c7);
+      stepTrail.setColor(0x0284c7);
+    } else if (clean === 'clouds') {
       scene.background = new THREE.Color(0xf0f9ff);
-      scene.fog = new THREE.FogExp2(0xf0f9ff, 0.012);
+      scene.fog = new THREE.FogExp2(0xf0f9ff, 0.011);
+      tapMarkerMat.color.setHex(0xf59e0b);
+      pionRingMat.color.setHex(0xf59e0b);
+      stepTrail.setColor(0xf59e0b);
     } else if (clean === 'mirror') {
       scene.background = new THREE.Color(0xf8fafc);
-      scene.fog = new THREE.FogExp2(0xe0f2fe, 0.01);
+      scene.fog = new THREE.FogExp2(0xe0f2fe, 0.0095);
+      tapMarkerMat.color.setHex(0xf59e0b);
+      pionRingMat.color.setHex(0xf59e0b);
+      stepTrail.setColor(0xf59e0b);
     } else if (clean === 'colonnade') {
       scene.background = new THREE.Color(0xfffbeb);
-      scene.fog = new THREE.FogExp2(0xfef9c3, 0.011);
+      scene.fog = new THREE.FogExp2(0xfef9c3, 0.01);
+      tapMarkerMat.color.setHex(0xf59e0b);
+      pionRingMat.color.setHex(0xf59e0b);
+      stepTrail.setColor(0xf59e0b);
     } else {
-      scene.background = new THREE.Color(0xf8fafc);
-      scene.fog = new THREE.FogExp2(0xfef9e7, 0.011);
+      scene.background = new THREE.Color(0xf4f9ff);
+      scene.fog = new THREE.FogExp2(0xf4f9ff, 0.0088);
+      tapMarkerMat.color.setHex(0xf59e0b);
+      pionRingMat.color.setHex(0xf59e0b);
+      stepTrail.setColor(0xf59e0b);
     }
 
     return HEAVEN_SUBVIEW_META[clean];
@@ -2702,43 +3293,79 @@ export function createVoidChaseScenes() {
       }
 
       if (activeArena === 'void-heaven') {
-        const posAttr = moteGeom.getAttribute('position');
-        for (let i = 0; i < MOTE_COUNT; i += 1) {
-          let y = posAttr.getY(i) + moteSpeeds[i] * dt;
-          if (y > 11.6) y = 0.2;
-          posAttr.setY(i, y);
-        }
-        posAttr.needsUpdate = true;
+        if (isLazyHeavenDimension(activeHeavenView)) {
+          activeLazyHeavenInstance?.update(elapsed, dt, { isIdle });
+        } else {
+          const posAttr = moteGeom.getAttribute('position');
+          for (let i = 0; i < MOTE_COUNT; i += 1) {
+            let y = posAttr.getY(i) + moteSpeeds[i] * dt;
+            if (y > 11.6) y = 0.2;
+            posAttr.setY(i, y);
+          }
+          posAttr.needsUpdate = true;
 
-        if (activeHeavenView === 'plaza') {
-          steleCrystal.rotation.y = elapsed * 1.1;
-          steleCrystal.position.y = 1.9 + Math.sin(elapsed * 2.1) * 0.1;
-          for (const b of guideBeacons) {
-            b.mesh.material.opacity = 0.12 + Math.sin(elapsed * 2.2 + b.phase) * 0.07;
+          // Lapisan awan horizon bertingkat bergerak super halus
+          for (const hc of classicHorizonClouds) {
+            const a = hc.angle + elapsed * hc.speed;
+            hc.group.position.x = Math.cos(a) * hc.rad;
+            hc.group.position.z = Math.sin(a) * hc.rad;
+            hc.group.rotation.y = -a;
           }
-        } else if (activeHeavenView === 'clouds') {
-          for (const c of cloudPuffs) {
-            const a = c.angle + elapsed * c.speed;
-            c.group.position.x = Math.cos(a) * c.dist;
-            c.group.position.z = Math.sin(a) * c.dist;
-            c.group.position.y = c.baseY + Math.sin(elapsed * 0.55 + c.angle) * 0.35;
-          }
-        } else if (activeHeavenView === 'mirror') {
-          for (const mc of mirrorCrystals) {
-            mc.mesh.rotation.y = elapsed * 0.45 + mc.phase;
-            mc.mesh.position.y = mc.baseY + Math.sin(elapsed * 1.1 + mc.phase) * 0.15;
-          }
-        } else if (activeHeavenView === 'colonnade') {
-          for (const sh of sunShafts) {
-            sh.mesh.material.opacity = 0.12 + Math.sin(elapsed * 1.2 + sh.phase) * 0.05;
-          }
-        }
 
-        for (const item of heavenVistaGuidePillars) {
-          if (item.view !== activeHeavenView) continue;
-          item.pillar.crystal.rotation.y = elapsed * 1.2;
-          item.pillar.crystal.position.y = 3.38 + Math.sin(elapsed * 2.2) * 0.1;
-          item.pillar.haloRing.rotation.z = elapsed * 1.1;
+          // Kawanan burung bangau putih meluncur tenang & kepakan sayap lembut
+          for (const crane of heavenCranes) {
+            if (!crane.group.visible) continue;
+            const a = crane.startAngle + elapsed * crane.angularSpeed * crane.dir;
+            const x = Math.cos(a) * crane.radius;
+            const z = Math.sin(a) * crane.radius;
+            const y = crane.baseY + Math.sin(elapsed * 0.7 + crane.phase) * 0.55;
+            crane.group.position.set(x, y, z);
+            const tx = -Math.sin(a) * crane.dir;
+            const tz = Math.cos(a) * crane.dir;
+            crane.group.rotation.y = Math.atan2(tx, tz);
+            crane.group.rotation.z = crane.dir * 0.12;
+            const flap = Math.sin(elapsed * crane.flapSpeed + crane.phase) * 0.34;
+            crane.leftWingPivot.rotation.z = flap;
+            crane.rightWingPivot.rotation.z = -flap;
+          }
+
+          // Bunga teratai putih mengayun sangat lembut di permukaan air tenang
+          for (const fl of floatingHeavenLotuses) {
+            if (fl.view !== activeHeavenView) continue;
+            fl.group.position.y = fl.baseY + Math.sin(elapsed * 0.85 + fl.phase) * 0.032;
+            fl.group.rotation.y = fl.baseRotY + Math.sin(elapsed * 0.35 + fl.phase) * 0.08;
+          }
+
+          if (activeHeavenView === 'plaza') {
+            steleCrystal.rotation.y = elapsed * 1.1;
+            steleCrystal.position.y = 1.9 + Math.sin(elapsed * 2.1) * 0.1;
+            for (const b of guideBeacons) {
+              b.mesh.material.opacity = 0.12 + Math.sin(elapsed * 2.2 + b.phase) * 0.07;
+            }
+          } else if (activeHeavenView === 'clouds') {
+            for (const c of cloudPuffs) {
+              const a = c.angle + elapsed * c.speed;
+              c.group.position.x = Math.cos(a) * c.dist;
+              c.group.position.z = Math.sin(a) * c.dist;
+              c.group.position.y = c.baseY + Math.sin(elapsed * 0.55 + c.angle) * 0.35;
+            }
+          } else if (activeHeavenView === 'mirror') {
+            for (const mc of mirrorCrystals) {
+              mc.mesh.rotation.y = elapsed * 0.45 + mc.phase;
+              mc.mesh.position.y = mc.baseY + Math.sin(elapsed * 1.1 + mc.phase) * 0.15;
+            }
+          } else if (activeHeavenView === 'colonnade') {
+            for (const sh of sunShafts) {
+              sh.mesh.material.opacity = 0.12 + Math.sin(elapsed * 1.2 + sh.phase) * 0.05;
+            }
+          }
+
+          for (const item of heavenVistaGuidePillars) {
+            if (item.view !== activeHeavenView) continue;
+            item.pillar.crystal.rotation.y = elapsed * 1.2;
+            item.pillar.crystal.position.y = 3.38 + Math.sin(elapsed * 2.2) * 0.1;
+            item.pillar.haloRing.rotation.z = elapsed * 1.1;
+          }
         }
       }
 
@@ -2780,6 +3407,17 @@ export function createVoidChaseScenes() {
   function dispose() {
     window.removeEventListener('resize', handleResize);
     hideAll();
+    disposeActiveLazyHeaven();
+    lazyHeavenModule = null;
+    lazyHeavenModulePromise = null;
+    for (const res of heavenClassicDisposables) {
+      try {
+        res.dispose();
+      } catch {
+        // Abaikan
+      }
+    }
+    heavenClassicDisposables.length = 0;
     stepTrail.dispose();
     fortressPortalTex.dispose();
     fortressYantraTex.dispose();
@@ -2807,6 +3445,7 @@ export function createVoidChaseScenes() {
     tapMarker,
     setActiveArena,
     setHeavenSubView,
+    ensureHeavenViewReady,
     applyShiftDisorientation,
     activateFloorSigilPad,
     triggerEyeFlare: voidHunter.triggerEyeFlare,

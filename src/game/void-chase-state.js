@@ -157,7 +157,22 @@ export const VOID_LAYER_LABELS = Object.freeze([
   'Ruang Pilar Hampa Abu-Abu',
 ]);
 
-export const HEAVEN_VIEW_IDS = Object.freeze(['plaza', 'clouds', 'mirror', 'colonnade']);
+export const HEAVEN_PRIMARY_DIMENSION_IDS = Object.freeze([
+  'plaza',
+  'heaven-light',
+  'heaven-sage',
+  'heaven-wind',
+]);
+
+export const HEAVEN_VIEW_IDS = Object.freeze([
+  'plaza',
+  'clouds',
+  'mirror',
+  'colonnade',
+  'heaven-light',
+  'heaven-sage',
+  'heaven-wind',
+]);
 
 const SESSION_STORAGE_KEY = 'rumah_memori_void_chase_v26';
 
@@ -268,7 +283,8 @@ function createIdleState() {
     chaseElapsedSec: 0,
     voidShiftCount: 0,
     voidLayerIndex: 0, // 0 = Hijau Obsidian, 1 = Ungu Pekat, 2 = Hampa Abu-Abu
-    heavenView: 'plaza', // 'plaza' | 'clouds' | 'mirror' | 'colonnade'
+    heavenView: 'plaza', // 'plaza' | 'clouds' | 'mirror' | 'colonnade' | 'heaven-light' | 'heaven-sage' | 'heaven-wind'
+    lastHeavenDimensionId: '',
     heavenClueUnlocked: false, // Eksklusif 1× per Suaka hanya jika sempat masuk Dimensi Surga (`void-heaven`)
     hasSeenEscapeGuide: false,
     activeYantraTarget: null,
@@ -323,6 +339,9 @@ function readStateFromSession() {
       voidShiftCount: shiftCount,
       voidLayerIndex: ((Number(parsed.voidLayerIndex) || 0) % 3 + 3) % 3,
       heavenView: HEAVEN_VIEW_IDS.includes(parsed.heavenView) ? parsed.heavenView : 'plaza',
+      lastHeavenDimensionId: HEAVEN_PRIMARY_DIMENSION_IDS.includes(parsed.lastHeavenDimensionId)
+        ? parsed.lastHeavenDimensionId
+        : '',
       heavenClueUnlocked: Boolean(parsed.heavenClueUnlocked),
       hasSeenEscapeGuide: Boolean(parsed.hasSeenEscapeGuide),
       activeYantraTarget: parsed.activeYantraTarget || null,
@@ -405,6 +424,7 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
       voidLayerIndex: state.voidLayerIndex,
       voidLayerName: VOID_LAYER_LABELS[state.voidLayerIndex] || VOID_LAYER_LABELS[0],
       heavenView: state.heavenView,
+      lastHeavenDimensionId: state.lastHeavenDimensionId,
       heavenClueUnlocked: Boolean(state.heavenClueUnlocked),
       hasSeenEscapeGuide: state.hasSeenEscapeGuide,
       isHeaven,
@@ -526,6 +546,10 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
       nextMaxTimerSec = capForShift;
     }
 
+    const resolvedHeavenView = HEAVEN_VIEW_IDS.includes(heavenView) ? heavenView : 'plaza';
+    const nextLastHeavenDim = HEAVEN_PRIMARY_DIMENSION_IDS.includes(resolvedHeavenView)
+      ? resolvedHeavenView
+      : state.lastHeavenDimensionId;
     state = {
       ...state,
       active: true,
@@ -535,7 +559,8 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
       timerPaused: arenaPhase === 'heaven',
       introRemainingSec: arenaPhase === 'fortress' && withIntro ? VOID_INTRO_DURATION_SEC : 0,
       voidShiftCount: nextShiftCount,
-      heavenView: arenaPhase === 'heaven' && HEAVEN_VIEW_IDS.includes(heavenView) ? heavenView : state.heavenView,
+      heavenView: arenaPhase === 'heaven' ? resolvedHeavenView : state.heavenView,
+      lastHeavenDimensionId: arenaPhase === 'heaven' ? nextLastHeavenDim : state.lastHeavenDimensionId,
       heavenClueUnlocked: arenaPhase === 'heaven' ? true : Boolean(state.heavenClueUnlocked),
       activeYantraTarget: nextTarget,
       lastYantraLocationId: nextTarget?.locationId || state.lastYantraLocationId,
@@ -604,13 +629,34 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
   }
 
   /**
-   * Memperbarui sub-pemandangan aktif di Dimensi Surga (`plaza | clouds | mirror | colonnade`).
+   * Memilih secara acak (tanpa mengulang langsung dimensi sebelumnya) salah satu dari
+   * 4 Dimensi Surga utama (`plaza`, `heaven-light`, `heaven-sage`, `heaven-wind`) saat
+   * pemain memasuki Portal Surga di Void Hunter (Fase v2.9.3).
+   */
+  function pickNextHeavenDimension() {
+    const candidates = HEAVEN_PRIMARY_DIMENSION_IDS.filter(
+      (id) => id !== state.lastHeavenDimensionId
+    );
+    const pool = candidates.length > 0 ? candidates : HEAVEN_PRIMARY_DIMENSION_IDS;
+    const chosen = pool[Math.floor(Math.random() * pool.length)];
+    state = {
+      ...state,
+      lastHeavenDimensionId: chosen,
+    };
+    return chosen;
+  }
+
+  /**
+   * Memperbarui sub-pemandangan aktif di Dimensi Surga (`plaza | clouds | mirror | colonnade | heaven-light | heaven-sage | heaven-wind`).
    */
   function setHeavenView(viewId = 'plaza') {
     const clean = HEAVEN_VIEW_IDS.includes(viewId) ? viewId : 'plaza';
     state = {
       ...state,
       heavenView: clean,
+      lastHeavenDimensionId: HEAVEN_PRIMARY_DIMENSION_IDS.includes(clean)
+        ? clean
+        : state.lastHeavenDimensionId,
       timerPaused: true,
     };
     persistAndNotify('heaven-view');
@@ -1040,6 +1086,7 @@ export function createVoidChaseController({ onChange = () => {} } = {}) {
     enterArena,
     applyVoidShift,
     applySigilTimeBonus,
+    pickNextHeavenDimension,
     setHeavenView,
     escapeToNormalWorld,
     startEscapeWorldForAdmin,
