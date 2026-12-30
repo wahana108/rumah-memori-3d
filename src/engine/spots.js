@@ -22,6 +22,7 @@ import { createElementHorizonPortals } from './element-horizon.js';
 import { createNorthMegastructure } from './north-megastructure.js';
 import { createSceneWeatherEffect } from './weather-system.js';
 import { attachWaterMotion } from './ambient/water.js';
+import { createSpotOutdoorFill, disposeSpotOutdoorFill } from './ambient/spot-fill.js';
 import { createIslandNavPortals } from './island-portals.js';
 import {
   TIME_CYCLE_PRESETS,
@@ -2201,7 +2202,10 @@ export function createSpotsScene() {
     'spot-airship': buildSpotAirship(walkableObjects, interactiveObjects),
   };
 
-  Object.values(spotBuilders).forEach((entry) => {
+  Object.entries(spotBuilders).forEach(([spotId, entry]) => {
+    const fill = createSpotOutdoorFill(spotId);
+    entry.group.add(fill);
+    entry.outdoorFill = fill;
     scene.add(entry.group);
   });
 
@@ -2430,7 +2434,10 @@ export function createSpotsScene() {
     elementHorizonPortals.dispose();
     northMegastructure.dispose();
     weatherEffect.dispose();
-    Object.values(spotBuilders).forEach((entry) => entry.dispose?.());
+    Object.values(spotBuilders).forEach((entry) => {
+      disposeSpotOutdoorFill(entry.outdoorFill);
+      entry.dispose?.();
+    });
   }
 
   return {

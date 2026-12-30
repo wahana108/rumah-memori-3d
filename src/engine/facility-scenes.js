@@ -23,6 +23,7 @@ import { createHorizonRing } from './horizon-ring.js';
 import { createElementHorizonPortals } from './element-horizon.js';
 import { createNorthMegastructure } from './north-megastructure.js';
 import { createSceneWeatherEffect } from './weather-system.js';
+import { createFacilityOutdoorFill, disposeFacilityOutdoorFill } from './ambient/facility-fill.js';
 import { createIslandNavPortals } from './island-portals.js';
 import { drawFittedSignText } from './sign-text.js';
 import { createTreasurePropManager } from './treasure-props.js';
@@ -3923,7 +3924,11 @@ export function createFacilitiesScene() {
     'sulawesi-bengkel': buildWorkshopFacility(walkableObjects, interactiveObjects),
   };
 
-  Object.values(builders).forEach((entry) => {
+  const facilityFills = {};
+  Object.entries(builders).forEach(([facilityId, entry]) => {
+    const fill = createFacilityOutdoorFill(facilityId);
+    entry.group.add(fill);
+    facilityFills[facilityId] = fill;
     scene.add(entry.group);
   });
 
@@ -4190,6 +4195,7 @@ export function createFacilitiesScene() {
     anomalyProp.dispose();
     yantraProp.dispose();
     islandNavPortals.dispose();
+    Object.values(facilityFills).forEach((fill) => disposeFacilityOutdoorFill(fill));
     Object.values(builders).forEach((entry) => entry.dispose?.());
   }
 

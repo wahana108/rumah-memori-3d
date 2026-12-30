@@ -79,8 +79,8 @@ export function createWildlife() {
     bird.userData.speed = 0.18 + rng() * 0.16;
     bird.userData.phase = rng() * Math.PI * 2;
     bird.userData.height = 8.4 + rng() * 4.2;
-    bird.userData.cx = -4 + rng() * 6;
-    bird.userData.cz = -6 + rng() * 8;
+    bird.userData.cx = 10 + rng() * 16;
+    bird.userData.cz = -10 + rng() * 14;
     group.add(bird);
     birds.push(bird);
   }
@@ -89,8 +89,8 @@ export function createWildlife() {
   const butterflyColors = [0xf9a8d4, 0xfde68a, 0xc4b5fd, 0xfdba74, 0xfda4af];
   for (let i = 0; i < butterflyCount; i += 1) {
     const fly = createButterflyMesh(butterflyColors[i % butterflyColors.length]);
-    fly.userData.cx = -10 + rng() * 20;
-    fly.userData.cz = -12 + rng() * 16;
+    fly.userData.cx = -28 + rng() * 16;
+    fly.userData.cz = -26 + rng() * 18;
     fly.userData.phase = rng() * Math.PI * 2;
     fly.userData.radius = 0.7 + rng() * 1.1;
     group.add(fly);
@@ -101,9 +101,9 @@ export function createWildlife() {
   const fireflyPositions = new Float32Array(fireflyCount * 3);
   const fireflyPhases = new Float32Array(fireflyCount);
   for (let i = 0; i < fireflyCount; i += 1) {
-    fireflyPositions[i * 3] = -12 + rng() * 24;
+    fireflyPositions[i * 3] = -30 + rng() * 18;
     fireflyPositions[i * 3 + 1] = 0.45 + rng() * 1.6;
-    fireflyPositions[i * 3 + 2] = -14 + rng() * 20;
+    fireflyPositions[i * 3 + 2] = -28 + rng() * 16;
     fireflyPhases[i] = rng() * Math.PI * 2;
   }
   const fireflyGeo = new THREE.BufferGeometry();

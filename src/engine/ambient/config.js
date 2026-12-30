@@ -4,6 +4,7 @@
  */
 export const AMBIENT_VISUAL_FLAGS = Object.freeze({
   groundCover: true,
+  outdoorFill: true,
   wildlife: true,
   water: true,
   clouds: true,

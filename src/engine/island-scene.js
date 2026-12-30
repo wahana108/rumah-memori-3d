@@ -19,6 +19,7 @@ import { drawFittedSignText } from './sign-text.js';
 import { drawAssociationBadge, getIslandSymbol, getSpotSymbol } from '../config/island-symbols.js';
 import { createStaticStarField } from './time-cycle.js';
 import { createIslandAmbient } from './ambient/island-ambient.js';
+import { createIslandOutdoorFill } from './ambient/island-fill.js';
 import {
   DEFAULT_ISLAND_ID,
   MAX_LANDMARKS_PER_ISLAND,
@@ -3595,6 +3596,7 @@ export function createIslandScene({
     );
     dynamicRoot.add(leftNeighborGroup);
     dynamicRoot.add(rightNeighborGroup);
+    dynamicRoot.add(createIslandOutdoorFill(islandCfg));
 
     scene.add(dynamicRoot);
     clickableTargets = [...landmarkGroups, leftNeighborGroup, rightNeighborGroup];

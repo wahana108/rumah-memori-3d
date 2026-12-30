@@ -2,6 +2,7 @@ import { isAmbientFlagEnabled } from './config.js';
 import { createBlobShadows } from './blob-shadows.js';
 import { createSoftClouds } from './clouds.js';
 import { createGroundCover } from './ground-cover.js';
+import { createHouseOutdoorFill } from './outdoor-fill.js';
 import { attachWaterMotion } from './water.js';
 import { createWildlife } from './wildlife.js';
 
@@ -12,12 +13,13 @@ import { createWildlife } from './wildlife.js';
 export function createWorldAmbient({ sceneParent, grassMesh, outerGroundMesh, eastSeaMesh }) {
   const root = sceneParent;
   const ground = createGroundCover({ grassMesh, outerGroundMesh });
+  const outdoorFill = createHouseOutdoorFill();
   const wildlife = createWildlife();
   const clouds = createSoftClouds();
   const shadows = createBlobShadows();
   const water = attachWaterMotion(eastSeaMesh, { repeatX: 8, repeatY: 10, bob: 0.016 });
 
-  root.add(ground.group);
+  root.add(outdoorFill.group);
   root.add(wildlife.group);
   root.add(clouds.group);
   root.add(shadows.group);
@@ -32,6 +34,7 @@ export function createWorldAmbient({ sceneParent, grassMesh, outerGroundMesh, ea
   function setContext(next = {}) {
     context = { ...context, ...next };
     ground.setContext(context);
+    outdoorFill.setContext(context);
     wildlife.setContext(context);
     clouds.setContext(context);
     shadows.setContext(context);
@@ -46,11 +49,12 @@ export function createWorldAmbient({ sceneParent, grassMesh, outerGroundMesh, ea
 
   function dispose() {
     ground.dispose();
+    outdoorFill.dispose();
     wildlife.dispose();
     clouds.dispose();
     shadows.dispose();
     water.dispose();
-    root.remove(ground.group);
+    root.remove(outdoorFill.group);
     root.remove(wildlife.group);
     root.remove(clouds.group);
     root.remove(shadows.group);
@@ -59,6 +63,7 @@ export function createWorldAmbient({ sceneParent, grassMesh, outerGroundMesh, ea
   return {
     flags: {
       groundCover: isAmbientFlagEnabled('groundCover'),
+      outdoorFill: isAmbientFlagEnabled('outdoorFill'),
       wildlife: isAmbientFlagEnabled('wildlife'),
       water: isAmbientFlagEnabled('water'),
       clouds: isAmbientFlagEnabled('clouds'),
