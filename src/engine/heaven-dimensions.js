@@ -28,6 +28,7 @@
  */
 
 import * as THREE from 'three';
+import { createHeavenWorldFill } from './ambient/scene-fill.js';
 
 export const INTER_HEAVEN_DESTINATIONS = Object.freeze({
   plaza: Object.freeze({
@@ -226,6 +227,8 @@ export function createSingleHeavenDimension(
   const decorGroup = new THREE.Group();
   decorGroup.name = `lazy-${dimensionId}-decor`;
   decorRoot.add(decorGroup);
+  const heavenFill = createHeavenWorldFill(dimensionId);
+  decorGroup.add(heavenFill.group);
 
   const raycastGroup = new THREE.Group();
   raycastGroup.name = `lazy-${dimensionId}-raycast`;
@@ -1488,6 +1491,7 @@ export function createSingleHeavenDimension(
   trackTreeResources(raycastGroup);
 
   function update(elapsed, delta, { isIdle = false } = {}) {
+    heavenFill.update(elapsed, delta, { isIdle });
     if (isIdle) return;
     const dt = Math.min(delta, 0.12);
     updateImpl(elapsed, dt);
@@ -1497,6 +1501,7 @@ export function createSingleHeavenDimension(
   }
 
   function dispose() {
+    heavenFill.dispose();
     decorRoot.remove(decorGroup);
     raycastRoot.remove(raycastGroup);
     for (const res of trackedDisposables) {

@@ -45,6 +45,7 @@ import { createNorthMegastructure } from './north-megastructure.js';
 import { createSceneWeatherEffect } from './weather-system.js';
 import { isAmbientFlagEnabled } from './ambient/config.js';
 import { createWorldAmbient } from './ambient/world-ambient.js';
+import { createThemeWorldFill } from './ambient/theme-fill.js';
 import { createIslandNavPortals } from './island-portals.js';
 import {
   DEFAULT_STANDARD_HOUSE_MODEL,
@@ -13154,6 +13155,7 @@ export function createHouseScene(container) {
     outerGroundMesh: outerGround,
     eastSeaMesh: standardHorizon.eastSea,
   });
+  const themeWorldFill = createThemeWorldFill(scene);
 
   // Lingkungan 4 tema khusus modular (`balon-angkasa`, `perahu-laut`, `gua-basement`, `bawah-air`)
   const themeEnvironments = buildThemeEnvironments(
@@ -13640,6 +13642,7 @@ export function createHouseScene(container) {
     northMegastructure.update(elapsedTime, { isIdle });
     weatherEffect.update(delta, elapsedTime, camera, { isIdle });
     worldAmbient.update(elapsedTime, delta, { isIdle });
+    themeWorldFill.update(elapsedTime, delta, { isIdle });
     islandNavPortals.update(elapsedTime, { isIdle });
     treasureProps.update(elapsedTime);
     anomalyProp.update(elapsedTime, { isIdle });
@@ -15067,6 +15070,10 @@ export function createHouseScene(container) {
       timePhase: supportsTimeCycle ? activeTimePhase : 'siang',
       houseModel: resolvedModelId,
     });
+    themeWorldFill.setContext({
+      themeId: envTheme.id,
+      timePhase: supportsTimeCycle ? activeTimePhase : envTheme.forceNight ? 'malam' : 'siang',
+    });
   }
 
   /**
@@ -15210,6 +15217,7 @@ export function createHouseScene(container) {
       northMegastructure.dispose();
       weatherEffect.dispose();
       worldAmbient.dispose();
+      themeWorldFill.dispose();
       garageSignLabel.material.map?.dispose();
       emblemSignMat.map?.dispose();
       skyDomeMat.map?.dispose();

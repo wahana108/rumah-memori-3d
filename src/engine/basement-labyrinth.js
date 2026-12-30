@@ -14,6 +14,7 @@
  */
 
 import * as THREE from 'three';
+import { createQuietWorldFill } from './ambient/scene-fill.js';
 import { drawFittedSignText } from './sign-text.js';
 import { tagClarityLabel, updateLabelClarity } from './label-clarity.js';
 
@@ -598,6 +599,8 @@ export function createBasementLabyrinthScene() {
 
   const ambientLight = new THREE.AmbientLight(0xd6d3d1, 0.34);
   scene.add(ambientLight);
+  const basementFill = createQuietWorldFill('basement');
+  scene.add(basementFill.group);
 
   const torchLights = [];
   [
@@ -1045,6 +1048,7 @@ export function createBasementLabyrinthScene() {
 
   function update(elapsedTime, delta, { isIdle = false, isWalking = false } = {}) {
     stepTrail.update(delta);
+    basementFill.update(elapsedTime, delta, { isIdle });
     // Smart Eco Mode: hentikan bersih seluruh kedipan obor & debu melayang saat idle
     if (isIdle) return;
 
@@ -1094,6 +1098,7 @@ export function createBasementLabyrinthScene() {
   const initialRoom = configureRoom(1, { avoidSamePreset: false });
 
   function dispose() {
+    basementFill.dispose();
     window.removeEventListener('resize', handleResize);
     echoAudio.dispose();
     stepTrail.clear();

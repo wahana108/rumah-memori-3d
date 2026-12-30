@@ -28,6 +28,7 @@ import { createTreasurePropManager } from './treasure-props.js';
 import { createAnomalyPropManager } from '../game/anomaly-prop.js';
 import { createYantraSafePropManager } from '../game/yantra-safe-prop.js';
 import { createIslandNavPortals } from './island-portals.js';
+import { createDimensionWorldFill } from './ambient/scene-fill.js';
 
 export const DIMENSION_IDS = Object.freeze([
   'maluku-tanah',
@@ -2269,6 +2270,9 @@ export function createDimensionScene() {
       interactiveObjects
     );
     worlds[dimId] = built;
+    const fill = createDimensionWorldFill(dimId);
+    built.group.add(fill.group);
+    built.ambientFill = fill;
     scene.add(built.group);
   });
 
@@ -2570,6 +2574,7 @@ export function createDimensionScene() {
     const activeWorld = worlds[activeDimensionId];
     if (activeWorld) {
       activeWorld.update(elapsedTime, delta);
+      activeWorld.ambientFill?.update(elapsedTime, delta, { isIdle });
       updateLabelClarity(activeWorld.clarityLabels, camera, delta, {
         isWalking,
         isIdle,
@@ -2621,7 +2626,10 @@ export function createDimensionScene() {
     sharedParticleTex.dispose();
     skyPortals.dispose();
     stepTrail.dispose();
-    Object.values(worlds).forEach((w) => w.dispose());
+    Object.values(worlds).forEach((w) => {
+      w.ambientFill?.dispose();
+      w.dispose();
+    });
     treasureProps.dispose?.();
     anomalyProp.dispose();
     yantraProp.dispose();

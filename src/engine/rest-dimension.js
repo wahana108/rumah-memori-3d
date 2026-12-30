@@ -12,6 +12,7 @@
  */
 
 import * as THREE from 'three';
+import { createQuietWorldFill } from './ambient/scene-fill.js';
 import { drawFittedSignText } from './sign-text.js';
 import { tagClarityLabel, updateLabelClarity } from './label-clarity.js';
 
@@ -504,6 +505,9 @@ export function createRestDimensionScene() {
   const sunLight = new THREE.DirectionalLight(0xfff7ed, 1.05);
   sunLight.position.set(16, 36, -20);
   scene.add(sunLight);
+
+  const restFill = createQuietWorldFill('rest');
+  scene.add(restFill.group);
 
   const walkableObjects = [];
   const interactiveObjects = [];
@@ -1017,6 +1021,7 @@ export function createRestDimensionScene() {
 
   function update(elapsedTime, delta, { isIdle = false, isWalking = false } = {}) {
     stepTrail.update(delta);
+    restFill.update(elapsedTime, delta, { isIdle });
     // Smart Eco Mode: hentikan bersih seluruh animasi awan, partikel, & kristal saat idle
     if (isIdle) return;
 
@@ -1067,6 +1072,7 @@ export function createRestDimensionScene() {
   window.addEventListener('resize', handleResize);
 
   function dispose() {
+    restFill.dispose();
     window.removeEventListener('resize', handleResize);
     stepTrail.clear();
     trackTree(scene);

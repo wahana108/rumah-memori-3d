@@ -21,6 +21,7 @@
  */
 
 import * as THREE from 'three';
+import { createHeavenWorldFill } from '../engine/ambient/scene-fill.js';
 import { drawFittedSignText } from '../engine/sign-text.js';
 import {
   VOID_CATCH_DISTANCE_METERS,
@@ -2458,6 +2459,8 @@ export function createVoidChaseScenes() {
   heavenFloor.userData.walkable = true;
   heavenPlazaGroup.add(heavenFloor);
   walkableObjects.push(heavenFloor);
+  const heavenPlazaFill = createHeavenWorldFill('plaza');
+  heavenPlazaGroup.add(heavenPlazaFill.group);
 
   const heavenGuideStrip = new THREE.Mesh(
     new THREE.PlaneGeometry(2.4, 26.5),
@@ -3488,6 +3491,9 @@ export function createVoidChaseScenes() {
     } = {}
   ) {
     stepTrail.update(delta);
+    if (activeArena === 'void-heaven') {
+      heavenPlazaFill.update(elapsed, delta, { isIdle });
+    }
 
     if (!activeArena) {
       resetCameraShake();
@@ -3753,6 +3759,7 @@ export function createVoidChaseScenes() {
   window.addEventListener('resize', handleResize);
 
   function dispose() {
+    heavenPlazaFill.dispose();
     window.removeEventListener('resize', handleResize);
     hideAll();
     disposeActiveLazyHell();

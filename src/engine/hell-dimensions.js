@@ -41,6 +41,7 @@
  */
 
 import * as THREE from 'three';
+import { createQuietWorldFill } from './ambient/scene-fill.js';
 
 const ROMAN_LABELS = Object.freeze(['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X']);
 const CATCH_DISTANCE_METERS = 1.85;
@@ -467,6 +468,8 @@ export function createSingleHellDimension(
   const decorGroup = new THREE.Group();
   decorGroup.name = `lazy-${dimensionId}-decor`;
   decorRoot.add(decorGroup);
+  const hellFill = createQuietWorldFill('hell');
+  decorGroup.add(hellFill.group);
 
   const raycastGroup = new THREE.Group();
   raycastGroup.name = `lazy-${dimensionId}-raycast`;
@@ -2657,6 +2660,7 @@ export function createSingleHellDimension(
   function update(elapsed, delta = 0.016, opts = {}) {
     const dt = Math.min(Math.max(0, Number(delta) || 0.016), 0.12);
     const isIdle = Boolean(opts.isIdle);
+    hellFill.update(elapsed, delta, { isIdle });
     if (!isIdle) {
       for (let i = 0; i < builtPortals.length; i += 1) {
         const bp = builtPortals[i];
@@ -2668,6 +2672,7 @@ export function createSingleHellDimension(
   }
 
   function dispose() {
+    hellFill.dispose();
     decorRoot.remove(decorGroup);
     raycastRoot.remove(raycastGroup);
     for (const res of trackedDisposables) {

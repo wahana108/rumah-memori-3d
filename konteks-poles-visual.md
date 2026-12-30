@@ -40,6 +40,26 @@ Air laut peta pulau tetap bergerak pelan. Awan lembut tetap ada.
 ### Fasilitas
 - Sekolah, pasar, balai latihan, dan bengkel: semak/batu/palem di hamparan luar pagar, jauh dari bangunan dan papan.
 
+### Tema rumah khusus
+- **Balon Angkasa:** awan tipis, burung dan layang-layang saat siang/sore, lentera dan bintang saat malam.
+- **Perahu Laut:** camar, pelampung, perahu kecil, ikan yang meloncat.
+- **Bawah Air:** karang, rumput laut, kawanan ikan, gelembung, berkas cahaya.
+- **Luar Angkasa:** planet jauh, asteroid, satelit, nebula tipis, bintang berkelip.
+- **Gua Basement:** batu tepi, lentera, kristal redup. Tidak menambah rumput.
+
+### Dunia kosmos NTT
+- Roket, planet alien, dataran terbang, dan pangkalan orbit: asteroid/batu melayang, planet jauh, partikel cahaya. Tidak menutup papan atau portal.
+
+### Dimensi Maluku
+- Tanah, air, api, angin, eter: batu/partikel sesuai elemen. Dimensi air mendapat rumput laut di tepi dataran. Angin dan eter mendapat kabut tipis.
+
+### Surga, neraka, dan dunia game lain
+- **Surga** (plaza dan 3 dimensi lazy): bunga tepi dan partikel cahaya lembut.
+- **Neraka lazy:** batu bara dan partikel merah jauh dari jalur kejar.
+- **Dimensi istirahat, labirin basement, monumen Papua:** batu tepi dan partikel tenang, tanpa menutup tugu, pintu, atau pilar.
+
+Interior rumah tetap bersih. Tidak ada rumput di dalam ruangan.
+
 ## File yang disentuh
 
 Baru:
@@ -59,6 +79,8 @@ Baru:
 - `src/engine/ambient/blob-shadows.js`
 - `src/engine/ambient/world-ambient.js`
 - `src/engine/ambient/island-ambient.js`
+- `src/engine/ambient/theme-fill.js`
+- `src/engine/ambient/scene-fill.js`
 - `konteks-poles-visual.md`
 
 Kait minimal:
@@ -82,6 +104,7 @@ export const AMBIENT_VISUAL_FLAGS = Object.freeze({
   water: true,
   clouds: true,
   blobShadows: true,
+  worldFill: true,
 });
 ```
 
@@ -91,6 +114,7 @@ export const AMBIENT_VISUAL_FLAGS = Object.freeze({
 - `water` — gerak air
 - `clouds` — awan lembut
 - `blobShadows` — bayangan blob pohon luar pagar
+- `worldFill` — isi tema rumah khusus, kosmos, dimensi, surga, neraka, dan dunia game lain
 
 ## Hemat daya
 

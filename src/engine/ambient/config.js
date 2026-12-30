@@ -9,6 +9,7 @@ export const AMBIENT_VISUAL_FLAGS = Object.freeze({
   water: true,
   clouds: true,
   blobShadows: true,
+  worldFill: true,
 });
 
 export function isAmbientFlagEnabled(flagName) {

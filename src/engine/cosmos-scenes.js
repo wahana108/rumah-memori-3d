@@ -26,6 +26,7 @@ import { createYantraSafePropManager } from '../game/yantra-safe-prop.js';
 import { createStaticStarField } from './time-cycle.js';
 import { createElementHorizonPortals } from './element-horizon.js';
 import { createIslandNavPortals } from './island-portals.js';
+import { createCosmosWorldFill } from './ambient/scene-fill.js';
 
 export const COSMOS_WORLD_IDS = Object.freeze([
   'ntt-roket',
@@ -2872,7 +2873,11 @@ export function createCosmosScene() {
     'ntt-pangkalan-orbit': buildOrbitStationWorld(walkableObjects, interactiveObjects),
   };
 
-  Object.values(builders).forEach((entry) => {
+  const cosmosFills = {};
+  Object.entries(builders).forEach(([cosmosId, entry]) => {
+    const fill = createCosmosWorldFill(cosmosId);
+    entry.group.add(fill.group);
+    cosmosFills[cosmosId] = fill;
     scene.add(entry.group);
   });
 
@@ -3009,6 +3014,7 @@ export function createCosmosScene() {
     const active = builders[activeCosmosId];
     if (active?.group.visible) {
       active.update(elapsedTime, delta);
+      cosmosFills[activeCosmosId]?.update(elapsedTime, delta, { isIdle });
       updateLabelClarity(active.floatingSprites, camera, delta, {
         isWalking,
         isIdle,
@@ -3056,6 +3062,7 @@ export function createCosmosScene() {
     anomalyProp.dispose();
     yantraProp.dispose();
     islandNavPortals.dispose();
+    Object.values(cosmosFills).forEach((fill) => fill.dispose());
     Object.values(builders).forEach((entry) => entry.dispose?.());
   }
 
