@@ -1,8 +1,8 @@
 # Konteks Integrasi Katalog Mindmapper
 
 Tanggal: 31 Desember 2026  
-Branch: `cursor/integrasi-mindmapper-katalog-affe`  
-Dasar: `cursor/poles-visual-dunia-b3c5` (poles visual yang sudah ditinjau; belum digabung ke `main`)
+Branch: `cursor/normalize-mindmapper-url-964f`  
+Dasar: `main`
 
 Dokumen rencana lengkap ada di `docs/rencana-integrasi-dan-poles-3d.md`. File itu disalin ke repositori supaya bisa dibuka di VS Code.
 
@@ -43,7 +43,9 @@ Host tambahan untuk URL item bisa diisi di `VITE_MINDMAPPER_ALLOWED_HOSTS` (dipi
 - `mindmapper-with-auth.vercel.app` (alamat katalog produksi Phase 14)
 - `mindmapper-with-auth-r5ts.vercel.app` (alamat item log yang masih dikirim katalog, karena `SITE_URL` Mindmapper)
 
-Keduanya memakai Firebase yang sama, jadi tautan log di host lama tetap bisa dibuka. Jika alamat katalog memakai HTTPS, host katalog itu juga diizinkan agar pratinjau Mindmapper bisa diuji.
+Keduanya tetap diizinkan. Jika alamat katalog memakai HTTPS, host katalog itu juga diizinkan agar pratinjau Mindmapper bisa diuji.
+
+Tautan yang sudah tersimpan di Firestore (rak, Pin Saya, papan fasilitas, gerbang, dan sejenisnya) tidak dimigrasi. Saat tautan dibuka atau ditampilkan, `normalizeMindmapperUrl` menulis ulang hanya URL `https` yang host-nya persis `mindmapper-with-auth-r5ts.vercel.app` ke path/query/hash yang sama di `mindmapper-with-auth.vercel.app`. URL lain tidak diubah. Pemilih juga menulis ulang URL katalog sebelum mengisi formulir, jadi simpanan baru memakai host baru. Data dan aturan Firestore tidak diubah. Tautan lama tetap bisa dihapus atau diedit seperti biasa.
 
 Contoh ada di `.env.example`. Setelah mengubah env di Vercel, deploy ulang.
 
@@ -81,7 +83,7 @@ Judul dan URL yang disimpan di rak publik atau pin tetap terlihat sesuai aturan 
 
 ## Data sungguhan
 
-Produksi Mindmapper Phase 14 sudah menyajikan katalog di `https://mindmapper-with-auth.vercel.app/api/public-catalog` dengan CORS `*`. Item saat ini masih memakai URL `https://mindmapper-with-auth-r5ts.vercel.app/logs/<id>`.
+Produksi Mindmapper Phase 14 sudah menyajikan katalog di `https://mindmapper-with-auth.vercel.app/api/public-catalog` dengan CORS `*`. Item saat ini masih memakai URL `https://mindmapper-with-auth-r5ts.vercel.app/logs/<id>`. Rumah 3D menulis ulang host itu ke `mindmapper-with-auth.vercel.app` saat memilih, menampilkan, atau membuka tautan.
 
 Pratinjau Vercel Mindmapper biasanya dilindungi login Vercel (SSO). Browser rumah 3D tidak bisa membaca katalog dari pratinjau yang terkunci itu. Untuk uji lokal tanpa jaringan, pakai fixture.
 
@@ -114,6 +116,8 @@ Fixture memuat contoh sah dan contoh yang harus ditolak.
 2. Buka papan tautan yang bisa diedit, tekan **Pilih dari Mindmapper**.
 3. Daftar harus menampilkan log publik sungguhan, misalnya judul seperti `Matematika`.
 4. Pilih satu log, pastikan judul dan URL terisi, lalu simpan.
+5. Jika katalog masih mengirim host `mindmapper-with-auth-r5ts.vercel.app`, kolom URL harus terisi dengan `mindmapper-with-auth.vercel.app`.
+6. Tautan lama yang sudah tersimpan dengan host `r5ts` harus terbuka di host baru, tanpa mengubah data Firestore.
 
 ### Build
 

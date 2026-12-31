@@ -13,6 +13,7 @@ import {
   bindMindmapperPickerTriggers,
   mindmapperPickerTriggerMarkup,
 } from './mindmapper-picker.js';
+import { normalizeMindmapperUrl } from '../config/mindmapper-catalog.js';
 
 let dialogEl = null;
 
@@ -27,7 +28,7 @@ function escapeHtml(text) {
 
 function getSafeHref(url) {
   const check = validateHttpsUrl(url, { allowEmpty: true });
-  return check.ok && check.value ? check.value : '';
+  return check.ok && check.value ? normalizeMindmapperUrl(check.value) : '';
 }
 
 function ensureDialog() {

@@ -53,6 +53,7 @@ import {
   bindMindmapperPickerTriggers,
   mindmapperPickerTriggerMarkup,
 } from './mindmapper-picker.js';
+import { normalizeMindmapperUrl } from '../config/mindmapper-catalog.js';
 
 const OPEN_CLICK_GUARD_MS = 350;
 
@@ -72,7 +73,7 @@ function escapeHtml(text) {
 function getSafeHref(url) {
   try {
     const parsed = new URL(String(url || ''));
-    if (parsed.protocol === 'https:') return parsed.toString();
+    if (parsed.protocol === 'https:') return normalizeMindmapperUrl(parsed.toString());
   } catch {
     // Abaikan URL tidak valid
   }
@@ -831,7 +832,7 @@ export function openModalRak({
         const descText = item.description || item.note || '';
         const descMarkup = descText
           ? `<p class="text-xs leading-relaxed text-slate-300">${escapeHtml(descText)}</p>`
-          : `<p class="truncate font-mono text-[11px] text-slate-400">${escapeHtml(item.url)}</p>`;
+          : `<p class="truncate font-mono text-[11px] text-slate-400">${escapeHtml(normalizeMindmapperUrl(item.url))}</p>`;
         const thumbMarkup = safeThumb
           ? `<div class="h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-slate-700/80 bg-slate-900/90" data-thumb-wrap>
               <img
@@ -1896,7 +1897,7 @@ export function openModalRak({
           territoryEcoMarkup = `
           <li>
             <a
-              href="${escapeHtml(ecoLink.url)}"
+              href="${escapeHtml(normalizeMindmapperUrl(ecoLink.url))}"
               target="_blank"
               rel="noopener noreferrer"
               class="group flex items-center justify-between gap-3 rounded-xl border border-teal-400/40 bg-teal-500/10 p-3 transition hover:border-teal-300/75 hover:bg-teal-500/15"

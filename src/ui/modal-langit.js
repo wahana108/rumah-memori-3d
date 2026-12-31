@@ -17,6 +17,7 @@ import {
   validatePortalTarget,
   verifyLinkWithServer,
 } from '../config/rumah-store.js';
+import { normalizeMindmapperUrl } from '../config/mindmapper-catalog.js';
 
 const PORTAL_META = Object.freeze({
   'bulan-portal': {
@@ -144,7 +145,7 @@ export function openModalLangit({
   function render() {
     const entry = activeHouse?.portalLangit?.[portalId] || { label: '', target: '' };
     const cleanLabel = entry.label?.trim() || '';
-    const cleanTarget = entry.target?.trim() || '';
+    const cleanTarget = normalizeMindmapperUrl(entry.target?.trim() || '');
     const localSlug = extractLocalRumahSlug(cleanTarget);
     const hasDestination = Boolean(cleanTarget);
 
