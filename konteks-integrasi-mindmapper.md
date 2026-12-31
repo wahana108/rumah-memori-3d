@@ -25,7 +25,7 @@ Pemilih impor Katalog CCL tidak diubah.
 
 1. Katalog **tidak** diambil saat halaman atau dunia 3D dimuat.
 2. Katalog baru diambil saat pengguna menekan **Pilih dari Mindmapper**.
-3. Hasil yang sah disimpan di `localStorage` sekitar 6 jam, dengan kunci `rumah-memori-3d:mindmapper-public-catalog:v1`.
+3. Hasil yang sah dan tidak kosong disimpan di `localStorage` sekitar 6 jam. Kunci cache memuat versi dan alamat katalog, misalnya `rumah-memori-3d:mindmapper-public-catalog:v2:<url>`.
 4. Tidak ada polling, timer, atau kaitan ke loop render / hemat daya.
 5. Setelah dipilih, pengguna tetap menekan tombol simpan yang sudah ada. Validasi `https://`, pemeriksaan keamanan, dan batas kuota lama tetap dipakai.
 
@@ -37,9 +37,13 @@ Alamat katalog dibaca dari `VITE_MINDMAPPER_CATALOG_URL`.
 
 Jika kosong, default-nya:
 
-`https://mindmapper-with-auth-r5ts.vercel.app/api/public-catalog`
+`https://mindmapper-with-auth.vercel.app/api/public-catalog`
 
-Host tambahan untuk URL item bisa diisi di `VITE_MINDMAPPER_ALLOWED_HOSTS` (dipisah koma). Host produksi `mindmapper-with-auth-r5ts.vercel.app` selalu diizinkan. Jika alamat katalog memakai HTTPS, host katalog itu juga diizinkan agar pratinjau Mindmapper bisa diuji.
+Host tambahan untuk URL item bisa diisi di `VITE_MINDMAPPER_ALLOWED_HOSTS` (dipisah koma). Dua host berikut selalu diizinkan:
+- `mindmapper-with-auth.vercel.app` (alamat katalog produksi Phase 14)
+- `mindmapper-with-auth-r5ts.vercel.app` (alamat item log yang masih dikirim katalog, karena `SITE_URL` Mindmapper)
+
+Keduanya memakai Firebase yang sama, jadi tautan log di host lama tetap bisa dibuka. Jika alamat katalog memakai HTTPS, host katalog itu juga diizinkan agar pratinjau Mindmapper bisa diuji.
 
 Contoh ada di `.env.example`. Setelah mengubah env di Vercel, deploy ulang.
 
@@ -56,9 +60,9 @@ Contoh ada di `.env.example`. Setelah mengubah env di Vercel, deploy ulang.
 Cache hanya dipakai jika:
 - alamat katalog sama dengan yang tersimpan
 - umurnya belum lewat 6 jam
-- isi cache masih lolos validasi
+- isi cache masih lolos validasi dan berisi minimal satu item
 
-Kegagalan pengambilan **tidak** disimpan sebagai katalog kosong. Buka pemilih lagi untuk mencoba ulang.
+Kegagalan pengambilan **tidak** disimpan. Katalog kosong juga tidak disimpan lama. Cache lama berkunci `v1` dihapus saat pemilih dibuka, supaya kegagalan atau daftar kosong dari URL sebelumnya tidak menahan katalog baru. Buka pemilih lagi untuk mencoba ulang.
 
 ## Jika katalog gagal
 
@@ -67,7 +71,7 @@ Jika Mindmapper mati, timeout, CORS belum siap, JSON rusak, atau endpoint belum 
 - formulir tempel URL manual tetap berjalan seperti sebelumnya
 - dunia 3D tetap bisa dipakai penuh
 
-Saat dokumen ini ditulis, `GET /api/public-catalog` di produksi Mindmapper masih 404. Itu diharapkan sampai Mindmapper merilis Phase 14.
+Alamat katalog lama `https://mindmapper-with-auth-r5ts.vercel.app/api/public-catalog` masih 404 karena proyek itu menjalankan phase lama. Katalog Phase 14 ada di host baru di atas.
 
 ## Tautan privat
 
@@ -77,9 +81,9 @@ Judul dan URL yang disimpan di rak publik atau pin tetap terlihat sesuai aturan 
 
 ## Data sungguhan
 
-Daftar log publik sungguhan baru muncul setelah **produksi Mindmapper** menyajikan katalog Phase 14 di alamat di atas, lengkap dengan CORS.
+Produksi Mindmapper Phase 14 sudah menyajikan katalog di `https://mindmapper-with-auth.vercel.app/api/public-catalog` dengan CORS `*`. Item saat ini masih memakai URL `https://mindmapper-with-auth-r5ts.vercel.app/logs/<id>`.
 
-Pratinjau Vercel Mindmapper biasanya dilindungi login Vercel (SSO). Browser rumah 3D tidak bisa membaca katalog dari pratinjau yang terkunci itu. Untuk uji lokal, pakai fixture.
+Pratinjau Vercel Mindmapper biasanya dilindungi login Vercel (SSO). Browser rumah 3D tidak bisa membaca katalog dari pratinjau yang terkunci itu. Untuk uji lokal tanpa jaringan, pakai fixture.
 
 ## Cara uji
 
@@ -98,11 +102,18 @@ Fixture memuat contoh sah dan contoh yang harus ditolak.
 
 ### Katalog gagal
 
-1. Arahkan `VITE_MINDMAPPER_CATALOG_URL` ke alamat yang gagal, misalnya URL produksi yang masih 404, atau `https://mindmapper-with-auth-r5ts.vercel.app/api/public-catalog-tidak-ada`.
+1. Arahkan `VITE_MINDMAPPER_CATALOG_URL` ke alamat yang gagal, misalnya `https://mindmapper-with-auth-r5ts.vercel.app/api/public-catalog` atau `https://mindmapper-with-auth.vercel.app/api/public-catalog-tidak-ada`.
 2. Buka papan yang sama, tekan pemilih.
 3. Catatan "katalog belum tersedia" muncul.
 4. Tempel judul dan URL manual, simpan. Alur lama harus tetap jalan.
 5. Tidak boleh ada error JavaScript yang tidak tertangani.
+
+### Katalog produksi
+
+1. Jalankan aplikasi tanpa override env, atau dengan default baru.
+2. Buka papan tautan yang bisa diedit, tekan **Pilih dari Mindmapper**.
+3. Daftar harus menampilkan log publik sungguhan, misalnya judul seperti `Matematika`.
+4. Pilih satu log, pastikan judul dan URL terisi, lalu simpan.
 
 ### Build
 

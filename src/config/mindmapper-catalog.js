@@ -10,11 +10,17 @@
 import { LIMITS } from './limits.js';
 
 export const DEFAULT_MINDMAPPER_CATALOG_URL =
-  'https://mindmapper-with-auth-r5ts.vercel.app/api/public-catalog';
+  'https://mindmapper-with-auth.vercel.app/api/public-catalog';
 
-export const MINDMAPPER_PRODUCTION_HOST = 'mindmapper-with-auth-r5ts.vercel.app';
+export const MINDMAPPER_PRODUCTION_HOSTS = Object.freeze([
+  'mindmapper-with-auth.vercel.app',
+  'mindmapper-with-auth-r5ts.vercel.app',
+]);
 
-const CACHE_KEY = 'rumah-memori-3d:mindmapper-public-catalog:v1';
+const CACHE_KEY_PREFIX = 'rumah-memori-3d:mindmapper-public-catalog:v2:';
+const LEGACY_CACHE_KEYS = Object.freeze([
+  'rumah-memori-3d:mindmapper-public-catalog:v1',
+]);
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 5000;
 const MAX_CATALOG_ITEMS = 50;
@@ -68,7 +74,7 @@ function resolveCatalogRequestUrl(rawUrl) {
 }
 
 function collectAllowedItemHosts() {
-  const hosts = new Set([MINDMAPPER_PRODUCTION_HOST]);
+  const hosts = new Set(MINDMAPPER_PRODUCTION_HOSTS);
 
   RAW_EXTRA_HOSTS.split(',')
     .map((part) => part.trim().toLowerCase())
@@ -168,9 +174,22 @@ export function validateMindmapperCatalogPayload(payload) {
   };
 }
 
-function readStoredCache(catalogUrl) {
+function cacheStorageKey(catalogUrl) {
+  return `${CACHE_KEY_PREFIX}${catalogUrl}`;
+}
+
+function clearLegacyCacheKeys() {
   try {
-    const raw = localStorage.getItem(CACHE_KEY);
+    LEGACY_CACHE_KEYS.forEach((key) => localStorage.removeItem(key));
+  } catch {
+    // Abaikan jika localStorage tidak tersedia
+  }
+}
+
+function readStoredCache(catalogUrl) {
+  clearLegacyCacheKeys();
+  try {
+    const raw = localStorage.getItem(cacheStorageKey(catalogUrl));
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return null;
@@ -178,7 +197,7 @@ function readStoredCache(catalogUrl) {
     const fetchedAt = Number(parsed.fetchedAt);
     if (!Number.isFinite(fetchedAt) || nowMs() - fetchedAt > CACHE_TTL_MS) return null;
     const checked = validateMindmapperCatalogPayload(parsed.payload);
-    if (!checked.ok) return null;
+    if (!checked.ok || !checked.items.length) return null;
     return {
       catalogUrl,
       fetchedAt,
@@ -191,9 +210,10 @@ function readStoredCache(catalogUrl) {
 }
 
 function writeStoredCache(entry) {
+  if (!Array.isArray(entry?.items) || entry.items.length === 0) return;
   try {
     localStorage.setItem(
-      CACHE_KEY,
+      cacheStorageKey(entry.catalogUrl),
       JSON.stringify({
         catalogUrl: entry.catalogUrl,
         fetchedAt: entry.fetchedAt,
@@ -214,7 +234,9 @@ function readFreshCache(catalogUrl) {
   if (
     memoryCache &&
     memoryCache.catalogUrl === catalogUrl &&
-    nowMs() - memoryCache.fetchedAt <= CACHE_TTL_MS
+    nowMs() - memoryCache.fetchedAt <= CACHE_TTL_MS &&
+    Array.isArray(memoryCache.items) &&
+    memoryCache.items.length > 0
   ) {
     return memoryCache;
   }
@@ -272,7 +294,7 @@ export async function loadMindmapperCatalog() {
   }
 
   const cached = readFreshCache(catalogUrl);
-  if (cached) {
+  if (cached?.items?.length) {
     return { ok: true, items: cached.items, fromCache: true };
   }
 
@@ -287,8 +309,10 @@ export async function loadMindmapperCatalog() {
     items: fetched.items,
     generatedAt: fetched.generatedAt,
   };
-  memoryCache = entry;
-  writeStoredCache(entry);
+  if (entry.items.length) {
+    memoryCache = entry;
+    writeStoredCache(entry);
+  }
   return { ok: true, items: entry.items, fromCache: false };
 }
 
