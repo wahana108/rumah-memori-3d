@@ -9,6 +9,10 @@
 
 import { LIMITS } from '../config/limits.js';
 import { validateHttpsUrl, verifyLinkWithServer } from '../config/rumah-store.js';
+import {
+  bindMindmapperPickerTriggers,
+  mindmapperPickerTriggerMarkup,
+} from './mindmapper-picker.js';
 
 let dialogEl = null;
 
@@ -138,6 +142,9 @@ export function openModalGerbang({ house, isOwner = false, onSaveGerbang = null 
             <label for="input-portal-mindmapper" class="mb-1 block text-[11px] font-medium text-slate-300">
               URL MindMapper
             </label>
+            ${mindmapperPickerTriggerMarkup('gerbang', {
+              urlSelector: '#input-portal-mindmapper',
+            })}
             <input
               id="input-portal-mindmapper"
               name="mindmapperUrl"
@@ -326,6 +333,8 @@ export function openModalGerbang({ house, isOwner = false, onSaveGerbang = null 
         }
       });
     }
+
+    bindMindmapperPickerTriggers(dialog);
 
     dialog.querySelectorAll('[data-close-modal]').forEach((btn) => {
       btn.addEventListener('click', () => dialog.close());

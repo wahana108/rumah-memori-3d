@@ -49,6 +49,10 @@ import {
 } from './modal-youtube.js';
 import { isAllowedCclEmbedUrl, openModalCclEmbed } from './modal-ccl-embed.js';
 import { confirmDeleteAction } from './modal-confirm.js';
+import {
+  bindMindmapperPickerTriggers,
+  mindmapperPickerTriggerMarkup,
+} from './mindmapper-picker.js';
 
 const OPEN_CLICK_GUARD_MS = 350;
 
@@ -739,6 +743,11 @@ export function openModalRak({
                   </span>
                   <span class="text-[10px] text-slate-400">Wajib https://</span>
                 </div>
+                ${mindmapperPickerTriggerMarkup('edit-link', {
+                  titleSelector: '#input-edit-owner-title',
+                  urlSelector: '#input-edit-owner-url',
+                  maxTitleLength: LIMITS.maxTitleLength,
+                })}
                 <div class="grid gap-2 sm:grid-cols-2">
                   <input
                     id="input-edit-owner-title"
@@ -1061,6 +1070,11 @@ export function openModalRak({
                     ✏ Edit Pin Pribadi
                   </span>
                 </div>
+                ${mindmapperPickerTriggerMarkup('edit-pin', {
+                  titleSelector: '#input-edit-pin-title',
+                  urlSelector: '#input-edit-pin-url',
+                  maxTitleLength: LIMITS.maxTitleLength,
+                })}
                 <div class="grid gap-2 sm:grid-cols-2">
                   <input
                     id="input-edit-pin-title"
@@ -1327,6 +1341,11 @@ export function openModalRak({
                         Batas maksimal (${MAX_PUBLIC_BOARD_LINKS} tautan) untuk fasilitas ini tercapai. Hapus atau edit tautan lama terlebih dahulu.
                       </p>`
                     : `<form id="form-admin-facility-link" class="space-y-2" novalidate>
+                        ${mindmapperPickerTriggerMarkup('facility', {
+                          titleSelector: '#input-facility-title',
+                          urlSelector: '#input-facility-url',
+                          maxTitleLength: MAX_PUBLIC_BOARD_TITLE_LENGTH,
+                        })}
                         <div class="grid gap-2 sm:grid-cols-2">
                           <input
                             id="input-facility-title"
@@ -1444,6 +1463,11 @@ export function openModalRak({
                 Kuota rak ini sudah mencapai batas maksimal (${LIMITS.maxLinksPerSlot} tautan). Hapus tautan lama untuk menambah yang baru.
               </p>`
             : `<form id="form-add-link" class="space-y-2" novalidate>
+                ${mindmapperPickerTriggerMarkup('link', {
+                  titleSelector: '#input-link-title',
+                  urlSelector: '#input-link-url',
+                  maxTitleLength: LIMITS.maxTitleLength,
+                })}
                 <div class="grid gap-2 sm:grid-cols-2">
                   <input
                     id="input-link-title"
@@ -1526,6 +1550,11 @@ export function openModalRak({
                 Kuota Pin Pribadi Tier ${escapeHtml(userTier.label)} (${userTier.maxPersonalPins} pin) sudah penuh. Hapus pin lama untuk menambah yang baru.
               </p>`
             : `<form id="form-add-pin" class="space-y-2" novalidate>
+                ${mindmapperPickerTriggerMarkup('pin', {
+                  titleSelector: '#input-pin-title',
+                  urlSelector: '#input-pin-url',
+                  maxTitleLength: LIMITS.maxTitleLength,
+                })}
                 <div class="grid gap-2 sm:grid-cols-2">
                   <input
                     id="input-pin-title"
@@ -2190,6 +2219,8 @@ export function openModalRak({
     dialog.querySelectorAll('[data-close-modal]').forEach((btn) => {
       btn.addEventListener('click', () => dialog.close());
     });
+
+    bindMindmapperPickerTriggers(dialog);
 
     dialog.querySelectorAll('[data-rak-tab]').forEach((btn) => {
       btn.addEventListener('click', () => {
