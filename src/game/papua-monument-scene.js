@@ -18,6 +18,7 @@ import { drawFittedSignText } from '../engine/sign-text.js';
 import { createStaticStarField } from '../engine/time-cycle.js';
 import { ANOMALY_RELICS, PAPUA_MONUMENT_ANCHORS, TOTAL_ANOMALIES } from './anomaly-hunt-state.js';
 import { createAnomalyPropManager } from './anomaly-prop.js';
+import { createQuietWorldFill } from '../engine/ambient/scene-fill.js';
 
 export const PAPUA_MONUMENT_CAMERA_CONFIG = Object.freeze({
   startPosition: new THREE.Vector3(0, 1.7, 11.4),
@@ -252,6 +253,8 @@ export function createPapuaMonumentScene() {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x0b1d2c);
   scene.fog = new THREE.FogExp2(0x0d2530, 0.0095);
+  const papuaFill = createQuietWorldFill('papua');
+  scene.add(papuaFill.group);
 
   const camera = new THREE.PerspectiveCamera(
     60,
@@ -778,6 +781,7 @@ export function createPapuaMonumentScene() {
 
   function update(elapsedTime, delta = 0.016, { isIdle = false } = {}) {
     stepTrail.update(delta);
+    papuaFill.update(elapsedTime, delta, { isIdle });
     anomalyProp.update(elapsedTime, { isIdle });
 
     // Smart Eco Mode: jeda animasi saat idle > 6 detik
@@ -815,6 +819,7 @@ export function createPapuaMonumentScene() {
 
   function dispose() {
     window.removeEventListener('resize', handleResize);
+    papuaFill.dispose();
     skyTex.dispose();
     skyDome.geometry.dispose();
     skyDomeMat.dispose();

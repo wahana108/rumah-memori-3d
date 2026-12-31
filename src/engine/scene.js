@@ -43,6 +43,9 @@ import {
 import { createElementHorizonPortals } from './element-horizon.js';
 import { createNorthMegastructure } from './north-megastructure.js';
 import { createSceneWeatherEffect } from './weather-system.js';
+import { isAmbientFlagEnabled } from './ambient/config.js';
+import { createWorldAmbient } from './ambient/world-ambient.js';
+import { createThemeWorldFill } from './ambient/theme-fill.js';
 import { createIslandNavPortals } from './island-portals.js';
 import {
   DEFAULT_STANDARD_HOUSE_MODEL,
@@ -11308,35 +11311,37 @@ function buildStandardHorizonScenery() {
     group.add(hill);
   });
 
-  // 4 awan low-poly ringan di langit atas
-  const cloudMat = new THREE.MeshLambertMaterial({
-    color: 0xf8fafc,
-    transparent: true,
-    opacity: 0.88,
-  });
-  [
-    [-34, 24, -22, 1.9],
-    [16, 26, -42, 2.2],
-    [38, 22, -8, 1.7],
-    [-28, 23, 28, 1.8],
-  ].forEach(([cx, cy, cz, sc]) => {
-    const cloud = new THREE.Group();
-    cloud.position.set(cx, cy, cz);
-    [
-      [0, 0, 0, 2.1],
-      [-1.7, -0.3, 0.2, 1.5],
-      [1.8, -0.25, -0.2, 1.6],
-    ].forEach(([px, py, pz, r]) => {
-      const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), cloudMat);
-      puff.position.set(px, py, pz);
-      puff.scale.set(1.25, 0.65, 1.0);
-      cloud.add(puff);
+  // 4 awan low-poly lama hanya dipakai jika awan lembut ambient dimatikan.
+  if (!isAmbientFlagEnabled('clouds')) {
+    const cloudMat = new THREE.MeshLambertMaterial({
+      color: 0xf8fafc,
+      transparent: true,
+      opacity: 0.88,
     });
-    cloud.scale.setScalar(sc);
-    group.add(cloud);
-  });
+    [
+      [-34, 24, -22, 1.9],
+      [16, 26, -42, 2.2],
+      [38, 22, -8, 1.7],
+      [-28, 23, 28, 1.8],
+    ].forEach(([cx, cy, cz, sc]) => {
+      const cloud = new THREE.Group();
+      cloud.position.set(cx, cy, cz);
+      [
+        [0, 0, 0, 2.1],
+        [-1.7, -0.3, 0.2, 1.5],
+        [1.8, -0.25, -0.2, 1.6],
+      ].forEach(([px, py, pz, r]) => {
+        const puff = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), cloudMat);
+        puff.position.set(px, py, pz);
+        puff.scale.set(1.25, 0.65, 1.0);
+        cloud.add(puff);
+      });
+      cloud.scale.setScalar(sc);
+      group.add(cloud);
+    });
+  }
 
-  return { group, seaMat };
+  return { group, seaMat, eastSea };
 }
 
 /**
@@ -13143,6 +13148,15 @@ export function createHouseScene(container) {
   const standardHorizon = buildStandardHorizonScenery();
   standardEnvGroup.add(standardHorizon.group);
 
+  // Dekorasi visual modular (rumput, satwa, awan, air, bayangan blob) — 0 dampak ke klik/data
+  const worldAmbient = createWorldAmbient({
+    sceneParent: standardEnvGroup,
+    grassMesh: grass,
+    outerGroundMesh: outerGround,
+    eastSeaMesh: standardHorizon.eastSea,
+  });
+  const themeWorldFill = createThemeWorldFill(scene);
+
   // Lingkungan 4 tema khusus modular (`balon-angkasa`, `perahu-laut`, `gua-basement`, `bawah-air`)
   const themeEnvironments = buildThemeEnvironments(
     scene,
@@ -13627,6 +13641,8 @@ export function createHouseScene(container) {
     elementHorizonPortals.update(elapsedTime);
     northMegastructure.update(elapsedTime, { isIdle });
     weatherEffect.update(delta, elapsedTime, camera, { isIdle });
+    worldAmbient.update(elapsedTime, delta, { isIdle });
+    themeWorldFill.update(elapsedTime, delta, { isIdle });
     islandNavPortals.update(elapsedTime, { isIdle });
     treasureProps.update(elapsedTime);
     anomalyProp.update(elapsedTime, { isIdle });
@@ -15048,6 +15064,16 @@ export function createHouseScene(container) {
     }
 
     updateRoomDoors(roomPrivacy, isOwner, territory.id, isLoggedIn);
+
+    worldAmbient.setContext({
+      outdoor: !isSpecialEnv,
+      timePhase: supportsTimeCycle ? activeTimePhase : 'siang',
+      houseModel: resolvedModelId,
+    });
+    themeWorldFill.setContext({
+      themeId: envTheme.id,
+      timePhase: supportsTimeCycle ? activeTimePhase : envTheme.forceNight ? 'malam' : 'siang',
+    });
   }
 
   /**
@@ -15065,6 +15091,7 @@ export function createHouseScene(container) {
     isNorthLandmarkAllowedByEnv = false;
     elementHorizonPortals.setVisible(false);
     weatherEffect.setWeather({ active: false });
+    worldAmbient.setContext({ outdoor: false, paused: true });
     syncHorizonRingVisibility();
     horizonPortals.container.visible = false;
     horizonPortals.perahuPortal.visible = true;
@@ -15172,6 +15199,7 @@ export function createHouseScene(container) {
     setIslandNavPortals: islandNavPortals.configure,
     setNorthLandmark: northMegastructure.setLandmark,
     setWeatherEffect: weatherEffect.setWeather,
+    setAmbientPaused: (paused) => worldAmbient.setContext({ paused: Boolean(paused) }),
     getBalloonBurnerState,
     toggleBalloonBurnerMode,
     updateVisuals,
@@ -15188,6 +15216,8 @@ export function createHouseScene(container) {
       elementHorizonPortals.dispose();
       northMegastructure.dispose();
       weatherEffect.dispose();
+      worldAmbient.dispose();
+      themeWorldFill.dispose();
       garageSignLabel.material.map?.dispose();
       emblemSignMat.map?.dispose();
       skyDomeMat.map?.dispose();

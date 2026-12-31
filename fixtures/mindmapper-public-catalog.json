@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "source": "mindmapper",
+  "generatedAt": "2026-12-31T00:00:00Z",
+  "items": [
+    {
+      "id": "rkWGqTl4kDSWqxjGP2aw",
+      "title": "MindMapper Lite — jaringan peta memori",
+      "url": "https://mindmapper-with-auth-r5ts.vercel.app/logs/rkWGqTl4kDSWqxjGP2aw",
+      "updatedAt": "2026-12-30T00:00:00Z"
+    },
+    {
+      "id": "fixture-method-of-loci",
+      "title": "Catatan Method of Loci",
+      "url": "https://mindmapper-with-auth-r5ts.vercel.app/logs/fixture-method-of-loci",
+      "updatedAt": "2026-12-29T00:00:00Z"
+    },
+    {
+      "id": "fixture-xss-title",
+      "title": "<img src=x onerror=alert(1)> Judul teks biasa",
+      "url": "https://mindmapper-with-auth-r5ts.vercel.app/logs/fixture-xss-title",
+      "updatedAt": "2026-12-28T00:00:00Z"
+    },
+    {
+      "id": "fixture-reject-http",
+      "title": "Harus ditolak karena http",
+      "url": "http://mindmapper-with-auth-r5ts.vercel.app/logs/fixture-reject-http",
+      "updatedAt": "2026-12-27T00:00:00Z"
+    },
+    {
+      "id": "fixture-reject-domain",
+      "title": "Harus ditolak karena domain lain",
+      "url": "https://example.com/logs/fixture-reject-domain",
+      "updatedAt": "2026-12-26T00:00:00Z"
+    }
+  ]
+}

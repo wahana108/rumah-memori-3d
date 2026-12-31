@@ -807,6 +807,7 @@ const {
   setIslandNavPortals: setBuildingIslandNavPortals,
   setNorthLandmark: setBuildingNorthLandmark,
   setWeatherEffect: setBuildingWeatherEffect,
+  setAmbientPaused: setBuildingAmbientPaused,
   toggleBalloonBurnerMode,
   updateVisuals: updateBuildingVisuals,
 } = createHouseScene(container);
@@ -1896,6 +1897,7 @@ function syncNorthLandmarkAndWeather() {
   });
 
   weatherVeil.sync(activeWeatherState);
+  setBuildingAmbientPaused(isEscapeWorldActive);
   ambientAudio.setWeatherRainActive(Boolean(canShowWeather && weatherType === 'hujan'));
   syncWeatherButtonUI(activeWeatherState);
   return {
@@ -9341,7 +9343,7 @@ function isAnyCameraMoving() {
 function renderActiveSceneOnce(delta, elapsed, { isIdle = false } = {}) {
   let voidArenaResult = null;
   if (activeStage === 'island') {
-    island.update(elapsed, delta);
+    island.update(elapsed, delta, { isIdle });
     renderer.render(island.scene, island.camera);
   } else if (activeStage === 'interior') {
     interiorControls.update(delta);

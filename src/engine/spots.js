@@ -21,6 +21,8 @@ import { createYantraSafePropManager } from '../game/yantra-safe-prop.js';
 import { createElementHorizonPortals } from './element-horizon.js';
 import { createNorthMegastructure } from './north-megastructure.js';
 import { createSceneWeatherEffect } from './weather-system.js';
+import { attachWaterMotion } from './ambient/water.js';
+import { createSpotOutdoorFill, disposeSpotOutdoorFill } from './ambient/spot-fill.js';
 import { createIslandNavPortals } from './island-portals.js';
 import {
   TIME_CYCLE_PRESETS,
@@ -499,6 +501,7 @@ function buildSpotDermaga(walkableObjects, interactiveObjects) {
   seaPlane.rotation.x = -Math.PI / 2;
   seaPlane.position.y = -0.62;
   group.add(seaPlane);
+  const seaMotion = attachWaterMotion(seaPlane, { repeatX: 10, repeatY: 10, bob: 0 });
 
   // Laguna dangkal dekat pantai
   const shallowLagoon = new THREE.Mesh(
@@ -1008,8 +1011,9 @@ function buildSpotDermaga(walkableObjects, interactiveObjects) {
   return {
     group,
     floatingSprites,
-    update(elapsedTime) {
+    update(elapsedTime, _delta = 0.016, { isIdle = false } = {}) {
       seaPlane.position.y = -0.62 + Math.sin(elapsedTime * 1.4) * 0.05;
+      seaMotion.update(elapsedTime, _delta, { isIdle });
       beamPivot.rotation.y = elapsedTime * 0.65;
 
       fishingBoat.position.y = -0.42 + Math.sin(elapsedTime * 1.8) * 0.07;
@@ -1037,6 +1041,7 @@ function buildSpotDermaga(walkableObjects, interactiveObjects) {
       }
     },
     dispose() {
+      seaMotion.dispose();
       disposables.forEach((d) => d?.dispose?.());
     },
   };
@@ -2197,7 +2202,10 @@ export function createSpotsScene() {
     'spot-airship': buildSpotAirship(walkableObjects, interactiveObjects),
   };
 
-  Object.values(spotBuilders).forEach((entry) => {
+  Object.entries(spotBuilders).forEach(([spotId, entry]) => {
+    const fill = createSpotOutdoorFill(spotId);
+    entry.group.add(fill);
+    entry.outdoorFill = fill;
     scene.add(entry.group);
   });
 
@@ -2379,7 +2387,7 @@ export function createSpotsScene() {
   function update(elapsedTime, delta = 0.016, { isIdle = false, isWalking = false } = {}) {
     const active = spotBuilders[activeSpotId];
     if (active?.group.visible) {
-      active.update(elapsedTime, delta);
+      active.update(elapsedTime, delta, { isIdle });
       updateLabelClarity(active.floatingSprites, camera, delta, {
         isWalking,
         isIdle,
@@ -2426,7 +2434,10 @@ export function createSpotsScene() {
     elementHorizonPortals.dispose();
     northMegastructure.dispose();
     weatherEffect.dispose();
-    Object.values(spotBuilders).forEach((entry) => entry.dispose?.());
+    Object.values(spotBuilders).forEach((entry) => {
+      disposeSpotOutdoorFill(entry.outdoorFill);
+      entry.dispose?.();
+    });
   }
 
   return {

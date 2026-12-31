@@ -18,6 +18,8 @@ import * as THREE from 'three';
 import { drawFittedSignText } from './sign-text.js';
 import { drawAssociationBadge, getIslandSymbol, getSpotSymbol } from '../config/island-symbols.js';
 import { createStaticStarField } from './time-cycle.js';
+import { createIslandAmbient } from './ambient/island-ambient.js';
+import { createIslandOutdoorFill } from './ambient/island-fill.js';
 import {
   DEFAULT_ISLAND_ID,
   MAX_LANDMARKS_PER_ISLAND,
@@ -2822,6 +2824,7 @@ export function createIslandScene({
   ocean.rotation.x = -Math.PI / 2;
   ocean.position.y = -0.55;
   scene.add(ocean);
+  const islandAmbient = createIslandAmbient({ scene, oceanMesh: ocean });
 
   // State pulau aktif dinamis (termasuk 2 pulau tetangga melingkar Nusantara)
   let activeIslandConfig = getActiveIslandConfig(DEFAULT_ISLAND_ID);
@@ -2856,7 +2859,7 @@ export function createIslandScene({
     sunLight.color.setHex(p.sunHex);
     sunLight.intensity = 1.15;
 
-    oceanMat.color.setHex(p.oceanHex);
+    (islandAmbient.oceanMaterial || oceanMat).color.setHex(p.oceanHex);
   }
 
   function rebuildIslandGeometry(islandCfg) {
@@ -3593,6 +3596,7 @@ export function createIslandScene({
     );
     dynamicRoot.add(leftNeighborGroup);
     dynamicRoot.add(rightNeighborGroup);
+    dynamicRoot.add(createIslandOutdoorFill(islandCfg));
 
     scene.add(dynamicRoot);
     clickableTargets = [...landmarkGroups, leftNeighborGroup, rightNeighborGroup];
@@ -3944,8 +3948,9 @@ export function createIslandScene({
     }
   }
 
-  function update(elapsedTime, delta = 0.016) {
+  function update(elapsedTime, delta = 0.016, { isIdle = false } = {}) {
     const dt = Math.min(delta, 0.1);
+    islandAmbient.update(elapsedTime, delta, { isIdle });
     const smoothAlpha = 1 - Math.exp(-10 * dt);
 
     azimuth += (targetAzimuth - azimuth) * smoothAlpha;
@@ -3981,6 +3986,7 @@ export function createIslandScene({
     if (dynamicRoot) {
       disposeObjectTree(dynamicRoot);
     }
+    islandAmbient.dispose();
   }
 
   return {
