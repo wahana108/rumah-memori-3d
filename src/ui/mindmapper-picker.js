@@ -10,6 +10,7 @@ import { LIMITS } from '../config/limits.js';
 import {
   clipMindmapperTitle,
   loadMindmapperCatalog,
+  normalizeMindmapperUrl,
 } from '../config/mindmapper-catalog.js';
 
 const UNAVAILABLE_NOTE = 'Katalog Mindmapper belum tersedia. Isi tautan secara manual.';
@@ -96,7 +97,7 @@ function renderItemList(dialog, query) {
         currentOnPick({
           id: item.id,
           title: clipMindmapperTitle(item.title, currentMaxTitleLength),
-          url: item.url,
+          url: normalizeMindmapperUrl(item.url),
         });
       }
       dialog.close();

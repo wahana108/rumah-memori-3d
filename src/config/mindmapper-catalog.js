@@ -17,6 +17,9 @@ export const MINDMAPPER_PRODUCTION_HOSTS = Object.freeze([
   'mindmapper-with-auth-r5ts.vercel.app',
 ]);
 
+const MINDMAPPER_LEGACY_HOST = 'mindmapper-with-auth-r5ts.vercel.app';
+const MINDMAPPER_CURRENT_HOST = 'mindmapper-with-auth.vercel.app';
+
 const CACHE_KEY_PREFIX = 'rumah-memori-3d:mindmapper-public-catalog:v2:';
 const LEGACY_CACHE_KEYS = Object.freeze([
   'rumah-memori-3d:mindmapper-public-catalog:v1',
@@ -105,6 +108,28 @@ function sanitizeTitle(rawTitle) {
 }
 
 /**
+ * Menulis ulang hanya URL https dengan host persis
+ * `mindmapper-with-auth-r5ts.vercel.app` ke host produksi saat ini.
+ * Path, query, dan hash dipertahankan. URL lain dikembalikan tanpa diubah.
+ * Tidak menulis ke Firestore.
+ * @param {unknown} url
+ * @returns {unknown}
+ */
+export function normalizeMindmapperUrl(url) {
+  if (typeof url !== 'string' || !url) return url;
+
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:') return url;
+    if (parsed.hostname.toLowerCase() !== MINDMAPPER_LEGACY_HOST) return url;
+    parsed.hostname = MINDMAPPER_CURRENT_HOST;
+    return parsed.toString();
+  } catch {
+    return url;
+  }
+}
+
+/**
  * Menerima hanya URL https pada domain Mindmapper yang diharapkan.
  * @param {string} rawUrl
  * @returns {string}
@@ -133,7 +158,7 @@ function normalizeCatalogItem(rawItem) {
     .trim()
     .slice(0, MAX_ID_LENGTH);
   const title = sanitizeTitle(rawItem.title);
-  const url = getSafeMindmapperItemUrl(rawItem.url);
+  const url = normalizeMindmapperUrl(getSafeMindmapperItemUrl(rawItem.url));
   if (!id || !title || !url) return null;
 
   const updatedAt = String(rawItem.updatedAt || '').trim().slice(0, 40);
